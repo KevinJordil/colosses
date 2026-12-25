@@ -651,7 +651,8 @@ export class Footing implements Grid {
     if (from === to) return [from];
     const { nodes, ladders } = this;
     if (from < 0 || to < 0 || this.camp(from) !== this.camp(to)) return null;
-    const cost = new Float32Array(nodes.length).fill(Infinity);
+    // En double précision : arrondi au simple, un même coût paraissait toujours meilleur, et la pile gonflait jusqu'à faire planter l'onglet.
+    const cost = new Float64Array(nodes.length).fill(Infinity);
     const came = new Int32Array(nodes.length).fill(-1);
     const heap: [number, number][] = [];
     const push = (n: number, f: number) => {

@@ -2,3 +2,7 @@ node_modules
 dist
 .env
 *.log
+tools/simulations/jeu-*
+tools/simulations/prof
+tools/simulations/*.json
+tools/simulations/*.jsonl
