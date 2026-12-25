@@ -1,0 +1,111 @@
+/* La barre de commandes : une case par chose que je peux faire. La braise dit « maintenant ». */
+#bottom > #hint, #bottom > #fresh { grid-row: 1; }
+#bottom > #fresh { grid-column: 1 / -1; }
+#bottom > #offers { grid-row: 2; }
+#bottom > #gauges { grid-row: 3; }
+#gauges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.slot { position: relative; isolation: isolate; display: grid; grid-template-columns: 58px 1fr auto; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 2px 8px; min-width: 158px; min-height: 52px; padding: 2px 13px 3px 0; overflow: hidden; border: 1px solid var(--rim); background: var(--pane); box-shadow: none; color: var(--dim); text-align: left; pointer-events: auto; touch-action: none; user-select: none; }
+.slot:hover:not(:disabled) { background: #1d1712e6; }
+/* La photo, recadrée sur la pièce, devant la lueur de la forge. */
+.slot .photo { grid-row: 1 / 3; width: 58px; height: 48px; object-fit: contain; object-view-box: inset(8% 17% 6%); background: radial-gradient(#8a5a2e80, transparent 68%); filter: brightness(0.85); }
+.slot svg.photo { width: 46px; height: 42px; margin: 0 6px; padding: 5px; fill: none; stroke: var(--brass); stroke-width: 1.8; stroke-linecap: round; }
+.slot > kbd { --k: 29px; grid-column: 3; grid-row: 1 / 3; margin: 0 0 var(--lip) 5px; }
+.slot b { grid-column: 2; align-self: end; color: var(--bone); font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; white-space: nowrap; }
+.slot small { grid-column: 2; align-self: start; font-size: 13px; line-height: 1.15; white-space: nowrap; }
+/* La jauge remplit la case par le fond. */
+.slot .fill { position: absolute; z-index: -1; left: 0; top: 0; bottom: 0; width: 0; background: #5a3218b3; border-bottom: 3px solid var(--hot); }
+.slot.ready { border-color: var(--hot); background: linear-gradient(#4a2510e6, #241309e6); color: #f3dfc0; }
+.slot.ready .photo, .slot.aiming .photo { filter: brightness(1.15); }
+.slot.ready b { color: #ffe3b4; }
+#salvo.ready { background: linear-gradient(#a85216f0, #6b310ef0); color: #fff0d8; }
+.slot.aiming { border-color: #ffcf8a; background: #6b310ef0; color: #fff4e0; }
+.slot.aiming b { color: #fff4e0; }
+.slot.aiming .fill { background: linear-gradient(#e08a30, #c05a14); }
+#salvo { min-width: 268px; }
+@keyframes bite { to { filter: brightness(1.35); } }
+/* Le bouton de l'équipage dit la même chose que la case Aborder. */
+#crew #board { display: none; }
+/* Pas encore de raison de monter au poste : la case attend le premier ennemi. */
+.no-seat #harpoon { display: none; }
+body.no-seat:not(.dealing) #controls { display: block; }
+
+/* Ce qui agit sans moi. */
+#alone { padding: 4px 6px 5px; border: 1px solid var(--hair); background: var(--pane); pointer-events: auto; }
+#alone p { color: var(--dim); font-size: 12px; line-height: 1.1; text-align: right; }
+#controls { max-width: 100%; }
+#alone ul { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; margin-top: 2px; }
+#alone li { position: relative; display: grid; justify-items: center; min-width: 50px; padding: 0 3px 1px; border-bottom: 2px solid transparent; }
+#alone .photo { width: 46px; height: 36px; object-fit: contain; object-view-box: inset(8% 17% 6%); background: radial-gradient(#8a5a2e80, transparent 68%); filter: brightness(1.1); }
+#alone span { color: var(--bone); font-size: 11.5px; line-height: 1.1; white-space: nowrap; }
+#alone em { position: absolute; right: 0; top: 0; padding: 0 3px; background: #0f0c0ae6; color: var(--gold); font-size: 11.5px; font-style: normal; font-weight: 700; line-height: 1.25; }
+#alone em:empty { display: none; }
+#alone li.on { border-color: var(--hot); background: #6b341899; }
+#alone li.on span { color: #ffe3b4; }
+#alone li.stuck .photo { filter: grayscale(1) brightness(0.6); }
+#alone li.stuck em { background: var(--red); color: #fff; }
+
+/* Une nouveauté : la photo, ce que je peux faire, la touche. */
+#fresh { display: flex; align-items: center; gap: 14px; max-width: min(680px, 100%); padding: 6px 22px 7px 8px; border: 1px solid var(--rim); border-left: 4px solid var(--hot); background: var(--grain), linear-gradient(#211c17f2, #120e0bf5); text-align: left; }
+#fresh .photo { flex: none; width: 88px; height: 66px; object-fit: contain; }
+#fresh b { display: block; color: var(--gold); font-family: var(--plaque); font-size: 25px; font-weight: 400; line-height: 1.05; letter-spacing: 0.03em; }
+#fresh span { font-size: 16px; line-height: 1.35; }
+/* Un seul message à la fois. */
+#fresh:not([hidden]) ~ #hint { display: none; }
+.seated #gauges, .seated #alone, .seated #fresh { display: none; }
+
+/* Beaucoup d'automatiques : une colonne au bord droit, plutôt que deux rangs qui poussent la barre vers le milieu de l'écran. */
+@media (min-width: 1181px) and (min-height: 600px) {
+  #controls:has(li:nth-child(6)) { position: absolute; right: 0; bottom: 0; }
+  #alone:has(li:nth-child(6)) { padding: 3px 4px 4px; }
+  #alone:has(li:nth-child(6)) p { width: min-content; margin-left: auto; }
+  #alone ul:has(li:nth-child(6)) { display: grid; grid-auto-flow: column; grid-template-rows: repeat(9, auto); gap: 1px 3px; }
+  #alone ul:has(li:nth-child(6)) .photo { height: 29px; }
+}
+@media (max-width: 1180px), (max-height: 599px) {
+  #alone span { display: none; }
+  #alone ul { gap: 0; }
+  #alone li { min-width: 0; padding: 0; }
+  #alone .photo { width: 33px; height: 28px; }
+}
+/* L'équipage garde sa largeur, les automatiques prennent ce qui reste. */
+@media (min-width: 701px) and (max-width: 1180px) { body #bottom { grid-template-columns: auto minmax(0, 1fr); } }
+/* Un téléphone couché : une ligne par case, le nom et la touche. */
+@media (max-height: 500px) and (min-width: 701px) {
+  .slot { min-height: 40px; }
+  .slot .photo { height: 34px; }
+  .slot > kbd { --k: 24px; }
+  .slot b { grid-row: 1 / 3; align-self: center; }
+  .slot small { display: none; }
+  #fresh .photo { width: 52px; height: 40px; }
+  #fresh b { font-size: 19px; }
+  #fresh span { font-size: 14px; line-height: 1.2; }
+}
+@media (max-width: 900px) {
+  .slot { min-width: 0; grid-template-columns: 44px 1fr auto; padding-right: 9px; }
+  .slot .photo { width: 44px; }
+  #salvo { min-width: 150px; }
+}
+@media (max-width: 700px) {
+  #gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); justify-self: stretch; gap: 4px; }
+  #gauges .slot, #salvo { min-width: 0; grid-template-columns: 1fr; align-content: end; justify-items: center; gap: 1px; min-height: 58px; padding: 3px 4px 7px; text-align: center; }
+  .slot .photo { grid-row: auto; height: 34px; }
+  .slot b { grid-column: 1; font-size: 18px; }
+  .slot small { display: none; }
+  #alone { justify-self: end; }
+  #alone { padding: 2px 3px; }
+  #alone p { display: none; }
+  #alone ul { flex-wrap: nowrap; gap: 0; margin: 0; }
+  #alone li { min-width: 0; padding: 0 1px; }
+  #alone .photo { width: 34px; height: 27px; }
+  #fresh .photo { width: 62px; height: 48px; }
+  #fresh b { font-size: 20px; }
+  #fresh span { font-size: 14px; }
+}
+@media (hover: none) { .slot > kbd, #fresh kbd { display: none; } }
+
+/* Quatre actions à la fois : elles se serrent, pour laisser le manomètre lisible. */
+@media (min-width: 1001px) and (max-width: 1500px) {
+  #gauges:has(.slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden])) .slot { grid-template-columns: 42px 1fr auto; min-width: 0; padding-right: 8px; }
+  #gauges:has(.slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden])) :is(.photo, svg.photo) { width: 42px; margin: 0; }
+  #gauges:has(.slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden])) small { max-width: 142px; overflow: hidden; text-overflow: ellipsis; }
+}

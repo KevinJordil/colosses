@@ -1,13 +1,18 @@
 import { COLORS } from '../arena';
+import { cap } from '../keys';
 import { photo } from '../photos';
+import { calm } from '../settings';
 import type { Stage } from '../stage';
-import { Act, KINDS, RAID, TRADES, type Kind } from './kinds';
+import { Act, KINDS, RAID, TRADES, type Hired as Kind } from './kinds';
+import { JOBS } from './trades';
 import type { Units } from './units';
 import './units.css';
 
 const CRATE = '<path d="M3 10l15-6 15 6v17l-15 7-15-7z"/><path class="cut" d="M6 13l11 4v13L6 25zM30 13l-11 4v13l11-5z"/>';
 const draw = (inner: string) => `<svg viewBox="0 0 42 36" aria-hidden="true">${inner}</svg>`;
-const letter = (code: string) => code.replace('Key', '');
+
+/** Appuyer aussi longtemps au doigt ouvre la fiche au lieu d'acheter. */
+const PRESS = 420;
 
 /** La rangée du bas : la soute, quatre personnages à acheter, et l'ordre d'aborder. */
 export class Bar {
@@ -16,7 +21,10 @@ export class Bar {
   private hold: HTMLElement;
   private room: HTMLElement;
   private order: HTMLButtonElement;
-  private buttons: { kind: Kind; box: HTMLButtonElement; face: HTMLImageElement; price: HTMLElement; count: HTMLElement; wait: HTMLElement }[];
+  private buttons: { kind: Kind; box: HTMLButtonElement; face: HTMLImageElement; price: HTMLElement; count: HTMLElement; wait: HTMLElement; job: HTMLElement }[];
+  /** Pourquoi celui-là, maintenant : une étiquette au-dessus de sa case. */
+  private why = document.createElement('p');
+  private held = 0;
   private since = 1;
   private shown = '';
 
@@ -29,16 +37,22 @@ export class Bar {
     this.room = root.querySelector('#hold small')!;
     this.order = root.querySelector('#board')!;
     this.buttons = KINDS.map((kind) => {
-      const { name, role, key } = TRADES[kind];
+      const { name, key } = TRADES[kind];
+      const { job, tell, when, fears } = JOBS[kind];
       const box = document.createElement('button');
       box.className = 'hire';
-      box.innerHTML = `<i class="wait"></i><kbd>${letter(key)}</kbd><em></em><span><b>${name}</b><strong></strong></span><small>${role}</small>`;
+      box.dataset.kind = kind;
+      box.innerHTML = `<i class="wait"></i><em></em><b>${name}</b><strong></strong><span class="job">${job}</span><div class="sheet"><b>${name}</b><p>${tell}</p><dl><dt>Utile</dt><dd>${when}</dd><dt>Craint</dt><dd>${fears}</dd></dl></div>`;
       const face = photo(`${kind}-0`);
-      box.querySelector('kbd')!.after(face);
-      box.addEventListener('click', () => this.buy(kind));
+      box.querySelector('.wait')!.after(cap(key), face);
+      box.addEventListener('click', () => (this.held ? (this.held = 0) : this.buy(kind)));
+      this.press(box);
       root.querySelector('#hire')!.append(box);
-      return { kind, box, face, price: box.querySelector('strong')!, count: box.querySelector('em')!, wait: box.querySelector('.wait')! };
+      return { kind, box, face, price: box.querySelector('strong')!, count: box.querySelector('em')!, wait: box.querySelector('.wait')!, job: box.querySelector('.job')! };
     });
+    this.why.id = 'why';
+    this.why.hidden = true;
+    root.append(this.why);
     this.order.addEventListener('click', () => this.command());
     document.querySelector('#bottom')!.append(root);
     alert.id = 'raid';
@@ -54,7 +68,29 @@ export class Bar {
     });
   }
 
+  /** Au doigt : appui long, la fiche ; elle se ferme quand on touche ailleurs. */
+  private press(box: HTMLElement) {
+    let timer = 0;
+    const shut = () => this.root.querySelector('.hire.open')?.classList.remove('open');
+    box.addEventListener('pointerdown', (e) => {
+      clearTimeout(timer);
+      this.held = 0;
+      const open = box.classList.contains('open');
+      shut();
+      if (e.pointerType === 'mouse' || open) return;
+      timer = window.setTimeout(() => {
+        this.held = 1;
+        box.classList.add('open');
+      }, PRESS);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) box.addEventListener(type, () => clearTimeout(timer));
+    box.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('pointerdown', (e) => !this.root.contains(e.target as Node) && shut());
+  }
+
   reset() {
+    this.units.trades.reset();
+    this.why.hidden = true;
     this.shown = '';
     this.since = 1;
     this.alert.hidden = true;
@@ -73,6 +109,7 @@ export class Bar {
     const f = arena.me;
     if (units.buy(f, kind)) {
       this.since = 1;
+      units.trades.heard(kind);
       return;
     }
     const box = this.buttons.find((b) => b.kind === kind)!.box;
@@ -87,6 +124,7 @@ export class Bar {
   /** Le même bouton lance l'abordage et sonne le repli. */
   private command() {
     const { units } = this;
+    if (units.order) return units.order();
     const { hud, arena } = this.stage;
     const f = arena.me;
     this.since = 1;
@@ -101,8 +139,30 @@ export class Bar {
     else hud.note('Personne à aborder dans les parages', 2.2);
   }
 
+  /** Un seul conseil à la fois : la case s'allume, et une ligne dit pourquoi. */
+  private advise(dt: number, free: number, purse: number) {
+    const { units, why } = this;
+    const { me } = this.stage.arena;
+    const hint = units.trades.suggest(dt, (kind) => me.alive && free > 0 && purse >= units.price(me, kind));
+    const fresh = !!hint && why.dataset.kind !== hint.kind;
+    for (const { kind, box } of this.buttons) {
+      const on = hint?.kind === kind;
+      if (box.classList.contains('now') !== on) box.classList.toggle('now', on);
+      if (on && fresh) {
+        why.style.left = `${box.offsetLeft + (box.offsetParent === this.root ? 0 : box.parentElement!.offsetLeft)}px`;
+        why.classList.toggle('last', kind === 'mecano' || kind === 'pillard');
+        why.style.right = `${this.root.clientWidth - box.offsetLeft - box.offsetWidth}px`;
+      }
+    }
+    if (hint && why.textContent !== hint.why) why.textContent = hint.why;
+    why.dataset.kind = hint?.kind ?? '';
+    why.hidden = !hint;
+    if (fresh && !calm()) why.animate([{ translate: '0 6px', opacity: 0 }, {}], { duration: 200, easing: 'ease-out' });
+  }
+
   update(dt: number) {
     if ((this.since += dt) < 0.12) return;
+    const lapse = Math.min(0.5, this.since);
     this.since = 0;
     const { units } = this;
     const { arena } = this.stage;
@@ -115,7 +175,16 @@ export class Bar {
       const next = queue.find((o) => o.kind === kind);
       wait.style.width = next ? `${100 * (1 - Math.max(0, next.left) / next.wait)}%` : '0';
     }
-    const target = units.raiding(f);
+    // Le métier s'efface devant ce qu'il vient de rapporter.
+    units.trades.update(lapse);
+    for (const { kind, box, job } of this.buttons) {
+      const got = units.trades.result(kind);
+      const said = got || (queue.some((o) => o.kind === kind) ? 'Il arrive…' : JOBS[kind].job);
+      if (job.textContent !== said) job.textContent = said;
+      box.classList.toggle('did', !!got);
+    }
+    this.advise(lapse, n.free, purse);
+    const target = units.hunted?.() ?? units.raiding(f);
     const foe = target ?? arena.foes(f)[0];
     const far = foe ? Math.max(0, Math.round(units.gap(f, foe) / 5) * 5) : 0;
     const raiders = units.raiders(f);
@@ -140,15 +209,16 @@ export class Bar {
       const can = f.alive && n.free > 0 && purse >= cost;
       box.classList.toggle('poor', !can);
       box.setAttribute('aria-disabled', String(!can));
-      box.setAttribute('aria-label', `${TRADES[kind].name}, ${cost} de ferraille, ${n[kind]} à bord. ${TRADES[kind].role}`);
+      box.setAttribute('aria-label', `${TRADES[kind].name}, ${cost} de ferraille, ${n[kind]} à bord. ${JOBS[kind].tell}`);
     }
-    const able = n.abordeur + n.pillard > 0 && !!foe;
+    const able = !!foe && f.alive;
     const ready = able && units.gap(f, foe) < RAID.forget;
     // Rien à aborder : pas de bouton. Il ne se montre que le jour où il sert.
     this.order.hidden = !target && !(able && far < RAID.forget);
     this.order.classList.toggle('ready', ready && !target);
     this.order.classList.toggle('back', !!target);
-    this.order.children[0].innerHTML = `<kbd>G</kbd>${target ? 'Repli' : 'À l’abordage !'}`;
+    const call = target ? 'Repli' : 'À l’abordage !';
+    if (this.order.children[0].lastChild?.textContent !== call) this.order.children[0].replaceChildren(cap('G'), call);
     this.order.children[1].textContent = target ? (there ? `${there} chez ${target.name}` : `Approche de ${target.name}, ${far} m`) : foe ? `${foe.name}, à ${far} m` : '';
 
     const { alert } = this;

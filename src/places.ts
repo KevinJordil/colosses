@@ -1,5 +1,5 @@
 /** Ce qui ne doit jamais être recouvert par un nom : les panneaux de l'écran. */
-const SOLID = '#hull, #level, #hooked, #raid, #note, #hint, #ranks, #chart, #atlas, #pause, #feed li, #crew, #board, #sprint, #offers, #harpoon, #alarm, #fallen, #stamp';
+const SOLID = '#hull, #level, #hooked, #raid, #note, #hint, #ranks, #chart, #atlas, #pause, #feed li, #crew, #board, #gauges .slot, #dial, #alone, #fresh, #offers, #alarm, #fallen, #stamp, #mode, #helm, #voie, #ready, #tier, #mine';
 const GAP = 6;
 
 interface Box {
@@ -79,6 +79,20 @@ class Places {
     const shown = old ? old.shown + (best - old.shown) * 0.22 : best;
     this.spots.set(id, { x, y: y + best, w, h, rank, serial, shown });
     return [x, y + shown];
+  }
+
+  /** Une plaque de passage, elle, s'écarte des panneaux et des fiches ennemies. Rend la hauteur où elle ne cache rien. */
+  dodge(x: number, y: number, w: number, h: number) {
+    this.look();
+    const hits = (o: Box, at: number) => Math.abs(o.x - x) < (o.w + w) / 2 + GAP && Math.abs(o.y - at) < (o.h + h) / 2 + GAP;
+    for (let i = 0; i < 4; i++) {
+      let o: Box | undefined = this.walls.find((b) => hits(b, y));
+      if (!o) for (const s of this.spots.values()) if (s.rank === 0 && hits(s, y)) o = s;
+      if (!o) break;
+      // Toujours vers le milieu de la hauteur : au bord, il n'y a plus de place.
+      y = o.y + (o.y < innerHeight / 2 ? 1 : -1) * ((o.h + h) / 2 + GAP + 1);
+    }
+    return y;
   }
 
   free(id: string) {

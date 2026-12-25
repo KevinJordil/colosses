@@ -1,0 +1,234 @@
+import * as THREE from 'three';
+import { BRASS, TOOTH } from '../machinery';
+import { Batch, DARK, IRON, metal, placed, RUSTY } from '../parts';
+import { Line } from '../perch';
+import { seeded } from '../random';
+import { CASTING, MINIUM, STEEL } from '../relics';
+import { Flank } from './flank';
+import { reachOf } from './floor';
+import type { Boarding, Bout, Cast, Tie } from './session';
+import { CAST, RIXE } from './tuning';
+
+const build = (seed: number, paint: (b: Batch) => void) => {
+  const b = new Batch(seeded(seed));
+  paint(b);
+  return b.build();
+};
+
+/** Un tambour de treuil boulonné au bord du pont : le câble en sort, un cliquet le retient. */
+function winch(team: string) {
+  const root = build(301, (b) => {
+    b.box(1.5, 0.12, 0.9, CASTING, [0, 0.06, 0]);
+    for (const s of [-1, 1]) {
+      b.box(0.1, 0.86, 0.6, metal(team, 0.55), [s * 0.62, 0.5, 0]);
+      b.cyl(0.42, 0.42, 0.07, IRON, [s * 0.5, 0.6, 0], 'x', 18);
+      b.beam([s * 0.62, 0.1, -0.4], [s * 0.62, 0.85, 0], 0.09, DARK);
+    }
+    b.cyl(0.07, 0.07, 1.55, STEEL, [0, 0.6, 0], 'x', 10);
+    // Le cliquet, et la manivelle sur le côté.
+    b.beam([0.5, 1.12, -0.22], [0.5, 0.95, 0.12], 0.07, MINIUM);
+    b.beam([0.8, 0.6, 0], [0.8, 0.98, 0.1], 0.06, BRASS);
+    b.cyl(0.045, 0.045, 0.26, DARK, [0.92, 0.98, 0.1], 'x', 8);
+  });
+  const drum = build(302, (b) => {
+    b.cyl(0.24, 0.24, 0.94, RUSTY, [0, 0, 0], 'x', 16);
+    // Les tours de câble, serrés.
+    for (let i = 0; i < 9; i++) b.cyl(0.28, 0.28, 0.07, i % 2 ? DARK : IRON, [-0.36 + i * 0.09, 0, 0], 'x', 14);
+    for (let i = 0; i < 8; i++) b.at(placed([0.44, 0, 0], [i * 0.785, 0, 0]), () => b.box(0.06, 0.12, 0.08, TOOTH, [0, 0.42, 0]));
+  });
+  drum.position.y = 0.6;
+  root.add(drum);
+  return { root, drum };
+}
+
+/** Une passerelle d'un mètre de long, à étirer : deux longerons, des lattes, des dents au bout. Charnière à l'origine, elle file vers +Z. */
+function gangway(team: string, long: number, wide: number) {
+  return build(303, (b) => {
+    const half = wide / 2;
+    // La charnière, sur le pont de celui qui l'a posée.
+    b.cyl(0.09 * wide, 0.09 * wide, wide * 1.25, BRASS, [0, 0, 0], 'x', 12);
+    for (const s of [-1, 1]) {
+      b.box(0.07 * wide, 0.12 * wide, long, metal(team, 0.6), [s * half, 0, long / 2]);
+      b.box(0.16 * wide, 0.2 * wide, 0.24 * wide, CASTING, [s * half * 1.1, 0, 0]);
+      // Des dents qui mordent la tôle d'en face.
+      b.beam([s * half, 0, long], [s * half, -0.3 * wide, long + 0.12 * wide], 0.09 * wide, TOOTH);
+      b.beam([s * half * 0.4, 0, long], [s * half * 0.4, -0.24 * wide, long + 0.1 * wide], 0.07 * wide, TOOTH);
+    }
+    const planks = Math.max(3, Math.round(long / (0.3 * wide)));
+    for (let i = 0; i < planks; i++) {
+      // Il en manque une ou deux : c'est de la récupération.
+      if (planks > 6 && i % 7 === 4) continue;
+      b.box(wide * 0.98, 0.05 * wide, (long / planks) * 0.8, i % 3 ? RUSTY : STEEL, [0, 0.05 * wide, ((i + 0.5) / planks) * long], [0, (i % 2 ? 1 : -1) * 0.02, 0]);
+    }
+  });
+}
+
+const a = new THREE.Vector3();
+const b3 = new THREE.Vector3();
+const at = { x: 0, y: 0, z: 0, yaw: 0 };
+
+interface Rope {
+  line: Line;
+  winch: ReturnType<typeof winch>;
+  tension: number;
+}
+interface Works {
+  gangways: { body: THREE.Group; long: number; dropped: boolean }[];
+  flanks: Flank[];
+  ropes: { rope: Rope; tie: Tie }[];
+}
+
+/** Tout le fer de l'abordage : treuils, câbles, flancs rabattus, passerelles. */
+export class Ties {
+  readonly group = new THREE.Group();
+  private ropes = new Map<Tie, Rope>();
+  private works = new Map<Bout, Works>();
+  private time = 0;
+
+  constructor(private boarding: Boarding) {}
+
+  begin() {
+    for (const r of this.ropes.values()) this.toss(r);
+    for (const w of this.works.values()) this.scrap(w);
+    this.ropes.clear();
+    this.works.clear();
+  }
+
+  private rope(team: string, scale: number): Rope {
+    const rope = { line: new Line(), winch: winch(team), tension: 0 };
+    rope.winch.root.scale.setScalar(scale);
+    this.group.add(rope.line.group, rope.winch.root);
+    return rope;
+  }
+  private toss(r: Rope) {
+    // Le câble partage sa matière avec personne : on libère ce qu'il a créé.
+    for (const o of [r.line.group, r.winch.root]) {
+      o.removeFromParent();
+      o.traverse((m) => m instanceof THREE.Mesh && m.geometry.dispose());
+    }
+  }
+  private scrap(w: Works) {
+    for (const { body } of w.gangways) {
+      body.removeFromParent();
+      body.traverse((m) => m instanceof THREE.Mesh && m.geometry.dispose());
+    }
+    for (const f of w.flanks) f.dispose();
+    for (const { rope } of w.ropes) this.toss(rope);
+  }
+
+  update(dt: number) {
+    this.time += dt;
+    const seen = new Set<Tie>();
+    for (const c of this.boarding.casts.values()) for (const tie of c.ties) if (tie) {
+      seen.add(tie);
+      this.draw(c, tie, dt);
+    }
+    for (const [tie, r] of this.ropes) if (!seen.has(tie)) {
+      this.toss(r);
+      this.ropes.delete(tie);
+    }
+    for (const b of this.boarding.bouts) this.moored(b, dt);
+    for (const [b, w] of this.works) if (!this.boarding.bouts.includes(b)) {
+      this.scrap(w);
+      this.works.delete(b);
+    }
+  }
+
+  /** Pose le treuil sur la tôle, face à l'autre machine. */
+  private seat(r: Rope, m: { position: THREE.Vector3; quaternion: THREE.Quaternion }, at: THREE.Vector3, to: THREE.Vector3) {
+    const { root } = r.winch;
+    root.position.copy(at);
+    void m;
+    root.rotation.set(0, Math.atan2(to.x - at.x, to.z - at.z), 0);
+    at.y += 0.6 * root.scale.x;
+  }
+
+  private draw({ by, who }: Cast, tie: Tie, dt: number) {
+    const { u } = by.machine.plan;
+    let r = this.ropes.get(tie);
+    if (!r) this.ropes.set(tie, (r = this.rope(by.color, 0.62 * u ** 0.8)));
+    by.machine.body.localToWorld(a.copy(tie.from));
+    who.machine.body.localToWorld(b3.copy(tie.to));
+    this.seat(r, by.machine.body, a, b3);
+    const t = Math.min(1, tie.age / CAST.flight);
+    // Il part en cloche, le câble se déroule derrière.
+    if (t < 1) {
+      const top = a.distanceTo(b3) * 0.22;
+      b3.lerpVectors(a, b3, t).y += Math.sin(Math.PI * t) * top;
+    }
+    const tight = t < 1 ? 0.1 : THREE.MathUtils.clamp(0.42 + tie.worn * 0.58, 0, 1);
+    r.tension += (tight - r.tension) * Math.min(1, dt * 6);
+    r.winch.drum.rotation.x += dt * (t < 1 ? 26 : 1.6);
+    r.line.stretch(a, b3, r.tension, 0.05 + 0.035 * u, this.time);
+    // Ça s'effiloche : on voit lequel va lâcher.
+    if (tie.worn > 0.35 && Math.random() < dt * 14 * tie.worn) this.boarding.combat.stage.particles.spark(b3, 4, '#ffe2b0', 6);
+  }
+
+  private moored(b: Bout, dt: number) {
+    const { units, combat } = this.boarding;
+    const { stage } = combat;
+    const { floor } = b;
+    const k = floor.tall;
+    let w = this.works.get(b);
+    if (!w) {
+      const long = floor.gap + 0.24 * k;
+      w = {
+        // Aux dés, loin de tout : personne n'est là pour voir le plancher.
+        gangways: b.far ? [] : b.planks.map(() => ({ body: gangway(b.by.color, long, 0.95 * k), long, dropped: false })),
+        flanks: b.far ? [] : [b.by, b.who].map((f) => new Flank(floor, f.color, reachOf(f.machine))),
+        ropes: b.ties.map((tie) => ({ rope: this.rope(b.by.color, 0.62 * b.by.machine.plan.u ** 0.8), tie })),
+      };
+      for (const g of w.gangways) this.group.add(g.body);
+      for (const f of w.flanks) this.group.add(f.root);
+      this.works.set(b, w);
+    }
+    const pulling = b.t < RIXE.winch;
+    const lifting = this.boarding.lifting(b);
+    // Les trois câbles qui l'ont prise restent tendus d'une caisse à l'autre ; les flancs, en sortant, les plaquent dessous.
+    const under = THREE.MathUtils.smoothstep(b.t, RIXE.winch * 0.4, RIXE.winch - 0.6) * (b.far ? 0 : 1);
+    for (const { rope: r, tie } of w.ropes) {
+      b.by.machine.body.localToWorld(a.copy(tie.from));
+      b.who.machine.body.localToWorld(b3.copy(tie.to));
+      for (const end of [a, b3]) end.y += (Math.min(end.y, floor.at[1] - 0.9 * k) - end.y) * under;
+      this.seat(r, b.by.machine.body, a, b3);
+      r.winch.drum.rotation.x -= dt * (pulling ? 9 : 0);
+      r.line.stretch(a, b3, pulling ? 0.8 : 0.55, 0.05 + 0.03 * b.by.machine.plan.u, this.time);
+    }
+    // Les flancs sortent pendant que les treuils tirent, et claquent juste avant la mêlée.
+    const open = Math.min(1, b.t / (RIXE.winch - 0.6)) * (1 - lifting);
+    for (const [i, flank] of w.flanks.entries()) {
+      const far = (floor.gap / 2 + floor.deep / 2) * (i ? -1 : 1);
+      at.x = floor.at[0] + Math.cos(floor.yaw) * far;
+      at.y = floor.at[1];
+      at.z = floor.at[2] - Math.sin(floor.yaw) * far;
+      at.yaw = floor.yaw + (i ? 0 : Math.PI);
+      if (flank.pose(b.platforms[i] ?? null, at, open, b.grip[i], dt) && !b.end) {
+        flank.root.localToWorld(a.set(floor.deep * 0.4, 0, 0));
+        stage.dust(a, 12, 0.8 * k, 4);
+        stage.particles.spark(a, 30, '#ffb35c', 8);
+        stage.shake(0.35, a);
+        if (!i) this.boarding.cry('passerelle', a, b);
+      }
+      if (!b.end) flank.steam(stage, b.leaking[i] ? 60 : b.grip[i] * 24, dt);
+    }
+    for (const [i, g] of w.gangways.entries()) {
+      // Elles se redressent d'abord, et rentrent avec le plancher : jamais de passerelle seule en l'air.
+      g.body.visible = b.platforms.length > 0 && lifting < 0.45;
+      if (!g.body.visible) continue;
+      const { a: from, b: to } = b.planks[i];
+      units.where(from, a);
+      units.where(to, b3);
+      // Dressée contre le bord, puis elle tombe, claque, rebondit et mord.
+      const t = THREE.MathUtils.clamp((b.t - RIXE.winch - i * 0.12) / RIXE.fall, 0, 1);
+      const fall = t < 0.62 ? (t / 0.62) ** 2 : 1 - Math.sin(((t - 0.62) / 0.38) * Math.PI) * 0.07;
+      g.body.position.copy(a).y += 0.03 * k;
+      g.body.rotation.set(-THREE.MathUtils.lerp(1.45, 0, fall * (1 - Math.min(1, lifting * 2.4))), Math.atan2(b3.x - a.x, b3.z - a.z), 0, 'YXZ');
+      if (t >= 0.62 && !g.dropped) {
+        g.dropped = true;
+        stage.particles.spark(b3, 40, '#ffb35c', 9);
+        stage.dust(b3, 6, 0.4 * k, 3);
+        stage.shake(0.25, b3);
+      }
+    }
+  }
+}

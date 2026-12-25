@@ -5,7 +5,7 @@ import type { Colossus } from '../colossus';
 import { Evolution } from '../evolution';
 import { Machine } from '../machine';
 import { WIND } from '../materials';
-import { PIECES, RARITY_IDS, type PieceId } from '../pieces';
+import { PIECES, type PieceId } from '../pieces';
 import type { Site } from '../sites';
 import type { Part as Piece, Stage } from '../stage';
 import { heightAt, PLAY_RADIUS } from '../terrain';
@@ -22,6 +22,8 @@ import { FRENZY, Stakes } from './stakes';
 import { Titan } from './titan';
 import { Turrets } from './turrets';
 import { sink, wreckOf } from './wreck';
+import { Knees } from '../boarding/kneel';
+import { forceOf, KNEEL } from '../boarding/tuning';
 import './combat.css';
 
 /** Coque retirée par seconde par une seule tourelle qui ferait toujours mouche, selon la taille du tireur. */
@@ -30,11 +32,11 @@ export const POWER = [3, 5.4, 8.8];
 const CALM = 8;
 const MEND = 0.012;
 /** Part du poids qui reste dans la carcasse, selon la taille : un gros perd gros, un petit qui vient de renaître presque rien. */
-const SHED = [0.1, 0.18, 0.24];
+const SHED = [0.12, 0.22, 0.3];
 /** Secondes entre la destruction et le retour. */
 export const AWAY = 7;
 /** Part de la coque à arracher au même endroit pour que ça lâche. */
-const GIVES = { train: 0.09, arme: 0.055 };
+const GIVES = { train: 0.07, arme: 0.04 };
 
 /** Une carcasse, en mots : de quoi la refaire ailleurs. */
 interface Tale {
@@ -109,6 +111,12 @@ export class Combat implements Piece {
   readonly close: Close;
   readonly board: Board;
   readonly stakes: Stakes;
+  /** À genoux au lieu de mourir (src/boarding). */
+  readonly knees: Knees;
+  /** Amarrée à une autre : personne ne touche sa coque. À brancher par src/boarding. */
+  moored: (f: Fighter) => boolean = () => false;
+  /** Ce qui lui reste d'allure quand des câbles lourds la retiennent. */
+  towed: (f: Fighter) => number = () => 1;
   readonly tracers = new Tracers();
   readonly shards = new Shards();
   readonly dents = new Dents();
@@ -148,6 +156,7 @@ export class Combat implements Piece {
     this.close = new Close(this);
     this.board = new Board(this);
     this.stakes = new Stakes(this);
+    this.knees = new Knees(this);
     stage.scene.add(this.tracers.mesh, this.shards.mesh, this.shells.group, this.salvo.group, this.close.group, this.cables.group);
     const { arena } = stage;
     this.keepsake();
@@ -212,7 +221,7 @@ export class Combat implements Piece {
     this.tracers.clear();
     this.shards.clear();
     this.dents.clear();
-    for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.board, this.stakes]) part.begin();
+    for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.board, this.stakes, this.knees]) part.begin();
     document.body.classList.remove('fallen');
   }
 
@@ -241,14 +250,21 @@ export class Combat implements Piece {
   }
 
   /** Peut-on lui faire du mal, là ? */
+  /** En trêve : ni coups donnés, ni coups reçus. Le tuto s'en sert. */
+  truce: (id: number) => boolean = () => false;
   open(f: Fighter) {
-    return f.alive && this.of(f).safe <= 0;
+    return f.alive && !this.truce(f.id) && this.of(f).safe <= 0 && !this.moored(f);
   }
 
   /** L'abri du retour vaut dans les deux sens : on ne le touche pas, il ne touche personne. */
   harmless(by: number) {
     const f = by >= 0 ? this.stage.arena.fighter(by) : undefined;
-    return !!f?.alive && this.of(f).safe > 0;
+    return !!f?.alive && (this.of(f).safe > 0 || this.truce(f.id));
+  }
+
+  /** À genoux : à bout de coque, elle rampe, et c'est là qu'on l'aborde. */
+  kneeling(f: Fighter) {
+    return this.knees.of(f);
   }
 
   /** Cette pièce ne répond plus. */
@@ -262,6 +278,8 @@ export class Combat implements Piece {
    */
   hurt(who: Fighter, by: number, amount: number, at: THREE.Vector3 | [number, number, number] | null, cause: string, zone: Part = 'coque') {
     if (!(amount > 0) || !this.open(who) || this.harmless(by)) return;
+    const hitter = by >= 0 && by !== who.id ? this.stage.arena.fighter(by) : undefined;
+    if (hitter) amount *= forceOf(cause, hitter.evolution.size);
     const spot: [number, number, number] = at ? (at instanceof THREE.Vector3 ? [at.x, at.y, at.z] : at) : [0, 0, 0];
     const key = [who.id, by, cause, zone].join();
     const blow = this.blows.get(key);
@@ -351,6 +369,7 @@ export class Combat implements Piece {
     this.gobble(dt);
     this.cables.update(dt);
     for (const f of arena.fighters) this.live(dt, f);
+    this.knees.update(dt);
     this.tracers.update(dt, stage.camera);
     this.shards.update(dt);
     for (const s of this.wrecks) this.smoulder(dt, s);
@@ -361,7 +380,7 @@ export class Combat implements Piece {
   private take(f: Fighter, by: number, amount: number, at: [number, number, number], cause: string, zone: Part) {
     const { stage } = this;
     const vital = this.of(f);
-    if (vital.safe > 0) return;
+    if (vital.safe > 0 || (by !== NOBODY && this.moored(f))) return;
     const rough = amount / f.sturdy;
     if (cause !== 'feu') vital.calm = 0;
     vital.by = by;
@@ -374,8 +393,9 @@ export class Combat implements Piece {
     if (f === stage.arena.me) stage.shake(Math.min(0.5, 0.05 + rough * 3));
     if (!f.local) return;
     const real = amount * (vital.corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1);
-    f.hull -= real;
+    f.hull -= this.knees.spare(f, real, cause);
     if (f.hull <= 0) return this.die(f, by, cause);
+    this.knees.check(f, by, cause);
     // Au même endroit, coup sur coup, ça finit par lâcher.
     if (zone === 'coque') return;
     const gives = f.sturdy * (zone === 'train' ? GIVES.train : GIVES.arme);
@@ -420,14 +440,17 @@ export class Combat implements Piece {
     for (const [zone, s] of vital.strain) vital.strain.set(zone, Math.max(0, s - f.sturdy * 0.006 * dt));
     if (!f.alive) return this.wait(dt, f, vital);
     if (f.local) {
-      const limp = Math.min(this.jammed(f, 'train') ? 0.5 : 1, vital.slick > 0 ? 0.55 : 1, this.armour.open(f) > 0 ? SPLIT.speed : 1) * (this.stakes.frenzied(f) ? FRENZY.speed : 1);
+      const limp = Math.min(this.jammed(f, 'train') ? 0.5 : 1, vital.slick > 0 ? 0.55 : 1, this.armour.open(f) > 0 ? SPLIT.speed : 1) * (this.stakes.frenzied(f) ? FRENZY.speed : 1) * (this.knees.of(f) ? KNEEL.crawl / 0.4 : 1) * this.towed(f);
       machine.limp += (limp - machine.limp) * Math.min(1, dt * 4);
       const { sturdy } = f;
       // Une machine qui grandit gagne la coque qu'elle ajoute, sans effacer ses blessures.
       if (vital.sturdy && sturdy > vital.sturdy) f.hull += sturdy - vital.sturdy;
       f.hull = Math.min(sturdy, f.hull);
       vital.sturdy = sturdy;
-      if (vital.calm > CALM) f.hull = Math.min(sturdy, f.hull + sturdy * MEND * dt);
+      const bowed = this.knees.of(f);
+      if (vital.calm > CALM && !bowed) f.hull = Math.min(sturdy, f.hull + sturdy * MEND * f.evolution.stats.mend * dt);
+      // Ceux-là ressoudent même sous les balles.
+      if (f.evolution.stats.patch && f.hull > 0 && !bowed) f.hull = Math.min(sturdy, f.hull + sturdy * f.evolution.stats.patch * dt);
       if (vital.push.lengthSq() > 0.01) {
         machine.position.addScaledVector(vital.push, dt).setY(0).clampLength(0, PLAY_RADIUS + 10);
         vital.push.multiplyScalar(Math.exp(-3.2 * dt));
@@ -435,7 +458,8 @@ export class Combat implements Piece {
       if (vital.burning > 0) {
         vital.burning -= machine.buried ? dt * 6 : dt;
         // Ni à l'abri, ni une fois la partie finie.
-        if (this.open(f)) f.hull -= sturdy * 0.01 * dt;
+        if (this.open(f)) f.hull -= bowed ? 0 : sturdy * 0.01 * dt;
+        this.knees.check(f, vital.by);
         if (f.hull <= 0) return this.die(f, vital.by, 'flammes');
       }
       // Un saut qui retombe : l'onde part toute seule, pour moi comme pour les machines sans pilote.
@@ -513,7 +537,7 @@ export class Combat implements Piece {
   }
 
   /** La coque est vide. Dit par le propriétaire, une seule fois. */
-  private die(f: Fighter, by: number, cause: string) {
+  private die(f: Fighter, by: number, cause: string, feast = 1) {
     if (!f.local || !f.alive) return;
     const { arena } = this.stage;
     const vital = this.of(f);
@@ -523,20 +547,25 @@ export class Combat implements Piece {
     const killer = by >= 0 && by !== f.id ? by : by === TITAN ? TITAN : vital.grudge < 12 ? vital.foe : NOBODY;
     // Ce qu'elle tirait reste dans sa carcasse.
     const hauled = f.feeding.held.reduce((s, site) => s + site.scrap, 0);
-    const pieces = [...evolution.pieces.keys()].filter((id) => id !== 'mitrailleuse').sort((a, b) => RARITY_IDS.indexOf(PIECES[b].rarity) - RARITY_IDS.indexOf(PIECES[a].rarity));
+    const pieces = evolution.prized().filter((id) => id !== 'mitrailleuse');
     // Trois belles pièces à garder au choix ; une autre reste dans la tôle.
     vital.choices = pieces.filter((id) => !PIECES[id].needs && !PIECES[id].combo).slice(0, 3);
-    const loot = pieces.find((id) => !vital.choices.includes(id)) ?? vital.choices[vital.choices.length - 1] ?? null;
+    // Dévorée, elle ne donne que du poids : pour une pièce, il fallait arracher.
+    const loot = cause === 'devoree' ? null : (pieces.find((id) => !vital.choices.includes(id)) ?? vital.choices[vital.choices.length - 1] ?? null);
     const [shed, half] = [f.weight * SHED[evolution.size - 1], f.purse / 2];
     // La carcasse contient ce que la machine perd au classement, pas plus : la soute, c'est la même ferraille.
     f.weight -= shed;
     f.purse -= half;
-    arena.tell('down', { who: f.id, by: killer, x: machine.position.x, z: machine.position.z, yaw: machine.yaw, kit: evolution.kit, key: `carcasse:${f.id}:${vital.lives}`, scrap: Math.round(20 + shed + hauled + this.stakes.bounty(f)), loot, cause });
+    arena.tell('down', { who: f.id, by: killer, x: machine.position.x, z: machine.position.z, yaw: machine.yaw, kit: evolution.kit, key: `carcasse:${f.id}:${vital.lives}`, scrap: Math.round((20 + shed + hauled + this.stakes.bounty(f)) * feast * (this.knees.of(f) && cause !== 'devoree' ? KNEEL.loot : 1)), loot, cause });
   }
 
-  /** Dévorée vivante : elle finit dans la gueule de `by`. Appelé chez son propriétaire. */
-  finish(f: Fighter, by: number) {
-    this.die(f, by, 'devoree');
+  /** Ce que rapporterait sa carcasse, si on la dévorait maintenant. */
+  worth(f: Fighter) {
+    return 20 + f.weight * SHED[f.evolution.size - 1] + this.stakes.bounty(f);
+  }
+  /** Dévorée vivante : elle finit dans la gueule de `by`. Appelé chez son propriétaire. `feast` : ce qu'il sait en tirer. */
+  finish(f: Fighter, by: number, feast = 1) {
+    this.die(f, by, 'devoree', feast);
   }
 
   /** Carcasses à happer tout de suite, sans qu'on ait à les attraper. */
@@ -544,8 +573,8 @@ export class Combat implements Piece {
   private gobble(dt: number) {
     this.gulps = this.gulps.filter((g) => {
       if ((g.wait += dt) < 0.45) return true;
-      if (g.wait > 3 || !g.f.alive || g.site.state !== 'free') return false;
-      return g.f.feeding.launch(g.f.machine, g.site) !== 'ok';
+      if (g.f.alive) g.f.feeding.claim(g.f.machine, g.site);
+      return false;
     });
   }
 
@@ -604,8 +633,6 @@ export class Combat implements Piece {
     const eater = cause === 'devoree' ? stage.arena.fighter(by) : undefined;
     if (!eater) this.stakes.burst(f);
     else if (eater.local) {
-      // Ses tôles rebouchent les trous de celle qui la mange.
-      this.mend(eater, eater.sturdy * 0.25);
       this.gulps.push({ f: eater, site, wait: 0 });
     }
     // Le souffle bouscule ce qui est collé.
@@ -738,8 +765,8 @@ export class Combat implements Piece {
   }
 
   /** Coup d'un tireur : le dos est fragile. Renvoie le multiplicateur. */
-  soft(victim: Machine, from: THREE.Vector3) {
-    return fromBehind(victim, from) ? REAR : 1;
+  soft(victim: Machine, from: THREE.Vector3, by?: Machine) {
+    return fromBehind(victim, from) ? REAR * (1 + (by?.evolution.stats.ambush ?? 0)) : 1;
   }
 
   /** Pour les modules qui veulent savoir qui est à portée de bras. */

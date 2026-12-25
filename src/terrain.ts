@@ -7,6 +7,7 @@ import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type V3 } from '
 import { pick, seeded, wobble, type Rng } from './random';
 import { heightAt } from './relief';
 import { openGround, roadAt } from './roads';
+import { beach } from './ships';
 
 // Le relief, les zones et les routes ont leurs propres fichiers ; on les trouve aussi ici.
 export { PLAY_RADIUS } from './areas';
@@ -153,6 +154,7 @@ export function createTerrain(): Terrain {
   const soil = new Ground();
   group.add(soil.mesh);
   for (const [x, z, r] of STACK_ROCKS) obstacles.push({ x, z, r: r * 1.05, top: heightAt(x, z) + 3 });
+  beach(group, obstacles);
 
   const spot = (x: number, z: number, y = 0): V3 => [x, heightAt(x, z) + y, z];
 
@@ -189,7 +191,7 @@ export function createTerrain(): Terrain {
   }
   const tops: { at: THREE.Vector3; object: THREE.Object3D }[] = [];
   for (let i = 0; i < 5; i++) {
-    const [x, z] = [-300 + i * 110, 225 + Math.sin(i * 1.3) * 26];
+    const [x, z] = [-420 + i * 110, 345 + Math.sin(i * 1.3) * 26];
     if (!openGround(x, z, 5) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 8)) continue;
     const object = stand({ x, z, r: 4.5 }, 3, 32, [wobble(rng) * 0.16, 1.5, wobble(rng) * 0.28], -3, (b) => pylon(b, rng, 40));
     object.updateMatrix();
@@ -240,7 +242,7 @@ export function createTerrain(): Terrain {
       mesh.count = Math.min(count, ++used);
     };
   };
-  const furrow = stamps(1600, '#4a2c16', 0.5, 0, (ink) => {
+  const furrow = stamps(2200, '#4a2c16', 0.5, 0, (ink) => {
     // Des griffes parallèles, qui se raccordent d'une marque à l'autre.
     for (let i = 0; i < 11; i++) {
       ink.fillStyle = `rgba(0,0,0,${i % 3 ? 0.45 : 0.8})`;
@@ -253,7 +255,7 @@ export function createTerrain(): Terrain {
     ink.fillStyle = fade;
     ink.fillRect(0, 0, 128, 128);
   });
-  const print = stamps(900, '#3a2412', 0.4, 1, (ink) => {
+  const print = stamps(1100, '#3a2412', 0.4, 1, (ink) => {
     ink.filter = 'blur(5px)';
     ink.fillStyle = 'rgba(0,0,0,0.85)';
     ink.fillRect(30, 28, 68, 76);

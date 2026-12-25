@@ -5,11 +5,16 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Abilities } from './abilities';
+import { Dial } from './dial';
+import { Adrift } from './adrift';
 import { Arena, COLORS, Fighter, sameBody, spawnOf, type Seat, type Setup } from './arena';
 import type { Building } from './buildings/building';
 import { Buildings } from './buildings/buildings';
 import { Cargo, discard, type Prize } from './cargo';
 import { Chart } from './chart';
+import { Assault } from './boarding';
+import { School } from './school';
 import { Chase, Lens, shaking, type Block, type Scene } from './chase';
 import { Colossus } from './colossus';
 import { hidden } from './combat/body';
@@ -17,7 +22,10 @@ import { Combat } from './combat/combat';
 import type { Target } from './combat/target';
 import type { DriveId } from './drives';
 import { BASES, Evolution, FAMILIES } from './evolution';
-import { pieceName, PIECES, RARITIES } from './pieces';
+import { pieceName, PIECES } from './pieces';
+import { Choice } from './choice';
+import { PATHS } from './paths';
+import { pieceColor } from './voies';
 import { Feeding } from './feeding';
 import { Graze } from './graze';
 import { TRAITS } from './figures';
@@ -25,6 +33,7 @@ import { machinePhoto } from './photos';
 import { Guide } from './guide';
 import { faults, guard } from './guard';
 import { Harpoon } from './harpoon';
+import { Helm } from './helm';
 import { Hoist } from './hoist';
 import { Impact } from './impact';
 import { Hud } from './hud';
@@ -47,20 +56,24 @@ import { Herd } from './herd';
 import { kiln } from './kiln';
 import { Loom } from './loom';
 import { air, OVERLAY, PRE, WIND } from './materials';
+import { mode } from './modes';
 import { Ore } from './ore';
 import { warm } from './warm';
 import { Showcase } from './showcase';
 import { startQuality, type Grade } from './quality';
 import { Particles } from './particles';
 import { seeded } from './random';
-import { onOptions, options } from './settings';
+import { onOptions, options, touch } from './settings';
 import { Pack } from './robots';
-import { SHAPE_COLOR, SHAPES } from './shapes/kinds';
-import { Powers, spaceKey, spending } from './shapes/powers';
+import { SHAPES } from './shapes/kinds';
+import { Powers } from './shapes/powers';
 import { Chunks, scatterAcross } from './sifter';
+import { Rush } from './rush';
+import { Scree } from './scree';
 import { SITE_SCRAP, Sites, type Site } from './sites';
 import './style.css';
 import type { Part, Stage } from './stage';
+import { stoke } from './steam';
 import { Units } from './units/units';
 import { createSky, createTerrain, heightAt, PLAY_RADIUS, type Obstacle } from './terrain';
 import { Wayside } from './wayside';
@@ -125,7 +138,7 @@ let cargo!: Cargo;
 let harpoon!: Harpoon;
 
 // Le titan qui rôde, chargé de pièces à voler. Il ne cherche personne, mais il rend les coups (combat/titan.ts).
-const rival = new Colossus({ seed: 31, team: '#c2401f', name: 'ROUILLE', drive: 'pattes', x: -60, z: 215, yaw: 2.2 });
+const rival = new Colossus({ seed: 31, team: '#c2401f', name: 'ROUILLE', drive: 'pattes', x: -85, z: 325, yaw: 2.2 });
 // Chacun contourne l'autre.
 const there: Obstacle = { x: 0, z: 0, r: 24 };
 rival.village.setLevel(2);
@@ -214,7 +227,8 @@ composer.addPass(film);
 // --- Vues
 /** La caméra suit de trois quarts : on doit voir le tambour travailler. */
 const ASIDE = 0.5;
-type View = 'commander' | 'ground' | 'seat';
+/** `deck` : à l'abordage, dans les yeux du capitaine (src/boarding). */
+type View = 'commander' | 'ground' | 'seat' | 'deck';
 let view: View = 'commander';
 const focus = new THREE.Vector3();
 const watcher = new THREE.Vector3();
@@ -231,7 +245,7 @@ controls.addEventListener('start', () => {
 });
 controls.addEventListener('end', () => {
   dragging = false;
-  settled = controls.getPolarAngle();
+  settled = controls.getPolarAngle() - rush.low;
 });
 // Un simple clic ne compte pas comme un regard : la caméra continue de se ranger derrière.
 controls.addEventListener('change', () => dragging && (turnedAt = clockTime));
@@ -252,8 +266,8 @@ let stood = 1;
 const roomy = () => THREE.MathUtils.clamp(1.2 / camera.aspect, 1, 3);
 /** Ma machine telle que la caméra doit la cadrer : à la renaissance, celle qui arrive. */
 const shape = () => player.coming ?? player.plan;
-/** Recul de la caméra : plus que proportionnel, pour qu'un monstre tienne entier sous l'horizon. */
-const standoff = () => roomy() * shape().view * [1.02, 1.2, 1.45][shape().size - 1];
+/** Recul de la caméra : proportionnel, l'angle s'ouvre avec la taille (rush.ts). De loin, un monstre n'avance plus ; de près, le sol défile. */
+const standoff = () => roomy() * shape().view * [1, 0.98, 1.02][shape().size - 1];
 
 function setView(next: View) {
   const before = view;
@@ -262,7 +276,8 @@ function setView(next: View) {
   gaze = choosing || next === 'ground' ? 0 : shape().view * 0.2;
   centre(focus, true);
   controls.enabled = next === 'commander';
-  camera.fov = choosing ? 42 : next === 'commander' ? 47 : next === 'seat' ? SIGHT : 58;
+  camera.fov = choosing ? 42 : next === 'commander' ? 47 + rush.wide : next === 'seat' ? SIGHT : next === 'deck' ? 74 : 58;
+  camera.near = next === 'deck' ? 0.07 : 0.4;
   measure();
   framed = place();
   frame();
@@ -284,8 +299,8 @@ function setView(next: View) {
     watcher.set(player.position.x + Math.sin(a) * away, 0, player.position.z + Math.cos(a) * away);
     watcher.y = heightAt(watcher.x, watcher.z) + 1.8;
   }
-  // Monter au siège ou en descendre, c'est un mouvement, pas une coupe.
-  if (before !== next && (before === 'seat' || next === 'seat') && !choosing) lens.glide(camera, 0.45);
+  // Monter au poste de tir ou en descendre, sortir sur le pont : c'est un mouvement, pas une coupe.
+  if (before !== next && [before, next].some((v) => v === 'seat' || v === 'deck') && !choosing) lens.glide(camera, before === 'deck' || next === 'deck' ? 0.45 : CLIMB);
   else lens.still();
   document.querySelector('#view')!.textContent = next === 'commander' ? 'Vue au sol' : 'Vue de la machine';
 }
@@ -295,7 +310,7 @@ function land(height = 1) {
   rig.arrive(height);
 }
 
-// --- Le siège du harponneur : on vise, on tire, et la machine continue sans pilote.
+// --- Le poste de tir : on vise, on tire, et la machine continue sans pilote (adrift.ts).
 const SIGHT = 60;
 /** Au plus bas que la tête se penche. */
 const LOW = -0.95;
@@ -303,6 +318,8 @@ const LOW = -0.95;
 const look = { yaw: 0, pitch: 0.1 };
 /** Ce que faisait la machine quand on a lâché le volant. */
 let rolling = 0;
+/** Elle roulait quand on a ouvert ses cartes : elle continue. */
+let gait = 0;
 /** Un géant l'attendait : elle reprendra sa route quand on se lèvera. */
 let bound = false;
 /** Le doigt sur la détente. */
@@ -325,6 +342,22 @@ function foremost() {
 }
 const locked = () => document.pointerLockElement === renderer.domElement;
 
+/** Secondes pour monter au poste, ou en redescendre. Un clic coupe court. */
+const CLIMB = 0.8;
+const adrift = new Adrift();
+const helm = new Helm(document.querySelector('#seat')!);
+/** Celui qu'on combat, vu du volant abandonné : le même que visent les tourelles. */
+const quarrel = { position: new THREE.Vector3(), name: '', girth: 0 };
+function unmanned(dt: number) {
+  const foe = combat.firing.get(arena.me) ?? (heated > 0 && brawler?.alive ? brawler : null);
+  if (foe && !hidden(foe)) {
+    quarrel.position.copy(foe.machine.position);
+    [quarrel.name, quarrel.girth] = [foe.name, foe.machine.plan.handling.girth];
+  }
+  adrift.steer(dt, player, foe && !hidden(foe) ? quarrel : null, rolling > 0, combat.turrets.range(player) * 0.6, Math.min(PLAY_RADIUS * 0.9, match.radius - 30));
+  mode.line('poste', adrift.doing);
+}
+
 function sit() {
   if (choosing || !arena.me.alive || player.busy || view === 'seat') return;
   rolling = player.speed > 1 ? 1 : 0;
@@ -346,8 +379,8 @@ function sit() {
   setView('seat');
   document.body.classList.add('seated');
   document.querySelector<HTMLElement>('#seat')!.hidden = false;
-  document.querySelector('#harpoon')!.firstChild!.textContent = 'Quitter le siège ';
-  hud.note(rolling ? 'Ta machine continue tout droit sans toi' : 'Vise une machine', 3);
+  adrift.begin(player);
+  mode.say('poste', 'Au poste de tir', 'Ta machine continue toute seule', { key: 'F', text: 'Reprendre le volant', go: toggleSeat });
   // Refusé sur mobile ou dans certains navigateurs : on vise alors en glissant.
   (renderer.domElement.requestPointerLock() as Promise<void> | undefined)?.catch(() => {});
 }
@@ -356,14 +389,14 @@ function stand() {
   pulling = combat.gunner.firing = false;
   edge.x = edge.y = 0;
   harpoon.drop();
-  player.manual = null;
+  player.manual = player.destination = null;
+  mode.clear('poste');
   if (bound && goal) headTo(goal);
   bound = false;
   aimed = null;
   if (locked()) document.exitPointerLock();
   document.body.classList.remove('seated', 'locked');
   document.querySelector<HTMLElement>('#seat')!.hidden = true;
-  document.querySelector('#harpoon')!.firstChild!.textContent = 'Harponneur ';
 }
 function toggleSeat() {
   if (view !== 'seat') return sit();
@@ -409,6 +442,7 @@ document.addEventListener('mousemove', (e) => view === 'seat' && locked() && tur
 // Deux outils, deux boutons, même tenus ensemble : seuls les évènements « mouse » les distinguent.
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (view !== 'seat') return;
+  lens.hurry();
   if (e.button === 0) combat.gunner.firing = true;
   if (e.button === 2) trigger();
 });
@@ -543,7 +577,7 @@ function chase(dt: number) {
   if (d < near + 12) {
     hunting = false;
     player.destination = null;
-    hud.note('À portée. Touche F : prends le siège', 5);
+    hud.note(touch() ? 'À portée. Touche Poste de tir pour le harponner' : 'À portée. Touche F : monte au poste de tir', 5);
     return;
   }
   player.destination = new THREE.Vector3(rival.position.x + (dx / d) * near, 0, rival.position.z + (dz / d) * near);
@@ -555,7 +589,7 @@ let stalked: Fighter | null = null;
 let course: THREE.Vector3 | null = null;
 let steered = 0;
 function board(dt: number) {
-  const foe = units.raiding(arena.me);
+  const foe = assault.session.hunting(arena.me);
   if (foe !== stalked) [stalked, course, steered] = [foe, foe && new THREE.Vector3(), 0];
   else if (course && steered > 0 && (player.manual || (player.destination && player.destination !== course))) course = null;
   if (!foe || !course || player.manual || view === 'seat' || bots.auto || (steered -= dt) > 0) return;
@@ -574,7 +608,7 @@ const at = new THREE.Vector3();
 let gust = 0;
 let storm = 0.12;
 
-// --- Clavier. On lit la position des touches : ZQSD en français, WASD ailleurs.
+// --- Clavier. On lit la position des touches : WASD en Suisse, ZQSD en France.
 const held = new Set<string>();
 const DRIVING = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
 addEventListener('keydown', (e) => {
@@ -587,7 +621,11 @@ addEventListener('keydown', (e) => {
       if (!e.repeat) trigger();
     }
     const card = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
-    if (card && !e.repeat) pick(Number(card[1]) - 1);
+    if (card && !e.repeat && choice.takes) pick(Number(card[1]) - 1);
+    if (DRIVING.includes(e.code) && !e.repeat) {
+      e.preventDefault();
+      mode.flash('Personne au volant. [F] pour conduire');
+    }
     return;
   }
   // Espace sur un bouton garde son rôle normal.
@@ -598,8 +636,8 @@ addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   const digit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
-  if (digit) pick(Number(digit[1]) - 1);
-  if (e.code === 'KeyE' && !combat.armour.devour(arena.me)) grabNearest();
+  if (digit && choice.takes) pick(Number(digit[1]) - 1);
+  if (e.code === 'KeyE') grabNearest();
   if (e.code === 'KeyQ') ready();
   if (e.code === 'KeyV') setView(view === 'commander' ? 'ground' : 'commander');
 });
@@ -609,12 +647,13 @@ addEventListener('keyup', (e) => {
   if (e.code === 'KeyQ') loose();
 });
 addEventListener('blur', () => (held.clear(), loose()));
-/** La bordée : on tient pour viser, on lâche pour tirer. */
+/** La salve : on tient pour viser, on lâche pour tirer. Si rien ne part, on dit pourquoi. */
 function ready() {
-  if (!combat.salvo.hold(arena.me) && combat.salvo.mine.shown) hud.note('La pression monte encore', 1.2);
+  if (combat.salvo.hold(arena.me) || !arena.me.alive) return;
+  hud.note(!combat.salvo.mine.shown ? 'Salve : personne à portée' : combat.harmless(arena.me.id) ? 'Tu es à l’abri : tu ne peux toucher personne' : 'Ta salve se charge encore', 1.4);
 }
 const loose = () => void combat.salvo.release(arena.me);
-for (const [id, down, up] of [['#salvo', ready, loose], ['#devour', () => combat.armour.devour(arena.me), () => {}]] as const) {
+for (const [id, down, up] of [['#salvo', ready, loose]] as const) {
   const button = document.querySelector<HTMLElement>(id)!;
   button.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -623,7 +662,7 @@ for (const [id, down, up] of [['#salvo', ready, loose], ['#devour', () => combat
   });
   for (const end of ['pointerup', 'pointercancel']) button.addEventListener(end, up);
 }
-function readKeys() {
+function readKeys(dt: number) {
   if (!arena.me.alive) {
     player.manual = { go: 0, turn: 0 };
     player.boost = false;
@@ -636,8 +675,7 @@ function readKeys() {
   if (bots.auto) return;
   if (view === 'seat') {
     // Plus personne au volant.
-    player.manual = { go: rolling, turn: 0 };
-    player.boost = false;
+    unmanned(dt);
     return;
   }
   const on = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
@@ -648,7 +686,10 @@ function readKeys() {
     wanted = null;
     cruising = hunting = false;
   }
+  // On lit ses cartes : la machine garde son cap toute seule.
+  else if (choice.busy && !player.destination && gait && !held.size) player.manual = { go: gait, turn: 0 };
   else if (player.manual) player.manual = null;
+  if (!choice.busy || go < 0) gait = go < 0 ? 0 : player.speed > 1 ? 1 : 0;
   player.boost = held.has('Space');
 }
 
@@ -665,7 +706,7 @@ let pressed: { x: number; y: number } | null = null;
 /** Doigts posés : à deux, on zoome, on ne donne pas d'ordre. */
 const touching = new Set<number>();
 /** Au sol, un clic est un ordre : il faut une machine en vie, dans une partie en cours. */
-const commands = () => !choosing && view !== 'seat' && arena.me.alive && !match.result;
+const commands = () => !choosing && view !== 'seat' && view !== 'deck' && arena.me.alive && !match.result;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   touching.add(e.pointerId);
   pressed = e.button === 0 && touching.size === 1 && commands() ? { x: e.clientX, y: e.clientY } : null;
@@ -961,7 +1002,9 @@ function attend(f: Fighter) {
   const { machine: m, feeding: food } = f;
   m.obstacles = around(f);
   m.ahead = (root) => loom.prepare(root);
+  crewed(m);
   m.onBody = () => {
+    crewed(m);
     food.rebase(m);
     m.obstacles = around(f);
   };
@@ -983,6 +1026,30 @@ function attend(f: Fighter) {
     if (!site.heart) return;
     m.evolution.heart(site.family);
     if (!landmarks.list.some((l) => !l.taken && l.size <= m.evolution.size)) m.evolution.outgrow();
+  };
+}
+/** Les gens du bord : vapeur qui fuit, coups de marteau, soudure. Assez près pour qu'on les voie. */
+function crewed({ crew, plan }: Machine) {
+  const out = new THREE.Vector3(), way = new THREE.Vector3();
+  const seen = (p: THREE.Vector3, far: number) => {
+    if (!crew.group.visible) return false;
+    out.copy(p).applyMatrix4(crew.group.matrixWorld);
+    return camera.position.distanceToSquared(out) < far * far;
+  };
+  const u = plan.u ** 0.6;
+  crew.onKnock = (p) => {
+    if (seen(p, 70 * u)) particles.spark(out, 5, '#ffb35c', 2.6 * u);
+  };
+  crew.onWeld = (p) => {
+    if (!seen(p, 90 * u)) return;
+    particles.spark(out, 3, '#a9d4ff', 3);
+    particles.emit(out, [0, 0.3, 0], { color: '#cfe6ff', power: 4, size: 0.16 * u, heat: 1, life: 0.1 });
+  };
+  crew.onSteam = (p, n, dark, size) => {
+    if (!seen(p, 75 * u)) return;
+    way.copy(n).transformDirection(crew.group.matrixWorld);
+    const v = (dark ? 0.35 : 2.3) * size, r = () => (Math.random() - 0.5) * size * 0.5;
+    particles.emit(out, [way.x * v + r(), way.y * v + (dark ? 0.8 : 0.25) * size + r() * 0.4, way.z * v + r()], dark ? { color: '#2b2724', size: 0.09 * size, grow: 0.42 * size, opacity: 0.34, life: 0.8 + Math.random() * 0.7 } : { color: '#e6e1d6', size: 0.06 * size, grow: 0.62 * size, opacity: 0.4, life: 0.35 + Math.random() * 0.35 });
   };
 }
 /** Ce que cette machine doit contourner : les ruines qu'elle ne renverse pas, et tout ce qui roule. */
@@ -1008,6 +1075,10 @@ const stage: Stage = {
 };
 /** Les modules de jeu, dans l'ordre où ils avancent. */
 const parts: Part[] = [];
+/** La pleine vapeur : les chaudières écoutent les coups, rush.ts montre la vitesse, scree.ts sème ce qui défile. */
+stoke(arena);
+const rush = new Rush(stage);
+parts.push(rush, new Scree(stage));
 const combat = new Combat(stage, {
   titan: rival,
   get prizes() { return cargo; },
@@ -1020,12 +1091,21 @@ parts.push(combat);
 const units = new Units(stage);
 units.link(combat);
 parts.push(units);
+/** Grappins, passerelles, et la mêlée vue par les yeux du capitaine. */
+const assault = new Assault(combat, units, renderer.domElement);
+assault.session.auto = () => bots.auto;
+parts.push(assault);
 /** Ce que les coups font aux caisses et au regard. */
 const impact = new Impact(stage, lens, rival.body);
 parts.push(impact);
 /** La grue de bord : elle monte les pièces que je choisis. */
 const hoist = new Hoist(stage, lens);
 parts.push(hoist);
+/** La barre de commandes : ce que ma machine sait faire, avec quelle touche. */
+const abilities = new Abilities(stage, combat, units, {
+  get titan() { return cargo.prizes.length ? rival.position.distanceTo(player.position) : Infinity; },
+});
+parts.push(abilities, new Dial(stage));
 /** Les bâtiments morts : on les ronge, ils tombent en morceaux, parfois sur toi. */
 const buildings = new Buildings(stage, combat);
 buildings.onQuarry = (f) => (f.machine.obstacles = around(f));
@@ -1092,10 +1172,25 @@ const guide = new Guide(stage, {
   get titan() { return cargo.prizes.length ? rival.position.distanceTo(player.position) : Infinity; },
 });
 parts.push(guide);
+/** Le tuto, à la Casse. */
+const school = new School(stage, combat, units, assault, {
+  get seated() { return view === 'seat'; },
+  play: () => {
+    begin(table.setup(Math.floor(Math.random() * 1e9), player.plan.base));
+    land(1.3);
+  },
+  home: () => choose(true),
+  learned: () => guide.graduate(),
+});
+combat.truce = school.truce;
+parts.push(school);
 /** Le son écoute tout le reste : il passe en dernier. */
 const sound = new Sound(combat, units, buildings, match);
 parts.push(sound);
+assault.sound = (id, options) => sound.shot(id, options);
 hoist.onSound = (name, at, rate) => sound.play(name, at, rate);
+// Ma salve a touché : un coup de masse sur ma propre tôle, pour l'entendre même de loin.
+combat.board.onSalvo = () => sound.play('massif', player.position, 1.35);
 match.onReplay = (seed) => {
   begin({ ...arena.setup, seed });
   land(1.3);
@@ -1112,19 +1207,22 @@ combat.stakes.leader = () => match.leader;
 Object.assign(means, {
   price: (f, kind) => units.price(f, kind),
   buy: (f, kind) => units.buy(f, kind),
-  board: (f, target) => units.board(f, target),
-  retreat: (f) => units.retreat(f),
+  board: (f, target) => !assault.session.order(f, target),
+  retreat: (f) => assault.session.drop(f),
   aboard: (f) => units.aboard(f).total,
   raiders: (f) => units.raiders(f).length,
   harpoon: (f, target) => combat.grapple(f, target),
   salvo: (f, hold) => combat.salvo.order(f, hold),
   split: (f) => combat.armour.open(f) > 0,
-  devour: (f) => combat.armour.devour(f),
+  kneeling: (f) => combat.kneeling(f),
+  moored: (f) => !!assault.session.of(f),
+  hooked: (f) => !!assault.session.against(f),
+  brawn: (f) => assault.session.force(f),
   fighting: (f) => combat.firing.has(f),
   attackers: (f) => [...combat.firing].filter(([, prey]) => prey === f).map(([o]) => o),
   shells: () => combat.shells.threats,
   feast: (f, s) => combat.feast(f, s),
-  sheltered: (f) => combat.of(f).safe > 0,
+  sheltered: (f) => combat.of(f).safe > 0 || assault.session.spared(f),
   lame: (f) => combat.jammed(f, 'train'),
   titan: () => (cargo.prizes.length ? rival.body.position : null),
   detour,
@@ -1235,7 +1333,7 @@ function connect() {
       landmarks.empty(site.heart);
       player.evolution.heart(site.family);
       if (!landmarks.list.some((l) => !l.taken && l.size <= player.evolution.size)) player.evolution.outgrow();
-      hud.note(landmarks.left ? `Cœur arraché : ${site.heart.name}` : 'Le désert est vidé. Il est à toi.', 5);
+      hud.note(landmarks.left || arena.setup.school ? `Cœur arraché : ${site.heart.name}` : 'Le désert est vidé. Il est à toi.', 5);
     }
     impact.gulp(player, site, true);
     if (site.heart) lens.punch(5);
@@ -1280,7 +1378,7 @@ function fight() {
     }[why], 3.5, '#ff6a4a');
   };
   harpoon.onTear = (prize, p, target) => {
-    hud.note(`Arraché : ${PIECES[prize.id].name} !`, 3, RARITIES[PIECES[prize.id].rarity].color);
+    hud.note(`Arraché : ${PIECES[prize.id].name} !`, 3, pieceColor(prize.id));
     if (target.who) return combat.cables.tore(prize, p, target, arena.me);
     arena.claim(combat.titan.key(prize.id), arena.me.id);
     lens.punch(5);
@@ -1303,11 +1401,11 @@ function fight() {
       player.equip();
       outfit();
       if (!target.who) showOff(arena.me);
-      hud.note(`${pieceName(prize.id, evolution.base)} : ${big} ${what}`, 5, RARITIES[rarity].color);
+      hud.note(`${pieceName(prize.id, evolution.base)} : ${big} ${what}`, 5, pieceColor(prize.id));
     } else {
       const worth = { commun: 30, rare: 60, epique: 120, legendaire: 300 }[rarity];
       if (!target.who) evolution.gain(worth);
-      hud.pop(`+${worth}`, RARITIES[rarity].color);
+      hud.pop(`+${worth}`, pieceColor(prize.id));
     }
     if (target.who) return;
     const left = cargo.prizes.length;
@@ -1464,11 +1562,12 @@ function pick(index: number) {
   const offer = evolution.choose(index);
   if (!offer) return;
   hud.taken(index);
+  choice.took();
   if (offer.kind === 'piece') {
     const name = pieceName(offer.id, evolution.base);
     const { rarity, big, what } = PIECES[offer.id];
     // La plaque tombe avec la pièce, au moment du choc.
-    hoist.expect(player, offer.id, { title: big, line: `${what}. ${name}`, color: RARITIES[rarity].color, grand: rarity === 'legendaire' });
+    hoist.expect(player, offer.id, { title: big, line: `${what}. ${name}`, color: pieceColor(offer.id), grand: rarity === 'legendaire' });
     player.equip();
     outfit();
     showOff(arena.me);
@@ -1479,12 +1578,24 @@ function pick(index: number) {
   player.crew.onWeld = weld;
   outfit();
   showOff(arena.me);
-  if (offer.kind === 'shape') hoist.forge(player, { title: SHAPES[offer.id].name, line: `${SHAPES[offer.id].big} ${SHAPES[offer.id].what}`, color: SHAPE_COLOR, grand: true });
+  if (offer.kind === 'shape') hoist.forge(player, { title: SHAPES[offer.id].name, line: `${SHAPES[offer.id].big} ${SHAPES[offer.id].what}`, color: PATHS[SHAPES[offer.id].path].color, grand: true });
   else hoist.forge(player, { title: `Taille ${evolution.size}`, line: BASES[evolution.base].forms[offer.form].name, color: '#f2a03d', grand: true });
   impact.changed(arena.me);
   shake = Math.max(shake, 0.45);
 }
 hud.onPick = pick;
+/** Quand choisir : la plaque du bas, le temps qui ralentit, et « Ma machine ». */
+const choice = new Choice(hud, {
+  get me() { return arena.me; },
+  get online() { return online.playing || !!arena.wire; },
+  get away() { return choosing || mapScreen.open || !!match.result || menu.shown; },
+  get seated() { return view === 'seat'; },
+  get fought() { return heated > 0; },
+  get hooked() { return [...combat.cables.live.values()].some((c) => c.who === arena.me.id && c.phase === 'hooked'); },
+  cue: (id) => void (id === 'palier' ? sound.shot('choix', { v: 3 }) : sound.shot('papier', { rate: id === 'ouvre' ? 1 : 0.86, gain: 0.7 })),
+});
+parts.push(choice);
+arena.on('hurt', ({ who, by, amount }) => who === arena.me.id && by !== who && choice.hurt(amount / arena.me.sturdy));
 /** Les cartes vivantes : la pièce proposée, posée sur ma vraie machine. */
 const showcase = new Showcase(renderer, loom, scene.environment, () => player);
 hud.onDeal = (offers, cards) => showcase.deal(quality.grade.plain ? [] : offers, cards);
@@ -1694,13 +1805,24 @@ document.querySelector('#go')!.addEventListener('click', () => {
   choose(false);
   land(1.3);
 });
+document.querySelector('#learn')!.addEventListener('click', () => {
+  const { base } = player.plan;
+  begin({ seed: 20, me: 0, school: true, seats: [
+    { id: 0, name: 'Toi', color: COLORS[0], base, bot: false, local: true },
+    { id: 1, name: 'Vieux Clou', color: COLORS[1], base: 'chenilles', bot: true, local: true },
+    { id: 2, name: 'La Mâchoire', color: COLORS[2], base: 'chenilles', bot: true, local: true },
+  ] });
+  choose(false);
+  land(1.3);
+});
+document.querySelector('#learn')!.classList.toggle('fresh', !School.known);
 /** La pause, les options, et tout ce qui fait quitter la partie. */
 const menu = new Menu({
   get home() { return choosing; },
   get online() { return !!arena.wire; },
-  get busy() { return mapScreen.open || view === 'seat' || !!match.result; },
-  release: () => held.clear(),
-  relearn: () => guide.forget(),
+  get busy() { return choice.busy || mapScreen.open || view === 'seat' || !!match.result; },
+  release: () => (held.clear(), choice.list(document.querySelector('#menu-pieces')!)),
+  relearn: () => (guide.forget(), choice.forget(), units.trades.forget()),
 });
 // Les boutons d'essai, rangés dans la pause, ne se montrent qu'à celui qui teste : en développement, ou avec ?test dans l'adresse.
 document.querySelector<HTMLElement>('#trials')!.hidden = !import.meta.env.DEV && !new URLSearchParams(location.search).has('test');
@@ -1709,6 +1831,8 @@ document.querySelector<HTMLElement>('#restart')!.addEventListener('click', (e) =
   menu.close();
   choose(true);
 });
+// Le tableau de ma machine est en bas de la pause : on y descend.
+document.querySelector('#see')!.addEventListener('click', () => document.querySelector('#menu-pieces')!.scrollIntoView({ block: 'start' }));
 document.querySelector('#storm')!.addEventListener('click', () => (gust = gust > 0 ? 0 : 1));
 document.querySelector('#view')!.addEventListener('click', () => setView(view === 'commander' ? 'ground' : 'commander'));
 document.querySelector('#next')!.addEventListener('click', () => {
@@ -1957,6 +2081,11 @@ let flank = 1;
 /** Où est l'adversaire qu'on garde dans l'image, et combien il attire le regard. */
 const duel = new THREE.Vector3();
 let drawn = 0;
+/** Recul en combat : lancée, une grosse machine se filme de près ; à deux, il faut la place des deux. */
+const duelling = (apart: number) => {
+  const i = player.plan.size - 1;
+  return THREE.MathUtils.clamp((apart * 0.62 + player.plan.view * 0.25) / Math.max(1, rig.boom.position.distanceTo(controls.target) * 0.72 * [1, 1.22, 1.42][i]), 1, 1.35) * [1.08, 1.32, 1.4][i];
+};
 let close = 1;
 let lift = 0;
 /** Range la caméra derrière la machine quand on roule, de côté quand on se bat, et lui fait éviter tout le reste. */
@@ -2009,7 +2138,7 @@ function follow(dt: number) {
     if (Math.abs(side) > 0.4) flank = side < 0 ? -1 : 1;
     rig.align(to + flank * 0.95, 1.12, 1, dt);
   } else if (shown) rig.align(player.yaw + Math.PI - shown.side, 1.16, 1.5, dt);
-  else if (Math.abs(player.speed) > 1.5) rig.align(player.yaw + Math.PI + ASIDE, settled, player.manual ? 1.4 : 0.7, dt);
+  else if (Math.abs(player.speed) > 1.5) rig.align(player.yaw + Math.PI + ASIDE, Math.min(1.5, settled + rush.low), player.manual ? 1.4 : 0.7, dt);
   else rig.align(null, null, 1.5, dt);
   rig.close(target);
   controls.update(dt);
@@ -2023,7 +2152,7 @@ function follow(dt: number) {
   close += ((shown?.close ?? 1) - close) * (1 - Math.exp(-(shown ? 3.2 : 1.6) * dt));
   const apart = foe ? foe.distanceTo(player.position) : 0;
   // Un saut se regarde de plus loin, avec l'endroit où l'on retombe ; un combat, avec les deux machines entières.
-  scenery.wide = (1 + Math.min(0.3, (Math.max(0, player.air) / player.plan.view) * 0.6)) * (foe ? THREE.MathUtils.clamp((apart * 0.62 + player.plan.view * 0.25) / Math.max(1, orbit.radius * 0.72), 1, 1.35) : 1) * (arena.me.alive || star ? 1 : 1.12) * close;
+  scenery.wide = (1 + Math.min(0.3, (Math.max(0, player.air) / player.plan.view) * 0.6)) * (foe ? duelling(apart) : 1) * (arena.me.alive || star ? 1 : 1.12) * close * rush.back;
   if (choosing) {
     camera.position.copy(rig.boom.position);
     // Une dune passe devant : on monte juste assez pour voir par-dessus.
@@ -2058,7 +2187,7 @@ function step(dt: number) {
   if (!choosing) time = arena.wire ? arena.wire.now : time + dt;
   clockTime += dt;
   gust = Math.max(0, gust - dt / 26);
-  const blow = time === 0 ? 0.12 : Math.max(stormAt(time) * (match.staged ? 1 - match.now.gathered : 1), Math.min(1, gust * 1.6));
+  const blow = time === 0 || arena.setup.school ? 0.12 : Math.max(stormAt(time) * (match.staged ? 1 - match.now.gathered : 1), Math.min(1, gust * 1.6));
   storm += (blow - storm) * Math.min(1, dt * 0.9);
   // Dans le mur, c'est ma vue qui se bouche, pas la météo des autres.
   applyWeather(clockTime, Math.max(storm, match.squall));
@@ -2066,7 +2195,7 @@ function step(dt: number) {
   [there.x, there.z] = [rival.position.x, rival.position.z];
   for (const f of arena.fighters) f.settle();
   kiln.tick(dt);
-  readKeys();
+  readKeys(dt);
   player.gale = Math.max(0, (storm - 0.2) / 0.8);
   // Une erreur dans un module ne doit figer ni l'image, ni les autres joueurs (guard.ts).
   guard('ma machine', () => player.update(dt, feeding.grinding));
@@ -2082,14 +2211,14 @@ function step(dt: number) {
   if (!choosing && arena.me.alive) guard('récolte', () => forage(dt));
   ore.update();
   guard('géants', () => landmarks.update(dt));
-  guard('écran', () => hud.update(dt, player.evolution, player.breath, spaceKey(player), spending(player)));
+  guard('écran', () => hud.update(dt, player.evolution));
   if (arena.me.alive) guard('fumées', () => exhale(dt));
   particles.update(dt);
   const { u } = player.plan;
   glow += ((feeding.grinding ? 0.8 : 0) - glow) * Math.min(1, dt * 6);
   furnace.intensity = (14 + Math.sin(clockTime * 17) * 2 + Math.sin(clockTime * 41) * 2) * u * u * (1 + glow);
 
-  marker.visible = player.destination !== null;
+  marker.visible = player.destination !== null && view !== 'seat';
   // Un ordre donné à la souris : l'anneau se referme dessus d'un coup.
   if (player.destination !== ordered) {
     ordered = player.destination;
@@ -2098,7 +2227,15 @@ function step(dt: number) {
   marker.scale.setScalar(player.plan.handling.girth * (0.45 + Math.sin(clockTime * 5) * 0.06 + 1.1 * Math.exp((orderedAt - clockTime) * 9)));
 
   if (!choosing && view === 'commander') gaze += (shape().view * 0.2 - gaze) * Math.min(1, dt);
-  if (view === 'commander') follow(dt);
+  if (assault.on !== (view === 'deck')) setView(assault.on ? 'deck' : 'commander');
+  if (view === 'deck') assault.see(camera, dt);
+  if (view === 'commander') {
+    follow(dt);
+    if (!choosing && Math.abs(camera.fov - 47 - rush.wide) > 0.02) {
+      camera.fov = 47 + rush.wide;
+      camera.updateProjectionMatrix();
+    }
+  }
   else if (view === 'ground') {
     centre(focus);
     // Le passant recule quand la machine s'éloigne trop.
@@ -2124,7 +2261,7 @@ scene.matrixWorldAutoUpdate = false;
 function draw() {
   renderer.info.reset();
   film.uniforms.time.value = time;
-  lens.on(camera, view === 'seat' ? 8 : camera.position.distanceTo(controls.target));
+  lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
   terrain.look(camera);
   // Les places de tout le monde, une fois pour toutes les passes.
   scene.updateMatrixWorld();
@@ -2159,29 +2296,32 @@ renderer.setAnimationLoop((now) => {
   sound.hold(menu.paused);
   // Le temps passe aussi en pause : sinon tout sauterait d'un coup en reprenant.
   const gone = Math.max(0, clock.getDelta());
-  if (!menu.paused) guard('pas de jeu', () => heart.frame(online.playing ? gone : impact.drag(gone)));
+  if (!menu.paused) guard('pas de jeu', () => heart.frame(online.playing ? gone : impact.drag(gone) * choice.pace));
   draw();
   if (!choosing) {
     const { clientWidth, clientHeight } = renderer.domElement;
     const { stats } = player.evolution;
+    assault.show(camera);
+    if (view === 'deck') return;
     names.show(clientWidth, clientHeight);
     if (view === 'seat') {
       hud.seat(combat.gunner.shown(preys), harpoon, aimed, tooFar, (p) => player.evolution.pieces.has(p.id), camera, clientWidth, clientHeight);
+      helm.update(arena.me, look.yaw, arena.fighters);
       return;
     }
     hud.aim(goal, player.position, player.pace, landmarks.list.filter((l) => !l.taken && !l.asleep).length);
-    hud.marks(landmarks.list, goal, player.position, camera, stats.radar > 1000 ? 2000 : 1100 - 960 * storm, stats.bite, clientWidth, clientHeight);
+    hud.marks(landmarks.list, goal, player.position, camera, stats.radar > 1000 ? 2700 : 1400 - 1240 * storm, stats.bite, clientWidth, clientHeight);
     const away = Math.hypot(rival.position.x - player.position.x, rival.position.z - player.position.z);
     if (away < 200 && !spotted && heated <= 0 && cargo.prizes.length) {
       spotted = true;
       hud.note('Le Titan porte des pièces à voler. Il se défend : approche-toi sur le côté', 6);
     }
-    if (away < 700 - 520 * storm || hunting) hud.mark(at.copy(rival.body.position).setY(rival.body.position.y + 32), cargo.prizes.length, away, hunting, camera, clientWidth, clientHeight);
+    if (away < 850 - 640 * storm || hunting) hud.mark(at.copy(rival.body.position).setY(rival.body.position.y + 32), cargo.prizes.length, away, hunting, camera, clientWidth, clientHeight);
     else hud.mark(at, 0, 0, false, camera, clientWidth, clientHeight);
     // En pleine tempête, seul un bon radar voit encore loin.
     hud.track(sites.list, player.position, camera, stats.radar * (stats.radar > 1000 ? 1 : 1 - storm * 0.35), stats.bite, (s) => feeding.judge(player, s) === 'ok', clientWidth, clientHeight);
   }
 });
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 

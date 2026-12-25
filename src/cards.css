@@ -1,23 +1,20 @@
 /*
- * Les cartes : une plaque de fonte cerclée d'acier, une fenêtre sur la forge où la pièce attend,
- * et la gravure de ta machine derrière. L'acier dit la rareté : gris, bleui, violet au recuit, puis l'or en fusion.
+ * Les cartes : une plaque de fonte, une fenêtre sur la forge où la pièce attend, et une bande d'émail.
+ * La bande dit la voie, donc où l'on va. Le fer est le même pour toutes ; seule une légendaire garde l'or en fusion.
  */
-#offers h2 { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 18px; margin: 0; font-weight: 400; }
+#offers h2 { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 0; font-weight: 400; }
 #offers h2 .enseigne { font-size: 25px; line-height: 1; }
-.odds { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 4px 10px 5px; border: 1px solid var(--rim); background: var(--tole); color: var(--ink); font-size: 13px; }
-.odds i { font-style: normal; }
-.odds i::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: var(--rarity); box-shadow: 0 0 0 1px #000; }
+#offers h2 .aside { padding: 5px 12px; background: var(--pane); color: var(--ink); font-size: 15px; line-height: 1.3; }
 
 .card {
+  --voie: #a89c88;
   --frame: url('./assets/ui/commun.svg');
-  --heat: 24%;
   position: relative;
-  display: grid;
-  align-content: start;
-  gap: 0;
+  display: flex;
+  flex-direction: column;
   padding: 0;
-  border: 18px solid transparent;
-  border-image: var(--frame) 25% fill / 22px;
+  border: 16px solid transparent;
+  border-image: var(--frame) 25% fill / 20px;
   background: none;
   box-shadow: none;
   color: var(--ink);
@@ -25,79 +22,198 @@
   filter: drop-shadow(0 5px 8px #000a);
   transition: translate 0.14s ease-out, filter 0.14s;
 }
-.card.rare { --frame: url('./assets/ui/rare.svg'); --heat: 48%; }
-.card.epique { --frame: url('./assets/ui/epique.svg'); --heat: 58%; }
-.card.legendaire { --frame: url('./assets/ui/legendaire.svg'); --heat: 92%; }
-.card.form { --frame: url('./assets/ui/laiton.svg'); --heat: 62%; }
+.card.legendaire { --frame: url('./assets/ui/legendaire.svg'); }
 @supports (-moz-appearance: none) {
   .card { --frame: url('./assets/ui/commun.webp'); }
-  .card.rare { --frame: url('./assets/ui/rare.webp'); }
-  .card.epique { --frame: url('./assets/ui/epique.webp'); }
   .card.legendaire { --frame: url('./assets/ui/legendaire.webp'); }
-  .card.form { --frame: url('./assets/ui/laiton.webp'); }
 }
-.card:hover:not(:disabled) { background: none; translate: 0 -6px; filter: drop-shadow(0 8px 10px #000a) brightness(1.13); }
+.card:hover:not(:disabled) { background: none; translate: 0 -5px; filter: drop-shadow(0 8px 10px #000a) brightness(1.1); }
 .card:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 1px; }
+
+/* La bande d'émail : numéro, emblème, voie. Écaillée au bord, comme une plaque de rue. */
+.card > small { display: flex; align-items: center; gap: 8px; margin: -9px -9px 0; padding: 5px 9px 5px 7px; background: var(--grain), linear-gradient(color-mix(in srgb, var(--voie) 88%, #fff), var(--voie) 30%, color-mix(in srgb, var(--voie) 72%, #000)); box-shadow: inset 0 0 0 1px #0007, 0 1px 0 #000; color: #140d07; font-size: 14px; line-height: 1; }
+.card > small b { overflow: hidden; font-family: var(--plaque); font-size: 23px; font-weight: 400; letter-spacing: 0.04em; text-overflow: ellipsis; white-space: nowrap; }
+.card > small kbd { --k: 25px; margin: 0 0 var(--lip); border-color: #120d09; }
+.card > small .kind { margin-left: auto; padding: 2px 6px; background: #120d09cc; color: #f0dfbe; font-size: 12px; font-style: normal; white-space: nowrap; }
+.emblem { flex: none; width: 24px; height: 24px; }
+
 /* La fenêtre : la lueur monte du bas, comme d'un four. */
-.view { position: relative; display: block; order: -2; height: 156px; margin: -9px -9px 0; overflow: hidden; background: radial-gradient(ellipse 76% 92% at 50% 76%, color-mix(in srgb, var(--rarity) var(--heat), #1a120c), #0f0b08 88%); box-shadow: inset 0 0 0 1px #000, inset 0 4px 14px #000c; }
-.view::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 66%, #14100dee); }
+.view { position: relative; display: block; flex: none; height: 118px; margin: 0 -9px; overflow: hidden; background: radial-gradient(ellipse 76% 92% at 50% 76%, color-mix(in srgb, var(--voie) 42%, #1a120c), #0f0b08 88%); box-shadow: inset 0 0 0 1px #000, inset 0 4px 14px #000c; }
+.view::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 60%, #14100dee); }
 .view img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; }
 /* La vraie pièce, en mouvement, recouvre la photo dès qu'elle est prête. */
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Deux portes de fonte rivetées, cerclées de la lumière du four. */
-.door { position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 50.5%; background: radial-gradient(circle at 88% 50%, #0000 0 9px, #0009 10px 12px, #0000 13px), radial-gradient(circle at 7px 7px, #7d6d5a 0 2px, #0000 3px) 0 0 / 100% 26px, linear-gradient(90deg, #2a221b, #3d3228 70%, #1a1410); box-shadow: inset 0 0 0 1px #000, 0 0 14px color-mix(in srgb, var(--rarity) 70%, #ff8a2c); translate: -101%; animation: door 0.42s cubic-bezier(0.6, 0, 0.3, 1) var(--late, 0s) backwards; }
+.door { position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 50.5%; background: radial-gradient(circle at 88% 50%, #0000 0 9px, #0009 10px 12px, #0000 13px), radial-gradient(circle at 7px 7px, #7d6d5a 0 2px, #0000 3px) 0 0 / 100% 26px, linear-gradient(90deg, #2a221b, #3d3228 70%, #1a1410); box-shadow: inset 0 0 0 1px #000, 0 0 14px #ff8a2c; translate: -101%; animation: door 0.42s cubic-bezier(0.6, 0, 0.3, 1) var(--late, 0s) backwards; }
 .door.right { left: auto; right: 0; scale: -1 1; translate: 101%; animation-name: door-right; }
 @keyframes door { from, 18% { translate: 0; } 30% { translate: -4%; } 40% { translate: -3%; } }
 @keyframes door-right { from, 18% { translate: 0; } 30% { translate: 4%; } 40% { translate: 3%; } }
+
+/* Le gros mot et ce qu'il change se lisent d'un trait. */
+.card .head { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; margin-top: -16px; }
+.card strong { transform-origin: 0 100%; color: #f6dfae; font-family: var(--plaque); font-size: 42px; font-weight: 400; line-height: 1; letter-spacing: 0.01em; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+.card strong.long { font-size: 32px; }
+.card .what { font-size: 16px; font-weight: 700; line-height: 1.15; }
+.card em { margin-top: 3px; color: var(--dim); font-size: 13px; font-style: normal; line-height: 1.2; }
+.card .does { margin: 5px 0 9px; font-size: 15px; font-weight: 400; line-height: 1.28; }
+.card .reads { display: flex; flex-wrap: wrap; gap: 0 14px; margin: -4px 0 9px; color: var(--dim); font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.card .reads > span { white-space: nowrap; }
+.card .reads s { text-decoration: none; }
+.card .reads b { color: #f6dfae; }
+
+/* En bas : les rivets de la voie, et le palier au bout. */
+.card .foot { margin-top: auto !important; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 9px; margin: 9px -5px -4px; padding: 7px 5px 3px; border-top: 1px solid #000; box-shadow: inset 0 1px 0 #ffffff14; color: #d8c9ac; font-size: 13px; line-height: 1.25; }
+.card .foot b { color: color-mix(in srgb, var(--voie) 45%, #fff2d8); }
+.card .foot.opens { margin: 9px -9px -9px; padding: 8px 9px 7px; background: linear-gradient(color-mix(in srgb, var(--voie) 38%, #15100c), color-mix(in srgb, var(--voie) 24%, #15100c)); color: #f8ecd6; }
+.card .foot .emblem { color: var(--voie); }
+.rivets { display: flex; gap: 3px; }
+.rivets > i { width: 11px; height: 11px; border-radius: 50%; background: #0a0705; box-shadow: inset 0 1px 2px #000, 0 0 0 1px #ffffff2e; }
+.rivets > .on { background: radial-gradient(circle at 35% 30%, #fff3 0 18%, #0000 40%), var(--voie); box-shadow: 0 0 0 1px #000; }
+.rivets > .new { background: radial-gradient(circle at 40% 35%, #fff6df, #ffc460 45%, #e07a18); box-shadow: 0 0 0 1px #000, 0 0 8px #ff9a2c; }
+
+/* « Conseillée » : une plaque de laiton boulonnée sur le bord du haut, avec sa raison. */
+#offers:has(.best) h2 { margin-bottom: 34px; }
+.best-why { position: absolute; left: -16px; right: -16px; bottom: calc(100% + 16px); display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 4px 10px 4px 9px; border: 1px solid #1a120a; background: var(--brassy); box-shadow: inset 0 1px 0 #ffeebc88, 0 2px 5px #000a; color: #1d1307; font-size: 13.5px; font-weight: 600; line-height: 1.15; }
+.best-why b { font-family: var(--plaque); font-size: 20px; font-weight: 400; letter-spacing: 0.03em; }
+.best-why::after { content: ''; position: absolute; left: 24px; top: 100%; border: 7px solid transparent; border-top-color: #a5803f; border-bottom: 0; }
+
 /* La pièce touche la tôle : toute la plaque encaisse. */
 .card.struck { animation: struck 0.34s ease-out; }
 .card.legendaire.struck { animation: struck-hard 0.5s ease-out, legend 1.8s ease-in-out 0.5s infinite alternate; }
-@keyframes struck { from { transform: translateY(5px) rotate(-0.5deg); filter: drop-shadow(0 5px 8px #000a) brightness(1.5); } 40% { transform: translateY(-2px) rotate(0.3deg); } }
+@keyframes struck { from { transform: translateY(5px) rotate(-0.5deg); filter: drop-shadow(0 5px 8px #000a) brightness(1.4); } 40% { transform: translateY(-2px) rotate(0.3deg); } }
 @keyframes struck-hard { from { transform: translateY(10px) rotate(-1.4deg) scale(1.03); filter: drop-shadow(0 0 26px #ff9a2c) brightness(1.9); } 30% { transform: translateY(-5px) rotate(0.9deg); } 60% { transform: translateY(3px) rotate(-0.4deg); } }
-.card strong { transform-origin: 0 100%; }
-.card.struck strong { animation: figure 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
-@keyframes figure { from { scale: 1.5; } }
-.card small { position: absolute; z-index: 2; left: -9px; top: -9px; display: flex; align-items: center; gap: 8px; padding: 3px 11px 3px 5px; background: linear-gradient(color-mix(in srgb, var(--rarity) 70%, #a39786), color-mix(in srgb, var(--rarity) 58%, #1c1610)); box-shadow: 0 0 0 1px #000, 0 2px 4px #000a; color: #120c07; font-family: var(--plaque); font-size: 19px; line-height: 1.1; letter-spacing: 0.04em; }
-.card.epique small, .card.rare small { color: #fff; text-shadow: 0 1px 1px #000a; }
-.card small kbd { margin: 0; box-shadow: none; text-shadow: none; letter-spacing: 0; }
-.card strong { position: relative; margin-top: -14px; color: #f6dfae; font-family: var(--plaque); font-size: 50px; font-weight: 400; line-height: 1; letter-spacing: 0.01em; text-shadow: 0 2px 0 #000, 0 0 10px #000; white-space: nowrap; }
-.card strong.long { margin-top: -8px; font-size: 38px; }
-.card span { margin-top: 2px; font-size: 17px; font-weight: 700; line-height: 1.15; }
-.card em { margin-top: 5px; color: var(--dim); font-size: 14px; font-style: normal; line-height: 1.15; }
-.card em.fight { margin-top: 2px; color: #ff9a6b; }
+.card.struck strong { animation: figure 0.3s ease-out; }
+@keyframes figure { from { scale: 1.3; } }
 
 /* La légendaire sort du four : elle rougeoie. */
 .card.legendaire { animation: legend 1.8s ease-in-out infinite alternate; }
-.card.legendaire strong { color: #ffd37a; font-size: 58px; text-shadow: 0 2px 0 #000, 0 0 18px #e0690a; }
+.card.legendaire strong { color: #ffd37a; text-shadow: 0 2px 0 #000, 0 0 18px #e0690a; }
 .card.legendaire .view { background: radial-gradient(ellipse 80% 100% at 50% 88%, #ffc04d, #d8640f 34%, #5a1e06 66%, #160c07); }
+.card.legendaire > small .kind { background: #120d09; color: #ffd37a; }
 @keyframes legend { from { filter: drop-shadow(0 5px 8px #000a) drop-shadow(0 0 4px #f0801c); } to { filter: drop-shadow(0 5px 8px #000a) drop-shadow(0 0 18px #f0801c); } }
 
 /* Grandir : la machine entière, telle qu'elle sera. */
-.card.form .view { height: 160px; background: radial-gradient(ellipse 70% 84% at 50% 74%, #b8591acc, #4a2410 48%, #120d09 86%); }
+.card.form .view { height: 158px; background: radial-gradient(ellipse 70% 84% at 50% 74%, #b8591acc, #4a2410 48%, #120d09 86%); }
 .card.form .view img { object-fit: contain; }
-.card.form strong { margin-top: -8px; font-size: 36px; line-height: 1; white-space: normal; }
-.card.form span { margin-top: 5px; font-size: 15px; font-weight: 400; }
-.card.form em { color: var(--brass); }
 
+/* --- La plaque d'attente, en bas : elle rougeoie, elle ne saute pas au visage. */
+#ready { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 5px 12px 5px 18px; border: 1px solid #1a120a; background: var(--brassy); box-shadow: inset 0 1px 0 #ffeebc88, 0 3px 8px #000a; color: #1d1307; text-align: left; pointer-events: auto; animation: ember 1.3s ease-in-out infinite alternate; }
+#ready:hover:not(:disabled) { background: var(--brassy); filter: brightness(1.12); }
+#ready b { display: block; font-family: var(--plaque); font-size: 24px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
+#ready small { display: block; margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.15; }
+#ready kbd { --k: 30px; margin-inline: 0; border-color: #120d09; box-shadow: inset 0 1px 0 #ffeec62e, 0 var(--lip) 0 #3a2a12, 0 calc(var(--lip) + 1px) 2px #0009; }
+#ready em { padding: 5px 10px; background: #120d09; color: #f6dfae; font-size: 15px; font-style: normal; font-weight: 700; }
+@keyframes ember { from { box-shadow: inset 0 1px 0 #ffeebc88, 0 3px 8px #000a, 0 0 3px #f0801c; } to { box-shadow: inset 0 1px 0 #ffeebc88, 0 3px 8px #000a, 0 0 20px #f0801c; } }
+/* En plein combat, elle se fait petite et ne bouge plus. */
+.brawl #ready { min-height: 32px; padding: 3px 8px 3px 12px; animation: none; }
+.brawl #ready b { font-size: 18px; }
+.brawl #ready kbd { --k: 22px; }
+
+/* --- Ma voie, sous le niveau : où j'en suis, sans rien ouvrir. */
+#voie { display: flex; align-items: center; gap: 9px; width: min(380px, 100%); min-height: 0; padding: 4px 12px 5px; border: 1px solid var(--hair); border-top: 0; border-radius: 0; background: var(--pane); box-shadow: none; color: var(--bone); font-size: 14px; line-height: 18px; pointer-events: auto; }
+#voie:hover:not(:disabled) { background: #1d1712ee; }
+#voie .emblem { width: 18px; height: 18px; color: var(--voie); }
+#voie b { font-weight: 700; }
+#voie span { margin-left: auto; color: var(--dim); }
+.seated #voie, .fallen #voie, .finished #voie { display: none; }
+
+/* --- Un palier s'ouvre. */
+#tier { position: fixed; left: 50%; top: 19%; z-index: 2; translate: -50% 0; display: grid; justify-items: center; gap: 5px; width: max-content; max-width: calc(100% - 24px); padding: 13px 110px 15px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--voie) 30%, #0f0c0ae6) 22% 78%, transparent); border-block: 3px solid; border-image: linear-gradient(90deg, transparent, var(--voie) 22% 78%, transparent) 1; pointer-events: none; text-align: center; animation: press 0.18s cubic-bezier(0.6, 0, 1, 0.7); }
+#tier small { display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--voie) 60%, #fff); font-size: 17px; font-weight: 700; }
+#tier b { color: #f8ecd6; font-family: var(--plaque); font-size: clamp(36px, 5vw, 60px); font-weight: 400; line-height: 0.98; letter-spacing: 0.04em; text-shadow: 0 2px 0 #000; }
+#tier span { color: #f3e6cd; font-size: 19px; line-height: 1.25; text-wrap: balance; }
+@keyframes press { from { scale: 1.5; opacity: 0; } }
+.brawl #tier { top: 84px; padding-block: 6px 7px; }
+.brawl #tier b { font-size: 30px; }
+.brawl #tier span { font-size: 15px; }
+.dealing #tier, .fallen #tier, .choosing #tier, .mapping #tier, .finished #tier { display: none; }
+
+/* Au moment de renaître, les mêmes cartes en plus serré : on garde une pièce qu'on connaît. */
+.saved .card { border-width: 13px; border-image-width: 16px; }
+.saved .card .view { height: 84px; }
+.saved .card .does, .saved .card .kind { display: none; }
+.saved .card .head { margin-top: -12px; }
+.saved .card strong { font-size: 32px; }
+.saved .card strong.long { font-size: 25px; }
+.saved .card .what { font-size: 14px; }
+
+/* En plein combat, on garde l'essentiel : l'adversaire reste visible au-dessus. */
+.brawl #offers .view { height: 62px; }
+.brawl #offers .reads, .brawl #offers em { display: none; }
+
+/* Pendant qu'on lit, le classement laisse la place sur les petits écrans ; la carte aussi, au téléphone. */
+@media (max-width: 1500px) { .dealing #ranks { display: none; } }
+@media (max-width: 700px), (max-height: 460px) { .dealing #chart { display: none; } }
+@media (max-height: 460px) and (min-width: 701px) { .dealing #top { display: none; } }
+@media (hover: none) { .card > small kbd { display: none; } }
 @media (max-width: 700px) {
-  #offers h2 .enseigne { font-size: 20px; }
-  .odds { padding: 2px 8px; font-size: 12px; }
-  .card { border-width: 12px; border-image-width: 15px; }
+  /* Au téléphone, une carte est une ligne : la photo à gauche, les mots à droite. */
+  #offers h2, #offers:has(.best) h2 { gap: 0; margin: 0; }
+  #offers h2 .enseigne { font-size: 19px; }
+  #offers h2 .aside { padding: 3px 8px; font-size: 13px; }
+  .card { border-width: 9px; border-image-width: 12px; }
+  #offers .card { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto auto auto auto 1fr; column-gap: 9px; }
+  #offers .card > * { grid-column: 2; }
   .card kbd { display: none !important; }
-  .view { height: 96px; margin: -6px -6px 0; }
-  .card small { left: -6px; top: -6px; padding: 2px 7px; font-size: 15px; }
-  .card strong, .card.legendaire strong { margin-top: -10px; font-size: 32px; }
-  .card strong.long { margin-top: -6px; font-size: 24px; white-space: normal; }
-  .card span { font-size: 14px; }
-  .card em { font-size: 12px; }
-  .card.form .view { height: 122px; }
-  .card.form strong { font-size: 27px; }
+  .card .does kbd, .card .what kbd { display: inline-grid !important; }
+  #offers .card > small { grid-column: 1 / -1; }
+  .card > small { gap: 6px; margin: -5px -5px 0; padding: 4px 6px; }
+  .card > small b { font-size: 18px; }
+  .emblem { width: 18px; height: 18px; }
+  .view { height: 70px; margin: 0 -5px; }
+  #offers .card .view { grid-column: 1; grid-row: 2 / 8; height: auto; min-height: 74px; margin: 0 0 -5px -5px; }
+  .card .view img { position: absolute; inset: 0; }
+  .card .head { margin-top: -10px; }
+  #offers .card .head { margin-top: 4px; }
+  .card strong { font-size: 27px; }
+  .card strong.long { font-size: 23px; }
+  .card .what, .card .does { font-size: 13.5px; }
+  #offers .card em { display: none; }
+  .card .does { margin: 2px 0 4px; }
+  .card .reads { margin: 0 0 4px; font-size: 13px; }
+  .card .foot { margin: 2px 0 0; padding: 4px 0 0; font-size: 12.5px; }
+  .card .foot.opens { margin: 2px -5px -5px -9px; padding: 5px 6px 5px 9px; }
+  .best-why { position: static; grid-row: 2; order: -1; min-height: 0; margin: 0 -5px; padding: 3px 8px; font-size: 13px; }
+  #offers .card .best-why { grid-column: 1 / -1; }
+  #offers .card.best .view { grid-row: 3 / 9; }
+  .best-why b { font-size: 17px; }
+  .best-why::after { content: none; }
+  #ready { justify-self: center; }
+  #voie { justify-self: start; width: calc(100% - 52px); }
+  #tier { padding-inline: 40px; }
+  #tier span { font-size: 16px; }
+  .saved .card kbd, .saved .card .foot { display: none !important; }
+  .saved .card strong { font-size: 22px; }
 }
-@media (max-height: 640px) and (min-width: 701px) { .view { height: 116px; } .card.form .view { height: 130px; } }
+/* Écran bas, comme un téléphone couché : on garde les mots, on tasse les images. */
+@media (max-height: 640px) and (min-width: 701px) {
+  .view { height: 74px; }
+  .card.form .view { height: 92px; }
+  .card em { display: none; }
+}
+@media (max-height: 460px) and (min-width: 701px) {
+  #offers { gap: 8px; }
+  #offers h2 .enseigne { font-size: 18px; }
+  #offers h2 .aside { font-size: 13px; }
+  #offers:has(.best) h2 { margin-bottom: 26px; }
+  .card { border-width: 9px; border-image-width: 12px; }
+  .card > small { margin: -5px -5px 0; padding: 2px 6px; }
+  .card > small b { font-size: 18px; }
+  .view, .card.form .view { height: 44px; margin: 0 -5px; }
+  .card strong { font-size: 25px; }
+  .card strong.long { font-size: 21px; }
+  .card .head { margin-top: -8px; }
+  .card .what, .card .does { font-size: 13px; }
+  .card .does { margin: 2px 0 4px; line-height: 1.2; }
+  .card .reads { margin: 0 0 3px; font-size: 12.5px; }
+  .card .foot { margin: 2px -2px -3px; padding: 3px 2px 0; font-size: 12px; line-height: 1.15; }
+  .card .foot.opens { margin: 2px -5px -5px; padding: 4px 5px; }
+  .best-why { left: -9px; right: -9px; bottom: calc(100% + 9px); min-height: 22px; padding: 2px 7px; font-size: 12px; }
+  .best-why b { font-size: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .card.legendaire { animation: none; filter: drop-shadow(0 5px 8px #000a) drop-shadow(0 0 12px #f0801c); }
   .card:hover:not(:disabled) { translate: none; }
   .door { display: none; }
-  .card.struck, .card.struck strong { animation: none; }
+  .card.struck, .card.struck strong, #ready, #tier { animation: none; }
 }
-

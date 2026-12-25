@@ -4,15 +4,15 @@ import type { Prize } from './cargo';
 import type { Target } from './combat/target';
 import type { Harpoon } from './harpoon';
 import { fling, offerCard } from './cards';
-import { piecePhoto } from './photos';
 import { icon, sign, type Sign } from './icons';
-import { pieceName, PIECES, RARITIES, RARITY_IDS } from './pieces';
+import { PIECES } from './pieces';
 import { places } from './places';
+import { cap } from './keys';
 import { calm, touch } from './settings';
 import { FAMILIES, TOP_LEVEL, type Evolution, type Family, type Offer } from './evolution';
 import type { Landmark } from './landmarks';
-import { SHAPE_COLOR, SHAPE_ODDS, SHAPES } from './shapes/kinds';
 import type { Site } from './sites';
+import { pieceColor, pieceVoie } from './voies';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 /** Étiquettes visibles en même temps. */
@@ -35,7 +35,7 @@ const el = (tag: string, className: string, text = '') => {
 /** Un repère posé sur le monde : un signe, un nom, une distance. Le trait qui descend jusqu'à la chose est dans la feuille de style. */
 const beacon = (tag: string, kind: string) => {
   const box = el(tag, `label ${kind}`);
-  const [key, mark, name, far] = [el('kbd', '', 'E'), el('i', 'sign'), el('b', ''), el('span', '')];
+  const [key, mark, name, far] = [cap('E'), el('i', 'sign'), el('b', ''), el('span', '')];
   key.hidden = true;
   box.append(key, mark, name, far);
   box.hidden = true;
@@ -48,7 +48,8 @@ const LIFT = 34;
 export class Hud {
   onPick: (index: number) => void = () => {};
   onGrab: (site: Site) => void = () => {};
-  private shown: Offer[] | null = null;
+  /** Des cartes sont sur la table. */
+  dealing = false;
   private state = '';
   private noteLeft = 0;
   private urgent = false;
@@ -74,15 +75,6 @@ export class Hud {
   private stamped = 0;
 
   constructor() {
-    // Au doigt, le bouton du sprint tient lieu de barre d'espace, tant qu'on appuie.
-    const press = (type: string) => dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', cancelable: true }));
-    const sprint = $('#sprint');
-    sprint.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      sprint.setPointerCapture(e.pointerId);
-      press('keydown');
-    });
-    for (const type of ['pointerup', 'pointercancel']) sprint.addEventListener(type, () => press('keyup'));
     this.labels = Array.from({ length: LABELS }, () => {
       const label = { ...beacon('div', 'wreck'), site: null as Site | null };
       const { box } = label;
@@ -150,7 +142,7 @@ export class Hud {
     this.lanes = {};
   }
 
-  update(dt: number, e: Evolution, breath: number, space = e.stats.sprint ? 'Sprint' : '', cost = 0) {
+  update(dt: number, e: Evolution) {
     this.noteLeft -= dt;
     if (this.stamped > 0 && (this.stamped -= dt) <= 0) $('#stamp').hidden = true;
     if (this.noteLeft < 0) {
@@ -160,36 +152,13 @@ export class Hud {
       if (later) this.note(...later);
       else $('#note').classList.remove('shown');
     }
-    if (this.shown !== e.offers) this.deal(e);
-    $('#sprint').hidden = !space;
-    // La touche Espace change de métier avec la machine.
-    const label = $('#sprint span').firstChild!;
-    if (space && label.textContent !== `${space} `) label.textContent = `${space} `;
-    const gauge = $<HTMLElement>('#sprint i').style;
-    gauge.width = `${breath * 100}%`;
-    // Le bout clair, c'est ce que le saut en charge va prendre.
-    const kept = cost ? Math.max(0, 1 - cost / Math.max(0.01, breath)) * 100 : 100;
-    gauge.background = cost ? `linear-gradient(90deg, #ff7a2a ${kept}%, #ffe9b8 ${kept}%)` : '';
-
-    const state = [Math.round(e.progress * 100), e.level, e.pieces.size, e.shapes.size].join();
+    const state = [Math.round(e.progress * 100), e.level].join();
     if (state === this.state) return;
     this.state = state;
     const percent = Math.round(e.progress * 100);
     $('#rank').textContent = `Niv. ${e.level}`;
     $<HTMLElement>('#bar i').style.width = `${e.level >= TOP_LEVEL ? 100 : percent}%`;
     $('#bar').setAttribute('aria-valuenow', String(percent));
-    $('#tally').textContent = `taille ${e.size}, ${e.pieces.size} ${e.pieces.size > 1 ? 'pièces soudées' : 'pièce soudée'}`;
-    const line = (color: string, img: HTMLElement, name: string, gain: string) => {
-      const li = el('li', '');
-      li.style.setProperty('--rarity', color);
-      li.append(img, el('b', '', name), el('span', '', gain));
-      return li;
-    };
-    // Fermé, l'inventaire ne charge aucune photo.
-    $('#pieces').replaceChildren(
-      ...[...e.shapes.keys()].map((id) => line(SHAPE_COLOR, piecePhoto(id, e.base, true), SHAPES[id].name, `${SHAPES[id].big} ${SHAPES[id].what}`)),
-      ...[...e.pieces.keys()].reverse().map((id) => line(RARITIES[PIECES[id].rarity].color, piecePhoto(id, e.base, true), pieceName(id, e.base), `${PIECES[id].big} ${PIECES[id].what}`)),
-    );
   }
 
   /** Le but du moment : dans combien de temps, et combien de géants sont déjà vidés. */
@@ -239,7 +208,7 @@ export class Hud {
       name.textContent = l.name;
       sign(mark, out ? (x < width / 2 ? 'gauche' : 'droite') : l.family);
       // Ce qui est loin se fait discret.
-      box.style.opacity = asked ? '1' : String(Math.round(10 * Math.max(0.65, 1.1 - d / 900)) / 10);
+      box.style.opacity = asked ? '1' : String(Math.round(10 * Math.max(0.65, 1.1 - d / 1250)) / 10);
       const metres = `${Math.round(d / 10) * 10} m`;
       far.textContent = big ? `il faut la taille ${l.size}` : l === goal && this.eta > 4 ? `${metres}, ${Math.round(this.eta / 5) * 5} s` : metres;
       const put = () => places.set(id, box, x, out ? y : y - LIFT, l === goal ? 1 : 3, undefined, out ? undefined : y);
@@ -282,15 +251,15 @@ export class Hud {
       let pin = this.pins.get(prize);
       if (!pin) {
         pin = el('div', 'pin');
-        pin.style.setProperty('--rarity', RARITIES[PIECES[prize.id].rarity].color);
+        pin.style.setProperty('--rarity', pieceColor(prize.id));
         pin.append(icon(PIECES[prize.id].topic));
         $('#pins').append(pin);
         this.pins.set(prize, pin);
       }
       const away = target.at(prize, this.p).distanceTo(camera.position);
       const p = this.p.project(camera);
-      // Trop loin, les pièces s'empileraient à l'horizon.
-      pin.hidden = p.z > 1 || !prize.clear || hooked || away > REACH;
+      // Trop loin, les pièces s'empileraient à l'horizon ; tout en haut, elles cacheraient ma coque.
+      pin.hidden = p.z > 1 || !prize.clear || hooked || away > REACH || (p.y > 0.8 && Math.abs(p.x) < 0.45);
       pin.classList.toggle('aimed', prize === aimed);
       pin.classList.toggle('small', !!target.who);
       pin.style.setProperty('--worn', `${prize.worn * 100}%`);
@@ -304,11 +273,11 @@ export class Hud {
       box.dataset.state = state;
       box.hidden = !shown;
       if (shown) {
-        const { name, rarity, topic, big, what } = PIECES[shown.id];
-        box.style.setProperty('--rarity', RARITIES[rarity].color);
+        const { name, topic, big, what } = PIECES[shown.id];
+        box.style.setProperty('--rarity', pieceColor(shown.id));
         const gain = el('strong', '');
         gain.append(icon(topic), el('b', '', big), el('span', '', what));
-        box.replaceChildren(gain, el('small', '', `${name}, ${RARITIES[rarity].name.toLowerCase()}${owned(shown) ? ' (tu l’as déjà : ferraille)' : ''}`));
+        box.replaceChildren(gain, el('small', '', `${name}, ${pieceVoie(shown.id)}${owned(shown) ? ' (tu l’as déjà : ferraille)' : ''}`));
         box.append(el('em', far ? 'far' : '', far ? 'Trop loin, approche-toi' : 'Harpon : tiens appuyé pour l’arracher'));
       }
     }
@@ -316,7 +285,7 @@ export class Hud {
     $('#strain').hidden = !hooked;
     if (!hooked) return;
     const { swerve, sawing, tension, torn } = harpoon;
-    $('#strain').style.setProperty('--rarity', RARITIES[PIECES[harpoon.prize!.id].rarity].color);
+    $('#strain').style.setProperty('--rarity', pieceColor(harpoon.prize!.id));
     const danger = swerve !== 'none' || tension > 0.8;
     const order = $('#order');
     order.classList.toggle('danger', danger);
@@ -335,35 +304,22 @@ export class Hud {
     if (card) fling(card);
   }
 
-  /** Pose les cartes sur la table. On continue de rouler pendant qu'on choisit. */
-  private deal(e: Evolution) {
-    this.shown = e.offers;
+  /** Pose les cartes de cette machine sur la table, ou les range. Quand, c'est `Choice` qui le dit. */
+  deal(me: Fighter | null, line = '') {
     const table = $('#offers');
-    table.hidden = !e.offers.length;
-    document.body.classList.toggle('dealing', !table.hidden);
-    if (!e.offers.length) return this.onDeal([], []);
+    this.dealing = !!me?.evolution.offers.length;
+    table.hidden = !this.dealing;
+    document.body.classList.toggle('dealing', this.dealing);
+    if (!me || !this.dealing) return this.onDeal([], []);
+    const { evolution: e } = me;
     const growing = e.offers[0].kind === 'form';
-    const wild = e.offers.every((o) => o.kind === 'shape');
+    const wild = e.offers.some((o) => o.kind === 'shape');
     const title = el('h2', '');
-    title.append(el('span', 'enseigne', growing ? 'Ta machine grandit : plus forte, plus lente' : wild ? 'Ta machine se transforme' : e.gift ? 'Cœur de géant : choisis une pièce' : `Niveau ${e.level} : choisis une pièce`));
-    if (!growing && !wild) {
-      const odds = el('span', 'odds');
-      for (const r of RARITY_IDS) {
-        const chance = Math.round(e.odds[r] * 1000) / 10;
-        if (!chance) continue;
-        const one = el('i', '', `${RARITIES[r].name} ${String(chance).replace('.', ',')} %${r === 'legendaire' ? ' par tirage' : ''}`);
-        one.style.setProperty('--rarity', RARITIES[r].color);
-        odds.append(one);
-      }
-      if (e.gift && e.free.length) {
-        const one = el('i', '', `Parfois une transformation, ${Math.round(SHAPE_ODDS * 100)} % par tirage`);
-        one.style.setProperty('--rarity', SHAPE_COLOR);
-        odds.append(one);
-      }
-      title.append(odds);
-    }
+    title.append(el('span', 'enseigne', growing ? 'Ta machine grandit : plus forte, plus lente' : wild ? 'Ta machine peut se transformer' : e.gift ? 'Cœur de géant : choisis une pièce' : `Niveau ${e.level} : choisis une pièce`));
+    if (line) title.append(el('span', 'aside', line));
+    const { advice } = e;
     const cards = e.offers.map((offer, i) => {
-      const card = offerCard(offer, e.base, e.forms, i + 1);
+      const card = offerCard(offer, me, i + 1, advice[i]);
       card.style.setProperty('--late', `${i * 0.16}s`);
       card.addEventListener('click', () => this.onPick(i));
       return card;
@@ -433,7 +389,7 @@ export class Hud {
       lane = this.lanes[kind] = { box, sum: 0, timer: 0 };
     }
     lane.sum += amount;
-    lane.box.textContent = `${kind === 'loss' ? '−' : '+'}${lane.sum}${kind === 'hold' ? ' en soute' : ''}`;
+    lane.box.textContent = `${kind === 'loss' ? '−' : '+'}${lane.sum}${kind === 'hold' ? ' en soute' : kind === 'loss' ? ' de ferraille' : ''}`;
     lane.box.style.setProperty('--tone', color);
     lane.box.classList.toggle('big', lane.sum >= 40);
     clearTimeout(lane.timer);

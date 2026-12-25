@@ -20,6 +20,8 @@ export class Bots implements Part {
 
   update(dt: number) {
     const { arena } = this.stage;
+    // Au tuto, c'est la leçon qui les conduit.
+    if (arena.setup.school) return;
     for (const f of arena.fighters) {
       const mine = f === arena.me;
       if (!f.local || !(f.bot || (mine && this.auto))) continue;

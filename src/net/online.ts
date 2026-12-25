@@ -423,6 +423,7 @@ function clean(kit: Partial<Kit> | null, base: Kit['base']): Kit {
     forms: (Array.isArray(kit?.forms) ? kit.forms : []).filter((f) => f === 'A' || f === 'B').slice(0, 2),
     pieces: known(kit?.pieces, PIECES),
     shapes: known(kit?.shapes, SHAPES),
+    trophies: (Array.isArray(kit?.trophies) ? kit.trophies : []).filter((id) => Object.hasOwn(PIECES, id)),
   };
 }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lieOf, STACK_ROCKS, type Lie } from './areas';
+import { lieOf, newLie, PLAY_RADIUS, STACK_ROCKS } from './areas';
 import { OVERLAY } from './materials';
 import { smooth } from './noise';
 import { EXTENT, GRID, heightAt, heights, SIDE } from './relief';
@@ -20,14 +20,14 @@ const ZONES = (EXTENT * 2) / ZONE;
 /** La carte des zones : sel, hautes dunes, ferraille, roche. */
 function zoneMap() {
   const data = new Uint8Array(ZONES * ZONES * 4);
-  const l: Lie = { salt: 0, dunes: 0, scrap: 0, stacks: 0, gash: 0, bank: 0, deep: 0, rock: 0, rim: 0 };
+  const l = newLie();
   for (let j = 0; j < ZONES; j++) for (let i = 0; i < ZONES; i++) {
     lieOf((i + 0.5) * ZONE - EXTENT, (j + 0.5) * ZONE - EXTENT, l);
     const k = (j * ZONES + i) * 4;
-    data[k] = l.salt * 255;
+    data[k] = Math.max(l.salt, l.port * 0.36) * 255;
     data[k + 1] = l.dunes * 255;
-    data[k + 2] = l.scrap * 255;
-    data[k + 3] = Math.max(l.stacks * 0.42, l.bank * 0.3, smooth(l.deep * l.gash, 0, 8), Math.min(1, l.rock / 4), l.rim > 0 ? 0.5 + l.rim * 0.5 : 0) * 255;
+    data[k + 2] = Math.max(l.scrap, l.hole * 0.9) * 255;
+    data[k + 3] = Math.max(l.stacks * 0.42, l.bank * 0.3, l.pit * (1 - l.hole) * 0.62, smooth(l.deep * l.gash, 0, 8), Math.min(1, l.rock / 4), l.rim > 0 ? 0.5 + l.rim * 0.5 : 0) * 255;
   }
   const map = new THREE.DataTexture(data, ZONES, ZONES, THREE.RGBAFormat);
   map.magFilter = THREE.LinearFilter;
@@ -48,7 +48,7 @@ function roadMap() {
       const near = path.near(i * GRID - EXTENT, j * GRID - EXTENT);
       if (!near || Math.abs(near.d) >= best[cell]) continue;
       best[cell] = Math.abs(near.d);
-      const edge = smooth(Math.hypot(i * GRID - EXTENT, j * GRID - EXTENT), 892, 850);
+      const edge = smooth(Math.hypot(i * GRID - EXTENT, j * GRID - EXTENT), PLAY_RADIUS - 8, PLAY_RADIUS - 50);
       const phase = (near.along / 22) % 1;
       data[cell * 4] = 127.5 + THREE.MathUtils.clamp(near.d / 16, -1, 1) * 127.5;
       data[cell * 4 + 1] = smooth(Math.abs(near.d), 17, 12) * edge * 255;

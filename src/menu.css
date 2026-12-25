@@ -18,20 +18,17 @@
 #menu-options input { grid-column: 1 / -1; height: 26px; margin: 0; appearance: none; background: linear-gradient(90deg, #d9701c var(--full), #070504 var(--full)) center / 100% 8px no-repeat; cursor: pointer; }
 #menu-options input::-webkit-slider-thumb { appearance: none; width: 14px; height: 26px; border: 1px solid #1a120a; border-radius: 2px; background: var(--brassy); }
 #menu-options input::-moz-range-thumb { width: 14px; height: 26px; border: 1px solid #1a120a; border-radius: 2px; background: var(--brassy); }
-#menu-keys dl { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 5px 12px; margin: 0; font-size: 14px; }
+#menu-keys dl { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 5px 14px; margin: 0; font-size: 14px; line-height: 1.2; }
+#menu-keys .part { grid-column: 1 / -1; margin-top: 7px; padding-bottom: 3px; border-bottom: 1px solid var(--rim); color: var(--gold); }
+#menu-keys .part:first-child { margin-top: 0; }
 #menu-keys dt { white-space: nowrap; }
-#menu-keys dt kbd { min-width: 20px; margin: 0 2px 0 0; padding: 0 5px; }
-#menu-keys dd { margin: 0; color: var(--dim); }
+#menu-keys dt kbd { margin-inline: 0 4px; }
+#menu-keys .steer { gap: 4px 0; margin-block: 3px 4px; }
+#menu-keys dd { margin: 0; color: var(--ink); }
 #menu-keys button { min-height: 34px; margin-top: 8px; padding: 0 12px 0 0; font-size: 14px; }
 #trials { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rim); color: var(--dim); font-size: 13px; }
 #trials button { min-height: 30px; padding: 0 8px; font-size: 13px; }
 #menu-pieces { grid-column: 1 / -1; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rim); }
-#menu-pieces h3 span { margin-left: 6px; color: var(--dim); }
-#pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 14px; max-height: 210px; overflow-y: auto; }
-#pieces li { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 0 10px; min-height: 56px; }
-#pieces .photo { grid-row: span 2; width: 78px; height: 56px; border-bottom: 3px solid var(--rarity); background: radial-gradient(circle, color-mix(in srgb, var(--rarity) 34%, #17110d), #0d0a08 78%); object-fit: cover; }
-#pieces b { align-self: end; overflow: hidden; font-size: 14px; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
-#pieces span { align-self: start; color: var(--dim); font-size: 13px; }
 
 #menu.home #menu-acts > :not(#resume), #menu.home #menu-pieces, #menu.home #view { display: none; }
 #invite, #again, #quit, .online #restart { display: none; }

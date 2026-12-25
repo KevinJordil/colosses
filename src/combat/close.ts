@@ -139,10 +139,10 @@ export class Close {
     this.rams.set(key, this.time);
     const horn = this.horn(a);
     // Dans une machine ouverte, l'avant entre comme dans du beurre.
-    const blow = 1.25 * speed * massOf(a) ** 0.85 * horn * (combat.armour.open(foe) > 0 ? 1.6 : 1);
+    const blow = 1.25 * speed * massOf(a) ** 0.85 * horn * a.evolution.stats.bash * (combat.armour.open(foe) > 0 ? 1.6 : 1);
     const spikes = b.evolution.pieces.has('herisson') ? 0.8 : 0;
     const at = b.body.worldToLocal(this.between(a, b).clone());
-    combat.hurt(foe, f.id, blow * combat.soft(b, a.position), at, 'choc');
+    combat.hurt(foe, f.id, blow * combat.soft(b, a.position, a), at, 'choc');
     // Le choc se rend à moitié, sauf derrière un éperon.
     const back = 1.05 * speed * massOf(b) ** 0.85 * (0.45 / horn) + blow * spikes;
     combat.hurt(f, foe.id, back, a.body.worldToLocal(this.between(a, b).clone()), 'choc');

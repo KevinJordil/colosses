@@ -78,21 +78,6 @@ button.main:focus-visible { outline-offset: 0; }
 button.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--dim); }
 button.quiet:hover:not(:disabled) { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 
-kbd {
-  display: inline-block;
-  min-width: 20px;
-  margin: 0 2px;
-  padding: 0 5px;
-  border: 1px solid #c9a56699;
-  border-radius: 2px;
-  background: #0c0907b3;
-  color: var(--gold);
-  font: 700 12px/18px inherit;
-  font-family: inherit;
-  text-align: center;
-  text-shadow: none;
-}
-.main kbd { border-color: #1a120a88; background: none; color: inherit; }
 fieldset { display: flex; align-items: center; min-width: 0; margin: 0; padding: 0; border: 0; }
 /* Une rangée de choix : des touches de laiton côte à côte, celle qui est enfoncée brille. */
 fieldset button { min-height: 36px; margin-left: -1px; padding: 0 12px; border-radius: 0; font-size: 14px; }
@@ -122,7 +107,7 @@ legend { float: left; margin-right: 10px; padding: 0; color: var(--dim); font-si
 #note.urgent { border-color: var(--alarm); background: linear-gradient(90deg, transparent, var(--alert) 14% 86%, transparent); color: #ffeedd; font-weight: 700; }
 /* Un conseil : une plaque vissée juste au-dessus des commandes. */
 #hint { padding: 9px 46px; border-block: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); color: var(--ink); font-size: 17px; line-height: 1.55; text-shadow: 0 1px 2px #000; }
-#hint kbd { white-space: nowrap; }
+#hint kbd { --k: 24px; }
 
 #pause { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; align-content: center; gap: 5px; width: 40px; height: 38px; min-height: 0; padding: 0 10px; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }
 #pause i { height: 2px; background: var(--bone); }
@@ -138,22 +123,18 @@ legend { float: left; margin-right: 10px; padding: 0; color: var(--dim); font-si
   gap: 8px;
   pointer-events: none;
 }
-#sprint { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; font-size: 14px; pointer-events: auto; touch-action: none; user-select: none; }
-#sprint div { width: 150px; height: 4px; background: #ffffff1c; }
-#sprint i { display: block; height: 100%; background: var(--hot); }
 #controls { pointer-events: auto; }
-#controls button { min-height: 40px; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }
 
 /* Les cartes : elles montent d'en bas sans couvrir la machine. */
 #offers {
   pointer-events: auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 222px));
-  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 290px));
+  gap: 16px;
   animation: rise 0.22s ease-out;
 }
-#offers.growing { grid-template-columns: repeat(2, minmax(0, 300px)); }
-#offers.four { grid-template-columns: repeat(4, minmax(0, 200px)); }
+#offers.growing { grid-template-columns: repeat(2, minmax(0, 330px)); }
+#offers.four { grid-template-columns: repeat(4, minmax(0, 250px)); }
 @keyframes rise { from { transform: translateY(30px); opacity: 0; } }
 
 /* --- Les noms posés sur le monde. */
@@ -175,14 +156,14 @@ button.label.mark:hover:not(:disabled) { background: #0f0c0aee; }
 .label.ready { padding: 6px 13px 6px 8px; background: #17100af2; box-shadow: 0 0 0 1px var(--hot); pointer-events: auto; cursor: pointer; }
 .label.ready:hover { background: #2a1a0cf5; }
 .label.ready b { color: var(--gold); }
-.label.ready kbd { margin: 0; border-color: var(--hot); }
+.label.ready kbd { --k: 24px; margin: 0; }
 .label.rival { --family: #ff5a3c; box-shadow: 0 1px 0 #ff5a3c; }
 .label.mate { box-shadow: 0 1px 0 var(--family); }
 .label.mate.away { opacity: 0.6; }
 /* Les gains à droite, les pertes à gauche : un chiffre par côté, qui monte tant que ça tombe. */
 .pop { position: absolute; left: 50%; top: 47%; color: var(--gold); font-family: var(--plaque); font-size: 25px; letter-spacing: 0.03em; text-shadow: 0 0 2px #0f0c0a, 0 0 3px #0f0c0a, 0 1px 4px #0f0c0a, 0 0 12px #0f0c0a; white-space: nowrap; }
 .pop.gain { margin-left: 84px; }
-.pop.loss { right: 50%; left: auto; margin-right: 84px; color: #ff6a4a; }
+.pop.loss { right: 50%; left: auto; margin-right: 84px; color: #ff6a4a; font-size: 18px; }
 .pop.hold { margin-top: 30px; font-size: 18px; }
 .pop.big { font-size: 34px; }
 .pop.gone { animation: fly 0.8s ease-in forwards; }
@@ -219,7 +200,7 @@ button.label.mark:hover:not(:disabled) { background: #0f0c0aee; }
 #hook { right: max(126px, calc(env(safe-area-inset-right) + 108px)); width: 84px; height: 84px; background: var(--key); font-size: 16px; }
 .locked #fire, .locked #hook { display: none; }
 @media (hover: hover) and (pointer: fine) { #fire, #hook { display: none; } }
-.seated #level, .seated #sprint, .seated #ranks { display: none; }
+.seated #level, .seated #ranks { display: none; }
 .seated #scene { cursor: crosshair; }
 
 #line { position: fixed; top: 38%; left: 50%; z-index: 5; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 10px 22px; border: 1px solid var(--alarm); background: var(--alert); color: #ffeedd; font-size: 18px; }
@@ -311,10 +292,7 @@ button.label.mark:hover:not(:disabled) { background: #0f0c0aee; }
   #seats li, #seats .free { min-height: 38px; }
   .inroom #dock { margin-top: 12px; }
   .inroom #bases span { display: none; }
-  #offers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; width: 100%; }
-  #offers.growing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #offers.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .odds { font-size: 12px; }
+  #offers, #offers.growing, #offers.four { grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; }
   #prey { max-width: calc(100% - 24px); white-space: normal; text-align: center; }
   #prey b { font-size: 21px; }
   #prey strong { font-size: 15px; }

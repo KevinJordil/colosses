@@ -1,5 +1,6 @@
 import type { DriveId } from './drives';
 import type { Family } from './evolution';
+import type { PathId } from './paths';
 import type { ShapeId } from './shapes/kinds';
 
 /** Où une pièce cherche à se souder. `drum` : sur le tambour, avec lequel elle bouge. */
@@ -47,6 +48,25 @@ export interface Boost {
   pups: number;
   /** Robots qui courent ramasser les débris. */
   scouts: number;
+  /** Coque en plus, en part de la coque de base. */
+  hull: number;
+  /** Coque rendue par seconde, même sous le feu, en part de la coque pleine. */
+  patch: number;
+  /** Vitesse à laquelle la coque se répare au calme, en plus de 1. */
+  mend: number;
+  /** Dégâts des chocs. */
+  bash: number;
+  /** Dégâts en plus dans le dos de l'ennemi. */
+  ambush: number;
+  /** Dégâts de la salve, et vitesse à laquelle elle se recharge. */
+  salvo: number;
+  reload: number;
+  /** Places à bord, force de l'équipage, et part du prix en moins. */
+  room: number;
+  might: number;
+  hire: number;
+  /** Force de la pleine vapeur : la vitesse gagnée en roulant longtemps sans se battre. */
+  steam: number;
 }
 
 /** Le sujet d'une pièce : son dessin sur la carte. */
@@ -60,20 +80,20 @@ export const RARITIES: Record<Rarity, { name: string; color: string }> = {
   epique: { name: 'Épique', color: '#b14cff' },
   legendaire: { name: 'Légendaire', color: '#ffae1a' },
 };
-export type Odds = Record<Rarity, number>;
-/**
- * Les chances d'un tirage. Commun, rare et épique : pour chaque carte. Légendaire : pour le tirage entier,
- * qui n'en contient jamais deux. Jamais de légendaire avant la première croissance, et cinq fois moins une fois qu'on en a une.
- */
-export function oddsOf(heart: boolean, size: number, owned: number): Odds {
-  const legend = size < 2 ? 0 : (heart ? 0.05 : 0.02) / (owned ? 5 : 1);
-  return heart ? { commun: 0, rare: 0.72, epique: 0.28, legendaire: legend } : { commun: 0.62, rare: 0.29, epique: 0.09, legendaire: legend };
-}
+/** Chance qu'un tirage cache une légendaire. Jamais avant la première croissance, et cinq fois moins une fois qu'on en a une. */
+export const legendOdds = (heart: boolean, size: number, owned: number) => (size < 2 ? 0 : (heart ? 0.08 : 0.03) / (owned ? 5 : 1));
 export const RARITY_IDS = Object.keys(RARITIES) as Rarity[];
 
 export interface PieceKind {
   name: string;
+  /** Prix et solidité au moment de la voler. La couleur d'une carte, elle, dit sa voie. */
   rarity: Rarity;
+  /** Sa voie. Absente : on ne la propose plus, mais une machine peut encore la porter. */
+  path?: PathId;
+  /** Ce qu'elle fait, en une phrase concrète : qui, quoi, quand. */
+  does?: string;
+  /** La touche qu'elle donne, si elle en donne une. */
+  key?: 'Espace';
   named?: Partial<Record<DriveId, string>>;
   families: Family[];
   zone: Zone;
@@ -103,72 +123,72 @@ export type PieceId =
 
 /** Chaque pièce n'existe qu'une fois par machine, et ne fait qu'une chose. */
 export const PIECES: Record<PieceId, PieceKind> = {
-  // Communes : un petit chiffre.
-  mitrailleuse: { name: 'Mitrailleuse', rarity: 'commun', families: ['acier'], zone: 'top', topic: 'tourelle', big: '+1', what: 'tourelle', boost: { guns: 1 } },
-  flanc: { name: 'Tourelle de flanc', rarity: 'commun', families: ['acier'], zone: 'side', topic: 'tourelle', big: '+1', what: 'tourelle', boost: { guns: 1 } },
-  refroidisseur: { name: 'Citerne de refroidissement', rarity: 'commun', families: ['chimie'], zone: 'side', topic: 'tourelle', big: '+50 %', what: 'de cadence de tir', boost: { fireRate: 0.5 } },
-  camion: { name: 'Moteur de camion', rarity: 'commun', families: ['moteurs'], zone: 'top', topic: 'vitesse', big: '+5 %', what: 'de vitesse', boost: { speed: 0.05 } },
-  helice: { name: 'Hélice de cargo', rarity: 'commun', families: ['moteurs'], zone: 'back', topic: 'vitesse', big: '+4 %', what: 'de vitesse', boost: { speed: 0.04 } },
+  // L'ordre ne compte pas ; la voie de chaque pièce, si. Celles qui n'en ont pas ne sont plus proposées.
+  mitrailleuse: { name: 'Mitrailleuse', rarity: 'commun', path: 'arsenal', families: ['acier'], zone: 'top', topic: 'tourelle', big: '+1', what: 'tourelle', does: 'Elle tire toute seule sur l’ennemi le plus proche.', boost: { guns: 1 } },
+  flanc: { name: 'Tourelle de flanc', rarity: 'rare', path: 'arsenal', families: ['acier'], zone: 'side', topic: 'tourelle', big: '+1', what: 'tourelle, et une salve plus forte', does: 'Elle tire toute seule. Et ta salve fait 20 % de dégâts en plus.', boost: { guns: 1, salvo: 0.2 } },
+  refroidisseur: { name: 'Citerne de refroidissement', rarity: 'rare', path: 'arsenal', families: ['chimie'], zone: 'side', topic: 'tourelle', big: 'Cadence', what: 'toutes tes tourelles tirent plus vite', does: 'De l’eau sur les canons. Au poste de tir, ta mitrailleuse chauffe presque deux fois moins vite.', boost: { fireRate: 0.5 } },
+  camion: { name: 'Moteur de camion', rarity: 'rare', path: 'bolide', families: ['moteurs'], zone: 'top', topic: 'vitesse', big: '+7 %', what: 'de vitesse, tout le temps', does: 'Un deuxième moteur : tu es plus rapide partout, même en plein combat.', boost: { speed: 0.07 } },
+  helice: { name: 'Hélice de cargo', rarity: 'rare', path: 'bolide', families: ['moteurs'], zone: 'back', topic: 'vitesse', big: '+50 %', what: 'de pleine vapeur', does: 'La pleine vapeur, c’est la vitesse que tu prends en roulant droit sans te battre. Elle monte plus haut.', boost: { steam: 0.5 } },
   ancre: { name: 'Ancre de paquebot', rarity: 'commun', families: ['acier'], zone: 'back', topic: 'agilite', big: '+40 %', what: 'd’agilité', boost: { agility: 0.4 } },
-  graisse: { name: 'Citerne à graisse', rarity: 'commun', families: ['chimie', 'moteurs'], zone: 'back', topic: 'agilite', big: '+30 %', what: 'd’agilité', fight: 'fait glisser qui te suit', boost: { agility: 0.3 } },
-  alambic: { name: 'Alambic à gnôle', rarity: 'commun', families: ['cuivre', 'chimie'], zone: 'side', topic: 'sprint', big: '+2 s', what: 'de sprint', boost: { sprint: 2 }, needs: 'reacteur' },
+  graisse: { name: 'Citerne à graisse', rarity: 'rare', path: 'bolide', families: ['chimie', 'moteurs'], zone: 'back', topic: 'agilite', big: 'Glisse', what: 'ceux qui te poursuivent', does: 'Quand on te poursuit, tu lâches des flaques de graisse : qui roule dedans perd presque la moitié de sa vitesse.', boost: { agility: 0.2 } },
+  alambic: { name: 'Alambic à gnôle', rarity: 'rare', path: 'bolide', families: ['cuivre', 'chimie'], zone: 'side', topic: 'sprint', big: '+2 s', what: 'de sprint', does: 'Du carburant pour ton réacteur : chaque sprint dure 2 secondes de plus.', boost: { sprint: 2 }, needs: 'reacteur' },
   fouets: { name: 'Fouets à chaînes', rarity: 'commun', families: ['acier'], zone: 'drum', topic: 'sable', big: '+25 %', what: 'de métal du sable', boost: { sift: 0.25 } },
   tamis: { name: 'Grand tamis', rarity: 'commun', families: ['cuivre', 'acier'], zone: 'side', topic: 'sable', big: '+25 %', what: 'de métal du sable', boost: { sift: 0.25 } },
   arrosage: { name: 'Rampe d’arrosage', rarity: 'commun', families: ['chimie'], zone: 'drum', topic: 'sable', big: '+20 %', what: 'de métal du sable', boost: { sift: 0.2 } },
-  herisson: { name: 'Toit en hérisson', rarity: 'commun', families: ['acier'], zone: 'top', topic: 'epave', big: '+20 %', what: 'de ferraille par épave', fight: 'pique qui te percute', boost: { loot: 0.2 } },
+  herisson: { name: 'Toit en hérisson', rarity: 'rare', path: 'rempart', families: ['acier'], zone: 'top', topic: 'epave', big: 'Pique', what: 'ceux qui te rentrent dedans', does: 'Qui te percute reçoit 80 % des dégâts qu’il te fait. Tu gagnes aussi 10 % de coque.', boost: { hull: 0.1 } },
   brasero: { name: 'Couronne de feu', rarity: 'commun', families: ['chimie', 'acier'], zone: 'top', topic: 'broyeur', big: '+25 %', what: 'de vitesse du broyeur', boost: { digest: 0.25 } },
-  volant: { name: 'Volant d’inertie', rarity: 'commun', families: ['moteurs', 'acier'], zone: 'side', topic: 'grappin', big: '+35 %', what: 'de vitesse du grappin', boost: { reel: 0.35 } },
+  volant: { name: 'Volant d’inertie', rarity: 'rare', path: 'arsenal', families: ['moteurs', 'acier'], zone: 'side', topic: 'canon', big: '+50 %', what: 'de recharge pour ta salve', does: 'Une roue énorme garde l’élan : ta salve est prête bien plus souvent.', boost: { reload: 0.5 } },
   longuevue: { name: 'Longue-vue de phare', rarity: 'commun', families: ['cuivre'], zone: 'mast', topic: 'vue', big: '260 m', what: 'de vue sur les épaves', boost: { radar: 1 } },
-  // Rares : un gros chiffre.
-  affuts: { name: 'Nid de mitrailleuses', rarity: 'rare', families: ['acier'], zone: 'top', topic: 'tourelle', big: '+2', what: 'tourelles', boost: { guns: 2 } },
-  phare: { name: 'Lanterne de phare', rarity: 'rare', families: ['cuivre'], zone: 'mast', topic: 'tourelle', big: '+60 %', what: 'de portée de tir', boost: { fireRange: 0.6 } },
-  chaudiere: { name: 'Chaudière de locomotive', rarity: 'rare', families: ['moteurs', 'cuivre'], zone: 'side', topic: 'agilite', big: '+70 %', what: 'd’agilité', boost: { agility: 0.7 } },
-  reacteur: { name: 'Réacteur d’avion', rarity: 'rare', families: ['moteurs'], zone: 'side', topic: 'sprint', big: 'Sprint', what: 'avec la touche Espace', boost: { sprint: 2.6 } },
-  rateau: { name: 'Ailes de râteau', rarity: 'rare', families: ['acier'], zone: 'drum', topic: 'large', big: '+45 %', what: 'de largeur grattée', boost: { wide: 0.45 } },
-  pics: { name: 'Pics de forage', rarity: 'rare', families: ['acier'], zone: 'drum', topic: 'profond', big: '2e couche', what: 'de métal sous le sable', boost: { deep: 0.7 } },
+  affuts: { name: 'Nid de mitrailleuses', rarity: 'rare', path: 'arsenal', families: ['acier'], zone: 'top', topic: 'tourelle', big: '+2', what: 'tourelles', does: 'Elles tirent toutes seules sur l’ennemi le plus proche.', boost: { guns: 2 } },
+  phare: { name: 'Lanterne de phare', rarity: 'rare', path: 'arsenal', families: ['cuivre'], zone: 'mast', topic: 'tourelle', big: '+60 %', what: 'de portée de tir', does: 'Tes tourelles et ta salve touchent des ennemis qui ne peuvent pas encore te répondre.', boost: { fireRange: 0.6 } },
+  chaudiere: { name: 'Chaudière de locomotive', rarity: 'rare', path: 'bolide', families: ['moteurs', 'cuivre'], zone: 'side', topic: 'agilite', big: '+70 %', what: 'd’agilité', does: 'Tu tournes et tu démarres beaucoup plus vite : passe dans le dos de l’ennemi.', boost: { agility: 0.7 } },
+  reacteur: { name: 'Réacteur d’avion', rarity: 'rare', path: 'bolide', families: ['moteurs'], zone: 'side', topic: 'sprint', big: 'Sprint', what: 'avec la touche Espace', does: 'Tiens Espace : tu vas 60 % plus vite pendant 2,6 secondes. Puis la jauge remonte.', key: 'Espace', boost: { sprint: 2.6 } },
+  rateau: { name: 'Ailes de râteau', rarity: 'rare', path: 'ogre', families: ['acier'], zone: 'drum', topic: 'large', big: '+35 %', what: 'de largeur grattée', does: 'Tu ratisses plus de sable à chaque passage.', boost: { wide: 0.35 } },
+  pics: { name: 'Pics de forage', rarity: 'rare', path: 'ogre', families: ['acier'], zone: 'drum', topic: 'profond', big: '2e couche', what: 'de métal sous le sable', does: 'Tu trouves du métal même là où quelqu’un est déjà passé.', boost: { deep: 0.7 } },
   chalut: { name: 'Chalut à ferraille', rarity: 'rare', families: ['cuivre', 'acier'], zone: 'back', topic: 'sable', big: '+45 %', what: 'de métal du sable', boost: { sift: 0.45 } },
-  boule: { name: 'Boule de démolition', rarity: 'rare', families: ['acier', 'moteurs'], zone: 'top', topic: 'debris', big: '+50 %', what: 'de portée de ramassage', fight: 'cogne de près', boost: { vacuum: 0.5 } },
-  cloche: { name: 'Bourdon fêlé', rarity: 'rare', families: ['cuivre'], zone: 'top', topic: 'debris', big: '+60 %', what: 'de portée de ramassage', boost: { vacuum: 0.6 } },
-  aimant: { name: 'Aimant de casse', rarity: 'rare', families: ['cuivre', 'acier'], zone: 'top', topic: 'grappin', big: '+40 %', what: 'de portée du grappin', boost: { reach: 0.4 } },
+  boule: { name: 'Boule de démolition', rarity: 'rare', path: 'rempart', families: ['acier', 'moteurs'], zone: 'top', topic: 'debris', big: 'Cogne', what: 'toute seule, de près', does: 'Dès qu’un ennemi est au contact, la boule le frappe toutes les 3 secondes.', boost: {} },
+  cloche: { name: 'Bourdon fêlé', rarity: 'rare', path: 'ville', families: ['cuivre'], zone: 'top', topic: 'robot', big: '+40 %', what: 'de force pour l’équipage', does: 'Il sonne la charge : ceux que tu recrutes tapent plus fort et tiennent plus longtemps.', boost: { might: 0.4 } },
+  aimant: { name: 'Aimant de casse', rarity: 'rare', path: 'ogre', families: ['cuivre', 'acier'], zone: 'top', topic: 'grappin', big: '+40 %', what: 'de portée et de force du grappin', does: 'Tu attrapes les épaves de plus loin, et elles viennent plus vite.', boost: { reach: 0.4, reel: 0.4 } },
   treuil: { name: 'Treuil de mine', rarity: 'rare', families: ['moteurs', 'acier'], zone: 'top', topic: 'grappin', big: '+80 %', what: 'de vitesse du grappin', boost: { reel: 0.8 } },
   cheminees: { name: 'Forêt de cheminées', rarity: 'rare', families: ['moteurs'], zone: 'top', topic: 'broyeur', big: '+50 %', what: 'de vitesse du broyeur', boost: { digest: 0.5 } },
-  flammes: { name: 'Lance-flammes', rarity: 'rare', families: ['chimie'], zone: 'front', topic: 'broyeur', big: '+60 %', what: 'de vitesse du broyeur', fight: 'brûle devant toi', boost: { digest: 0.6 } },
-  marteau: { name: 'Marteau-pilon', rarity: 'rare', families: ['acier', 'moteurs'], zone: 'top', topic: 'epave', big: '+40 %', what: 'de ferraille par épave', boost: { loot: 0.4 } },
-  coffre: { name: 'Portes de coffre-fort', rarity: 'rare', families: ['acier'], zone: 'side', topic: 'tempete', big: 'Tempête', what: 'te freine 2 fois moins', fight: 'coque +30 %', boost: { shelter: 0.5 } },
-  etrave: { name: 'Étrave de brise-glace', rarity: 'rare', families: ['acier'], zone: 'front', topic: 'ruine', big: '+1 taille', what: 'de ruines à renverser', fight: 'éperonne deux fois plus fort', boost: { ram: 1 } },
-  rafistoleurs: { name: 'Rafistoleurs', rarity: 'rare', families: ['cuivre', 'moteurs'], zone: 'top', topic: 'robot', big: '+15 %', what: 'de ferraille partout', boost: { greed: 0.15 } },
-  canon: { name: 'Canon de siège', rarity: 'rare', families: ['acier'], zone: 'top', topic: 'canon', big: '1 obus', what: 'énorme toutes les 6 s', boost: {} },
-  fumigene: { name: 'Pots à fumée', rarity: 'rare', families: ['chimie', 'moteurs'], zone: 'back', topic: 'fumee', big: 'Fumée', what: 'te cache dès qu’on te tire dessus', boost: {} },
-  scie: { name: 'Scie à câbles', rarity: 'rare', families: ['acier', 'cuivre'], zone: 'side', topic: 'scie', big: 'Coupe', what: 'les harpons qui t’accrochent', fight: 'entaille au contact', boost: {} },
-  // Épiques : un mot, et ça change la partie.
-  ferrailleurs: { name: 'Ferrailleurs', rarity: 'epique', families: ['cuivre', 'moteurs'], zone: 'side', topic: 'robot', big: '3 robots', what: 'ramassent les débris', boost: { scouts: 3 } },
-  rejeton: { name: 'Rejeton', rarity: 'epique', families: ['moteurs', 'acier'], zone: 'back', topic: 'forteresse', big: '+1 machine', what: 'petite, te suit et gratte', boost: { pups: 1 } },
-  trieurs: { name: 'Trieurs', rarity: 'epique', families: ['cuivre', 'acier'], zone: 'top', topic: 'robot', big: '+80 %', what: 'de métal du sable', boost: { sift: 0.8 } },
+  flammes: { name: 'Lance-flammes', rarity: 'rare', path: 'rempart', families: ['chimie'], zone: 'front', topic: 'broyeur', big: 'Brûle', what: 'tout ce qui est devant toi', does: 'Il s’allume tout seul quand un ennemi est devant toi, de près. Et ton broyeur va 40 % plus vite.', boost: { digest: 0.4 } },
+  marteau: { name: 'Marteau-pilon', rarity: 'rare', path: 'ogre', families: ['acier', 'moteurs'], zone: 'top', topic: 'epave', big: '+40 %', what: 'de ferraille par épave', does: 'Il écrase ce que tu avales : chaque épave rapporte 40 % de ferraille en plus.', boost: { loot: 0.4 } },
+  coffre: { name: 'Portes de coffre-fort', rarity: 'rare', path: 'rempart', families: ['acier'], zone: 'side', topic: 'tempete', big: '+30 %', what: 'de coque', does: 'Deux portes de banque sur tes flancs : il faut taper bien plus longtemps pour te détruire.', boost: { hull: 0.3 } },
+  etrave: { name: 'Étrave de brise-glace', rarity: 'rare', path: 'rempart', families: ['acier'], zone: 'front', topic: 'ruine', big: 'Éperon', what: 'tes chocs font deux fois plus mal', does: 'Fonce droit sur l’ennemi : tu encaisses moitié moins que sans elle. Elle renverse aussi des ruines plus grosses.', boost: { ram: 1 } },
+  rafistoleurs: { name: 'Rafistoleurs', rarity: 'rare', path: 'ville', families: ['cuivre', 'moteurs'], zone: 'top', topic: 'robot', big: 'Réparent', what: 'ta coque, même sous le feu', does: 'Des petits ouvriers qui ressoudent sans arrêt : un cinquième de ta coque revient chaque minute.', boost: { patch: 0.0035 } },
+  canon: { name: 'Canon de siège', rarity: 'rare', path: 'arsenal', families: ['acier'], zone: 'top', topic: 'canon', big: '1 obus', what: 'énorme, toutes les 6 secondes', does: 'Il tire tout seul. Un ennemi qui file droit ou qui traîne le prend en plein.', boost: {} },
+  fumigene: { name: 'Pots à fumée', rarity: 'rare', path: 'bolide', families: ['chimie', 'moteurs'], zone: 'back', topic: 'fumee', big: 'Fumée', what: 'dès qu’on te tire dessus', does: 'Les tourelles ennemies te perdent : c’est le moment de filer. Prêt toutes les 24 secondes.', boost: {} },
+  scie: { name: 'Scie à câbles', rarity: 'rare', path: 'rempart', families: ['acier', 'cuivre'], zone: 'side', topic: 'scie', big: 'Coupe', what: 'les harpons qui t’accrochent', does: 'Un harpon ne te tient plus que 3 secondes. Et elle entaille ceux qui sont collés à toi.', boost: {} },
+  ferrailleurs: { name: 'Ferrailleurs', rarity: 'rare', path: 'ville', families: ['cuivre', 'moteurs'], zone: 'side', topic: 'robot', big: '3 glaneurs', what: 'ramassent les débris', does: 'Ils courent autour de toi et rapportent ce que tu laisses derrière.', boost: { scouts: 3 } },
+  rejeton: { name: 'Rejeton', rarity: 'rare', path: 'ville', families: ['moteurs', 'acier'], zone: 'back', topic: 'forteresse', big: '+1 machine', what: 'petite, qui te suit', does: 'Un petit engin à toi : il gratte le sable à côté et rapporte sa ferraille.', boost: { pups: 1 } },
+  trieurs: { name: 'Trieurs', rarity: 'rare', path: 'ogre', families: ['cuivre', 'acier'], zone: 'top', topic: 'sable', big: '+45 %', what: 'de métal du sable', does: 'Ils fouillent le sable à la main et n’en laissent rien passer.', boost: { sift: 0.45 } },
   bras: { name: 'Bras fous', rarity: 'epique', families: ['moteurs', 'cuivre'], zone: 'side', topic: 'debris', big: '+100 %', what: 'de portée de ramassage', boost: { vacuum: 1 } },
-  soufflerie: { name: 'Soufflerie de tunnel', rarity: 'epique', families: ['moteurs'], zone: 'top', topic: 'debris', big: '+120 %', what: 'de portée de ramassage', boost: { vacuum: 1.2 } },
+  soufflerie: { name: 'Soufflerie de tunnel', rarity: 'rare', path: 'ogre', families: ['moteurs'], zone: 'top', topic: 'debris', big: '×2', what: 'portée de ramassage', does: 'Elle aspire les débris que tu frôles, sans passer dessus.', boost: { vacuum: 1.1 } },
   tunnelier: { name: 'Têtes de tunnelier', rarity: 'epique', families: ['moteurs', 'acier'], zone: 'drum', topic: 'sable', big: '+80 %', what: 'de métal du sable', fight: 'éperonne deux fois plus fort', boost: { sift: 0.8 } },
-  acide: { name: 'Cuve d’acide', rarity: 'epique', families: ['chimie'], zone: 'back', topic: 'epave', big: '+1 taille', what: 'd’épaves à avaler', fight: 'ronge qui te suit', boost: { bite: 1 } },
-  harpon: { name: 'Deuxième harpon', rarity: 'epique', families: ['acier', 'moteurs'], zone: 'top', topic: 'grappin', big: '2 épaves', what: 'tirées à la fois', boost: { hands: 1 }, named: { chenilles: 'Deuxième jeu de chaînes', pattes: 'Deuxième bras' } },
-  wagon: { name: 'Toit de wagon', rarity: 'epique', families: ['acier'], zone: 'top', topic: 'tempete', big: 'Tempête', what: 'te freine 5 fois moins', fight: 'coque +48 %', boost: { shelter: 0.8 } },
-  vigie: { name: 'Nid de vigie', rarity: 'epique', families: ['cuivre', 'acier'], zone: 'mast', topic: 'vue', big: 'Tout voir', what: 'même en tempête', boost: { radar: 2 } },
+  acide: { name: 'Cuve d’acide', rarity: 'rare', path: 'ogre', families: ['chimie'], zone: 'back', topic: 'epave', big: '+1 taille', what: 'd’épaves à avaler', does: 'Tu dissous des épaves trop grosses pour les autres. Elle ronge aussi qui te suit de près.', boost: { bite: 1 } },
+  harpon: { name: 'Deuxième harpon', rarity: 'rare', path: 'ogre', families: ['acier', 'moteurs'], zone: 'top', topic: 'grappin', big: '2 épaves', what: 'tirées à la fois', does: 'Tu n’attends plus d’avoir fini la première. Et ton broyeur va 30 % plus vite.', boost: { hands: 1, digest: 0.3 }, named: { chenilles: 'Deuxième jeu de chaînes', pattes: 'Deuxième bras' } },
+  wagon: { name: 'Toit de wagon', rarity: 'rare', path: 'rempart', families: ['acier'], zone: 'top', topic: 'tempete', big: 'Répare ×2', what: 'dès qu’on te laisse tranquille', does: 'Tout l’atelier travaille à l’abri : ta coque remonte deux fois plus vite au calme, et tu gagnes 12 % de coque.', boost: { mend: 1, hull: 0.12 } },
+  vigie: { name: 'Nid de vigie', rarity: 'rare', path: 'ville', families: ['cuivre', 'acier'], zone: 'mast', topic: 'vue', big: 'Tout voir', what: 'même en tempête', does: 'Quelqu’un guette là-haut : épaves et géants s’affichent de très loin. Et une place de plus à bord.', boost: { radar: 2, room: 1 } },
   bandit: { name: 'Machine à sous', rarity: 'epique', families: ['cuivre'], zone: 'side', topic: 'carte', big: '+1 carte', what: 'à chaque choix', boost: { choices: 1 } },
-  bidonville: { name: 'Bidonville', rarity: 'epique', families: ['cuivre', 'acier'], zone: 'top', topic: 'ferraille', big: '+25 %', what: 'de ferraille partout', boost: { greed: 0.25 } },
-  enseigne: { name: 'Enseigne de motel', rarity: 'epique', families: ['cuivre', 'chimie'], zone: 'mast', topic: 'epave', big: '+70 %', what: 'de ferraille par épave', boost: { loot: 0.7 } },
+  bidonville: { name: 'Bidonville', rarity: 'rare', path: 'ville', families: ['cuivre', 'acier'], zone: 'top', topic: 'ferraille', big: '+4 places', what: 'à bord', does: 'Des cabanes sur ton toit : tu peux recruter quatre personnes de plus.', boost: { room: 4 } },
+  enseigne: { name: 'Enseigne de motel', rarity: 'rare', path: 'ville', families: ['cuivre', 'chimie'], zone: 'mast', topic: 'ferraille', big: '−35 %', what: 'sur le prix de l’équipage', does: 'Elle attire du monde : chaque recrue coûte un tiers de moins.', boost: { hire: 0.35 } },
   // Combinaisons : deux pièces déjà montées en font naître une troisième, épique.
-  cracheur: { name: 'Cracheur de feu', rarity: 'epique', families: ['moteurs', 'chimie'], zone: 'back', topic: 'sprint', big: 'Sprint de feu', what: 'avale tout au passage', fight: 'brûle qui te suit', boost: { sprint: 2.4 }, combo: ['reacteur', 'flammes'] },
-  moissonneuse: { name: 'Moissonneuse', rarity: 'epique', families: ['acier', 'cuivre'], zone: 'drum', topic: 'sable', big: '+120 %', what: 'de métal du sable', boost: { sift: 1.2 }, combo: ['rateau', 'aimant'] },
-  orgue: { name: 'Orgue à vapeur', rarity: 'epique', families: ['cuivre', 'moteurs'], zone: 'mast', topic: 'broyeur', big: '+150 %', what: 'de vitesse du broyeur', boost: { digest: 1.5 }, combo: ['chaudiere', 'cheminees'] },
-  donjon: { name: 'Donjon', rarity: 'epique', families: ['acier'], zone: 'mast', topic: 'tourelle', big: '+4', what: 'tourelles', boost: { guns: 4 }, combo: ['coffre', 'wagon'] },
-  // Légendaires : un effet énorme, compris en un mot, et on les voit de l'autre bout du désert.
-  meute: { name: 'Meute', rarity: 'legendaire', families: ['moteurs', 'acier'], zone: 'back', topic: 'forteresse', big: '+3 machines', what: 'petites, te suivent et grattent', boost: { pups: 3 } },
-  grandroue: { name: 'Grande roue de foire', rarity: 'legendaire', families: ['cuivre', 'moteurs'], zone: 'mast', topic: 'ferraille', big: '×2', what: 'ferraille partout', boost: {}, double: 'greed' },
-  godets: { name: 'Roue à godets', rarity: 'legendaire', families: ['acier', 'moteurs'], zone: 'drum', topic: 'sable', big: '×2', what: 'métal du sable', boost: {}, double: 'sift' },
-  machoire: { name: 'Gueule de pelle géante', rarity: 'legendaire', families: ['acier', 'chimie'], zone: 'front', topic: 'epave', big: '×2', what: 'ferraille par épave', fight: 'éperonne deux fois plus fort', boost: {}, double: 'loot' },
-  avion: { name: 'Demi-avion de ligne', rarity: 'legendaire', families: ['moteurs'], zone: 'top', topic: 'sprint', big: 'Sprint', what: 'sans fin', boost: { sprint: 600 } },
-  clocher: { name: 'Clocher volé', rarity: 'legendaire', families: ['cuivre', 'acier'], zone: 'mast', topic: 'tempete', big: 'Rien', what: 'ne te freine plus', fight: 'coque +60 %', boost: { shelter: 1, grip: 1 } },
+  cracheur: { name: 'Cracheur de feu', rarity: 'epique', path: 'bolide', families: ['moteurs', 'chimie'], zone: 'back', topic: 'sprint', big: 'Sprint de feu', what: 'brûle qui te suit', does: 'Ton réacteur et ton lance-flammes ensemble : avec Espace, tu vas deux fois plus vite et tout brûle derrière toi.', key: 'Espace', boost: { sprint: 2.4 }, combo: ['reacteur', 'flammes'] },
+  moissonneuse: { name: 'Moissonneuse', rarity: 'epique', path: 'ogre', families: ['acier', 'cuivre'], zone: 'drum', topic: 'sable', big: '+90 %', what: 'de métal du sable', does: 'Tes ailes et ton aimant ensemble : une bande de sable entière y passe.', boost: { sift: 0.9 }, combo: ['rateau', 'aimant'] },
+  orgue: { name: 'Orgue à vapeur', rarity: 'legendaire', path: 'arsenal', families: ['cuivre', 'moteurs'], zone: 'mast', topic: 'tourelle', big: 'Rafales', what: 'toutes tes tourelles s’emballent', does: 'Elles tirent au rythme des tuyaux, bien plus vite. Ta salve aussi se recharge plus vite.', boost: { fireRate: 1 } },
+  donjon: { name: 'Donjon', rarity: 'epique', path: 'arsenal', families: ['acier'], zone: 'mast', topic: 'tourelle', big: '+4', what: 'tourelles', does: 'Ton nid et ton canon réunis dans une tour qui tire dans tous les sens.', boost: { guns: 4 }, combo: ['affuts', 'canon'] },
+  // Légendaires : une par voie ou presque, et on les voit de l'autre bout du désert.
+  meute: { name: 'Meute', rarity: 'legendaire', path: 'ville', families: ['moteurs', 'acier'], zone: 'back', topic: 'forteresse', big: '+3 machines', what: 'petites, qui te suivent', does: 'Toute une famille gratte le sable autour de toi et te rapporte sa ferraille.', boost: { pups: 3 } },
+  grandroue: { name: 'Grande roue de foire', rarity: 'legendaire', path: 'ville', families: ['cuivre', 'moteurs'], zone: 'mast', topic: 'ferraille', big: '+8 places', what: 'à bord', does: 'La fête foraine s’installe : personne ne peut en aligner autant que toi.', boost: { room: 8 } },
+  godets: { name: 'Roue à godets', rarity: 'legendaire', path: 'ogre', families: ['acier', 'moteurs'], zone: 'drum', topic: 'sable', big: '×2', what: 'métal du sable', does: 'Une roue d’excavatrice à la place du tambour : tu vides le désert.', boost: {}, double: 'sift' },
+  machoire: { name: 'Gueule de pelle géante', rarity: 'legendaire', path: 'ogre', families: ['acier', 'chimie'], zone: 'front', topic: 'epave', big: '×2', what: 'ferraille par épave', does: 'Chaque épave rapporte le double. Et tes chocs font deux fois plus mal.', boost: {}, double: 'loot' },
+  avion: { name: 'Demi-avion de ligne', rarity: 'legendaire', path: 'bolide', families: ['moteurs'], zone: 'top', topic: 'sprint', big: 'Sprint', what: 'sans fin', does: 'Tiens Espace aussi longtemps que tu veux : tu vas 60 % plus vite.', key: 'Espace', boost: { sprint: 600 } },
+  clocher: { name: 'Clocher volé', rarity: 'legendaire', path: 'rempart', families: ['cuivre', 'acier'], zone: 'mast', topic: 'tempete', big: '+60 %', what: 'de coque, et rien ne te freine', does: 'Ni la tempête, ni un câble, ni le métal dur ne te ralentissent.', boost: { hull: 0.6, shelter: 1, grip: 1 } },
 };
 
 export const PIECE_IDS = Object.keys(PIECES) as PieceId[];
+/** Celles qu'on propose encore. */
+export const IN_PLAY = PIECE_IDS.filter((id) => PIECES[id].path);
 export const pieceName = (id: PieceId, base: DriveId) => PIECES[id].named?.[base] ?? PIECES[id].name;
 
 /** Ce qu'une pièce change, en chiffres comparables. « Double » vaut un doublement ; la coque se lit dans sa phrase. */
@@ -177,7 +197,7 @@ function worth(id: PieceId): Record<string, number> {
   const [, hull] = /^coque \+(\d+)/.exec(fight) ?? [];
   const all: Record<string, number> = { ...boost };
   if (double) all[double] = (all[double] ?? 0) + 1;
-  if (hull) all.hull = Number(hull);
+  if (hull) all.hull = Number(hull) / 100;
   else if (fight) all[fight] = 1;
   return all;
 }

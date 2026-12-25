@@ -112,7 +112,7 @@ export class Tally {
       { title: 'Increvable', of: (r) => r.downs, from: 1, usual: 1.6, said: (v) => `${v} fois en morceaux, ${v} fois de retour` },
       { title: 'Gros appétit', of: (r) => r.kills, from: 1, usual: 1.6, said: (v) => `${v} ${v > 1 ? 'machines envoyées' : 'machine envoyée'} à la casse` },
       { title: 'La sieste', of: (r) => r.still, from: 40, usual: 110, said: (v) => `${clock(v)} sans bouger d’un mètre` },
-      { title: 'Grand voyageur', of: (r) => r.road, from: 1500, usual: 5200, said: (v) => `${(v / 1000).toFixed(1).replace('.', ',')} km de désert dans les pattes` },
+      { title: 'Grand voyageur', of: (r) => r.road, from: 2600, usual: 8500, said: (v) => `${(v / 1000).toFixed(1).replace('.', ',')} km de désert dans les pattes` },
       { title: 'Croque-mort', of: (r) => r.hearts, from: 2, usual: 3.6, said: (v) => `${v} cœurs de géants arrachés` },
       { title: 'Fond de poubelle', of: (r) => r.wrecks, from: 4, usual: 11, said: (v) => `${v} épaves ramassées` },
       { title: 'Du sable dans les dents', of: (r) => r.sand, from: 60, usual: 320, said: (v) => `${clock(v)} en pleine tempête` },

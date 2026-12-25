@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mimic, type Pose } from './arena';
 import { createHull, createTrailer, type Hull } from './bodies';
-import { Crew, type Ground } from './crew';
+import { Crew } from './crew';
 import { Rolling, Walking, type Drive, type DriveId, type Motion } from './drives';
 import type { Evolution } from './evolution';
-import { UNITS, weld, weldDrum, type Beat, type Host, type Weld } from './forge';
+import { heed, turnTables, UNITS, weld, weldDrum, type Beat, type Host, type Weld } from './forge';
 import { createGrabbers, type Grabber } from './grabbers';
 import { build } from './filters';
 import { WIND } from './materials';
@@ -18,6 +18,9 @@ import { Linkage } from './relics';
 import { Pack, Tinkers, type Lead } from './robots';
 import { raked, Sifter } from './sifter';
 import { LOOSE, Skin } from './skin';
+import { Boiler, FULL } from './steam';
+import { Battery } from './shapes/battery';
+import { moor } from './shapes/berths';
 import { Bellows } from './shapes/body';
 import { giantRadius, seam, type ShapeId } from './shapes/kinds';
 import { chain, consoles, Coupling, Foothold, Rack } from './shapes/mounts';
@@ -25,6 +28,7 @@ import { Drill, Jaws } from './shapes/nose';
 import { Crane, Sails } from './shapes/sky';
 import type { Rise, Shape } from './shapes/shape';
 import { Gang } from './shapes/tail';
+import { Town } from './shapes/town';
 import { Giants, Scissors } from './shapes/under';
 import { Flight } from './shapes/powers';
 import { heightAt } from './terrain';
@@ -51,6 +55,8 @@ class Rig {
   readonly cab: THREE.Group;
   /** Ce que les transformations demandent à la caisse, remis à zéro à chaque image. */
   readonly rise: Rise = { y: 0, z: 0, pitch: 0, roll: 0 };
+  /** À genoux, de 0 à 1 : la caisse descend et penche ; des pattes se plient, des roues s'enfoncent à peine. */
+  slump = 0;
   private e = new THREE.Euler();
   private q = new THREE.Quaternion();
   height = 0;
@@ -144,7 +150,9 @@ class Rig {
       const held = 1 - Math.min(1, Math.abs(m.air ?? 0) / [0.8, 1.6, 2.8][this.size - 1]);
       if (held && this.drive.push) this.body.position.y += this.drive.push(this.body, up) * held;
       // Le moteur fait trembler la tôle, pas la place de la caisse.
-      this.body.rotation.set(pitch + rattle, m.yaw, roll - rattle, 'YXZ');
+      const low = this.slump;
+      this.body.position.y -= low * ride * (this.drive.push ? 0.1 : 0.34);
+      this.body.rotation.set(pitch + rattle + low * 0.07, m.yaw, roll - rattle + low * 0.06, 'YXZ');
     }
     this.body.updateMatrixWorld();
     if (this.cab !== this.body) {
@@ -238,10 +246,15 @@ export class Machine extends Pilot {
   /** Souffle restant pour le sprint, de 0 à 1. */
   breath = 1;
   sprinting = false;
+  /** Pression de la chaudière, de 0 à 1 : voir steam.ts. */
+  steam = 0;
+  readonly boiler = new Boiler();
   /** Touche sprint enfoncée. */
   boost = false;
   /** Machine simulée ailleurs : ce qu'on en a reçu en dernier. */
   puppet: Pose | null = null;
+  /** Amarrée (src/boarding) : elle est tenue là, ni volant ni réseau n'y changent rien. */
+  berth: { x: number; z: number; yaw: number } | null = null;
   /** Avancement de la croissance ; à FORGE et au-delà, elle est finie. */
   forged = FORGE;
   // --- Ce que les transformations font vivre ; powers.ts écrit, les formes lisent.
@@ -264,10 +277,14 @@ export class Machine extends Pilot {
   puff = false;
   /** Quelque chose passe entre les dents. */
   gnawing = false;
+  /** Combien des siens sont à bord en ce moment, écrit par units/ ; -1 quand personne ne compte. La ville s'éclaire avec. */
+  folk = -1;
   /** Vitesse gagnée ou perdue en l'air et sous le sable. */
   rush = 1;
   /** Train abîmé, graisse sous les roues : ce qu'il reste de vitesse, de 0 à 1. */
   limp = 1;
+  /** À genoux, de 0 à 1 : la caisse s'affaisse sur son train (src/boarding/kneel.ts). */
+  slump = 0;
   /** Ce que le mur de tempête laisse de vitesse, 1 dehors. */
   mire = 1;
   /** Saut et plongée. */
@@ -371,16 +388,16 @@ export class Machine extends Pilot {
     const { stats } = this.evolution;
     // Sous voiles, la tempête pousse au lieu de freiner ; même contre le vent, on tire des bords.
     const wind = this.shapes.has('voiles') ? 1 + 0.5 * this.gale * (0.6 + 0.4 * this.tailwind) : 1 - 0.3 * this.gale * (1 - stats.shelter);
-    return this.plan.handling.speed * stats.speed * (this.sprinting ? stats.sprintPower : 1) * wind * this.rush * this.limp * this.mire;
+    return this.plan.handling.speed * stats.speed * (1 + FULL * this.steam * stats.steam + (this.sprinting ? stats.sprintPower - 1 : 0)) * wind * this.rush * this.limp * this.mire;
   }
 
   private driveFor(base: DriveId, plan: Plan): Drive {
     const seed = this.seed + plan.size;
     if (plan.shapes.includes('geantes')) return new Giants(plan, seed);
     // Sous des ciseaux, le train reste en bas : il garde ses cotes d'avant.
-    const mount = plan.lift ? { ...plan.stock!.mount, piston: [plan.mount.piston[0], Math.min(plan.mount.piston[1], -plan.h * 0.3)] as [number, number] } : plan.mount;
+    const mount = plan.lift && base === 'chenilles' ? { ...plan.mount, ride: plan.stock!.mount.ride } : plan.lift ? { ...plan.stock!.mount, piston: [plan.mount.piston[0], Math.min(plan.mount.piston[1], -plan.h * 0.3)] as [number, number] } : plan.mount;
     if (base === 'pattes') return new Walking(seed, plan.legs, mount, plan.gait!);
-    return new Rolling(base, seed, plan.specs, mount);
+    return new Rolling(base, seed, plan.specs, { ...mount, gap: plan.gap });
   }
 
   /** Construit les transformations prises, chacune dans sa région. */
@@ -395,6 +412,8 @@ export class Machine extends Pilot {
       foreuse: () => new Drill(plan, team, seed + 341),
       machoires: () => new Jaws(plan, team, seed + 351, this.rig.hull.lid!),
       attelage: () => new Gang(plan, team, seed + 361, raked(this.filtering(plan))),
+      ville: () => new Town(plan, team, seed + 371, this.rig.hull.exhausts),
+      batterie: () => new Battery(plan, team, seed + 381, this.rig.hull.exhausts),
     };
     this.shapes = new Map(plan.shapes.map((id) => [id, makers[id]()!]));
     const { cab, hull } = this.rig;
@@ -415,6 +434,7 @@ export class Machine extends Pilot {
     const parts = [...halves, lid, ...[...this.shapes.values()].map((s) => s.carrier)].filter((p) => p !== undefined);
     this.rig.rack = new Rack(cab, [...new Set<THREE.Object3D>(parts)]);
     this.rig.rack.read();
+    for (const s of this.shapes.values()) if (s.moored) moor(s.moored, this.rig.rack, hull, this.shapes.get('foreuse')?.carrier, plan);
     // Mâts, tour, berceau, soufflet : ils arrivent d'un bloc après la tôle qui les porte, au lieu de l'attendre en l'air. Les ciseaux, eux, sont dessous.
     this.brought = [...this.shapes].flatMap(([id, s]) => [...(s.cab && id !== 'ciseaux' ? [{ object: s.cab, from: new THREE.Vector3(0, 9 * plan.u, 0) }] : []), ...s.pieces].map((p) => ({ ...p, body: this.rig.cab, home: p.object.position.clone() })));
     [this.stretch, this.inhale, this.crouch, this.lifting] = [0, 0, 0, false];
@@ -509,34 +529,36 @@ export class Machine extends Pilot {
     }
 
     yield* this.survey();
+    for (const s of this.shapes.values()) for (const o of s.sweeps ?? []) this.skins[0].skin.sweep(o);
     yield* this.brace();
     this.plant();
     yield 'attaches';
 
-    // L'équipage vit à sa propre échelle : petits bonshommes sur petite machine.
-    const k = [0.42, 0.52, 0.66][plan.size - 1];
-    // Il marche sur ce qui couvre le plus de pont : la caisse, une moitié, la mâchoire du haut.
+    // L'équipage marche sur ce qui couvre le plus de pont : la caisse, une moitié, la mâchoire du haut.
     const { skin } = this.skins[0];
     const front = gap ? Math.min(stock.l * 0.24 - gap / 2, this.rig.split - gap / 2 - 0.3 * plan.u) : stock.l * 0.24;
-    const home = skin.widest(stock.w * 0.42, -plan.l * 0.44, front);
-    const deck: Ground = {
-      height: (x, z) => {
-        const y = skin.height('top', x * k, z * k, home);
-        return y === null ? undefined : y / k;
-      },
-      point: (x, z, y, out = new THREE.Vector3()) => out.set(x, y, z),
-      normal: new THREE.Vector3(0, 1, 0),
-    };
+    const berth = this.rig.rack.at(skin.widest(stock.w * 0.42, -plan.l * 0.44, front));
+    const ship = berth.group;
     const { at: [px, , pz], w: wide } = this.filtering(plan).intake;
+    // Ici `this` n'est qu'un brouillon : ce qui se relit plus tard se lit sur la vraie machine.
+    const m = Object.getPrototypeOf(this) as Machine;
+    const { rig } = this;
     this.crew = new Crew({
-      surfaces: [deck, ...this.rig.hull.surfaces.slice(1).map((s) => s.scaled(k))],
-      level: 1,
+      roots: [...new Set([rig.body, rig.cab])],
+      home: ship,
+      deck: berth === this.rig.rack.at(0) ? undefined : berth.part,
+      tall: [1.2, 1.75, 2.5][plan.size - 1],
       headcount: [1, 3, 5][plan.size - 1],
-      zone: { x: (stock.w * 0.42) / k, back: (-plan.l * 0.44) / k, front: front / k, low: Math.min(stock.h * 0.2, (plan.deck ?? Infinity) - 0.1 * plan.u) / k },
-      pit: stock.intake.mode === 'top' ? { x: px / k, z: pz / k, r: (wide * 0.6) / k } : undefined,
+      team,
+      seed: seed + 300,
+      skip: () => [m.pack.group, ...(m.tinkers ? [m.tinkers.group] : [])],
+      loose: () => [rig.drive.group, m.sifter.group, ...m.grabbers.map((g) => g.group), ...rig.rack.mounts.slice(1).filter((o) => o.group !== ship).map((o) => o.part), ...rig.hull.spinners.map((o) => o.object), ...m.fittings.flatMap((f) => [...f.guns, ...f.turntables, ...f.spinners.map((o) => o.object)])],
+      turning: () => [m.perch.group, ...m.fittings.flatMap((f) => [...f.guns, ...f.turntables])],
+      still: () => m.fittings.map((f) => f.group),
+      keep: () => m.clear,
+      pit: stock.intake.mode === 'top' ? { x: px, z: pz, r: wide * 0.6 } : undefined,
     });
-    this.crew.group.scale.setScalar(k);
-    this.rig.rack.at(home).group.add(this.crew.group);
+    ship.add(this.crew.works, this.crew.group);
 
     yield 'équipage';
 
@@ -544,11 +566,12 @@ export class Machine extends Pilot {
     this.perched = -1;
     this.body.add(this.perch.group);
     yield 'siège';
-    this.sifter = new Sifter(this.filtering(plan), team);
-    this.body.add(this.sifter.group);
+    // Le timon et les guides du filtre se boulonnent dans de la vraie tôle, celle de la moitié avant s'il y a un soufflet. Sur des ciseaux, tout reste sur le châssis.
+    this.sifter = new Sifter(this.filtering(plan), team, (p, reach) => (lift ? null : skin.closest(p, reach, gap ? 1 : 0)));
+    (lift ? this.rig.body : this.body).add(this.sifter.group);
     // Avec un nouveau nez, l'échelle qui montait devant n'a plus de place : le métal saute tout seul.
     if (plan.base !== 'chenilles' && plan.shapes.some((s) => s === 'foreuse' || s === 'machoires')) this.sifter.group.children[1].visible = false;
-    if (plan.base === 'roues') this.fence();
+    if (plan.base !== 'chenilles') this.fence();
     // Ce que l'équipage escalade, tant qu'on a le temps.
     for (const s of hull.surfaces.slice(1)) {
       void s.data;
@@ -638,12 +661,13 @@ export class Machine extends Pilot {
 
   /** Les pièces ne se soudent ni dans le débattement des roues, ni dans la course de l'échelle et du crible. */
   private fence() {
-    this.sifter.sweep((o) => {
+    if (!this.plan.lift) this.sifter.sweep((o) => {
       this.skins[0].skin.sweep(o);
       dispose(o);
     });
     for (const { skin, rig } of this.skins) {
       if (!(rig.drive instanceof Rolling) || rig.level) continue;
+      for (const f of rig.drive.frames) skin.sweep(f);
       for (const { x, z, radius, width } of rig.drive.units) for (const jump of [0, 0.3]) {
         const wheel = build(99, (b) => b.cyl(radius, radius, width, IRON, [0, 0, 0], 'x', 18));
         wheel.position.set(x, radius * (1 + jump) - rig.ride, z);
@@ -660,13 +684,12 @@ export class Machine extends Pilot {
     this.couplings = this.trailers.map((t, i) => {
       const bar = new Coupling(u);
       this.root.add(bar.group);
-      return { bar, at: new THREE.Vector3(0, t.plan.mount.ride - t.plan.h * 0.42 - cars[i].ride, -cars[i].l / 2 + 0.1 * u) };
+      return { bar, at: new THREE.Vector3(0, t.plan.mount.ride - t.plan.h * 0.42 - cars[i].ride, -cars[i].l / 2) };
     });
     for (const [i, car] of cars.entries()) {
       // Sur des ciseaux, le train tient à son propre châssis.
       if (!i && lift) continue;
-      const hitch = this.couplings[i] ? [{ at: this.couplings[i].at, side: -1 }] : [];
-      yield* consoles([...(car.rig.drive.anchors ?? []), ...hitch], this.skins[i].skin, car.rig.rack, !!car.rig.hull.halves, u);
+      yield* consoles([...(car.rig.drive.anchors ?? [])], this.skins[i].skin, car.rig.rack, !!car.rig.hull.halves, u);
     }
   }
 
@@ -681,11 +704,9 @@ export class Machine extends Pilot {
   private couple() {
     this.couplings.forEach(({ bar }, i) => {
       const lead = i ? this.trailers[i - 1].rig : this.rig;
-      const { rig, plan } = this.trailers[i];
+      const { rig } = this.trailers[i];
       const top = i || !this.plan.lift ? lead.cab : lead.body;
-      const from = this.grip(i);
-      const to = this.ends[1].set(0, -plan.h * 0.42, plan.drawbar - plan.axle).applyMatrix4(rig.body.matrixWorld);
-      bar.stretch(from, to, this.p.setFromMatrixColumn(top.matrixWorld, 0));
+      bar.hold(this.grip(i), top.quaternion, rig.body.quaternion);
     });
   }
 
@@ -737,7 +758,7 @@ export class Machine extends Pilot {
     const { u } = this.plan;
     const host: Host = { base, team: this.team, seed: this.luck, u, born: UNITS[born - 1] };
     const { zone } = PIECES[id];
-    if (zone === 'drum') return { fitting: weldDrum(id, host, { w: this.sifter.core, wide: this.sifter.width, r: this.sifter.radius, u, ...this.sifter.room }), hold: this.sifter.axle, relief: null };
+    if (zone === 'drum') return { fitting: weldDrum(id, host, { r: this.sifter.radius, u, ...this.sifter.room }), hold: this.sifter.axle, relief: null };
     // La caisse ou la remorque la moins chargée, sauf pour ce qui doit être tout devant.
     // Derrière, c'est toujours la dernière voiture : entre deux, ça frotterait.
     const order = zone === 'front' ? this.skins.slice(0, 1) : zone === 'back' ? this.skins.slice(-1) : [...this.skins].sort((a, b) => a.skin.crowd / a.area - b.skin.crowd / b.area);
@@ -778,6 +799,8 @@ export class Machine extends Pilot {
     this.perched = this.fittings.length;
     this.crew.shuffle();
     this.shape<Sails>('voiles')?.trim(this.skins[0].skin);
+    this.fittings.forEach(heed);
+    for (const g of this.grabbers) g.heed?.();
     if (this.nest) {
       this.perch.settle(0, 0, 0, 0.3 * this.plan.u);
       return this.sit();
@@ -819,7 +842,7 @@ export class Machine extends Pilot {
     if (this.grabbers.length !== stats.meals) {
       for (const g of this.grabbers) dispose(g.group);
       const { skin } = this.skins[0];
-      this.grabbers = createGrabbers(base, this.plan, stats.meals, (x, z) => skin.near('top', x, z, this.plan.l * 0.5, -1, true) ?? { at: [x, this.plan.h / 2, z], owner: 0 });
+      this.grabbers = createGrabbers(base, this.plan, stats.meals, (x, z) => skin.near('top', x, z, this.plan.l * 0.5, -1, true) ?? { at: [x, this.plan.h / 2, z], owner: 0 }, skin);
       for (const g of this.grabbers) {
         // Sans socle, les chaînes partent du fond de la gueule, dans la moitié avant.
         const mount = this.rig.rack.at(g.owner ?? (this.rig.hull.halves ? 1 : 0));
@@ -837,6 +860,7 @@ export class Machine extends Pilot {
   rock(x: number, z: number, force: number) {
     const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
     this.rig.rock((x * sin + z * cos) * force, (x * cos - z * sin) * force);
+    this.crew?.shock(x * cos - z * sin, x * sin + z * cos, force);
   }
 
   /** Un choc vertical sur toute la caisse. */
@@ -890,9 +914,16 @@ export class Machine extends Pilot {
     const { handling } = this.plan;
     // En l'air ou sous le sable, certaines ruines ne gênent plus.
     const around = this.obstacles;
-    if (this.puppet) mimic(this, this.puppet, dt);
+    if (!this.puppet) this.boiler.update(dt, this);
+    const { berth } = this;
+    if (berth) {
+      this.position.set(berth.x, 0, berth.z);
+      this.yaw = berth.yaw;
+      this.speed = this.turn = this.air = this.crouch = 0;
+      this.sprinting = this.buried = false;
+    } else if (this.puppet) mimic(this, this.puppet, dt);
     else this.obstacles = this.flight.update(dt, this);
-    if (!this.puppet) this.steer(dt, {
+    if (!this.puppet && !berth) this.steer(dt, {
       ...handling,
       speed: this.pace * (1 - [0.55, 0.42, 0.3][this.plan.size - 1] * this.drag * (1 - stats.grip)),
       acceleration: handling.acceleration * stats.agility * (this.sprinting ? 2.4 : 1) * this.flight.grip,
@@ -911,22 +942,24 @@ export class Machine extends Pilot {
     for (const f of this.holds) f.follow();
     for (const s of this.shapes.values()) s.tie?.(dt, this);
     if (this.shapes.size) this.sit();
+    this.rig.slump = this.slump;
     this.rig.settle(dt, this, this.bite + (this.sprinting ? 0.6 : 0), this.time);
-    let filtering = this.body;
+    const under = this.plan.lift ? this.rig.body : this.body;
+    let filtering = under;
     if (this.air) {
       // Le filtre croit rouler au sol : en l'air ou dessous, il reste à sa place devant la caisse.
       filtering = this.ghost;
-      this.ghost.position.copy(this.body.position).setY(this.body.position.y - this.air);
+      this.ghost.position.copy(under.position).setY(under.position.y - this.air);
       if (this.air > 0 && this.shapes.has('ciseaux')) {
         // En vol, il pend au bout de ses bras au lieu de suivre les dunes d'en bas.
         const { contact } = this.sifter;
-        const level = heightAt(contact.x, contact.z) + this.plan.mount.ride + 0.25 * this.plan.u;
+        const level = heightAt(contact.x, contact.z) + this.plan.mount.ride - (this.plan.lift ?? 0) + 0.25 * this.plan.u;
         this.ghost.position.y += (level - this.ghost.position.y) * Math.min(1, this.air / (2 * this.plan.u));
       }
-      this.ghost.quaternion.copy(this.body.quaternion);
+      this.ghost.quaternion.copy(under.quaternion);
       this.ghost.updateMatrixWorld();
     }
-    this.sifter.slide = this.stretch;
+    this.sifter.slide = this.plan.lift ? 0 : this.stretch;
     // Les mâchoires passent au-dessus du tambour : il n'a plus à s'écarter.
     this.sifter.update(dt, filtering, this.position, this.yaw, this.speed, this.gaping && !this.shapes.has('machoires'), this.time, this.bounty);
     for (const s of this.shapes.values()) if (s instanceof Gang) s.update(dt, this);
@@ -952,10 +985,8 @@ export class Machine extends Pilot {
     this.pack.update(dt, this.time, this.lead, this.seek, this.gale);
     if (this.fitted('rafistoleurs')) {
       if (!this.tinkers) {
-        const { skin } = this.skins[0];
-        const owner = skin.widest(this.plan.w * 0.45, -this.plan.l * 0.45, this.plan.l * 0.45);
-        this.tinkers = new Tinkers(skin, 0.62 * this.plan.u ** 0.8, this.plan.w, this.plan.l, owner);
-        this.rig.rack.at(owner).group.add(this.tinkers.group);
+        this.tinkers = new Tinkers(this.crew.footing, 0.62 * this.plan.u ** 0.8, (x, y, z, r) => this.crew.meets(x, y, z, r));
+        this.crew.home.home.add(this.tinkers.group);
       }
       this.tinkers.update(dt, grinding, (p) => this.onSpark(this.tinkers!.group.localToWorld(p), false));
     }
@@ -1048,7 +1079,7 @@ export class Machine extends Pilot {
     const ready = this.forged >= FORGE * 0.72;
     for (const f of this.fittings) f.group.visible = ready;
     for (const g of this.grabbers) g.group.visible = ready;
-    this.crew.group.visible = ready;
+    this.crew.group.visible = this.crew.works.visible = ready;
     this.sifter.group.visible = ready;
     // En haut d'un mât, le siège attend que le mât soit posé.
     this.perch.group.visible = this.nest ? this.forged >= FORGE * 0.96 : ready;
@@ -1056,9 +1087,9 @@ export class Machine extends Pilot {
   }
 
   private animate(dt: number, pace: number, grinding: boolean) {
-    const beat: Beat = { time: this.time, dt, pace, grinding, spark: this.onSpark };
     // Ce que la route entraîne repart en arrière avec elle.
     const road = Math.sign(this.speed) * pace * 1.6 + 0.1;
+    const beat: Beat = { time: this.time, dt, pace, grinding, road, spark: this.onSpark };
     this.fittings.forEach((f, i) => {
       if (f.age < DROP && this.forged >= FORGE && !this.slung.has(f)) {
         const first = f.age === 0;
@@ -1075,15 +1106,10 @@ export class Machine extends Pilot {
         if (t >= 1) f.group.position.y = 0;
       }
       if (f.age > 0) for (const move of f.moves) move(beat);
-      f.turntables.forEach((t, k) => (t.rotation.y = Math.sin(this.time * 0.4 + i * 1.9 + k * 2.4) * 0.9));
-      f.guns.forEach((g, k) => {
-        let want = Math.sin(this.time * 0.5 + i * 1.9 + k * 2.4) * 0.9;
-        if (this.quarry) {
-          g.parent!.worldToLocal(this.p.copy(this.quarry));
-          want = Math.atan2(this.p.x, this.p.z);
-        }
-        const off = want - g.rotation.y;
-        g.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 9);
+      turnTables(f, dt, (k) => Math.sin(this.time * 0.4 + i * 1.9 + k * 2.4), (g, k) => {
+        if (!this.quarry) return Math.sin(this.time * 0.5 + i * 1.9 + k * 2.4) * 0.9;
+        g.parent!.worldToLocal(this.p.copy(this.quarry));
+        return Math.atan2(this.p.x, this.p.z);
       });
       for (const s of f.spinners) if (s.pace === 'reel') s.object.rotation[s.axis] = this.sifter.filter.turned; else s.object.rotation[s.axis] += s.idle * (s.pace === 'boost' ? (this.sprinting ? 7 : 1) : s.pace === 'roll' ? road : 1) * dt;
     });

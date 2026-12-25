@@ -27,6 +27,8 @@ export interface Kit {
   forms: Form[];
   pieces: [PieceId, Size][];
   shapes: [ShapeId, Size][];
+  /** Pièces arrachées à l'abordage : elles comptent double. */
+  trophies?: PieceId[];
 }
 
 /** Ce qu'une machine montre aux autres, plusieurs fois par seconde. */
@@ -49,6 +51,8 @@ export interface Pose {
   stretch: number;
   inhale: number;
   sprinting: boolean;
+  /** Pleine vapeur, de 0 à 1. */
+  steam: number;
   grinding: boolean;
   bounty: number;
   /** Part de coque restante, ferraille en soute, et classement. */
@@ -127,7 +131,7 @@ export class Fighter implements Seat {
   /** Coque pleine : elle dépend de la taille, des blindages, et un peu de la base : rapide et mince, ou lente et épaisse. Réglé sur des centaines de duels de robots. */
   get sturdy() {
     const { size, stats, base } = this.evolution;
-    return { roues: [0.88, 0.95, 0.9], chenilles: [1.1, 1.02, 1.05], pattes: [1.06, 1.08, 1.07] }[base][size - 1] * [100, 220, 420][size - 1] * (1 + stats.shelter * 0.6);
+    return { roues: [1, 1.03, 1.01], chenilles: [1.1, 1.07, 1.07], pattes: [1.05, 1.05, 1.05] }[base][size - 1] * [100, 220, 420][size - 1] * (1 + stats.hull);
   }
 
   /** Applique ce qu'un autre ordinateur dit de cette machine ; `late` : secondes de trajet, qu'elle a continué de rouler. */
@@ -151,6 +155,8 @@ export class Fighter implements Seat {
       this.purse += won;
       this.weight += won;
     }
+    // L'équipage court quand la coque souffre.
+    machine.crew.feel(this.hull / this.sturdy);
     spot.x = machine.position.x;
     spot.z = machine.position.z;
     // Sous le sable ou détruite, elle ne gêne plus personne.
@@ -159,9 +165,9 @@ export class Fighter implements Seat {
   }
 
   pose(): Pose {
-    const { position, yaw, speed, turn, air, crouch, lifting, tilt, tuck, buried, sinking, stretch, inhale, sprinting, bounty } = this.machine;
+    const { position, yaw, speed, turn, air, crouch, lifting, tilt, tuck, buried, sinking, stretch, inhale, sprinting, steam, bounty } = this.machine;
     const { extend, lean } = this.machine.flight;
-    return { x: position.x, z: position.z, yaw, speed, turn, air, crouch, lifting, extend, lean, tilt, tuck, buried, sinking, stretch, inhale, sprinting, grinding: this.feeding.grinding, bounty, hull: this.hull / this.sturdy, purse: this.purse, weight: this.weight };
+    return { x: position.x, z: position.z, yaw, speed, turn, air, crouch, lifting, extend, lean, tilt, tuck, buried, sinking, stretch, inhale, sprinting, steam, grinding: this.feeding.grinding, bounty, hull: this.hull / this.sturdy, purse: this.purse, weight: this.weight };
   }
 }
 
@@ -332,6 +338,7 @@ export function mimic(m: Machine, pose: Pose, dt: number) {
   flight.leap.lean += (pose.lean - flight.leap.lean) * near;
   m.tilt += (pose.tilt - m.tilt) * near;
   m.tuck += (pose.tuck - m.tuck) * near;
+  m.steam += (pose.steam - m.steam) * near;
   const { crouch, lifting, buried, sinking, stretch, inhale, sprinting, bounty } = pose;
   Object.assign(m, { crouch, lifting, buried, sinking, stretch, inhale, sprinting, bounty });
 }

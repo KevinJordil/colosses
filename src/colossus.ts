@@ -46,8 +46,24 @@ export class Colossus extends Pilot {
     super();
     this.model = createChassis(options.seed, options.team);
     this.village = createVillage(options.seed + 1, options.team, options.name, this.model.torso);
-    this.crew = new Crew(this.village);
-    this.model.body.add(this.village.group, this.crew.group, this.mounts.group);
+    this.model.body.add(this.village.group, this.mounts.group);
+    // Sur le dos du géant, entre les cabanes.
+    const { body } = this.model;
+    this.crew = new Crew({
+      roots: [body],
+      home: body,
+      tall: 2.3,
+      headcount: [0, 3, 5, 7][this.village.level],
+      team: options.team,
+      seed: options.seed + 300,
+      room: new THREE.Box3(new THREE.Vector3(-8, 4, -17), new THREE.Vector3(8, 22, 14)),
+      skip: () => [this.drive.group],
+      loose: () => [this.mounts.group],
+      turning: () => [],
+      still: () => [],
+      keep: () => [],
+    });
+    body.add(this.crew.works, this.crew.group);
     this.position.set(options.x, 0, options.z);
     this.yaw = options.yaw;
     this.height = heightAt(options.x, options.z) + BODY_HEIGHT;

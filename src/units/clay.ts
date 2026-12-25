@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { grit } from '../materials';
 import { FINISH, type V3 } from '../parts';
-import type { Kind } from './kinds';
 
 /** Couleur fixe, couleur du joueur, lumière, ou couleur du joueur qui luit. */
 type Tint = 0 | 1 | 2 | 3;
@@ -61,14 +60,8 @@ class Clay {
   }
 }
 
-const SKIN = '#b98560';
-const BOOT = '#1d1713';
 const STEEL = '#8d8f90';
 const DARK = '#2a2522';
-const BONE = '#e0cfa6';
-const WOOD = '#5c3d22';
-const LEATHER = '#6b4526';
-const LAMP = '#ffb347';
 /** Finition et rouille des métaux ; le reste est de la toile, du cuir ou du bois. */
 const METALS: Record<string, [number, number]> = {
   [STEEL]: [FINISH.cast, 0.35],
@@ -79,107 +72,7 @@ const METALS: Record<string, [number, number]> = {
 
 /** Hauteur du modèle : deux unités, chapeau compris. */
 export const MODEL = 2;
-export const HIP = 0.68;
-export const SHOULDER = 1.3;
 
-/** Le corps sans les bras ni les jambes, pieds à zéro. */
-const BODIES: Record<Kind, () => THREE.BufferGeometry> = {
-  // Un manteau étroit et un immense chapeau plat : un champignon qui tire.
-  tireur: () => new Clay()
-    .cyl(0.25, 0.46, 0.92, '#ffffff', [0, 0.94, 0], undefined, 1)
-    .cyl(0.31, 0.31, 0.12, DARK, [0, 0.92, 0])
-    .box(0.24, 0.3, 0.14, LEATHER, [0.2, 0.86, 0.32], [0, 0.4, 0])
-    .cyl(0.27, 0.3, 0.16, BONE, [0, 1.4, 0])
-    .ball(0.23, SKIN, [0, 1.58, 0.02])
-    .box(0.36, 0.1, 0.1, DARK, [0, 1.6, 0.19])
-    .cyl(0.06, 0.06, 0.05, LAMP, [0.1, 1.6, 0.25], [Math.PI / 2, 0, 0], 2)
-    .cyl(0.72, 0.78, 0.07, BONE, [0, 1.74, 0], [0.08, 0, 0], 0, 14)
-    .cyl(0.24, 0.34, 0.24, BONE, [0, 1.86, 0], [0.08, 0, 0])
-    .cyl(0.35, 0.36, 0.08, '#ffffff', [0, 1.79, 0], [0.08, 0, 0], 1)
-    .done(),
-  // Une armoire en tôle, un seau sur la tête, un grand drapeau dans le dos.
-  abordeur: () => new Clay(true)
-    .box(0.94, 0.72, 0.56, '#ffffff', [0, 1.06, 0], undefined, 1)
-    .box(0.98, 0.14, 0.6, DARK, [0, 0.76, 0])
-    .box(0.98, 0.1, 0.6, BONE, [0, 1.06, 0])
-    .ball(0.31, '#ffffff', [0.52, 1.36, 0], [1, 0.8, 1], 1)
-    .ball(0.31, '#ffffff', [-0.52, 1.36, 0], [1, 0.8, 1], 1)
-    .cyl(0.25, 0.29, 0.42, STEEL, [0, 1.66, 0])
-    .box(0.4, 0.07, 0.1, '#ff5a1c', [0, 1.68, 0.24], undefined, 2)
-    .box(0.09, 0.26, 0.56, '#ffffff', [0, 1.94, -0.02], undefined, 1)
-    .cyl(0.045, 0.045, 1.9, WOOD, [0.26, 1.9, -0.36], [-0.12, 0, 0], 0, 6)
-    .box(0.05, 0.62, 0.86, '#ffffff', [0.26, 2.44, -0.88], [-0.12, 0, 0], 1)
-    .box(0.06, 0.2, 0.3, BONE, [0.26, 2.44, -0.84], [-0.12, 0, 0])
-    .done(),
-  // Plié en deux sous sa capuche ; le sac, dessiné à part, enfle avec le butin.
-  pillard: () => new Clay()
-    .cyl(0.24, 0.38, 0.66, '#4a3c30', [0, 0.92, 0.08], [0.4, 0, 0])
-    .cyl(0.4, 0.4, 0.1, DARK, [0, 0.74, 0])
-    .cyl(0.34, 0.46, 0.34, '#ffffff', [0, 1.18, 0.16], [0.5, 0, 0], 1)
-    .add(new THREE.ConeGeometry(0.36, 0.66, 9), '#ffffff', [0, 1.5, 0.2], [-0.35, 0, 0], 1)
-    .ball(0.22, '#1a1411', [0, 1.4, 0.38])
-    .ball(0.05, LAMP, [0.09, 1.43, 0.58], [1, 1, 0.6], 2)
-    .ball(0.05, LAMP, [-0.09, 1.43, 0.58], [1, 1, 0.6], 2)
-    .done(),
-  // Rond comme sa bonbonne, un masque de soudeur trop grand, un tablier clair.
-  mecano: () => new Clay(true)
-    .ball(0.5, '#ffffff', [0, 1, 0], [1, 1, 0.92], 1)
-    .box(0.56, 0.66, 0.12, BONE, [0, 0.92, 0.42], [-0.08, 0, 0])
-    .cyl(0.52, 0.52, 0.12, DARK, [0, 0.86, 0])
-    .cyl(0.17, 0.17, 0.78, '#c4462a', [0.2, 1.14, -0.46])
-    .cyl(0.17, 0.17, 0.78, STEEL, [-0.2, 1.1, -0.46])
-    .cyl(0.05, 0.05, 0.3, DARK, [0.2, 1.62, -0.46])
-    .ball(0.27, LEATHER, [0, 1.6, -0.03])
-    .box(0.5, 0.52, 0.14, DARK, [0, 1.62, 0.25], [-0.1, 0, 0])
-    .box(0.36, 0.11, 0.05, '#9fe0ff', [0, 1.68, 0.33], [-0.1, 0, 0], 2)
-    .done(),
-};
-
-/** Le bras droit et ce qu'il tient : épaule à l'origine, main vers -Y, l'outil dans le prolongement. */
-const ARMS: Record<Kind, () => THREE.BufferGeometry> = {
-  tireur: () => new Clay()
-    .cyl(0.12, 0.1, 0.5, '#ffffff', [0, -0.22, 0], undefined, 1)
-    .ball(0.11, SKIN, [0, -0.5, 0])
-    .box(0.12, 0.62, 0.2, WOOD, [0.02, -0.34, 0.12])
-    .cyl(0.055, 0.055, 1.3, STEEL, [0.02, -1.14, 0.14], undefined, 0, 7)
-    .cyl(0.09, 0.09, 0.16, DARK, [0.02, -1.76, 0.14], undefined, 0, 7)
-    .cyl(0.06, 0.06, 0.42, '#b8873a', [0.02, -0.74, 0.27], undefined, 0, 7)
-    .done(),
-  abordeur: () => new Clay(true)
-    .cyl(0.17, 0.14, 0.5, '#4a3c30', [0, -0.22, 0])
-    .ball(0.15, SKIN, [0, -0.5, 0])
-    // Une hache faite d'un croc de grue.
-    .cyl(0.06, 0.06, 1.3, WOOD, [0, -0.52, 0.42], [Math.PI / 2, 0, 0], 0, 6)
-    .box(0.1, 0.62, 0.36, STEEL, [0, -0.72, 0.92])
-    .box(0.12, 0.16, 0.44, '#d9dadb', [0, -1.04, 0.92])
-    .add(new THREE.ConeGeometry(0.09, 0.42, 6), STEEL, [0, -0.26, 0.92])
-    .done(),
-  pillard: () => new Clay()
-    .cyl(0.1, 0.09, 0.46, '#4a3c30', [0, -0.2, 0])
-    .ball(0.1, SKIN, [0, -0.45, 0])
-    .cyl(0.045, 0.045, 0.8, STEEL, [0, -0.46, 0.28], [Math.PI / 2, 0, 0], 0, 6)
-    .box(0.09, 0.22, 0.07, STEEL, [0, -0.56, 0.66])
-    .done(),
-  mecano: () => new Clay(true)
-    .cyl(0.14, 0.12, 0.46, '#ffffff', [0, -0.2, 0], undefined, 1)
-    .ball(0.15, LEATHER, [0, -0.46, 0])
-    // Une clé plus longue que lui.
-    .box(0.13, 0.09, 1.2, STEEL, [0, -0.5, 0.42])
-    .box(0.42, 0.13, 0.22, STEEL, [0, -0.5, 1.04])
-    .box(0.13, 0.13, 0.3, STEEL, [0.15, -0.5, 1.24])
-    .box(0.13, 0.13, 0.3, STEEL, [-0.15, -0.5, 1.24])
-    .done(),
-};
-
-const hand = () => new Clay().cyl(0.12, 0.1, 0.48, '#4a3c30', [0, -0.21, 0]).ball(0.11, SKIN, [0, -0.48, 0]).done();
-/** L'abordeur se protège derrière une plaque d'égout. */
-const shield = () => new Clay(true)
-  .cyl(0.14, 0.12, 0.48, '#4a3c30', [0, -0.21, 0])
-  .cyl(0.5, 0.5, 0.09, STEEL, [0.14, -0.42, 0.1], [0, 0, Math.PI / 2], 0, 14)
-  .cyl(0.36, 0.36, 0.1, '#ffffff', [0.16, -0.42, 0.1], [0, 0, Math.PI / 2], 1, 14)
-  .cyl(0.13, 0.13, 0.14, STEEL, [0.17, -0.42, 0.1], [0, 0, Math.PI / 2])
-  .done();
-const leg = () => new Clay().cyl(0.15, 0.13, 0.56, '#33291f', [0, -0.27, 0], undefined, 0, 8).box(0.26, 0.17, 0.42, BOOT, [0, -0.59, 0.06]).done();
 /** Un sac bourré de ferraille, d'une taille d'une unité, posé sur son fond. */
 const sack = () => new Clay()
   .ball(0.5, '#8a6a3e', [0, 0.46, 0], [1, 0.94, 0.95])
@@ -211,7 +104,7 @@ const lid = () => new Clay(true).box(1.06, 0.08, 1.06, '#ffffff', [0, 0.05, 0.53
 /** Le fanion au-dessus de ceux qui sont chez l'ennemi : une pointe qui les montre du doigt. */
 const mark = () => new Clay().add(new THREE.ConeGeometry(0.34, 0.6, 4), '#ffffff', [0, 0, 0], [Math.PI, 0, 0], 3).done();
 
-export const SCULPT = { mark, BODIES, ARMS, hand, shield, leg, sack, hook, rope, frame, lid };
+export const SCULPT = { mark, sack, hook, rope, frame, lid };
 
 /** La matière des machines, avec en plus la couleur du joueur, les lampes, et l'éclair d'un coup reçu. */
 export function createCloth() {

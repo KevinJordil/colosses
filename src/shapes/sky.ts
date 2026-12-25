@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { YELLOW } from '../chassis';
 import { aim } from '../drives';
 import type { Machine } from '../machine';
-import { BRASS, RUBBER, TOOTH, truss } from '../machinery';
+import { BRASS, CHROME, gear, RUBBER, TOOTH, truss } from '../machinery';
 import { DARK, IRON, matte, metal, placed, riveted, RUSTY, type Batch, type V3 } from '../parts';
 import type { Plan } from '../plans';
 import { seeded, wobble, type Rng } from '../random';
@@ -68,8 +68,8 @@ function mirrored(group: THREE.Group) {
   return twin;
 }
 
-/** Débattement d'une bôme, de chaque bord. */
-const SWEEP = 1.25;
+/** Débattement d'une bôme, de chaque bord : elle s'arrête avant les haubans. */
+const SWEEP = 1.05;
 
 /** Mâts plantés de travers et voiles rapiécées : la tempête ne freine plus, elle pousse. */
 export class Sails implements Shape {
@@ -79,7 +79,7 @@ export class Sails implements Shape {
   readonly keep: Shape['keep'];
   readonly nest = new THREE.Vector3();
   readonly stands: Stand[] = [];
-  private masts: { yard: THREE.Group; cloth: THREE.Group; angle: number; lag: number; belly: number; low: THREE.Vector3; long: number; free: [number, number] }[] = [];
+  private masts: { yard: THREE.Group; cloth: THREE.Group; angle: number; lag: number; belly: number; low: THREE.Vector3; long: number; free: [number, number]; sweep: number }[] = [];
   private heel = 0;
 
   constructor(plan: Plan, team: string, seed: number) {
@@ -88,22 +88,27 @@ export class Sails implements Shape {
     const l = plan.l;
     const deck = plan.deck!;
     const tall = h * 1.5 + l * 0.62 + 2.6 * u;
+    // La trémie des roues et le gueulard des pattes restent sur le pont : les mâts se plantent à côté, et leurs bômes passent au-dessus.
+    const { base: kind } = stock;
+    const legs = kind === 'pattes';
+    const boomAt = (kind === 'chenilles' ? 1.1 : 1.9) * u;
     const spots = [
-      { z: l * 0.2, k: 1, lean: [0.05, 0, -0.05] as V3 },
-      { z: -l * 0.3, k: 0.72, lean: [-0.13, 0, 0.09] as V3 },
-      { z: l * 0.46, k: 0.5, lean: [0.42, 0, 0.05] as V3 },
-    ].slice(0, size === 1 ? 2 : 3).map((s) => ({ ...s, z: ashore(plan, s.z, 0.75 * u) }));
-    this.keep = spots.map(({ z }) => ({ x: 0, z, r: 0.4 * u }));
-    spots.forEach(({ z, k, lean }, n) => {
+      { x: legs ? w * 0.36 : 0, z: l * (legs ? 0.3 : 0.2), k: 1, lean: [0.05, 0, -0.05] as V3 },
+      { x: legs ? -w * 0.3 : 0, z: -l * { chenilles: 0.3, roues: 0.48, pattes: 0.42 }[kind], k: 0.72, lean: [-0.13, 0, 0.09] as V3 },
+      { x: 0, z: l * 0.44, k: 0.5, lean: [0.42, 0, 0.05] as V3 },
+    ].slice(0, size === 1 || legs ? 2 : 3).map((s) => ({ ...s, z: ashore(plan, s.z, 0.75 * u) }));
+    this.keep = spots.map(({ x, z }) => ({ x, z, r: 0.4 * u }));
+    spots.forEach(({ x, z, k, lean }, n) => {
       const rng = seeded(seed + n * 7);
       const m = tall * k;
       const base = new THREE.Group();
-      base.position.set(0, deck - h * 0.3, z);
+      base.position.set(x, deck - h * 0.3, z);
       base.rotation.set(...lean);
       base.add(forged(seed + n, (b) => {
         // Un mât fait de trois tubes emboîtés : cheminée, pylône, poteau de rue.
         const top = m + h * 0.3;
-        b.cyl(0.2 * u * k + 0.1 * u, 0.3 * u * k + 0.1 * u, top * 0.46, riveted(n ? TAR : BURNT, -0.2 * u), [0, top * 0.23, 0], 'y', 16);
+        const heelAt = h * 0.26;
+        b.cyl(0.2 * u * k + 0.1 * u, 0.3 * u * k + 0.1 * u, top * 0.46 - heelAt, riveted(n ? TAR : BURNT, -0.2 * u), [0, (top * 0.46 + heelAt) / 2, 0], 'y', 16);
         truss(b, [0, top * 0.42, 0], [0.02 * top, top * 0.8, 0], 0.4 * u * k + 0.06 * u, n % 2 ? MINIUM : YELLOW, 6);
         b.cyl(0.05 * u, 0.11 * u, top * 0.3, STEEL, [0.025 * top, top * 0.88, 0], [0, 0, -0.06], 10);
         for (const t of [0.44, 0.78]) b.cyl(0.36 * u * k + 0.1 * u, 0.36 * u * k + 0.1 * u, 0.2 * u, CASTING, [0, top * t, 0], 'y', 14);
@@ -115,17 +120,28 @@ export class Sails implements Shape {
           b.cyl(0.5 * u, 0.5 * u, 0.08 * u, RUSTY, [0, 0, 0], 'y', 14);
         });
       }, 0.3 * u));
-      // Haubans, tirés jusqu'aux bords du pont, toujours sur la moitié de caisse du mât.
+      // Haubans, tirés jusqu'aux bords du pont, toujours sur la moitié de caisse du mât, et devant lui : derrière, la bôme balaie.
       const top = m + h * 0.3;
-      const stays = [-1, 1].flatMap((s) => [-0.16, 0.12].map((d) => stay(seed + 90, 0.05 * u, IRON, true, [0.01 * top, top * 0.78, 0], [s * w * 0.5, deck + 0.08 * u, THREE.MathUtils.clamp(ashore(plan, z + d * l, 0.3 * u, z), -l * 0.47, l * 0.47)])));
+      const stays = [-1, 1].flatMap((s) => (n === 2 ? [0.05] : legs && !n && s < 0 ? [] : [0.02, 0.12]).map((d) => stay(seed + 90, 0.05 * u, IRON, true, [0.01 * top, top * 0.78, 0], [s * w * 0.5, deck + 0.08 * u, THREE.MathUtils.clamp(ashore(plan, z + d * l, 0.3 * u, z), -l * 0.47, l * 0.49)])));
       this.cab.add(...stays.map((s) => s.line));
-      this.stands.push({ object: base, foot: new THREE.Vector3(0, deck, z), stays });
+      this.stands.push({ object: base, foot: new THREE.Vector3(x, deck, z), stays });
       const [yard, cloth] = [new THREE.Group(), new THREE.Group()];
-      const foot = Math.min(m * 0.66, l * [0.62, 0.52, 0.34][n] + 1.2 * u);
-      const canvas = forged(seed + 30 + n, (b) => sail(b, rng, h * 0.34 + 1.1 * u, m * 0.76, foot, foot * 0.62, u));
+      // Le guindant court derrière le mât, tenu par des cercles qui tournent autour ; la bôme finit avant le mât suivant.
+      const off = 0.36 * u * k + 0.32 * u + 0.025 * top;
+      const next = spots[n ? 0 : 1];
+      const room = n === 1 ? Infinity : Math.hypot(x - next.x, z - next.z) - (n ? 0.5 : 0.9) * u;
+      const foot = Math.max(1.4 * u, Math.min(m * 0.66, l * [0.62, 0.52, 0.34][n] + 1.2 * u, room) - off);
+      const [low, high] = [h * 0.34 + boomAt, m * 0.76];
+      const canvas = forged(seed + 30 + n, (b) => b.at(placed([0, 0, -off]), () => sail(b, rng, low, high, foot, foot * 0.74, u)));
       // Une toile par bord : on montre celle que le vent creuse.
       cloth.add(canvas, mirrored(canvas));
-      yard.add(cloth);
+      yard.add(cloth, forged(seed + 40 + n, (b) => {
+        for (const t of [0, 0.34, 0.67, 1]) {
+          const y = low + high * t;
+          b.add(new THREE.TorusGeometry(off - 0.1 * u, (t ? 0.05 : 0.09) * u, 6, 22), t ? BURNT : CASTING, [0, y, 0], [Math.PI / 2, 0, 0]);
+          b.box(0.16 * u, 0.16 * u, 0.24 * u, CASTING, [0, y, -off + 0.02 * u]);
+        }
+      }));
       base.add(yard);
       this.cab.add(base);
       if (!n) {
@@ -134,7 +150,7 @@ export class Sails implements Shape {
         this.nest.set(0.03 * (m + h * 0.3), (m + h * 0.3) * 1.02, 0).applyMatrix4(base.matrix);
       }
       this.pieces.push({ object: yard, from: new THREE.Vector3(0, 9 * u, 0) });
-      this.masts.push({ yard, cloth, angle: 0, lag: [1.6, 2.1, 2.6][n] / Math.sqrt(u), belly: 0.4, low: new THREE.Vector3(0, deck + h * 0.04 + 1.1 * u, z), long: foot, free: [-SWEEP, SWEEP] });
+      this.masts.push({ yard, cloth, angle: 0, lag: [1.6, 2.1, 2.6][n] / Math.sqrt(u), belly: 0.4, low: new THREE.Vector3(x, deck + h * 0.04 + boomAt, z), long: foot + off, free: [-SWEEP, SWEEP], sweep: n === 2 ? 0.6 : SWEEP });
     });
   }
 
@@ -169,8 +185,8 @@ export class Sails implements Shape {
     this.masts.forEach((m, n) => {
       // La bôme part sous le vent, sans passer devant le mât. Vent arrière, une voile de chaque côté.
       let boom = wrap(from - Math.PI);
-      if (Math.abs(from) < 0.5) boom = (n % 2 ? -1 : 1) * 1.25;
-      boom = THREE.MathUtils.clamp(boom, -SWEEP, SWEEP);
+      if (Math.abs(from) < 0.5) boom = (n % 2 ? -1 : 1) * SWEEP;
+      boom = THREE.MathUtils.clamp(boom, -m.sweep, m.sweep);
       const flap = Math.sin(who.time * (2.1 + n * 0.7)) * 0.05 + Math.sin(who.time * 0.63 + n) * 0.07;
       m.angle = damp(m.angle, THREE.MathUtils.clamp(boom * (Math.abs(from) > 2.5 ? 0.18 : 1) + flap, ...m.free), m.lag, dt);
       m.yard.rotation.y = m.angle;
@@ -206,6 +222,9 @@ export class Crane implements Shape {
   private hook: THREE.Group;
   private rope: THREE.Group;
   private drum: THREE.Group;
+  /** Le pignon qui fait tourner la flèche : il roule autour de la couronne fixe, en haut de la tour. */
+  private pinion: THREE.Group;
+  private ring: number;
   private yaw = 1.9;
   private out: number;
   /** Vitesse de la flèche, qui fait balancer le crochet. */
@@ -228,7 +247,7 @@ export class Crane implements Shape {
     this.u = u;
     const rng = seeded(seed);
     const [x, side] = [base === 'chenilles' ? w * 0.12 : base === 'roues' ? -w * 0.05 : w * 0.05, 0.62 * u + 0.1 * w];
-    const z = ashore(plan, { chenilles: -l * 0.3, roues: l * 0.2, pattes: -l * 0.43 }[base], side * 0.9);
+    const z = ashore(plan, { chenilles: -l * 0.3, roues: l * 0.2, pattes: -l * 0.51 }[base], side * 0.9);
     const deck = plan.deck!;
     const top = (this.top = deck + h * 1.5 + 4.6 * u);
     const jib = (this.jib = plan.l * 0.72 + 4.4 * u);
@@ -241,6 +260,7 @@ export class Crane implements Shape {
       truss(b, [x, deck, z], [x, top, z], side, YELLOW, Math.max(5, Math.round(top / side)));
       ladder(b, top - deck, u, [x, deck, z + side * 0.5]);
       b.box(side * 1.7, 0.3 * u, side * 1.7, riveted(CASTING, -0.2 * u), [x, deck + 0.2 * u, z]);
+      b.at(placed([x, top - 0.3 * u, z], [0, 0, Math.PI / 2]), () => gear(b, side * 0.88, 0.16 * u, 28, STEEL));
     }), 0.3 * u));
     // Quatre jambes de force, chacune boulonnée dans le pont.
     const stays = [-1, 1].flatMap((s) => [-1, 1].map((k) => stay(seed + 9, 0.16 * u, k > 0 ? MINIUM : TAR, false, [s * side * 0.5, h * 0.7 + 0.8 * u, k * side * 0.5], [x + s * w * 0.46, deck, THREE.MathUtils.clamp(ashore(plan, z + k * (side * 0.7 + 0.8 * u), 0.25 * u, z), -l * 0.48, l * 0.48)])));
@@ -254,9 +274,17 @@ export class Crane implements Shape {
       b.cyl(side * 0.82, side * 0.82, 0.34 * u, CASTING, [0, 0, 0], 'y', 24);
       b.cyl(side * 0.7, side * 0.7, 0.4 * u, BRASS, [0, 0.2 * u, 0], 'y', 24);
       const y = 0.75 * u;
-      // Flèche tordue : elle a déjà trop porté.
-      truss(b, [0, y, side * 0.3], [0, y + 0.02 * jib, jib * 0.55], 0.62 * u, YELLOW, 7);
-      truss(b, [0, y + 0.02 * jib, jib * 0.55], [0.012 * jib, y - 0.012 * jib, jib], 0.5 * u, MINIUM, 6);
+      // Deux morceaux de grues différentes, mais le bas file droit : le chariot roule dessus.
+      truss(b, [0, y, side * 0.3], [0, y, jib * 0.55], 0.62 * u, YELLOW, 7);
+      truss(b, [0, y - 0.03 * u, jib * 0.55], [0, y - 0.03 * u, jib], 0.56 * u, MINIUM, 6);
+      // Le câble du treuil court dans la flèche jusqu'à la poulie du bout.
+      b.tube([[0.14 * u, 1.13 * u, -rear * 0.45], [0.14 * u, y + 0.08 * u, 0.8 * u], [0.14 * u, y + 0.06 * u, jib * 0.97]], [0.03 * u], IRON, 6, 5);
+      b.cyl(0.2 * u, 0.2 * u, 0.14 * u, BRASS, [0.14 * u, y - 0.12 * u, jib * 0.97], 'x', 14);
+      // Les flasques du treuil, et le moteur qui oriente la flèche.
+      for (const s of [-1, 1]) b.box(0.08 * u, 0.62 * u, 0.4 * u, CASTING, [s * 0.56 * u, 1.3 * u, -rear * 0.45]);
+      b.cyl(0.1 * u, 0.1 * u, 1.3 * u, CHROME, [0, 1.55 * u, -rear * 0.45], 'x', 10);
+      b.cyl(0.24 * u, 0.24 * u, 0.6 * u, RUSTY, [-side * 0.88 - 0.24 * u, 0.36 * u, 0], 'y', 14);
+      b.box(side * 0.5 + 0.3 * u, 0.14 * u, 0.44 * u, CASTING, [-side * 0.72 - 0.1 * u, 0.02 * u, 0]);
       truss(b, [0, y, -side * 0.3], [0, y, -rear], 0.62 * u, TAR, 5);
       const peak: V3 = [0, y + 1.5 * u + jib * 0.13, 0];
       for (const s of [-1, 1]) b.beam([s * 0.3 * u, y, 0], peak, 0.17 * u, YELLOW);
@@ -277,9 +305,20 @@ export class Crane implements Shape {
       b.box(0.1 * u, 0.9 * u, 0.1 * u, CREAM, [0.48 * u, 0, 0]);
     });
     this.drum.position.set(0, 1.55 * u, -rear * 0.45);
+    this.ring = (side * 0.88) / (0.22 * u);
+    this.pinion = forged(seed + 6, (b) => b.at(placed([0, 0, 0], [0, 0, Math.PI / 2]), () => {
+      gear(b, 0.22 * u, 0.2 * u, 7, BRASS);
+      b.cyl(0.07 * u, 0.07 * u, 0.5 * u, CHROME, [0.2 * u, 0, 0], 'x', 8);
+    }));
+    this.pinion.position.set(-side * 0.88 - 0.24 * u, -0.3 * u, 0);
+    this.slew.add(this.pinion);
     this.trolley = forged(seed + 3, (b) => {
-      b.box(0.9 * u, 0.24 * u, 0.9 * u, riveted(CASTING, -0.14 * u), [0, 0, 0]);
-      for (const s of [-1, 1]) for (const k of [-1, 1]) b.cyl(0.18 * u, 0.18 * u, 0.12 * u, STEEL, [s * 0.4 * u, 0.2 * u, k * 0.3 * u], 'x', 12);
+      b.box(1.1 * u, 0.2 * u, 0.9 * u, riveted(CASTING, -0.14 * u), [0, 0, 0]);
+      // Deux joues montent de chaque côté de la flèche ; les galets roulent sur ses membrures du bas.
+      for (const s of [-1, 1]) {
+        b.box(0.06 * u, 0.6 * u, 0.86 * u, CASTING, [s * 0.52 * u, 0.24 * u, 0]);
+        for (const k of [-1, 1]) b.cyl(0.13 * u, 0.13 * u, 0.2 * u, STEEL, [s * 0.41 * u, 0.42 * u, k * 0.3 * u], 'x', 12);
+      }
       b.light(0.2 * u, 0.1 * u, 0.05 * u, '#ff2412', 3, [0, -0.16 * u, 0.44 * u]);
     });
     this.slew.add(this.drum, this.trolley);
@@ -313,8 +352,8 @@ export class Crane implements Shape {
     this.yaw = wrap(this.yaw + wrap(want - this.yaw) * (1 - Math.exp(-(this.load ? 5 : 0.9) * dt)));
     this.out = damp(this.out, THREE.MathUtils.clamp(out, 1.4 * u, this.jib * 0.96), this.load ? 5 : 0.8, dt);
     slew.rotation.y = this.yaw;
-    trolley.position.set(0, 0.36 * u, this.out);
-    this.drum.rotation.x += (this.load ? 7 : 0.4) * dt;
+    trolley.position.set(0, 0.16 * u, this.out);
+    this.pinion.rotation.y = this.yaw * this.ring;
     this.turned = dt > 0 ? wrap(this.yaw - before) / dt : 0;
     // La tour entraîne toute la caisse avec elle.
     const heavy = this.load ? 0.05 : 0.018;
@@ -326,7 +365,7 @@ export class Crane implements Shape {
   tie(dt: number, who: Machine) {
     const { slew, tower, u } = this;
     slew.updateMatrix();
-    this.a.set(0, 0.2 * u, this.out).applyMatrix4(slew.matrix).applyMatrix4(tower.matrix);
+    this.a.set(0, 0.06 * u, this.out).applyMatrix4(slew.matrix).applyMatrix4(tower.matrix);
     // À vide, le crochet se balance avec du retard ; chargé, il est sur sa proie.
     this.grip = this.load ? this.grip + dt : 0;
     if (this.load) this.tip.lerp(this.b.copy(this.load), 1 - Math.exp(-(9 + 90 * Math.min(1, this.grip) ** 2) * dt));
@@ -355,6 +394,9 @@ export class Crane implements Shape {
     this.hook.position.copy(this.tip);
     this.b.set(this.tip.x, this.tip.y + 0.7 * u, this.tip.z);
     aim(this.rope, this.a, this.b);
-    this.rope.scale.set(1, Math.max(0.1, this.a.distanceTo(this.b)), 1);
+    const long = this.a.distanceTo(this.b);
+    this.rope.scale.set(1, Math.max(0.1, long), 1);
+    // Le treuil rend ce que le câble prend.
+    this.drum.rotation.x = (long - this.out) / (0.42 * u);
   }
 }

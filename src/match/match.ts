@@ -4,6 +4,7 @@ import type { Part, Stage } from '../stage';
 import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
 import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, wearAt, type Moment } from './rules';
+import { yardDesert } from '../school/yard';
 import { PLAY_RADIUS } from '../terrain';
 import { Tally, type Result } from './tally';
 import { Banner, Wall } from './wall';
@@ -108,6 +109,7 @@ export class Match implements Part {
 
   /** Le désert de cette partie : à appeler avec les seules ruines, avant de placer les géants. */
   desert(seed: number, seats: number): Desert {
+    if (this.stage.arena.setup.school) return yardDesert(seats);
     return desertFor(seed, seats, this.stage.terrain.obstacles, hasteOf(this.stage.arena.setup.minutes ?? 20));
   }
 

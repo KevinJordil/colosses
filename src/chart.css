@@ -2,7 +2,7 @@
 #chart { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 124px; height: 124px; min-height: 0; padding: 0; border: 0; outline: 1px solid var(--hair); background: none; box-shadow: none; }
 #chart:hover:not(:disabled) { background: none; }
 #chart canvas, #atlas canvas { display: block; width: 100%; height: 100%; }
-#chart kbd { position: absolute; right: 2px; bottom: 2px; margin: 0; }
+#chart kbd { --k: 23px; position: absolute; right: 4px; bottom: 4px; }
 #atlas { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 0; bottom: 0; margin: auto 0; width: min(100vw - 24px, 100dvh - 24px, max(560px, 62vw)); aspect-ratio: 1; outline: 1px solid #c9a56680; box-shadow: 0 0 0 6px #0f0c0ae6, 0 10px 40px #000c; cursor: pointer; touch-action: manipulation; animation: unfold 0.16s ease-out; }
 @keyframes unfold { from { transform: scale(0.94); } }
 #atlas button { position: absolute; top: 2%; right: 2%; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }

@@ -169,9 +169,15 @@ export class Linkage extends THREE.Group {
   }
 }
 
-/** Vilebrequin d'axe X avec ses manetons. */
+/** Vilebrequin d'axe X avec ses manetons. L'arbre s'interrompt entre deux bras de manivelle : c'est là que passe la bielle. */
 export function crankshaft(b: Batch, length: number, r: number, throwing: number, pins: { x: number; phase: number }[]) {
-  b.cyl(r, r, length, STEEL, [0, 0, 0], 'x', 12);
+  // L'arbre s'arrête à chaque coude, sinon la bielle passerait à travers.
+  let from = -length / 2;
+  for (const x of [...pins.map((pin) => pin.x).sort((a, c) => a - c), Infinity]) {
+    const to = Math.min(length / 2, x - r * 1.5);
+    b.cyl(r, r, to - from, STEEL, [(from + to) / 2, 0, 0], 'x', 12);
+    from = x + r * 1.5;
+  }
   for (const { x, phase } of pins) {
     b.at(placed([x, 0, 0], [phase, 0, 0]), () => {
       for (const s of [-1, 1]) {

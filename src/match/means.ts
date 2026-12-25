@@ -33,12 +33,18 @@ export interface Means {
   raiders(f: Fighter): number;
   /** Tire le harpon sur l'autre ; il tire et lâche tout seul. Vrai s'il est parti. */
   harpoon(f: Fighter, target: Fighter): boolean;
-  /** Commence à viser : la bordée partira après ce temps. Vrai si elle était prête. */
+  /** Commence à viser : la salve partira après ce temps. Vrai si elle était prête. */
   salvo(f: Fighter, hold: number): boolean;
   /** Le blindage de cette machine est ouvert, là. */
   split(f: Fighter): boolean;
-  /** Dévore ce qui est ouvert et presque mort devant sa gueule. */
-  devour(f: Fighter): boolean;
+  /** À genoux : elle ne peut plus fuir, c'est le moment de l'aborder. */
+  kneeling(f: Fighter): boolean;
+  /** Amarrée à une autre : plus personne n'est au volant. */
+  moored(f: Fighter): boolean;
+  /** Des câbles lourds la tiennent déjà. */
+  hooked(f: Fighter): boolean;
+  /** Ce que pèsent ses gens dans une mêlée, capitaine compris. */
+  brawn(f: Fighter): number;
   /** Ce qu'elle vaut au combat, vue de loin : taille, coque restante, tourelles. */
   threat(f: Fighter): number;
   /** Ses tourelles tirent sur une machine. */
@@ -76,7 +82,10 @@ export const means: Means = {
   harpoon: () => false,
   salvo: () => false,
   split: () => false,
-  devour: () => false,
+  kneeling: () => false,
+  moored: () => false,
+  hooked: () => false,
+  brawn: () => 1,
   fighting: () => false,
   attackers: () => [],
   shells: () => [],

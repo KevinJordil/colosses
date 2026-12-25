@@ -3,6 +3,7 @@ import type { Piece } from '../bodies';
 import type { Machine } from '../machine';
 import { Batch, Occlusion } from '../parts';
 import { seeded } from '../random';
+import type { Moored } from './berths';
 import type { Stand } from './mounts';
 
 /** Ce qu'une transformation demande à la caisse : elle monte, avance, pique du nez ou gîte. */
@@ -28,6 +29,10 @@ export interface Shape {
   readonly carrier?: THREE.Object3D;
   /** Tout ce qui est dans `cab` tient à l'avant : sur une caisse à soufflet, ça suit la moitié avant. */
   readonly fore?: boolean;
+  /** Gros blocs posés sur le pont ; chacun suit le morceau de caisse qui le porte (berths.ts). */
+  readonly moored?: Moored[];
+  /** La course de ce qui sort des murs : rien ne s'y soude. */
+  readonly sweeps?: THREE.Object3D[];
   /** Mâts et tours : chacun suit la tôle où il est planté. Le premier porte le siège, s'il y a un `nest`. */
   readonly stands?: Stand[];
   /** Place prise sur le toit : rien ne s'y soude. */

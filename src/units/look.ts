@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Stage } from '../stage';
-import { createCloth, HIP, MODEL, SCULPT, SHOULDER } from './clay';
-import { Act, KINDS, Mode, RAID, TALL, type Kind } from './kinds';
+import { createCloth, MODEL, SCULPT } from './clay';
+import { Act, Mode, TALL } from './kinds';
 import type { Person } from './person';
+import { Troupe } from './troupe';
 import type { Units } from './units';
 
 /** Six équipages pleins, et ceux qui viennent de tomber. */
@@ -16,7 +17,6 @@ const SHADE = 95;
 const UP = new THREE.Vector3(0, 1, 0);
 const m = new THREE.Matrix4();
 const n = new THREE.Matrix4();
-const trunk = new THREE.Matrix4();
 const e = new THREE.Euler();
 const quat = new THREE.Quaternion();
 const v = new THREE.Vector3();
@@ -77,11 +77,8 @@ const pose = { lean: 0, roll: 0, turn: 0, up: 0, armL: 0, armR: 0, side: 0, legL
 /** Tout ce qu'on voit des équipages : quelques dessins à l'écran, quel que soit leur nombre. */
 export class Look {
   private group = new THREE.Group();
-  private bodies: Record<Kind, Herd>;
-  private arms: Record<Kind, Herd>;
-  private hand: Herd;
-  private shield: Herd;
-  private leg: Herd;
+  /** Les bonshommes eux-mêmes. */
+  private troupe: Troupe;
   private sack: Herd;
   private hook: Herd;
   private rope: Herd;
@@ -101,12 +98,7 @@ export class Look {
       this.herds.push(h);
       return h;
     };
-    const each = (from: Record<Kind, () => THREE.BufferGeometry>) => Object.fromEntries(KINDS.map((k) => [k, herd(from[k](), MOST)])) as Record<Kind, Herd>;
-    this.bodies = each(SCULPT.BODIES);
-    this.arms = each(SCULPT.ARMS);
-    this.hand = herd(SCULPT.hand(), MOST);
-    this.shield = herd(SCULPT.shield(), MOST);
-    this.leg = herd(SCULPT.leg(), MOST * 2);
+    this.troupe = new Troupe(this.group, MOST, (u, out) => !!u.aim && units.target(u.aim, out));
     this.sack = herd(SCULPT.sack(), MOST);
     this.hook = herd(SCULPT.hook(), MOST);
     this.rope = herd(SCULPT.rope(), MOST * LINKS);
@@ -116,11 +108,20 @@ export class Look {
     stage.scene.add(this.group);
   }
 
+  /** Celui dont on voit par les yeux : on ne le dessine pas. */
+  inside: Person | null = null;
+  /** Ceux qui viennent de rentrer par leur porte : on ne les dessine plus. */
+  gone: (u: Person) => boolean = () => false;
+
   reset() {
+    this.inside = null;
     for (const h of this.herds) {
       h.clear();
       h.show();
     }
+    this.troupe.clear();
+    this.troupe.show();
+    this.inside = null;
     this.order.length = 0;
   }
 
@@ -142,11 +143,12 @@ export class Look {
     this.time = time;
     const { camera } = this.stage;
     for (const h of this.herds) h.clear();
+    this.troupe.clear();
     const { order } = this;
     let shown = 0;
     for (const u of this.units.all) {
       const d = u.p.distanceTo(camera.position);
-      if (d > SIGHT) continue;
+      if (d > SIGHT || u === this.inside || this.gone(u)) continue;
       const slot = (order[shown] ??= { u, d });
       slot.u = u;
       slot.d = d;
@@ -154,7 +156,7 @@ export class Look {
     }
     order.length = shown;
     order.sort((x, y) => x.d - y.d);
-    for (const { u, d } of order) this.draw(u, d < SHADE);
+    for (const { u, d } of order) this.draw(u, d < SHADE, d);
     for (const sack of this.units.sacks) {
       // Il tombe en cloche, rebondit, et gigote un peu pour qu'on le voie.
       const t = Math.min(1, sack.age / 0.8);
@@ -165,15 +167,17 @@ export class Look {
     }
     for (const ship of this.units.hatches()) this.hatch(ship);
     for (const h of this.herds) h.show();
+    this.troupe.show();
   }
 
-  private hatch({ f, decks, hatch, opened, size }: { f: Person['owner']; decks: { place(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3; xOf(c: number): number; zOf(c: number): number; height(c: number): number; yaw: number }[]; hatch: number; opened: number; size: number }) {
+  private hatch({ f, decks, hatch, opened, size, kept }: { kept: unknown; f: Person['owner']; decks: { place(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3; xOf(c: number): number; zOf(c: number): number; height(c: number): number; yaw: number }[]; hatch: number; opened: number; size: number }) {
     if (hatch < 0 || !f.alive || f.machine.busy) return;
     const deck = decks[0];
     deck.place(deck.xOf(hatch), deck.height(hatch), deck.zOf(hatch), v);
     if (v.distanceTo(this.stage.camera.position) > SIGHT) return;
-    const k = TALL[size as 1 | 2 | 3] * 0.62;
-    quat.setFromAxisAngle(UP, deck.yaw);
+    const k = (this.units.mooring?.stature(f) ?? TALL[size as 1 | 2 | 3]) * 0.62;
+    // Sur le flanc rabattu, elle s'ouvre dos à l'ennemi : le capitaine en sort en le voyant.
+    quat.setFromAxisAngle(UP, deck.yaw + (kept ? Math.PI / 2 : 0));
     m.compose(v, quat, s.setScalar(k));
     const tint = this.tint(f.color);
     this.frame.put(m, tint, true);
@@ -206,6 +210,13 @@ export class Look {
         [o.legL, o.legR] = [-0.8 - step * 0.6, -0.8 + step * 0.6];
         break;
       case Act.shoot: {
+        if (u.kind === 'capitaine') {
+          o.armL = -1.57 - Math.max(0, 1 - beat * 4) * 0.5;
+          o.side = -0.1;
+          o.armR = -0.25;
+          [o.legL, o.legR] = [-0.35, 0.3];
+          break;
+        }
         // Le recul le pousse en arrière.
         const kick = Math.max(0, 1 - beat * 5);
         o.armR = -1.57 - kick * 0.25;
@@ -319,55 +330,18 @@ export class Look {
     }
   }
 
-  private draw(u: Person, close: boolean) {
+  private draw(u: Person, close: boolean, away: number) {
     this.gesture(u);
-    const o = pose;
-    const k = u.tall / MODEL;
     const tint = this.tint(u.owner.color);
     color.copy(tint);
     if (u.flash > 0) color.addScalar(u.flash);
-    // Racine : debout, quelle que soit la pente du pont. La culbute tourne autour du ventre.
-    m.makeRotationY(u.face + o.turn);
-    if (o.spin || o.roll) {
-      n.makeRotationFromEuler(e.set(o.spin, 0, o.roll)).setPosition(0, 0.9, 0);
-      m.multiply(n).multiply(trunk.makeTranslation(0, -0.9, 0));
-    }
-    m.scale(s.setScalar(k));
-    m.elements[12] = u.p.x + m.elements[12] * 1;
-    m.elements[13] = u.p.y + m.elements[13] + o.up * k * MODEL * 0.5;
-    m.elements[14] = u.p.z + m.elements[14];
-    // Le buste bascule à la hanche, et entraîne les bras. Mort, c'est tout le corps qui tombe.
-    const flat = u.act === Act.dead || u.act === Act.down;
-    const hinge = flat ? 0.12 : HIP;
-    if (flat) {
-      m.multiply(n.makeRotationX(o.lean).setPosition(0, hinge, 0)).multiply(trunk.makeTranslation(0, -hinge, 0));
-      trunk.identity();
-    } else trunk.makeRotationX(o.lean).setPosition(0, hinge - Math.cos(o.lean) * hinge, -Math.sin(o.lean) * hinge);
-    n.multiplyMatrices(m, trunk);
-    this.bodies[u.kind].put(n, color, close);
-    const wide = { tireur: 0.36, abordeur: 0.58, pillard: 0.36, mecano: 0.5 }[u.kind];
-    this.limb(u.kind === 'abordeur' ? this.shield : this.hand, wide, SHOULDER, o.armL, o.side, close, true);
-    this.limb(this.arms[u.kind], -wide, SHOULDER, o.armR, -0.1, close, true);
-    this.limb(this.leg, 0.2, HIP, o.legL, 0, close, false);
-    this.limb(this.leg, -0.2, HIP, o.legR, 0, close, false);
-    if (u.kind === 'pillard' || u.load) {
-      // Le sac : plat à l'aller, énorme au retour.
-      const full = Math.min(1.5, u.load / (RAID.sack * u.might));
-      const big = 0.5 + 0.75 * Math.sqrt(full);
-      this.sack.put(n.compose(v.set(0, 1.02 - big * 0.25, -0.34 - big * 0.32), quat.setFromEuler(e.set(-0.35, 0, 0)), s.set(big, big, big)).premultiply(trunk).premultiply(m), color, close);
-    }
+    this.troupe.draw(u, pose, color, close, away, this.time);
     color.copy(tint);
     if (u.alive && u.abroad && u.mode !== Mode.sand) {
       v.set(u.p.x, u.p.y + u.tall * 1.55 + Math.sin(this.time * 5 + u.id) * 0.08 * u.tall, u.p.z);
-      this.mark.put(m.compose(v, quat.setFromAxisAngle(UP, this.time * 2), s.setScalar(k)), tint, false);
+      this.mark.put(m.compose(v, quat.setFromAxisAngle(UP, this.time * 2), s.setScalar(u.tall / MODEL)), tint, false);
     }
     this.tie(u, close);
-  }
-
-  private limb(herd: Herd, x: number, y: number, swing: number, side: number, close: boolean, upper: boolean) {
-    n.makeRotationFromEuler(e.set(swing, 0, side)).setPosition(x, y, 0);
-    if (upper) n.premultiply(trunk);
-    herd.put(n.premultiply(m), color, close);
   }
 
   /** La corde et son grappin : au-dessus de la tête, en vol, puis tendue entre les deux machines. */
@@ -376,7 +350,7 @@ export class Look {
     if (u.act === Act.swing) {
       const a = this.time * 9 + u.id;
       const r = 1.1 * k;
-      w.set(u.p.x, u.p.y + 2.1 * k, u.p.z);
+      w.copy(this.troupe.fist(u) ?? u.p);
       v.set(w.x + Math.cos(a) * r * 1.5, w.y + 0.7 * k, w.z + Math.sin(a) * r * 1.5);
       this.link(w, v, 0.05 * k, close);
       m.compose(v, quat.setFromAxisAngle(UP, a), s.setScalar(k * 1.1));
@@ -430,7 +404,10 @@ export class Look {
   }
   weld(u: Person) {
     if (!this.near(u.p)) return;
-    v.set(u.p.x + Math.sin(u.face) * u.tall * 0.6, u.p.y + 0.3, u.p.z + Math.cos(u.face) * u.tall * 0.6);
+    // Là où brûle son chalumeau.
+    const tip = this.troupe.tip(u);
+    if (tip) v.copy(tip);
+    else v.set(u.p.x + Math.sin(u.face) * u.tall * 0.6, u.p.y + 0.3, u.p.z + Math.cos(u.face) * u.tall * 0.6);
     this.stage.particles.spark(v, 4, '#a9d4ff', 4);
   }
   /** Une flamme au canon, et une balle qui laisse un trait. */
@@ -438,6 +415,9 @@ export class Look {
     if (!this.near(u.p)) return;
     const { particles } = this.stage;
     const from = v.set(u.p.x + Math.sin(u.face) * u.tall * 0.95, u.p.y + u.tall * 0.68, u.p.z + Math.cos(u.face) * u.tall * 0.95);
+    // La balle part du bout du fusil, s'il l'a déjà épaulé.
+    const tip = this.troupe.tip(u);
+    if (tip && tip.distanceTo(from) < u.tall * 0.6) from.copy(tip);
     const long = from.distanceTo(to);
     w.subVectors(to, from).divideScalar(long || 1);
     particles.emit(from, [0, 0.2, 0], { color: '#ffd08a', power: 6, size: 0.17 * u.tall, heat: 1, life: 0.08 });

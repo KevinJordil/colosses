@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AREAS, lieOf, PLAY_RADIUS, type Lie } from './areas';
+import { AREAS, lieOf, newLie, PLAY_RADIUS } from './areas';
 import { setOf } from './debris';
 import { plate } from './machinery';
 import { grit } from './materials';
@@ -86,7 +86,7 @@ export class Wayside implements Part {
 
   private plantPoles(rng: Rng) {
     const spots: THREE.Matrix4[][] = POLES.map(() => []);
-    const lie: Lie = { salt: 0, dunes: 0, scrap: 0, stacks: 0, gash: 0, bank: 0, deep: 0, rock: 0, rim: 0 };
+    const lie = newLie();
     ROADS.forEach(({ points }, nth) => {
       for (let i = 3; i < points.length - 3; i += 7) {
         // Une ligne de poteaux, avec des trous : ils disent où va la route quand le sable la cache.
@@ -104,7 +104,7 @@ export class Wayside implements Part {
 
   private spreadHeaps(rng: Rng) {
     const spots: THREE.Matrix4[][] = HEAPS.map(() => []);
-    const lie: Lie = { salt: 0, dunes: 0, scrap: 0, stacks: 0, gash: 0, bank: 0, deep: 0, rock: 0, rim: 0 };
+    const lie = newLie();
     const { x: cx, z: cz, r } = AREAS.find((a) => a.id === 'casse')!;
     const taken: [number, number][] = [];
     for (let i = 0; i < 900 && taken.length < 110; i++) {

@@ -1,5 +1,6 @@
 import type { Landmark } from './landmarks';
-import { calm, broad, driving, touch } from './settings';
+import { keyline } from './keys';
+import { calm, touch } from './settings';
 import type { Part, Stage } from './stage';
 
 /** Ce que le guide regarde pour savoir où en est le joueur. */
@@ -12,7 +13,7 @@ interface Links {
   readonly gnawing: boolean;
   readonly crew: number;
   readonly fought: boolean;
-  /** Où en est ma bordée : `pleine`, `partie`, ou rien. */
+  /** Où en est ma salve : `pleine`, `partie`, ou rien. */
   readonly broadside: string;
   /** Quelqu'un tout près a le blindage ouvert. */
   readonly gash: boolean;
@@ -75,20 +76,20 @@ export class Guide implements Part {
         id: 'siege', long: 9, fight: true,
         when: () => links.seated,
         done: () => false,
-        say: () => (finger ? 'Feu : la mitrailleuse. Harpon : tiens appuyé pour arracher une pièce.' : '[Clic gauche] la mitrailleuse. [Clic droit] tenu : le harpon, pour arracher une pièce.'),
+        say: () => (finger ? 'Feu : ta mitrailleuse. Harpon : tiens appuyé pour lui arracher une pièce.' : '[Clic gauche] ta mitrailleuse. [Clic droit] tenu : le harpon, pour lui arracher une pièce.'),
       },
       {
         id: 'cartes',
-        when: () => me().evolution.offers.length > 0,
-        done: () => this.hadCards && !me().evolution.offers.length,
-        say: () => (finger ? 'Touche une carte. Tu peux continuer à rouler.' : '[1] [2] [3] prend une carte. Tu peux continuer à rouler.'),
+        when: () => stage.hud.dealing,
+        done: () => this.hadCards && !stage.hud.dealing,
+        say: () => (finger ? 'Touche une carte. Ta machine roule toute seule.' : '[1] [2] [3] prend une carte. [Tab] range et rouvre les cartes.'),
         long: 20,
       },
       {
         id: 'conduire',
         when: () => true,
         done: () => this.drove > 22,
-        say: () => (finger ? 'Touche le sable : ta machine y va.' : `Conduis avec ${[...driving()].map((k) => `[${k}]`).join(' ')} ou clique sur le sable.`),
+        say: () => (finger ? 'Touche le sable : ta machine y va.' : 'Conduis avec [KeyW][KeyA][KeyS][KeyD] ou clique sur le sable.'),
         long: 40,
       },
       {
@@ -108,29 +109,29 @@ export class Guide implements Part {
         id: 'tourelles', long: 8, fight: true,
         when: () => links.fought && !links.seated,
         done: () => false,
-        say: () => 'Tes tourelles tirent toutes seules. Passe derrière lui : ça fait plus mal.',
+        say: () => 'Tes tourelles tirent toutes seules. Passe derrière lui : dans le dos, tout fait moitié plus mal.',
       },
       {
         id: 'bordee', long: 16, fight: true,
         when: () => links.broadside === 'pleine' && !links.seated,
         done: () => links.broadside === 'partie',
-        say: () => (finger ? 'Tiens Bordée : le cercle se resserre. Lâche quand il est petit, et tout part.' : `Tiens [${broad()}] : le cercle se resserre. Lâche quand il est petit, et tout part.`),
+        say: () => (finger ? 'Ta salve est prête. Tiens Salve : le cercle se resserre. Lâche quand il est petit, et tous tes tubes tirent.' : 'Ta salve est prête. Tiens [KeyQ] : le cercle se resserre. Lâche quand il est petit, et tous tes tubes tirent.'),
       },
       {
         id: 'ouverte', long: 8, fight: true,
         when: () => links.gash,
         done: () => false,
-        say: () => `Son blindage est ouvert ! Rentre dedans. Presque morte, ${finger ? 'touche Dévorer' : '[E] la dévore'}.`,
+        say: () => `Son blindage est ouvert ! Rentre dedans. Quand elle tombe à genoux, ${finger ? 'touche Aborder' : '[KeyG] l’aborde'}.`,
       },
       {
         id: 'harponneur', long: 14, fight: true,
         when: () => this.known.has('tourelles') && !links.seated && foe() < 75,
         done: () => links.seated,
-        say: () => (finger ? 'Touche Harponneur : tu pourras lui arracher une pièce.' : '[F] Prends le siège du harponneur et arrache-lui une pièce.'),
+        say: () => (finger ? 'Touche Poste de tir : tu vises toi-même, et tu peux lui arracher une pièce.' : '[F] monte au poste de tir : tu vises toi-même, et tu peux lui arracher une pièce.'),
       },
       {
         id: 'equipage', long: 16,
-        when: () => me().alive && me().purse >= 20 && this.known.has('cartes') && !me().evolution.offers.length,
+        when: () => me().alive && me().purse >= 20 && this.known.has('cartes') && !stage.hud.dealing,
         done: () => links.crew > 0,
         say: () => (finger ? 'Ta ferraille paie des gens. Touche Tireur pour en recruter un.' : 'Ta ferraille paie des gens. [R] recrute un tireur.'),
       },
@@ -142,14 +143,14 @@ export class Guide implements Part {
       },
       {
         id: 'carte', long: 14,
-        when: () => stage.time > 150 && foe() > 130 && !me().evolution.offers.length,
+        when: () => stage.time > 150 && foe() > 130 && !stage.hud.dealing,
         done: () => links.map,
         say: () => (finger ? 'Touche la carte, en haut à gauche, pour choisir où aller.' : '[M] ouvre la carte. Clique dessus pour choisir où aller.'),
       },
     ];
   }
 
-  /** La toute première fois, l'équipage et le harponneur n'arrivent à l'écran que le jour où ils servent. */
+  /** La toute première fois, l'équipage et le poste de tir n'arrivent à l'écran que le jour où ils servent. */
   private unveil() {
     const { arena } = this.stage;
     const { classList } = document.body;
@@ -191,7 +192,14 @@ export class Guide implements Part {
     this.from = { x, z };
   }
 
+  /** Le tuto a déjà tout montré : plus un mot. */
+  graduate() {
+    for (const l of this.lessons) this.known.add(l.id);
+    this.save();
+  }
+
   update(dt: number) {
+    if (this.stage.arena.setup.school) return;
     this.unveil();
     if (this.lessons.every((l) => this.known.has(l.id))) return;
     this.since += dt;
@@ -212,7 +220,7 @@ export class Guide implements Part {
     this.rest -= dt;
     if ((this.look -= dt) > 0) return;
     this.look = 0.2;
-    const cards = arena.me.evolution.offers.length > 0;
+    const cards = this.stage.hud.dealing;
     if (cards) this.hadCards = true;
     // Des cartes sur la table : plus un mot, sauf la toute première fois, pour dire ce que c'est.
     if (cards && this.now?.id !== 'cartes') {
@@ -245,10 +253,7 @@ export class Guide implements Part {
     if (!next) return;
     this.now = next;
     this.shown = 0;
-    this.box.replaceChildren(...next.say().split(/\[(.+?)\]/).map((bit, i) => {
-      if (!(i % 2)) return bit;
-      return Object.assign(document.createElement('kbd'), { textContent: bit });
-    }));
+    this.box.replaceChildren(...keyline(next.say()));
     this.box.hidden = false;
     if (!calm()) this.box.animate([{ transform: 'translateY(-8px)', opacity: 0 }, {}], { duration: 220, easing: 'ease-out' });
   }

@@ -12,8 +12,8 @@ const CLOSE = 46;
 const REACH = 190;
 /** Il annonce son coup longtemps à l'avance : on a le temps de bouger. */
 const WARN = 1.9;
-const PATROL = [[270, 420], [480, 70], [215, -165], [-215, -200], [-480, -70], [-110, 385]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-const START = { x: -60, z: 215, yaw: 2.2 };
+const PATROL = [[390, 607], [693, 101], [310, -238], [-60, -330], [-230, 40], [-693, 60], [-159, 556]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+const START = { x: -85, z: 325, yaw: 2.2 };
 
 /** Le titan qui rôde. L'hôte le fait vivre ; les autres suivent. Il ne cherche personne, mais il se venge. */
 export class Titan {

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { YELLOW } from './chassis';
+import type { Footing } from './crew/footing';
 import { BRASS, CHROME, gear, RUBBER, TOOTH } from './machinery';
 import { glow, grit } from './materials';
 import { Batch, DARK, IRON, metal, placed, RUSTY } from './parts';
 import { Pilot, type Handling } from './pilot';
 import { BURNT, CASTING, MINIUM, STEEL, ZINC } from './relics';
-import { seeded, wobble } from './random';
-import type { Skin } from './skin';
+import { seeded } from './random';
 import { heightAt, type Obstacle } from './terrain';
 
 /** Une troupe d'objets identiques : deux dessins à l'écran, quel que soit leur nombre. */
@@ -291,12 +291,18 @@ export class Pack {
 
 interface Tinker {
   at: THREE.Vector3;
-  to: THREE.Vector3;
   yaw: number;
   stride: number;
   /** Secondes de travail restantes ; il marche sinon. */
   work: number;
   beat: number;
+  /** D'une tôle à l'autre, elle se détend et saute : départ, arrivée, avancée (1 : posée). */
+  from: THREE.Vector3;
+  over: THREE.Vector3;
+  hop: number;
+  /** Les appuis qui la mènent où elle va, le prochain en tête. */
+  way: number[];
+  node: number;
 }
 
 /** Les rafistoleurs : des araignées de fer aimantées qui courent sur la coque et tapent sur tout. */
@@ -312,7 +318,15 @@ export class Tinkers {
   private s = new THREE.Vector3();
   private v = new THREE.Vector3();
 
-  constructor(private skin: Skin, private k: number, private w: number, private l: number, private owner = 0, count = 4) {
+  /** Le relevé qu'elles suivent ; quand il change, elles se reposent au plus près. */
+  private map: Footing['nodes'] | null = null;
+  /** Appuis assez larges pour leurs six pattes, et la taille qui les y fait tenir. */
+  private wide = new Set<number>();
+  private berths: number[] = [];
+  private k = 1;
+
+  /** Elles courent là où l'équipage tient debout : sur de la vraie tôle, relevée par `Footing`. */
+  constructor(private footing: Footing, private full: number, private met: (x: number, y: number, z: number, r: number) => boolean, count = 4) {
     this.body = new Swarm(this.group, count, 21, (b) => {
       b.add(new THREE.SphereGeometry(0.34, 14, 8).scale(1, 0.62, 1.15), MINIUM, [0, 0.42, 0]);
       b.cyl(0.36, 0.36, 0.05, IRON, [0, 0.38, 0], 'y', 14);
@@ -335,52 +349,117 @@ export class Tinkers {
       b.beam([0, 0, 0], [0, 0, 0.5], 0.05, STEEL, true);
       b.box(0.3, 0.14, 0.14, CASTING, [0, 0, 0.52]);
     });
-    this.all = Array.from({ length: count }, (_, i) => {
-      const at = this.spot(new THREE.Vector3());
-      return { at, to: this.spot(at.clone()), yaw: i, stride: i, work: 0, beat: i * 0.13 };
-    });
+    this.all = Array.from({ length: count }, (_, i) => ({ at: new THREE.Vector3(), yaw: i, stride: i, work: 0, beat: i * 0.13, from: new THREE.Vector3(), over: new THREE.Vector3(), hop: 1, way: [], node: -1 }));
   }
 
-  /** Un endroit de la coque au hasard. */
-  private spot(out: THREE.Vector3) {
-    for (let i = 0; i < 30; i++) {
-      const [x, z] = [wobble(Math.random) * this.w * 0.45, wobble(Math.random) * this.l * 0.45];
-      const h = this.skin.height('top', x, z, this.owner);
-      if (h !== null) return out.set(x, h, z);
+  /** Un appui au hasard, au jour ; -1 s'il n'y en a pas. */
+  private spot() {
+    const { berths, footing: { nodes } } = this;
+    for (let i = 0; i < 12; i++) {
+      const n = berths[Math.floor(Math.random() * berths.length)];
+      if (nodes[n] && !nodes[n].shut) return n;
     }
-    return out;
+    return -1;
+  }
+
+  /** De la tôle sous chaque patte, rien contre le ventre. Sur un petit pont, des araignées plus petites. */
+  private measure() {
+    const { footing: f, wide } = this;
+    for (const size of [1, 0.8, 0.62, 0.48]) {
+      const k = (this.k = this.full * size);
+      wide.clear();
+      f.nodes.forEach((o, n) => {
+        if (o.shut || !o.open || !f.clear(o.x, o.z, o.y + 0.3 * k, o.y + 0.7 * k, 0.72 * k)) return;
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          if (Number.isNaN(f.floor(o.x + Math.sin(a) * 0.72 * k, o.z + Math.cos(a) * 0.72 * k, o.y, 0.12 * k))) return;
+        }
+        wide.add(n);
+      });
+      if (wide.size >= 14) break;
+    }
+    this.berths = [...wide];
+  }
+
+  /** Va ailleurs : à pattes s'il y a un chemin, sinon d'un bond si c'est tout près. */
+  private roam(t: Tinker) {
+    const { footing: f, k } = this;
+    for (let i = 0; i < 4; i++) {
+      const n = this.spot();
+      if (n < 0) return;
+      const o = f.nodes[n];
+      const path = f.path(t.node, n);
+      if (path?.every((q) => this.wide.has(q) || q === t.node)) t.way = path.slice(1);
+      else if (Math.hypot(o.x - t.at.x, o.y - t.at.y, o.z - t.at.z) < 5 * k) this.leap(t, n);
+      else continue;
+      return;
+    }
+    t.work = 1;
+  }
+
+  private leap(t: Tinker, n: number) {
+    const o = this.footing.nodes[n];
+    t.from.copy(t.at);
+    t.over.set(o.x, o.y, o.z);
+    t.yaw = Math.atan2(o.x - t.at.x, o.z - t.at.z);
+    t.node = n;
+    t.hop = 0;
   }
 
   update(dt: number, busy: boolean, spark: (p: THREE.Vector3) => void) {
+    const { footing: f } = this;
+    if (f.nodes !== this.map) this.measure();
     const { k } = this;
+    this.group.visible = this.berths.length > 0;
+    if (f.nodes !== this.map) {
+      // Nouveau relevé : chacune retrouve de la tôle sous elle.
+      const first = !this.map;
+      this.map = f.nodes;
+      for (const t of this.all) {
+        t.way = [];
+        t.node = first ? this.spot() : f.nearest(t.at.x, t.at.y, t.at.z, (n) => this.wide.has(n));
+        const o = f.nodes[t.node];
+        if (!o) continue;
+        if (first || t.hop < 1) t.at.set(o.x, o.y, o.z), (t.hop = 1);
+        else if (Math.hypot(o.x - t.at.x, o.y - t.at.y, o.z - t.at.z) > 0.1 * k) this.leap(t, t.node);
+      }
+    }
     this.all.forEach((t, i) => {
-      if (t.work > 0) {
+      if (t.hop < 1) {
+        // Toujours sur du fer, ou franchement en l'air entre deux.
+        const high = Math.abs(t.over.y - t.from.y);
+        t.hop = Math.min(1, t.hop + dt / (0.28 + 0.07 * (high / k)));
+        t.at.lerpVectors(t.from, t.over, t.hop);
+        // Elle passe par-dessus l'arête, jamais à travers.
+        t.at.y = Math.max(t.from.y, t.over.y) + 0.45 * k - (0.45 * k + (t.hop < 0.5 ? Math.max(0, t.over.y - t.from.y) : Math.max(0, t.from.y - t.over.y))) * (2 * t.hop - 1) ** 2;
+      } else if (t.work > 0) {
         t.work -= dt * (busy ? 0.7 : 1);
         const before = t.beat;
         t.beat += dt * (busy ? 4.4 : 2.6);
         if (Math.floor(before) !== Math.floor(t.beat)) spark(this.v.set(t.at.x + Math.sin(t.yaw) * 0.8 * k, t.at.y + 0.1 * k, t.at.z + Math.cos(t.yaw) * 0.8 * k));
-        if (t.work <= 0) this.spot(t.to);
-      } else {
-        const [dx, dz] = [t.to.x - t.at.x, t.to.z - t.at.z];
-        const d = Math.hypot(dx, dz);
-        if (d < 0.1) t.work = 1.6 + Math.random() * 2.6;
+        if (t.work <= 0) this.roam(t);
+      } else if (f.nodes[t.node]) {
+        const next = f.nodes[t.way[0]];
+        if (f.nodes[t.node].shut || next?.shut) {
+          // Quelque chose passe par ici : elle saute à côté.
+          t.way = [];
+          const n = f.nearest(t.at.x, t.at.y, t.at.z, (o) => this.wide.has(o));
+          if (n >= 0) this.leap(t, n);
+        } else if (!next) t.work = 1.6 + Math.random() * 2.6;
+        else if (this.met(next.x, next.y, next.z, 0.75 * k) || this.all.some((o) => o !== t && o.at.distanceTo(t.over.set(next.x, next.y, next.z)) < Math.min(1.5 * k, o.at.distanceTo(t.at)))) {
+          // Quelqu'un devant : elle tape là où elle est, puis repart ailleurs.
+          t.way = [];
+          t.work = 0.8;
+        } else if (Math.abs(next.y - t.at.y) > 0.3 * k) this.leap(t, t.way.shift()!);
         else {
+          const [dx, dz] = [next.x - t.at.x, next.z - t.at.z];
+          const d = Math.hypot(dx, dz);
           t.yaw = turnTo(t.yaw, Math.atan2(dx, dz), dt * 8);
           const go = Math.min(d, 2 * k * dt);
-          const [x, z] = [t.at.x + (dx / d) * go, t.at.z + (dz / d) * go];
-          // Au bord de ce qui la porte, ou devant un volant, elle fait demi-tour.
-          const h = this.skin.height('top', x, z, this.owner);
-          const rise = h === null ? 0 : h - t.at.y;
-          // Elles grimpent ce qui se dresse devant, à la verticale s'il le faut.
-          t.at.y += THREE.MathUtils.clamp(rise, -3.4 * k * dt, 2.6 * k * dt);
-          if (h === null) {
-            this.spot(t.to);
-            if (this.skin.height('top', t.at.x, t.at.z, this.owner) === null) this.spot(t.at);
-          }
-          else if (Math.abs(rise) < 0.5 * k) {
-            t.at.x = x;
-            t.at.z = z;
-          }
+          if (d > 1e-4) t.at.x += (dx / d) * go, t.at.z += (dz / d) * go;
+          const y = f.floor(t.at.x, t.at.z, t.at.y, 0.3 * k);
+          if (!Number.isNaN(y)) t.at.y += (y - t.at.y) * Math.min(1, dt * 18);
+          if (d - go < 1e-3) t.node = t.way.shift()!;
           t.stride += dt * 15;
         }
       }

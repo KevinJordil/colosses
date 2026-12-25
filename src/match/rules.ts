@@ -8,7 +8,7 @@ export const LENGTHS = [10, 20] as const;
 /** Secondes avant de pouvoir rouler. */
 export const COUNT = 4;
 /** Rayon du dernier cercle. */
-export const LAST = 100;
+export const LAST = 130;
 /** Rayon du premier arrêt. */
 export const FIRST = PLAY_RADIUS * 0.3;
 const OUT = PLAY_RADIUS + 70;
@@ -16,14 +16,14 @@ const OUT = PLAY_RADIUS + 70;
 /**
  * Combien de temps avant la fin la tempête se referme : cinq minutes sur vingt, la moitié d'une partie de dix.
  * Plus tôt, les premières rencontres arrivent quand il reste le temps de s'en remettre.
- * Le mur avance à 4 m/s, moins de 5 dans une partie courte. Même rattrapée, la plus lente des grosses en ressort toujours.
+ * Le mur avance à 5,4 m/s puis à 3,6. La plus lente des grosses fait 8,2 m/s, 7,2 dans le mur : même rattrapée, elle en ressort toujours.
  */
 export const closing = (minutes: number) => (minutes >= 15 ? 300 : minutes * 60 * 0.5);
 
 /** Les dormeurs se découvrent plus vite dans une partie courte. */
 export const hasteOf = (minutes: number) => (minutes >= 15 ? 1 : minutes / 25);
-/** Ce que coûtent les niveaux : la taille 2 vers trois minutes, la taille 3 vers huit, sur une partie de vingt. */
-export const costOf = (minutes: number) => (minutes >= 15 ? 2.6 : 1.35);
+/** Ce que coûtent les niveaux : la taille 2 vers quatre minutes, la taille 3 vers onze, sur une partie de vingt. */
+export const costOf = (minutes: number) => (minutes >= 15 ? 2.9 : 1.65);
 
 export type Phase = 'compte' | 'libre' | 'referme' | 'dernier' | 'fini';
 

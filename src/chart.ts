@@ -1,6 +1,7 @@
+import { cap } from './keys';
 import * as THREE from 'three';
 import type { Fighter } from './arena';
-import { AREAS, areaAt, GASH, PLAY_RADIUS, STACK_ROCKS } from './areas';
+import { AREAS, areaAt, GASH, PLAY_RADIUS, SHIPS, STACK_ROCKS } from './areas';
 import './chart.css';
 import type { Landmark } from './landmarks';
 import { FAMILIES, FAMILY_IDS } from './evolution';
@@ -48,16 +49,16 @@ const DARK = '#0f0c0a';
 const HOT = '#f59a3c';
 const RED = '#ff5a3c';
 /** Mètres du centre au bord de la plaque. */
-const SPAN = 1010;
+const SPAN = PLAY_RADIUS + 115;
 /** On garde en tête un moment celui qu'on ne voit plus. */
 const RECALL = 45;
 /** Jusqu'où une colonne de poussière se voit, par temps clair. */
-const FAR = 950;
+const FAR = 1200;
 
 type Ink = CanvasRenderingContext2D;
 
 /** Mètres entre deux relevés du relief, et entre deux courbes de niveau. */
-const SURVEY = 220;
+const SURVEY = 300;
 const LEVELS = [-14, -9, -4, 1, 6, 11, 16, 22];
 
 /** Le relief relevé une fois pour toutes : les hauteurs, et leur ombre portée. Le désert est le même à chaque partie. */
@@ -103,8 +104,8 @@ function plate(side: number, small: boolean): HTMLCanvasElement {
   c.imageSmoothingQuality = 'high';
   c.drawImage(relief, 0, 0, side, side);
   // Les régions : à peine une teinte.
-  const [salt, dunes, scrap, , stacks] = AREAS;
-  for (const [area, color] of [[salt, '210,204,190'], [dunes, '170,92,44'], [scrap, '0,0,0'], [stacks, '140,70,44']] as const) {
+  const [salt, dunes, scrap, , stacks, port] = AREAS;
+  for (const [area, color] of [[salt, '210,204,190'], [dunes, '170,92,44'], [scrap, '0,0,0'], [stacks, '140,70,44'], [port, '170,164,150']] as const) {
     const [x, y, r] = [X(area.x), Y(area.z), area.r * k];
     const tint = c.createRadialGradient(x, y, r * 0.55, x, y, r);
     tint.addColorStop(0, `rgba(${color},0.2)`);
@@ -176,6 +177,20 @@ function plate(side: number, small: boolean): HTMLCanvasElement {
     c.fill();
     c.stroke();
   }
+  // Les cargos du Port : une coque vue de haut.
+  for (const { x, z, yaw, long, wide, part: [from, to] = [0, 1] } of SHIPS) {
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    const at = (t: number, side: number) => [X(x + sin * (t - 0.5) * long + cos * side * wide * 0.5), Y(z + cos * (t - 0.5) * long - sin * side * wide * 0.5)] as const;
+    c.beginPath();
+    c.moveTo(...at(from, -0.8));
+    c.lineTo(...at(Math.min(to, 0.75), -1));
+    if (to > 0.75) c.lineTo(...at(to, 0));
+    c.lineTo(...at(Math.min(to, 0.75), 1));
+    c.lineTo(...at(from, 0.8));
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
   c.restore();
   // Le bord du plateau, et sa règle graduée.
   c.strokeStyle = 'rgba(201,165,102,0.75)';
@@ -220,8 +235,7 @@ export class Chart implements Part {
   constructor(private stage: Stage, private links: Links) {
     this.corner.id = 'chart';
     this.corner.setAttribute('aria-label', 'Ouvrir la carte');
-    const key = document.createElement('kbd');
-    key.textContent = 'M';
+    const key = cap('M');
     this.atlas.id = 'atlas';
     this.atlas.hidden = true;
     const shut = document.createElement('button');
@@ -321,7 +335,7 @@ export class Chart implements Part {
       }
       // La fumée du plus lourd se voit de partout, sauf quand il est sous le sable.
       const plume = body.position.y + plan.h * 0.5 + (Math.abs(speed) > 2 ? 16 : 5);
-      if (!buried && (f === lead || this.sees(position, plume, FAR - 740 * storm))) this.seen.set(f.id, { x: position.x, z: position.z, at: time });
+      if (!buried && (f === lead || this.sees(position, plume, FAR - 900 * storm))) this.seen.set(f.id, { x: position.x, z: position.z, at: time });
     }
   }
   private sees(to: THREE.Vector3, top: number, range: number) {
@@ -382,7 +396,7 @@ export class Chart implements Part {
     this.storm(c, side, k, u, small);
     for (const l of landmarks.list) this.giant(c, X(l.at.x), Y(l.at.z), l, u, small);
     // Les noms par-dessus les géants, sinon ils se cachent.
-    if (!small) for (const [i, dy] of [-20, -225, -175, -82, -195].entries()) this.word(c, AREAS[i].name, X(AREAS[i].x), Y(AREAS[i].z + dy), 17 * u, 'rgba(228,216,192,0.62)', 2.4 * u);
+    if (!small) for (const [i, dy] of [-20, -285, -215, -112, -250, 62, 20].entries()) this.word(c, AREAS[i].name, X(AREAS[i].x), Y(AREAS[i].z + dy), 17 * u, 'rgba(228,216,192,0.62)', 2.4 * u);
     for (const m of this.marks.values()) this.stamp(c, X(m.x), Y(m.z), m, u, k, small);
     const { titan } = this.links;
     if (titan && this.sees(titan, titan.y + 30, FAR)) {

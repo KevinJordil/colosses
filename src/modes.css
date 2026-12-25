@@ -1,0 +1,23 @@
+/* La plaque de mode : où je suis, ce que fait ma machine, comment je sors. */
+#mode { position: fixed; z-index: 2; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: stretch; gap: 0; max-width: calc(100% - 24px); border: 1px solid var(--rim); border-top: 2px solid var(--brass); background: var(--grain), linear-gradient(#211c17f2, #120e0bf5); }
+#mode > div { display: grid; align-content: center; gap: 1px; padding: 7px 18px 8px; }
+#mode b { color: var(--gold); font-family: var(--plaque); font-size: 23px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; white-space: nowrap; }
+#mode span { color: var(--ink); font-size: 15px; line-height: 1.25; }
+#mode button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; border-left: 1px solid var(--rim); border-radius: 0; background: #0000; box-shadow: none; color: var(--gold); font-weight: 700; white-space: nowrap; }
+#mode button:hover:not(:disabled) { background: #c9a56622; }
+#mode kbd { --k: 28px; margin-inline: 0 2px; }
+#mode-flash { position: fixed; z-index: 2; left: 50%; bottom: max(86px, calc(env(safe-area-inset-bottom) + 72px)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 7px 18px; border: 1px solid var(--hot); background: #17100af2; color: var(--gold); font-size: 17px; font-weight: 700; }
+/* Au poste, le conseil passe au-dessus de la plaque, et se tait quand la plaque a quelque chose à dire. */
+.seated #bottom { bottom: max(84px, calc(env(safe-area-inset-bottom) + 72px)); }
+body:has(#mode-flash:not([hidden])) #hint { visibility: hidden; }
+.fallen #mode, .fallen #mode-flash, .choosing #mode, .choosing #mode-flash, .finished #mode, .finished #mode-flash { display: none; }
+@media (max-width: 700px) {
+  .seated #bottom { bottom: 226px; }
+  #mode { width: calc(100% - 12px); }
+  #mode > div { flex: 1; padding: 6px 10px; }
+  #mode b { font-size: 19px; }
+  #mode span { font-size: 13px; }
+  #mode button { padding: 0 10px; font-size: 14px; }
+  #mode kbd { display: none; }
+}
+@media (min-width: 1900px) { @supports not (-moz-appearance: none) { #mode, #mode-flash { zoom: 1.2; } } }

@@ -7,6 +7,7 @@ import { heightAt } from '../terrain';
 import { fromBehind, hidden, REAR } from './body';
 import type { Combat } from './combat';
 import { TITAN } from './events';
+import { fire, load } from './broadside';
 import { drape, groundDisc } from './fx';
 
 type Ring = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -23,6 +24,8 @@ interface Shell {
   ring: Ring;
   core: Ring;
   fired: boolean;
+  /** Canon du pont-batterie d'où il part, ou -1. */
+  tube: number;
 }
 
 /** Les obus lourds. Le cercle au sol dit où ça tombe ; il se remplit, et ça tombe. */
@@ -66,7 +69,7 @@ export class Shells {
     body.visible = false;
     body.scale.setScalar(data.by === TITAN ? 2.4 : 0.55 + radius * 0.12);
     this.group.add(ring, core, body);
-    this.live.push({ data, t: 0, from, to, aim, stop, ring, core, body, fired: false });
+    this.live.push({ data, t: 0, from, to, aim, stop, ring, core, body, fired: false, tube: load(this.combat.stage.arena.fighter(data.by), from, data.warn) });
   }
   /** Un bâtiment sur la trajectoire arrête l'obus. */
   private wall(from: THREE.Vector3, aim: THREE.Vector3) {
@@ -101,6 +104,7 @@ export class Shells {
       if (k < 0) return true;
       if (!s.fired) {
         s.fired = true;
+        fire(combat, combat.stage.arena.fighter(s.data.by), s.tube, s.from);
         particles.emit(s.from, [0, 1, 0], { color: '#ffd08a', power: 9, size: radius * 0.34, grow: radius * 0.4, heat: 1, life: 0.16 });
         for (let i = 0; i < 9; i++) particles.emit(s.from, [(Math.random() - 0.5) * 7, 2 + Math.random() * 3, (Math.random() - 0.5) * 7], { color: '#4a3d32', size: radius * 0.16, grow: radius * 0.6, opacity: 0.5, life: 1.6 });
         combat.stage.shake(0.35, s.from);

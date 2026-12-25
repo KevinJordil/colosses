@@ -1,8 +1,10 @@
+import type { Fate } from './boarding/events';
 import type { Kit } from './arena';
 import type { DriveId } from './drives';
-import { eclipsed, oddsOf, PIECE_IDS, PIECES, RARITY_IDS, total, type Odds, type Boost, type PieceId } from './pieces';
+import { granted, HEARTS, LEANS, PATH_IDS, PATHS, pathOf, shapePath, STEPS, tally, tierOf, type PathId, type Tally } from './paths';
+import { eclipsed, IN_PLAY, legendOdds, PIECES, total, type Boost, type PieceId } from './pieces';
 import type { Rng } from './random';
-import { SHAPE_IDS, SHAPE_LEVELS, SHAPE_ODDS, SHAPES, type ShapeId } from './shapes/kinds';
+import { clashes, SHAPE_IDS, SHAPE_LEVELS, SHAPES, type ShapeId } from './shapes/kinds';
 
 export type Family = 'acier' | 'moteurs' | 'cuivre' | 'chimie';
 export const FAMILIES: Record<Family, { name: string; color: string }> = {
@@ -54,6 +56,8 @@ const LEVELS = [0, 35, 105, 220, 390, 620, 920, 1330, 1900, 2650, 3600, 4800];
 export const TOP_LEVEL = LEVELS.length;
 /** Niveaux où la machine change de taille au lieu de gagner un module. */
 const GROWTH = [4, 8];
+/** Cœurs de géants qui donnent une carte, à chaque taille. */
+const HEART_CARDS = 2;
 
 /** Ce que valent ensemble la machine et toutes ses pièces. */
 export interface Stats {
@@ -90,6 +94,33 @@ export interface Stats {
   /** Petites forteresses et robots qui accompagnent la machine. */
   pups: number;
   scouts: number;
+  /** Parts en plus : coque, réparation sous le feu (par seconde), réparation au calme. */
+  hull: number;
+  patch: number;
+  mend: number;
+  bash: number;
+  ambush: number;
+  salvo: number;
+  reload: number;
+  /** Places en plus à bord. */
+  room: number;
+  might: number;
+  /** Ce qu'on paie pour quelqu'un, de 0 à 1. */
+  hire: number;
+  steam: number;
+}
+
+/** Pourquoi une carte est conseillée, ou ce qu'elle ferait avancer. */
+export interface Advice {
+  path: PathId;
+  /** Pièces de cette voie avant et après ce choix. */
+  from: number;
+  to: number;
+  /** Palier que ce choix ouvre tout de suite, de 1 à 3 ; 0 sinon. */
+  opens: number;
+  /** La carte conseillée, une seule par tirage, et la raison en une phrase. */
+  best: boolean;
+  why: string;
 }
 
 /** Le parcours d'un joueur : ce qu'il a trouvé, choisi, et ce qu'on lui propose. Aucun affichage ici. */
@@ -102,15 +133,20 @@ export class Evolution {
   /** Transformations montées, avec la taille d'alors. */
   readonly shapes = new Map<ShapeId, Size>();
   readonly finds: Record<Family, number> = { acier: 0, moteurs: 0, cuivre: 0, chimie: 0 };
+  /** Pièces arrachées à l'abordage. Elles comptent double dans leur voie, donnent moitié plus, et ne se volent plus. */
+  readonly trophies = new Set<PieceId>();
+  /** Places gagnées en enrôlant, en plus de celles des pièces. */
+  quarters = 0;
+  /** Ce que vaut chaque sort du prochain vaincu, de 0 à 3 : celui qu'on vient de choisir retombe, les deux autres montent. */
+  stakes: Record<Fate, number> = { devorer: 1, arracher: 1, enroler: 1 };
   /** Les propositions en attente d'un choix. */
   offers: Offer[] = [];
   /** Cœurs de géants avalés : chacun donne un choix dans sa famille. */
   private hearts: Family[] = [];
+  /** Cœurs qui ont déjà donné une carte, par taille : au-delà, un cœur ne vaut plus que sa ferraille. */
+  private fed = [0, 0, 0];
   /** Famille du cœur dont viennent les propositions, sinon null. */
   gift: Family | null = null;
-  /** Chances du tirage affiché. */
-  odds: Odds = oddsOf(false, 1, 0);
-
   constructor(readonly base: DriveId, private rng: Rng) {}
 
   get size(): Size {
@@ -138,7 +174,7 @@ export class Evolution {
   arrears = 0;
 
   gain(scrap: number, family?: Family, points = 1) {
-    const won = scrap * (1 + total(this.pieces.keys(), 'greed')) * this.twice('greed');
+    const won = scrap * this.stats.greed;
     this.scrap += won * (this.scrap < this.arrears ? 3 : 1);
     this.earned += won;
     if (family) this.finds[family] += points;
@@ -154,6 +190,9 @@ export class Evolution {
 
   /** Le cœur d'un géant : une pièce de sa famille, en plus des niveaux. */
   heart(family: Family) {
+    // Peu de choix, mais qui comptent : deux cœurs par taille donnent une carte.
+    if (this.fed[this.size - 1] >= HEART_CARDS) return;
+    this.fed[this.size - 1]++;
     this.hearts.push(family);
     this.advance();
   }
@@ -163,6 +202,14 @@ export class Evolution {
     const next = GROWTH[this.size - 1];
     if (next) this.scrap = Math.max(this.scrap, LEVELS[next - 1] * this.cost);
     this.advance();
+  }
+
+  /** Combien de choix attendent, celui de la table compris. */
+  get waiting() {
+    if (!this.offers.length) return 0;
+    let n = 1 + this.hearts.length;
+    for (let l = this.level; l < TOP_LEVEL && this.scrap >= LEVELS[l] * this.cost; l++) n++;
+    return n;
   }
 
   /** Un choix à la fois ; les cœurs passent d'abord. */
@@ -178,8 +225,13 @@ export class Evolution {
     this.level++;
     if (GROWTH.includes(this.level)) this.offers = [{ kind: 'form', form: 'A' }, { kind: 'form', form: 'B' }];
     else {
-      const wild = SHAPE_LEVELS.includes(this.level) ? this.transform(3) : [];
-      this.offers = wild.length > 1 ? wild : this.draw();
+      // Un niveau de transformation en montre deux, et une pièce de la voie qu'on suit : refuser de se transformer est un vrai choix.
+      const wild = SHAPE_LEVELS.includes(this.level) ? this.transform(2) : [];
+      const plain = this.draw();
+      if (wild.length > 1) {
+        const mine = plain.filter((o) => o.kind === 'piece' && pathOf(o.id) === this.leaning[0]);
+        this.offers = this.shuffle([...wild.map((id): Offer => ({ kind: 'shape', id })), ...(mine.length ? mine : plain).slice(0, 1)]);
+      } else this.offers = plain;
     }
   }
 
@@ -196,11 +248,14 @@ export class Evolution {
 
   /** Tout ce qui décrit le corps, pour le redessiner ailleurs. */
   get kit(): Kit {
-    return { base: this.base, forms: [...this.forms], pieces: [...this.pieces], shapes: [...this.shapes] };
+    return { base: this.base, forms: [...this.forms], pieces: [...this.pieces], shapes: [...this.shapes], trophies: [...this.trophies] };
   }
 
   /** Prend exactement ce corps-là : copie d'une machine simulée ailleurs. */
-  wear({ forms, pieces, shapes }: Kit) {
+  wear({ forms, pieces, shapes, trophies = [] }: Kit) {
+    this.trophies.clear();
+    for (const id of trophies) this.trophies.add(id);
+    this.tallied = null;
     this.forms = [...forms];
     this.pieces.clear();
     for (const [id, born] of pieces) this.pieces.set(id, born);
@@ -210,8 +265,8 @@ export class Evolution {
 
   /** Où on en est : niveau, trouvailles, cartes sur la table. Le corps, lui, est dans `kit`. */
   get progressed() {
-    const { scrap, level, arrears, finds, hearts, gift, offers, odds } = this;
-    return { scrap, level, arrears, finds, hearts, gift, offers, odds };
+    const { scrap, level, arrears, finds, hearts, gift, offers, fed, quarters, stakes } = this;
+    return { scrap, level, arrears, finds, hearts, gift, offers, fed, quarters, stakes };
   }
 
   /** Reprend un parcours là où un autre ordinateur l'avait laissé. */
@@ -229,8 +284,22 @@ export class Evolution {
     return true;
   }
 
+  /** Une pièce prise sur le pont d'un vaincu : la même, en mieux. Celle qu'on avait déjà y gagne aussi. */
+  honour(id: PieceId) {
+    this.steal(id);
+    this.trophies.add(id);
+    this.tallied = null;
+  }
+
+  /** On a choisi : ce sort-là rapportera moins la prochaine fois, les deux autres davantage. */
+  settle(what: Fate) {
+    const { stakes } = this;
+    for (const k of Object.keys(stakes) as Fate[]) stakes[k] = k === what ? 0 : Math.min(3, stakes[k] + 1);
+  }
+
   /** Une pièce qu'on vient de nous arracher. */
   lose(id: PieceId) {
+    this.trophies.delete(id);
     return this.pieces.delete(id);
   }
 
@@ -243,24 +312,70 @@ export class Evolution {
     if (kept) this.pieces.set(kept, 1);
     this.offers = [];
     this.hearts = [];
+    this.fed = [0, 0, 0];
     this.gift = null;
+    this.quarters = 0;
   }
 
   /** Régions encore d'origine : ce sont les seules qu'on propose de refaire. */
   get free(): ShapeId[] {
-    const taken = [...this.shapes.keys()].map((id) => SHAPES[id].region);
-    return SHAPE_IDS.filter((id) => !taken.includes(SHAPES[id].region));
+    const taken = [...this.shapes.keys()];
+    return SHAPE_IDS.filter((id) => !clashes(id, taken));
   }
 
-  /** Des transformations tirées au sort, une par région : le choix, c'est quelle partie de soi on sacrifie. */
-  private transform(count: number): Offer[] {
-    const left = this.free;
+  /** Pièces par voie, et paliers ouverts. */
+  get tally(): Tally {
+    return tally([...this.pieces.keys(), ...this.trophies], this.shapes.keys());
+  }
+
+  /** La voie où on est le plus avancé, puis les autres. À égalité, celle que la base préfère. */
+  /** Ses pièces, de la plus chère à la moins chère : légendaires, puis celles de sa voie, la mitrailleuse du départ en dernier. */
+  prized(ids: Iterable<PieceId> = this.pieces.keys()): PieceId[] {
+    const order = this.leaning;
+    const rank = (id: PieceId) => {
+      const path = pathOf(id);
+      return id === 'mitrailleuse' ? 99 : PIECES[id].rarity === 'legendaire' ? -1 : path ? order.indexOf(path) : 9;
+    };
+    return [...ids].sort((a, b) => rank(a) - rank(b));
+  }
+
+  get leaning(): PathId[] {
+    const n = this.tally;
+    const lean = LEANS[this.base].map(([id]) => id);
+    const taste = (id: PathId) => n[id] + (lean.includes(id) ? 0.5 - lean.indexOf(id) * 0.2 : 0);
+    return [...PATH_IDS].sort((a, b) => taste(b) - taste(a));
+  }
+
+  /** Ce que chaque carte sur la table fait avancer. Une seule est conseillée, et on dit pourquoi. */
+  get advice(): (Advice | null)[] {
+    const n = this.tally;
+    const [main] = this.leaning;
+    const list = this.offers.map((offer): Advice | null => {
+      const path = offer.kind === 'form' ? null : offer.kind === 'shape' ? shapePath(offer.id) : pathOf(offer.id);
+      if (!path) return null;
+      const [from, to] = [n[path], n[path] + 1];
+      return { path, from, to, opens: tierOf(to) > tierOf(from) ? tierOf(to) : 0, best: false, why: '' };
+    });
+    const worth = (a: Advice) => a.from * 2 + (a.opens ? 3 : 0) + (a.path === main ? 1 : 0);
+    const [best] = list.filter((a) => a !== null).sort((a, b) => worth(b) - worth(a));
+    if (!best || worth(best) <= 0) return list;
+    const { name, tiers } = PATHS[best.path];
+    best.best = true;
+    const next = STEPS[tierOf(best.to)];
+    const left = next ? next - best.to : 0;
+    if (best.opens) best.why = `Ouvre le palier « ${tiers[best.opens - 1].name} »`;
+    else if (best.from) best.why = left ? `Tu es ${name} : encore ${left} ${left > 1 ? 'pièces' : 'pièce'} après celle-ci pour « ${tiers[tierOf(best.to)].name} »` : `Tu es ${name} jusqu’au bout : elle te renforce encore`;
+    else best.why = LEANS[this.base].find(([id]) => id === best.path)?.[1] ?? 'Une bonne voie pour commencer';
+    return list;
+  }
+
+  /** Des transformations de voies différentes : celle qu'on suit d'abord. */
+  private transform(count: number): ShapeId[] {
+    const order = this.leaning;
+    const left = this.free.map((id) => ({ id, k: order.indexOf(shapePath(id)) + this.rng() * 2.2 })).sort((a, b) => a.k - b.k).map(({ id }) => id);
     const picked: ShapeId[] = [];
-    while (picked.length < count && left.length) {
-      const id = left.splice(Math.floor(this.rng() * left.length), 1)[0];
-      if (!picked.some((o) => SHAPES[o].region === SHAPES[id].region)) picked.push(id);
-    }
-    return picked.map((id) => ({ kind: 'shape', id }));
+    for (const id of left) if (picked.length < count && !picked.some((o) => SHAPES[o].region === SHAPES[id].region)) picked.push(id);
+    return picked;
   }
 
   /** Légendaires déjà montées. */
@@ -268,53 +383,63 @@ export class Evolution {
     return [...this.pieces.keys()].filter((id) => PIECES[id].rarity === 'legendaire').length;
   }
 
-  /** Des pièces tirées au sort, toutes différentes, surtout selon ce qu'on a trouvé. */
+  /**
+   * Trois cartes, trois directions : la voie qu'on suit, celle qui vient ensuite, et une ouverture.
+   * Choisir, c'est donc choisir où on va. Jamais quelle carte est la plus rare : elles se valent.
+   * Le cœur d'un géant ne donne que ses voies à lui.
+   */
   private draw(only?: Family): Offer[] {
-    const { pieces } = this;
-    const known = (id: PieceId) => PIECES[id].families.reduce((s, f) => s + this.finds[f], 0);
-    const pool = PIECE_IDS.filter((id) => {
+    const { pieces, rng } = this;
+    const n = this.tally;
+    const pool = IN_PLAY.filter((id) => {
       const { needs, combo } = PIECES[id];
       return !pieces.has(id) && (!needs || pieces.has(needs)) && (!combo || combo.every((c) => pieces.has(c)));
     });
-    const odds = (this.odds = oddsOf(!!only, this.size, this.legends));
-    const topic = (id: PieceId) => PIECES[id].topic;
-    const draft = (left: PieceId[]) => {
-      // Une famille jamais trouvée reste rare, sans être impossible.
-      const weights = left.map((id) => (known(id) ? 1 + Math.sqrt(known(id)) : 0.15));
-      let roll = this.rng() * weights.reduce((a, b) => a + b, 0);
-      return left[Math.max(0, weights.findIndex((w) => (roll -= w) <= 0))];
+    const picked: PieceId[] = [];
+    const topics = () => picked.map((id) => PIECES[id].topic);
+    const from = (path: PathId, golden = false) => {
+      let left = pool.filter((id) => pathOf(id) === path && !picked.includes(id) && (PIECES[id].rarity === 'legendaire') === golden && !picked.some((o) => eclipsed(id, o) || eclipsed(o, id)));
+      const fresh = left.filter((id) => !topics().includes(PIECES[id].topic));
+      if (fresh.length) left = fresh;
+      return left.length ? left[Math.floor(rng() * left.length)] : null;
     };
-    // Une combinaison possible passe toujours en premier.
-    const picked = pool.filter((id) => PIECES[id].combo).slice(0, 1);
-    // La légendaire se joue une seule fois pour tout le tirage : il n'y en a donc jamais deux.
-    const golden = pool.filter((id) => PIECES[id].rarity === 'legendaire' && !picked.some((o) => eclipsed(id, o) || eclipsed(o, id)));
-    if (this.rng() < odds.legendaire && golden.length) picked.push(draft(golden));
-    while (picked.length < 3 + total(pieces.keys(), 'choices')) {
-      // Jamais deux cartes dont l'une fait la même chose en moins bien.
-      let left = pool.filter((id) => !picked.includes(id) && !PIECES[id].combo && PIECES[id].rarity !== 'legendaire' && !picked.some((o) => eclipsed(id, o) || eclipsed(o, id)));
-      if (!left.length) break;
-      // La rareté d'abord. S'il n'en reste pas, on prend la plus proche en dessous, puis au-dessus.
-      let roll = this.rng();
-      const rank = Math.max(0, RARITY_IDS.slice(0, 3).findIndex((r) => (roll -= odds[r]) <= 0));
-      const near = [rank, rank - 1, rank - 2, rank + 1, rank + 2].find((r) => left.some((id) => PIECES[id].rarity === RARITY_IDS[r]))!;
-      left = left.filter((id) => PIECES[id].rarity === RARITY_IDS[near]);
-      // Un cœur donne d'abord sa propre famille. Et jamais deux cartes sur le même sujet si on peut.
-      for (const wish of [(id: PieceId) => !only || PIECES[id].families.includes(only), (id: PieceId) => !picked.some((o) => topic(o) === topic(id))]) {
-        const kept = left.filter(wish);
-        if (kept.length) left = kept;
+    const order = this.leaning;
+    const [main, second, ...rest] = order;
+    const other = rest[Math.floor(rng() * rest.length)];
+    // Bien engagé dans une voie, elle offre deux de ses cartes ; sinon, trois voies différentes.
+    const wants = only ? [...HEARTS[only], ...HEARTS[only], ...HEARTS[only]].slice(0, 3) : n[main] >= STEPS[0] ? [main, rng() < 0.5 ? main : second, other] : [main, second, other];
+    // Une combinaison possible passe toujours en premier, à la place d'une carte de sa voie si elle y est.
+    const [combo] = pool.filter((id) => PIECES[id].combo && !only);
+    if (combo) {
+      picked.push(combo);
+      const same = wants.indexOf(pathOf(combo)!);
+      wants.splice(same < 0 ? 1 : same, 1);
+    }
+    if (rng() < legendOdds(!!only, this.size, this.legends)) {
+      const gold = from(wants[0], true);
+      if (gold) {
+        picked.push(gold);
+        wants.shift();
       }
-      picked.push(draft(left));
     }
-    // La plus belle carte n'est pas toujours à la même place.
-    for (let i = picked.length - 1; i > 0; i--) {
+    for (const path of wants) {
+      const id = from(path);
+      if (id) picked.push(id);
+    }
+    // Une voie épuisée : on complète avec ce qui reste, en suivant ses préférences.
+    for (const path of only ? HEARTS[only] : order) while (picked.length < 3) {
+      const id = from(path);
+      if (!id) break;
+      picked.push(id);
+    }
+    return this.shuffle(picked.map((id): Offer => ({ kind: 'piece', id })));
+  }
+
+  /** La carte conseillée n'est pas toujours à la même place. */
+  private shuffle(offers: Offer[]) {
+    for (let i = offers.length - 1; i > 0; i--) {
       const k = Math.floor(this.rng() * (i + 1));
-      [picked[i], picked[k]] = [picked[k], picked[i]];
-    }
-    const offers = picked.map((id): Offer => ({ kind: 'piece', id }));
-    // Un cœur de géant cache parfois une transformation, à la place d'une de ses cartes.
-    if (only && offers.length > 2 && this.rng() < SHAPE_ODDS) {
-      const [wild] = this.transform(1);
-      if (wild) offers[Math.floor(this.rng() * offers.length)] = wild;
+      [offers[i], offers[k]] = [offers[k], offers[i]];
     }
     return offers;
   }
@@ -337,8 +462,19 @@ export class Evolution {
   }
   private tallied: { size: number; shapes: number; forms: string[]; pieces: PieceId[]; stats: Stats } | null = null;
 
+  /** Ce que les trophées donnent en plus : la moitié de leur effet, et au moins un pour ce qui se compte. */
+  private pride(key: keyof Boost) {
+    let sum = 0;
+    for (const id of this.trophies) {
+      const v = PIECES[id].boost[key] ?? 0;
+      sum += Number.isInteger(v) ? Math.ceil(v / 2) : v / 2;
+    }
+    return sum;
+  }
+
   private reckon(): Stats {
-    const sum = (key: keyof Boost) => total(this.pieces.keys(), key);
+    const tiers = this.tally;
+    const sum = (key: keyof Boost) => total(this.pieces.keys(), key) + this.pride(key) + granted(tiers, key);
     const fire = this.pieces.has('cracheur');
     return {
       speed: 1 + sum('speed'),
@@ -347,7 +483,8 @@ export class Evolution {
       sprintPower: fire ? 2 : 1.6,
       wide: sum('wide'),
       deep: Math.min(1, sum('deep')),
-      sift: this.twice('sift') * (1 + sum('sift')) * [1, 1.15, 1.35][this.size - 1],
+      // Les roues ont le tambour le plus étroit : ce qu'elles soulèvent, elles le trient mieux.
+      sift: this.twice('sift') * (1 + sum('sift')) * [1, 1.15, 1.35][this.size - 1] * (this.base === 'roues' ? 1.15 : 1),
       vacuum: sum('vacuum'),
       reach: 1 + sum('reach'),
       reel: 1 + sum('reel'),
@@ -361,10 +498,22 @@ export class Evolution {
       fireRange: 1 + sum('fireRange'),
       shelter: Math.min(1, sum('shelter')),
       grip: Math.min(1, sum('grip')),
-      greed: (1 + sum('greed')) * this.twice('greed'),
+      greed: (1 + sum('greed')) * this.twice('greed') * (this.base === 'roues' ? 1.12 : 1),
       loot: (1 + sum('loot')) * this.twice('loot'),
       pups: sum('pups'),
       scouts: sum('scouts'),
+      hull: sum('hull'),
+      patch: sum('patch'),
+      mend: 1 + sum('mend'),
+      bash: 1 + sum('bash'),
+      ambush: sum('ambush'),
+      // Plus d'obus, aussi (shapes/battery.ts) : en tout, la salve double.
+      salvo: (1 + sum('salvo')) * (this.shapes.has('batterie') ? 1.25 : 1),
+      reload: 1 + sum('reload'),
+      room: sum('room') + (this.shapes.has('ville') ? 6 : 0),
+      might: 1 + sum('might'),
+      hire: Math.max(0.35, 1 - sum('hire')),
+      steam: 1 + sum('steam'),
     };
   }
 }

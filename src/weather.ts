@@ -20,6 +20,6 @@ const STORM = new THREE.Color('#8c5a30');
 export function applyWeather(time: number, storm: number) {
   air.uTime.value = time;
   air.uStorm.value = storm;
-  air.uDensity.value = THREE.MathUtils.lerp(0.0008, 0.0105, storm);
+  air.uDensity.value = THREE.MathUtils.lerp(0.00066, 0.0105, storm);
   air.uHaze.value.lerpColors(CALM, STORM, storm);
 }

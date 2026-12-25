@@ -4,7 +4,9 @@ import type { Buildings } from '../buildings/buildings';
 import type { Combat } from '../combat/combat';
 import type { Landmark } from '../landmarks';
 import type { Match } from '../match/match';
-import { PIECES, type Rarity } from '../pieces';
+import type { Offer } from '../evolution';
+import type { PathId } from '../paths';
+import { PIECES } from '../pieces';
 import type { Part } from '../stage';
 import type { Units } from '../units/units';
 import { Bank } from './bank';
@@ -17,7 +19,9 @@ import { volume } from './volume';
 
 export { volume };
 
-const RANKS: Rarity[] = ['commun', 'rare', 'epique', 'legendaire'];
+/** Une voie, un ton : lourd, vif, claquant ; la fanfare est pour les légendaires et ce qui refait la machine. */
+const TONES: Record<PathId, number> = { rempart: 0, ville: 0, ogre: 1, bolide: 1, arsenal: 2 };
+const toneOf = (o: Offer) => (o.kind !== 'piece' || PIECES[o.id].rarity === 'legendaire' ? 3 : TONES[PIECES[o.id].path ?? 'rempart']);
 /** Touche du bruit. */
 const MUTE = 'KeyB';
 /** Coque sous laquelle l'alarme sonne, et au-dessus de laquelle elle se réarme. */
@@ -46,6 +50,7 @@ interface Trace {
   air: boolean;
   buried: boolean;
   sprinting: boolean;
+  full: boolean;
   busy: boolean;
   raiders: number;
   /** Grappins en l'air, et grappins plantés. */
@@ -362,13 +367,15 @@ export class Sound implements Part {
     const rate = [1.14, 0.98, 0.86][machine.plan.size - 1];
     const mine = f === this.arena.me;
     const count = (...phases: string[]) => f.feeding.meals.filter((m) => phases.includes(m.phase)).length;
-    const now = { air: machine.air > 0.5, buried: machine.buried, sprinting: machine.sprinting, busy: machine.busy, thrown: count('fly'), biting: count('pull', 'haul'), hauled: count('haul'), ground: count('grind') };
+    const now = { air: machine.air > 0.5, buried: machine.buried, sprinting: machine.sprinting, full: machine.steam > (t.full ? 0.6 : 0.97), busy: machine.busy, thrown: count('fly'), biting: count('pull', 'haul'), hauled: count('haul'), ground: count('grind') };
     const phase = (mine ? this.combat.bench.harpoon : this.combat.cables.live.get(f.id))?.phase ?? 'ready';
     if (!quiet && f.alive) {
       if (now.air && !t.air) this.shot('ressort', { at, gain: heavy, rate });
       if (!now.air && t.air) this.shot('retombee', { at, gain: heavy, rate });
       if (now.buried !== t.buried) this.shot('plongee', { at, gain: heavy, rate: now.buried ? rate : rate * 1.2 });
       if (now.sprinting && !t.sprinting) this.shot('jet', { at, gain: heavy, rate });
+      // Pleine vapeur : les soupapes lâchent.
+      if (now.full && !t.full) this.shot('jet', { at, gain: heavy * 0.9, rate: rate * 0.78 });
       // Le corps change : la forge s'ouvre, et ce sont les vraies tôles du jeu qui claquent ensuite.
       if (now.busy && !t.busy) this.shot('forge', { at, gain: heavy, rate });
       if (now.thrown > t.thrown) this.shot('grappin', { at, rate });
@@ -411,7 +418,7 @@ export class Sound implements Part {
     this.jammed = jammed;
     // Des cartes : la plus belle donne le ton.
     const offered = evolution.offers.map((o) => (o.kind === 'piece' ? o.id : o.kind === 'form' ? o.form : o.id)).join();
-    if (offered && offered !== this.offered && !quiet) this.shot('cartes', { v: Math.max(...evolution.offers.map((o) => (o.kind === 'piece' ? RANKS.indexOf(PIECES[o.id].rarity) : 3))) });
+    if (offered && offered !== this.offered && !quiet) this.shot('cartes', { v: Math.max(...evolution.offers.map(toneOf)) });
     this.offered = offered;
     const map = !!document.querySelector('#atlas:not([hidden])');
     if (map !== this.map && !quiet) this.shot('papier', { rate: map ? 1 : 0.86 });
@@ -462,7 +469,7 @@ export class Sound implements Part {
     const { bench } = this.combat;
     for (const f of this.arena.fighters) {
       let t = this.traces.get(f.id);
-      if (!t) this.traces.set(f.id, (t = { machine: null, evolution: null, feeding: null, phase: 'ready', air: false, buried: false, sprinting: false, busy: false, raiders: 0, thrown: 0, biting: 0, hauled: 0, ground: 0, creak: 0.5 }));
+      if (!t) this.traces.set(f.id, (t = { machine: null, evolution: null, feeding: null, phase: 'ready', air: false, buried: false, sprinting: false, full: false, busy: false, raiders: 0, thrown: 0, biting: 0, hauled: 0, ground: 0, creak: 0.5 }));
       const { machine, feeding } = f;
       if (t.machine !== machine && machine) {
         t.machine = machine;
@@ -478,7 +485,7 @@ export class Sound implements Part {
         // Ce qu'on vient de prendre, selon sa valeur. Les robots choisissent en silence.
         e.choose = (index) => {
           const offer = choose.call(e, index);
-          if (offer && e === this.arena.me.evolution) this.shot('choix', { v: offer.kind === 'piece' ? RANKS.indexOf(PIECES[offer.id].rarity) : 3 });
+          if (offer && e === this.arena.me.evolution) this.shot('choix', { v: toneOf(offer) });
           return offer;
         };
       }
@@ -565,7 +572,7 @@ export class Sound implements Part {
         if (mine && amount > 25) this.mixer?.duck(0.55, 0.35, 'machine', 'monde');
       }
     });
-    arena.on('devour', ({ who }) => void (this.gorge = { who, at: this.mixer?.now ?? 0 }));
+    arena.on('sort', ({ who, what }) => void (what === 'devorer' && (this.gorge = { who, at: this.mixer?.now ?? 0 })));
     arena.on('down', ({ who, by, x, z }) => {
       const f = arena.fighter(who);
       if (!f) return;

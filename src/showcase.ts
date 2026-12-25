@@ -6,7 +6,9 @@ import { Heat } from './heat';
 import type { Loom } from './loom';
 import type { Machine } from './machine';
 import { castLoom, glow, glowLoom, grit, OVERLAY } from './materials';
-import { PIECES, RARITIES, type PieceId } from './pieces';
+import { PIECES, type PieceId } from './pieces';
+import { pieceColor } from './voies';
+import { swivel } from './works';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -117,7 +119,7 @@ export class Showcase {
       const pen = canvas.getContext('2d', { alpha: false });
       if (!view || !pen) return;
       const { rarity } = PIECES[offer.id];
-      const slide: Slide = { id: offer.id, card, view, canvas, pen, glow: new THREE.Color(RARITIES[rarity].color), grand: rarity === 'legendaire', shown: null, t: 0, wait: i * 0.16, struck: false, embers: [], last: 0 };
+      const slide: Slide = { id: offer.id, card, view, canvas, pen, glow: new THREE.Color(pieceColor(offer.id)), grand: rarity === 'legendaire', shown: null, t: 0, wait: i * 0.16, struck: false, embers: [], last: 0 };
       // Un survol la fait retomber.
       card.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && slide.t > COOL + 0.6 && this.again(slide));
       card.addEventListener('focus', () => slide.t > COOL + 0.6 && this.again(slide));
@@ -211,7 +213,7 @@ export class Showcase {
       for (const move of piece.moves) move(beat);
       for (const s of piece.spinners) s.object.rotation[s.axis] += s.idle * gone;
     }
-    for (const g of piece.guns) g.rotation.y = Math.sin(t * 0.7) * 0.5;
+    for (const g of piece.guns) swivel(g, Math.sin(t * 0.7) * 0.5, Math.min(1, gone * 4));
 
     // La caméra tourne autour, du côté où la pièce se voit.
     node.matrix.copy(shown.hold.matrixWorld);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import type { Prize } from '../cargo';
 import type { Weld } from '../forge';
-import { PIECES, RARITY_IDS, type PieceId } from '../pieces';
+import { PIECES, type PieceId } from '../pieces';
 import { bulkOf, massOf } from './body';
 
 /** Ce que le harpon peut accrocher : le titan, ou la machine d'un autre. */
@@ -33,8 +33,8 @@ const gunsOf = (id: PieceId) => PIECES[id].boost.guns ?? 0;
 
 /** Peut-on lui prendre cette pièce ? Jamais sa dernière tourelle, ni ce qui vit sur le tambour. */
 export function stealable(f: Fighter, id: PieceId) {
-  const { pieces } = f.evolution;
-  if (!pieces.has(id) || PIECES[id].zone === 'drum') return false;
+  const { pieces, trophies } = f.evolution;
+  if (!pieces.has(id) || trophies.has(id) || PIECES[id].zone === 'drum') return false;
   return !gunsOf(id) || [...pieces.keys()].some((o) => o !== id && gunsOf(o) > 0);
 }
 
@@ -66,7 +66,8 @@ export class Quarry implements Target {
     for (const w of this.seen.keys()) if (!fittings.includes(w)) this.seen.delete(w);
     this.prizes.length = 0;
     const open = fittings.filter((w) => !w.drum && w.age > 0.7 && stealable(this.who, w.id));
-    open.sort((a, b) => RARITY_IDS.indexOf(PIECES[b.id].rarity) - RARITY_IDS.indexOf(PIECES[a.id].rarity));
+    const order = this.who.evolution.prized();
+    open.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     for (const w of open.slice(0, SHOWN)) {
       let prize = this.seen.get(w);
       if (!prize) {

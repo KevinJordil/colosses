@@ -9,7 +9,7 @@
 #crew { position: relative; display: flex; align-items: stretch; gap: 0; padding: 0; border: 1px solid var(--hair); background: var(--pane); pointer-events: auto; }
 #crew svg { flex: none; fill: currentColor; }
 #crew svg .cut { fill: #17120e; }
-#hold { display: flex; align-items: center; gap: 9px; min-width: 128px; padding: 0 12px; color: var(--bone); }
+#hold { display: flex; align-items: center; gap: 8px; min-width: 122px; padding: 0 10px; color: var(--bone); }
 #hold svg { width: 22px; height: 20px; opacity: 0.8; }
 #hold svg .cut { fill: #17120e; }
 #hold span { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: 0 5px; line-height: 1.05; }
@@ -18,32 +18,51 @@
 #hold small { grid-column: 1 / -1; color: var(--dim); font-size: 13px; white-space: nowrap; }
 #crew.full #hold small { color: var(--hot); font-weight: 700; }
 #hire { display: flex; gap: 0; }
-.hire { position: relative; display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 0 6px; width: 122px; min-height: 48px; padding: 2px 6px 2px 4px; overflow: hidden; border: 0; border-left: 1px solid var(--hair); border-radius: 0; background: none; box-shadow: none; text-align: left; }
-.hire .photo { width: 42px; height: 44px; margin: -1px 0; object-fit: contain; }
-.hire > kbd { position: absolute; bottom: 6px; right: 7px; margin: 0; padding: 0 4px; min-width: 17px; font-size: 11px; line-height: 16px; }
-/* Combien j'en ai : une pastille sur le personnage. */
-.hire em { position: absolute; left: 4px; bottom: 4px; padding: 0 4px; background: #0f0c0ae6; box-shadow: 0 0 0 1px var(--hair); color: var(--gold); font-size: 12px; font-style: normal; font-weight: 700; line-height: 1.3; }
+/* Une case : le portrait devant la forge, le nom et sa touche, le prix, et ce qu'il fait. */
+.hire { position: relative; isolation: isolate; display: grid; grid-template-columns: 54px auto auto 1fr; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 2px 0; width: 188px; min-height: 56px; padding: 0 8px 0 0; border: 0; border-left: 1px solid var(--hair); border-radius: 0; background: none; box-shadow: none; color: var(--bone); text-align: left; }
+.hire:hover:not(:disabled) { background: #1d1712e6; }
+.hire .photo { position: absolute; z-index: -1; left: 0; top: 0; width: 54px; height: 100%; object-fit: cover; background: radial-gradient(circle at 50% 60%, #a8703acc, #38230f 78%); border-bottom: 2px solid var(--mine); }
+.hire > kbd { --k: 18px; grid-column: 3; grid-row: 1; margin-inline: 6px 0; }
+.hire.poor > kbd { opacity: 0.7; }
+/* Combien j'en ai : une pastille sur le portrait. */
+.hire em { position: absolute; left: 38px; bottom: 4px; min-width: 15px; padding: 0 3px; background: #0f0c0aea; box-shadow: 0 0 0 1px var(--hair); color: var(--gold); font-size: 13px; font-style: normal; font-weight: 700; line-height: 1.25; text-align: center; }
 .hire em:empty { display: none; }
-.hire span { display: grid; color: var(--dim); font-size: 13px; line-height: 1.15; }
-.hire span b { font-weight: 400; }
-.hire strong { color: var(--gold); font-family: var(--plaque); font-size: 20px; font-weight: 400; line-height: 1; }
-.hire small { display: none; }
-.hire.poor .photo { filter: grayscale(0.6) brightness(0.85); }
-.hire.poor span { opacity: 0.72; }
-.hire .wait { position: absolute; left: 0; bottom: 0; width: 0; height: 2px; background: var(--hot); }
+.hire > b { grid-column: 2; grid-row: 1; margin-left: 7px; font-family: var(--plaque); font-size: 19px; font-weight: 400; line-height: 1; letter-spacing: 0.02em; }
+.hire strong { grid-column: 4; grid-row: 1; justify-self: end; color: var(--gold); font-family: var(--plaque); font-size: 20px; font-weight: 400; line-height: 1; }
+.hire .job { grid-column: 2 / 5; margin-left: 7px; color: var(--dim); font-size: 13px; line-height: 1.2; white-space: nowrap; }
+/* Ce qu'il vient de rapporter prend la place de son métier. */
+.hire.did .job { color: #ffd894; font-weight: 700; }
+.hire.poor .photo { filter: grayscale(0.55) brightness(0.72); }
+.hire.poor > b, .hire.poor strong, .hire.poor:not(.did) .job { opacity: 0.66; }
+.hire .wait { position: absolute; left: 0; bottom: 0; width: 0; height: 3px; background: var(--hot); }
 .hire.no { animation: refuse 0.25s; }
 @keyframes refuse { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-/* Le rôle se lit au survol, au-dessus de la rangée. */
+/* Il serait utile maintenant : la case prend la braise, l'étiquette dit pourquoi. */
+.hire.now { background: linear-gradient(#4a2510e6, #241309e6); box-shadow: inset 0 0 0 1px var(--hot); }
+.hire.now .job { color: #f3dfc0; }
+#why { position: absolute; bottom: 100%; width: max-content; max-width: 340px; padding: 3px 10px 4px; border-left: 3px solid var(--hot); background: #17100af2; color: #ffe3b4; font-size: 14px; line-height: 1.25; pointer-events: none; }
+#why:not(.last) { right: auto !important; }
+#why.last { left: auto !important; border-left: 0; border-right: 3px solid var(--hot); }
+/* Elle a sa place : la barre du dessus se pousse, on ne cache rien. */
+@media (min-width: 701px) { #crew:has(> #why:not([hidden])) { margin-top: 24px; } }
+/* Un seul message à la fois. */
+#bottom:has(> #hint:not([hidden]), > #fresh:not([hidden])) #why { display: none; }
+/* La fiche : ce qu'il fait, quand il sert, ce qu'il craint. Au survol, ou d'un appui long. */
+.sheet { display: none; position: absolute; left: 50%; bottom: calc(100% + 7px); z-index: 2; width: 292px; padding: 9px 13px 11px; border: 1px solid var(--rim, var(--hair)); border-left: 4px solid var(--hot); background: linear-gradient(#211c17fa, #120e0bfa); color: var(--ink); font-size: 14px; line-height: 1.35; transform: translateX(-50%); pointer-events: none; cursor: default; }
+.sheet > b { color: var(--gold); font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1.1; letter-spacing: 0.03em; }
+.sheet dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; margin: 6px 0 0; }
+.sheet dt { color: var(--hot); font-weight: 700; }
+.sheet dd { margin: 0; color: var(--bone); }
+.hire.open .sheet { display: block; }
 @media (hover: hover) {
-  .hire:hover, .hire:focus-visible { overflow: visible; }
-  .hire:hover small, .hire:focus-visible small { display: block; position: absolute; left: 50%; bottom: calc(100% + 9px); z-index: 2; width: max-content; max-width: 250px; padding: 6px 10px; background: var(--soot); font-size: 14px; transform: translateX(-50%); }
-  .still .hire:hover { overflow: hidden; }
-  .still .hire:hover small { display: none; }
+  .hire:hover .sheet, .hire:focus-visible .sheet { display: block; }
+  .still .hire:hover .sheet { display: none; }
 }
+#crew:has(.hire:hover, .hire.open) #why { display: none; }
 /* L'ordre d'aborder n'apparaît que quand il sert, et alors il se voit. */
 #board { position: absolute; right: calc(100% + 8px); top: 0; bottom: 0; display: grid; align-content: center; gap: 1px; width: max-content; min-width: 176px; max-width: 230px; padding: 0 12px; border: 1px solid var(--alarm); background: var(--alert) !important; box-shadow: none; color: #ffeedd; text-align: left; }
 #board b { font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; white-space: nowrap; }
-#board kbd { margin: 0 8px 0 0; }
+#board kbd { --k: 26px; margin-inline: 0 9px; }
 #board small { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 #board:hover { filter: brightness(1.2); }
 #board:not(.ready, .back) { border-color: var(--hair); background: var(--pane) !important; color: var(--dim); }
@@ -62,9 +81,13 @@
   #board { left: calc(100% + 8px); right: auto; }
 }
 @media (max-width: 900px) {
-  .hire { grid-template-columns: 32px 1fr; gap: 0 5px; width: 100px; }
-  .hire .photo { width: 35px; height: 44px; }
+  .hire { grid-template-columns: 40px minmax(0, 1fr); gap: 0 6px; width: 122px; padding-right: 4px; }
+  .hire .photo { width: 40px; }
+  .hire em { left: 24px; }
+  .hire > b { font-size: 17px; }
   .hire > kbd { display: none; }
+  .hire strong { grid-column: 2; grid-row: 2; justify-self: start; margin-left: 7px; font-size: 18px; }
+  .hire .job { display: none; }
   #hold { min-width: 86px; }
   #board { min-width: 0; max-width: 112px; }
   #board b { font-size: 14px; }
@@ -82,13 +105,21 @@
   #hold b { font-size: 20px; }
   #hold small { font-size: 12px; }
   #hire { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .hire { display: block; width: auto; min-height: 58px; text-align: center; }
-  .hire .photo { width: 40px; height: 32px; }
-  .hire span { font-size: 12px; }
-  .hire strong { font-size: 18px; }
+  .hire { grid-template-columns: 1fr; justify-items: center; gap: 0; width: auto; min-height: 88px; padding: 49px 1px 3px; }
+  .hire .photo { width: 100%; height: 46px; object-fit: contain; }
+  .hire > kbd { display: none; }
+  .hire > b, .hire strong { grid-column: 1; grid-row: auto; }
+  .hire > b { margin: 0; font-size: 15px; }
+  .hire strong { position: absolute; right: 3px; top: 2px; font-size: 17px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
   .hire em { left: 3px; top: 3px; bottom: auto; font-size: 12px; }
+  .hire .job { display: block; grid-column: 1; margin: 0; font-size: 11.5px; line-height: 1.1; text-align: center; white-space: normal; }
+  .hire .sheet { position: fixed; left: 8px; right: 8px; bottom: 200px; width: auto; transform: none; }
+  #why { left: 0 !important; max-width: 100%; }
+  #why.last { right: 0 !important; left: auto !important; }
   #board { left: 0; top: auto; bottom: calc(100% + 8px); min-height: 46px; max-width: 200px; }
   #board b { font-size: 17px; }
   #board small { display: block; }
 }
-
+@media (hover: none) { .hire > kbd { display: none; } .hire { touch-action: manipulation; user-select: none; -webkit-touch-callout: none; } }
+/* Un téléphone couché : le métier laisse la place à l'image. */
+@media (max-height: 500px) and (min-width: 701px) { .hire { min-height: 46px; } }

@@ -1,12 +1,14 @@
 import './cards.css';
-import { BASES, type Offer, type Size } from './evolution';
+import type { Fighter } from './arena';
 import type { DriveId } from './drives';
-import type { Form } from './evolution';
+import { BASES, type Advice, type Offer, type Size } from './evolution';
+import { PATHS, pathOf, type PathId } from './paths';
 import { machinePhoto, piecePhoto } from './photos';
-import { pieceName, PIECES, RARITIES, type PieceId } from './pieces';
-import { calm } from './settings';
-import { SHAPE_COLOR, SHAPES } from './shapes/kinds';
-import { ROOM } from './units/kinds';
+import { pieceName, PIECES, type PieceId } from './pieces';
+import { cap } from './keys';
+import { calm, touch } from './settings';
+import { SHAPES, type Region } from './shapes/kinds';
+import { changes, emblem, favours, lower, nextTier, pieceColor, pieceSays, rivets, type Reading } from './voies';
 
 const el = (tag: string, className = '', text = '') => {
   const e = document.createElement(tag);
@@ -15,40 +17,120 @@ const el = (tag: string, className = '', text = '') => {
   return e;
 };
 
-/** La plaque nue : son numéro, sa rareté, sa photo. */
-function board(kind: string, color: string, label: string, key: number, img: HTMLElement) {
+/** Ce qu'une transformation remplace. */
+const REMAKES: Record<Region, string> = { dessous: 'refait tout le dessous', corps: 'refait le corps', ciel: 'refait le toit', nez: 'refait l’avant', queue: 'refait l’arrière' };
+/** La couleur du laiton : grandir n'est d'aucune voie. */
+export const GROW = '#c9a566';
+
+/** Une phrase où la barre d'espace est dessinée comme une touche ; au doigt, c'est un bouton qui porte un nom. */
+export function keyed(raw: string, word = 'Sprint'): (string | HTMLElement)[] {
+  // Un nombre et son signe ne se quittent pas en bout de ligne.
+  const text = raw.replace(/ ([%:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+  if (touch()) return [text.replace(/(avec|Tiens) (la touche )?Espace/g, `$1 le bouton ${word}`)];
+  return text.split(/(?:la touche )?(Espace)/).map((bit, i) => (i % 2 ? cap(bit) : bit));
+}
+
+/** La plaque nue. Sa bande dit la voie ; le fer est le même pour toutes, sauf l'or d'une légendaire. */
+function board(kind: string, path: PathId | null, color: string, label: string, key: number, img: HTMLElement) {
   const card = el('button', `card ${kind}`) as HTMLButtonElement;
-  card.style.setProperty('--rarity', color);
-  const mark = el('small', '', label);
-  mark.prepend(el('kbd', '', String(key)));
+  card.style.setProperty('--voie', color);
+  const band = el('small');
+  band.append(cap(String(key)), ...(path ? [emblem(path)] : []), el('b', '', label));
   const view = el('i', 'view');
   // Les portes du four : elles s'ouvrent sur la pièce.
   view.append(img, el('b', 'door'), el('b', 'door right'));
-  card.append(view, mark);
+  card.append(band, view);
   return card;
 }
 
-/** Une pièce. On lit dans cet ordre : la photo, le chiffre, ce qu'il change. Le nom vient après. */
-export function pieceCard(id: PieceId, base: DriveId, key: number) {
-  const { rarity, big, what, combo, fight } = PIECES[id];
-  const card = board(rarity, RARITIES[rarity].color, combo ? 'Combinaison' : RARITIES[rarity].name, key, piecePhoto(id, base));
-  card.append(el('strong', big.length > 7 ? 'long' : '', big), el('span', '', what), el('em', '', pieceName(id, base)));
-  if (fight) card.append(el('em', 'fight', `Au combat : ${fight}`));
-  return card;
+/** Le mot qu'on lit en premier, puis ce qu'il change, son nom, et sa phrase. */
+function text(card: HTMLElement, big: string, what: string, name: string, says: string, word?: string) {
+  const head = el('span', 'head');
+  const said = el('span', 'what');
+  said.append(...keyed(what, word));
+  head.append(el('strong', big.length > 7 ? 'long' : '', big), said);
+  const line = el('span', 'does');
+  line.append(...keyed(says, word));
+  card.append(head, el('em', '', name), line);
 }
 
-export function offerCard(offer: Offer, base: DriveId, forms: Form[], key: number) {
-  if (offer.kind === 'piece') return pieceCard(offer.id, base, key);
-  if (offer.kind === 'shape') {
-    const { name, big, what } = SHAPES[offer.id];
-    const card = board('epique', SHAPE_COLOR, 'Transformation', key, piecePhoto(offer.id, base));
-    card.append(el('strong', big.length > 7 ? 'long' : '', big), el('span', '', what), el('em', '', name));
-    return card;
+/** Des chiffres vrais : avant, après. */
+function gauges(card: HTMLElement, list: Reading[]) {
+  if (!list.length) return;
+  const box = el('span', 'reads');
+  for (const [name, from, to] of list) {
+    const one = el('span', '', `${name} `);
+    if (from) one.append(el('s', '', from), ' → ');
+    one.append(el('b', '', to));
+    box.append(one);
   }
-  const { name, effect } = BASES[base].forms[offer.form];
-  const next = (forms.length + 2) as Size;
-  const card = board('form', '#f2a03d', `Taille ${next}`, key, machinePhoto(base, [...forms, offer.form]));
-  card.append(el('strong', '', name), el('span', '', effect), el('em', '', `Coque deux fois plus solide, ${ROOM[next]} places à bord`));
+  card.append(box);
+}
+
+/** Où cette carte me mène dans sa voie. */
+function progress(card: HTMLElement, { path, from, to, opens }: Advice) {
+  const { name, tiers } = PATHS[path];
+  const foot = el('span', `foot${opens ? ' opens' : ''}`);
+  const said = el('span');
+  const next = nextTier(path, to);
+  if (opens) said.append('Ouvre le palier ', el('b', '', tiers[opens - 1].name), ' : ', ...keyed(lower(tiers[opens - 1].what)));
+  else if (next) said.append(`Encore ${next.left} pour le palier `, el('b', '', next.name), ' : ', ...keyed(lower(next.what)));
+  else said.append(`${name} est au complet : elle te renforce encore`);
+  foot.append(rivets(from, to - from), said);
+  card.append(foot);
+}
+
+/** Une pièce, seule : son numéro, sa voie, ce qu'elle fait. */
+export function pieceCard(id: PieceId, base: DriveId, key: number) {
+  const { rarity, big, what, combo } = PIECES[id];
+  const path = pathOf(id);
+  const gold = rarity === 'legendaire';
+  const card = board(gold ? 'legendaire' : '', path, pieceColor(id), path ? PATHS[path].name : 'Sans voie', key, piecePhoto(id, base));
+  if (gold || combo) card.querySelector('small')!.append(el('i', 'kind', gold ? 'Légendaire' : 'Combinaison'));
+  text(card, big, what, pieceName(id, base), pieceSays(id));
+  return card;
+}
+
+/** Une carte sur la table, avec tout ce qu'elle change pour moi. */
+export function offerCard(offer: Offer, me: Fighter, key: number, advice: Advice | null) {
+  const { evolution } = me;
+  const { base, forms } = evolution;
+  let card: HTMLButtonElement;
+  if (offer.kind === 'piece') card = pieceCard(offer.id, base, key);
+  else if (offer.kind === 'shape') {
+    const { name, big, what, does, path, region, key: word } = SHAPES[offer.id];
+    card = board('shape', path, PATHS[path].color, PATHS[path].name, key, piecePhoto(offer.id, base));
+    card.querySelector('small')!.append(el('i', 'kind', 'Transformation'));
+    text(card, big, what, `${name}, ${REMAKES[region]}`, does, word);
+  } else {
+    const { name, effect } = BASES[base].forms[offer.form];
+    card = board('form', null, GROW, `Taille ${(forms.length + 2) as Size}`, key, machinePhoto(base, [...forms, offer.form]));
+    const head = el('span', 'head');
+    head.append(el('strong', 'long', name));
+    card.append(head, el('span', 'does', effect));
+  }
+  gauges(card, changes(me, offer).slice(0, offer.kind === 'form' ? 3 : 2));
+  if (advice) progress(card, advice);
+  let why = advice?.best ? advice.why : '';
+  if (offer.kind === 'form') {
+    const good = favours(base, forms, offer.form);
+    if (good) {
+      const foot = el('span', 'foot leans');
+      foot.style.setProperty('--voie', PATHS[good.path].color);
+      const said = el('span', '', `${good.says}. Aide surtout `);
+      said.append(el('b', '', PATHS[good.path].name));
+      foot.append(emblem(good.path), said);
+      card.append(foot);
+      const [main] = evolution.leaning;
+      if (good.path === main && evolution.tally[main]) why = `Tu es ${PATHS[main].name} : ça va dans ton sens`;
+    }
+  }
+  if (why) {
+    card.classList.add('best');
+    const plate = el('span', 'best-why');
+    plate.append(el('b', '', 'Conseillée'), el('span', '', why));
+    card.append(plate);
+  }
   return card;
 }
 

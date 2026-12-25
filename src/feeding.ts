@@ -159,6 +159,13 @@ export class Feeding {
     return 'ok';
   }
 
+  /** Une machine vaincue est déjà gagnée : elle vient, de si loin que ce soit et quoi qu'on mange déjà. */
+  claim(who: Machine, site: Site) {
+    if (site.state !== 'free') return;
+    this.reel(who, site, this.meals.length % Math.max(1, who.grabbers.length));
+    this.onTake(site);
+  }
+
   /** Le câble part, sans rien vérifier. */
   reel(who: Machine, site: Site, hand = 0) {
     site.state = 'caught';
@@ -302,10 +309,10 @@ export class Feeding {
         const t = smooth(m.t);
         if (front) {
           m.now.set(THREE.MathUtils.lerp(m.from.x, ix, Math.min(1, t * 1.3)), 0, THREE.MathUtils.lerp(m.from.z, iz + site.half * m.fit * 1.05, t));
-          // Traînée au sol, puis hissée sur la lame.
+          // Hissée tout de suite : elle passe par-dessus le tambour, qui s'enfonce.
           const ground = this.v.copy(m.now).applyMatrix4(body.matrixWorld);
           ground.y = heightAt(ground.x, ground.z);
-          m.now.y = THREE.MathUtils.lerp(body.worldToLocal(ground).y, iy - plan.h * 0.3, t ** 2);
+          m.now.y = THREE.MathUtils.lerp(body.worldToLocal(ground).y, iy - plan.h * 0.3, 1 - (1 - t) ** 3) + Math.sin(Math.PI * t) * 0.5 * u;
         } else {
           m.now.lerpVectors(m.from, this.v.set(ix, iy + 0.25 * u, iz), t);
           m.now.y += Math.sin(Math.PI * t ** 0.8) * (site.half * 0.6 + 1.8 * u);

@@ -1,0 +1,57 @@
+/* La Casse : la feuille de route du tuto, vissée à gauche sous la carte. */
+#school { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 150px; width: 318px; padding: 14px 16px 12px; border: 1px solid var(--hair); border-left: 3px solid var(--hot); background: var(--pane); color: var(--ink); text-shadow: 0 1px 2px #000; }
+#school .count { display: flex; gap: 3px; margin-bottom: 9px; }
+#school .count i { flex: 1; height: 3px; background: #0c0907; box-shadow: 0 0 0 1px var(--hair); }
+#school .count i.done { background: var(--gold); }
+#school .count i.now { background: var(--hot); }
+#school h2 { color: var(--gold); font-family: var(--plaque); font-size: 23px; font-weight: 400; line-height: 1.1; letter-spacing: 0.02em; }
+#school p { margin-top: 7px; font-size: 16px; line-height: 1.5; }
+#school p kbd { --k: 24px; }
+#school .bar { height: 5px; margin-top: 11px; background: #0c0907; box-shadow: 0 0 0 1px var(--hair); }
+#school .bar i { display: block; width: 0; height: 100%; background: var(--hot); transition: width 0.25s; }
+#school .way { display: flex; align-items: center; gap: 9px; margin-top: 10px; color: var(--gold); font-weight: 700; }
+#school .way svg { width: 22px; height: 22px; fill: var(--hot); }
+#school footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
+#school footer button { min-height: 32px; padding: 0 10px; font-size: 14px; }
+#school footer button.quiet { padding-inline: 0; }
+#school.won { border-left-color: var(--gold); }
+body:is(.boarding, .choosing) #school { display: none; }
+/* Cartes sur la table : la feuille se range à côté de la carte du désert, et ne garde que la consigne. */
+.dealing #school:not(.last) { top: 12px; left: 148px; width: 292px; padding: 10px 12px; }
+.dealing #school:not(.last) :is(.count, footer, .way, .bar) { display: none; }
+.dealing #school:not(.last) h2 { font-size: 20px; }
+.dealing #school:not(.last) p { margin-top: 4px; font-size: 14.5px; line-height: 1.4; }
+
+#school.last { inset: 50% auto auto 50%; width: min(560px, calc(100vw - 32px)); padding: 24px 28px 22px; translate: -50% -50%; border-left-width: 1px; border-top: 3px solid var(--gold); }
+#school.last h2 { font-size: 34px; }
+#school.last ul { display: grid; gap: 9px; margin: 14px 0 4px; font-size: 16.5px; line-height: 1.4; }
+#school.last li b { color: var(--gold); }
+#school.last footer { justify-content: flex-start; margin-top: 18px; }
+#school.last footer button { min-height: 42px; padding: 0 18px; font-size: 16px; }
+
+@media (max-width: 700px) {
+  #school { top: 62px; right: 12px; width: auto; padding: 10px 12px; }
+  #school h2 { font-size: 19px; }
+  #school p { margin-top: 4px; font-size: 14.5px; line-height: 1.35; }
+  #school .count { margin-bottom: 6px; }
+  .dealing #school:not(.last) { display: none; }
+}
+@media (max-height: 640px) and (min-width: 701px) { #school:not(.last) { top: 60px; } }
+/* Téléphone couché : une colonne étroite, à la place de la carte du désert. */
+@media (max-height: 460px) and (min-width: 701px) {
+  #school:not(.last) { top: 12px; width: 212px; padding: 9px 11px 6px; }
+  #school .count { margin-bottom: 6px; }
+  #school:not(.last) h2 { font-size: 18px; }
+  #school:not(.last) p { margin-top: 3px; font-size: 13.5px; line-height: 1.35; }
+  #school:not(.last) p kbd { --k: 19px; }
+  #school:not(.last) :is(.way, footer) { margin-top: 5px; }
+  #school:not(.last) footer button { font-size: 12.5px; }
+  body.schooling:not(.mapping) #chart { visibility: hidden; }
+  .dealing #school:not(.last) { display: none; }
+  #school.last { padding: 14px 20px 12px; }
+  #school.last h2 { font-size: 24px; }
+  #school.last ul { gap: 4px; margin: 6px 0 0; font-size: 14px; }
+  #school.last footer { margin-top: 9px; }
+}
+
+body.no-salvo #salvo { display: none; }

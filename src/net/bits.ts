@@ -16,10 +16,22 @@ export function fromBits(text: string, yes: (index: number) => void) {
   }
 }
 
-/** Comme `toBits`, mais presque tout est vide : devant chaque groupe de huit octets, un octet dit lesquels sont écrits. */
+/** Comme `toBits`, mais presque tout est vide : devant chaque groupe de huit octets, un octet dit lesquels sont écrits. Zéro : l'octet suivant compte les groupes vides à la suite. */
 export function toSparse(flags: ArrayLike<number>): string {
   const out: number[] = [];
+  let empty = 0;
+  const skip = () => {
+    if (empty) out.push(0, empty);
+    empty = 0;
+  };
   for (let from = 0; from < flags.length; from += 64) {
+    let any = false;
+    for (let k = from; k < from + 64 && !any; k++) any = !!flags[k];
+    if (!any) {
+      if (++empty === 255) skip();
+      continue;
+    }
+    skip();
     const head = out.push(0) - 1;
     for (let k = 0; k < 8; k++) {
       let byte = 0;
@@ -40,6 +52,10 @@ export function fromSparse(text: string, yes: (index: number) => void) {
   let i = 0;
   for (let from = 0; i < bytes.length; from += 64) {
     const head = bytes.charCodeAt(i++);
+    if (!head) {
+      from += 64 * (bytes.charCodeAt(i++) - 1);
+      continue;
+    }
     for (let k = 0; k < 8; k++) {
       if (!((head >> k) & 1)) continue;
       const byte = bytes.charCodeAt(i++);

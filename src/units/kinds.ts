@@ -1,14 +1,17 @@
 import type { Size } from '../evolution';
 
-/** Quatre personnages, pas un de plus. Chacun a une silhouette et un métier. */
-export type Kind = 'tireur' | 'abordeur' | 'pillard' | 'mecano';
-export const KINDS: Kind[] = ['tireur', 'abordeur', 'pillard', 'mecano'];
+/** Quatre personnages à recruter. Chacun a une silhouette et un métier. */
+export type Hired = 'tireur' | 'abordeur' | 'pillard' | 'mecano';
+export const KINDS: Hired[] = ['tireur', 'abordeur', 'pillard', 'mecano'];
+/** Le cinquième ne s'achète pas : c'est celui qui conduit. Il ne sort que pour l'abordage (src/boarding). */
+export type Kind = Hired | 'capitaine';
+export const CAST: Kind[] = [...KINDS, 'capitaine'];
 
 export interface Trade {
   name: string;
   /** Une phrase, lue en une seconde. */
   role: string;
-  /** Touche, par sa place sur le clavier ; la même lettre en AZERTY et en QWERTY. */
+  /** Touche, par sa place sur le clavier ; la lettre écrite dessus vient de src/keys.ts. */
   key: string;
   /** Prix sur une petite machine. */
   price: number;
@@ -29,6 +32,7 @@ export const TRADES: Record<Kind, Trade> = {
   abordeur: { name: 'Abordeur', role: 'Saute chez l’ennemi, assomme et casse tout', key: 'KeyT', price: 35, life: 110, blow: 24, pause: 1.15, wait: 5, pace: 1.7, raids: true },
   pillard: { name: 'Pillard', role: 'Vole la soute d’en face et rapporte le sac', key: 'KeyY', price: 25, life: 55, blow: 7, pause: 1.3, wait: 4, pace: 2.1, raids: true },
   mecano: { name: 'Mécano', role: 'Répare la coque et éteint le feu', key: 'KeyU', price: 30, life: 65, blow: 8, pause: 1.4, wait: 5, pace: 1.4, raids: false },
+  capitaine: { name: 'Capitaine', role: 'Celui qui conduit', key: '', price: 0, life: 150, blow: 30, pause: 0.95, wait: 0, pace: 2.6, raids: false },
 };
 
 /** Places à bord par taille de machine. */

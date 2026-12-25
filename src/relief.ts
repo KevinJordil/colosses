@@ -1,5 +1,5 @@
 import { mound } from './buildings/mounds';
-import { lieOf, PLAY_RADIUS, type Lie } from './areas';
+import { lieOf, newLie, PLAY_RADIUS } from './areas';
 import { WIND } from './materials';
 import { mix, noise, smooth } from './noise';
 import { ROAD_HALF, ROAD_REACH, ROADS } from './roads';
@@ -11,11 +11,11 @@ import { ROAD_HALF, ROAD_REACH, ROADS } from './roads';
  */
 export const GRID = 2;
 /** Demi-côté couvert ; au-delà, le plateau est plat. */
-export const EXTENT = 1120;
+export const EXTENT = 1504;
 export const SIDE = (EXTENT * 2) / GRID + 1;
 /** Altitude du plateau, derrière la falaise. */
 const PLATEAU = 60;
-const VOID = PLAY_RADIUS + 210;
+const VOID = PLAY_RADIUS + 200;
 
 /** Dune vue de profil : longue montée au vent, chute raide derrière une crête nette. */
 function dune(phase: number) {
@@ -27,10 +27,10 @@ function dune(phase: number) {
   return t * t * (1.6 - 0.6 * t);
 }
 
-const lie: Lie = { salt: 0, dunes: 0, scrap: 0, stacks: 0, gash: 0, bank: 0, deep: 0, rock: 0, rim: 0 };
+const lie = newLie();
 /** Le relief avant le passage des routes. */
 function wild(x: number, z: number): number {
-  const r = Math.hypot(x, z);
+  const r = Math.sqrt(x * x + z * z);
   if (r > VOID) return PLATEAU;
   const l = lieOf(x, z, lie);
   let h = 0;
@@ -49,6 +49,9 @@ function wild(x: number, z: number): number {
     }
     if (l.scrap > 0) h = mix(h, h * 0.3 - 2 + noise(x / 30 + 3, z / 30 + 17) ** 2 * 9, l.scrap);
     if (l.stacks > 0) h = mix(h, h * 0.4 + 2, l.stacks);
+    // Le port : une mer partie, un fond de vase à peine ondulé.
+    if (l.port > 0) h = mix(h, -7 + small * 0.25 + noise(x / 90 + 4, z / 90) * 2, l.port);
+    if (l.pit > 0) h = mix(h, l.bowl + h * 0.18 * (1 - l.hole), l.pit);
     if (l.bank > 0) h = mix(h, h * 0.35 + 3, l.bank);
     // Le lac de sel est le point le plus bas : plat comme une table.
     if (l.salt > 0) h = mix(h, -9 + noise(x / 60, z / 60) * 0.5, l.salt);

@@ -1,19 +1,17 @@
 import * as THREE from 'three';
-import { YELLOW } from './chassis';
-import { aim } from './drives';
-import { build, Cribles, Dredger, type Filter, Trommels } from './filters';
-import { CHROME, gear } from './machinery';
+import { chassis, Cribles, Dredger, type Filter, Trommels } from './filters';
+import type { Grip, Hitch } from './hitch';
+import { gear } from './machinery';
 import { grit } from './materials';
-import { Batch, IRON, metal, placed, RUSTY } from './parts';
+import { Batch, IRON, metal, placed, RUSTY, type V3 } from './parts';
 import type { Plan } from './plans';
 import { seeded, wobble } from './random';
-import { CASTING } from './relics';
 import { heightAt } from './terrain';
+
+const { clamp } = THREE.MathUtils;
 
 /** Largeur de sable fouillée à chaque passage. */
 export const raked = (plan: Plan) => (plan.base === 'pattes' ? plan.w * 2.4 : plan.handling.girth * 2.15) * [1, 1.15, 1.3][plan.size - 1];
-
-const SIDE = new THREE.Vector3(1, 0, 0);
 
 /** Le filtre que toute machine pousse devant elle, à moitié dans le sable. Il ne s'arrête jamais. */
 export class Sifter {
@@ -30,82 +28,80 @@ export class Sifter {
   /** Ce qui bouge avec le tambour ; certaines pièces s'y soudent. */
   readonly axle = new THREE.Group();
   readonly filter: Filter;
-  private arms: { object: THREE.Group; from: THREE.Vector3; side: number }[] = [];
+  /** Le timon qui le pousse. */
+  readonly hitch: Hitch;
+  readonly arms: { object: THREE.Group }[];
   private lift = 0;
   private pour = 0.3;
   private busy = 0;
-  private to = new THREE.Vector3();
+  private at = new THREE.Vector3();
+  private up = new THREE.Vector3();
   private q = new THREE.Quaternion();
-  private e = new THREE.Euler(0, 0, 0, 'YXZ');
   /** De combien chaque moitié d'une caisse à soufflet s'est écartée : le tamis tient à celle de devant. */
   slide = 0;
 
-  constructor(private plan: Plan, team: string) {
+  /** `grip` : où il y a de la tôle, pour y boulonner ce qui tient à la caisse. */
+  constructor(private plan: Plan, team: string, grip: Grip = () => null) {
+    // Le châssis des ciseaux ne s'ouvre pas avec le soufflet.
+    if (plan.lift) plan = { ...plan, gap: 0 };
     const { l, u, base } = plan;
     const wide = (this.core = raked(plan));
     const r = (this.radius = (base === 'chenilles' ? 0.66 : 0.8) * u ** 0.85);
     this.ahead = l / 2 + r + (base === 'chenilles' ? 1.05 : 1.15) * u;
-    this.filter = new { chenilles: Trommels, roues: Dredger, pattes: Cribles }[base](plan, r, wide, this.ahead, team);
+    // Le soufflet se referme pendant que les pieds restent plantés : il faut de l'avance sur les pattes. Pareil devant la tour des ciseaux.
+    const low = chassis(plan);
+    if (base === 'pattes') this.ahead = low ? low.front + 3.05 * u : this.ahead + (plan.gap ? 0.9 * u : 0);
+    // Là, la caisse est hors d'atteinte : on se boulonne au bout du châssis.
+    if (low) grip = ([x, y, z], reach) => {
+      const p: V3 = [clamp(x, -0.5 * plan.w, 0.5 * plan.w), clamp(y, low.deck - 0.34 * u, low.deck - 0.04 * u), clamp(z, -l * 0.46, l * 0.46 + 0.1 * u)];
+      return Math.hypot(p[0] - x, p[1] - y, p[2] - z) < reach ? p : null;
+    };
+    this.filter = new { chenilles: Trommels, roues: Dredger, pattes: Cribles }[base](plan, r, wide, this.ahead, team, grip);
+    this.hitch = this.filter.hitch;
+    this.arms = [{ object: this.hitch.frame }];
     this.axle.add(this.filter.onAxle);
-    this.group.add(this.axle, this.filter.onBody);
-    const [x, y, z] = this.filter.root;
-    // Les bras partent d'une chape boulonnée dans la caisse.
-    this.group.add(build(74, (b) => {
-      for (const s of [-1, 1]) {
-        b.cyl(0.24 * u, 0.24 * u, 0.34 * u, CASTING, [s * x, y, z], 'x', 14);
-        b.beam([s * x, y, z], [s * x * 0.62, y + 0.1 * plan.h, z - 0.5 * u], 0.3 * u, CASTING);
-      }
-    }));
-    for (const s of [-1, 1]) {
-      const object = build(73, (b) => {
-        b.box(0.17 * u, 1, 0.24 * u, YELLOW, [0, -0.5, 0]);
-        b.cyl(0.08 * u, 0.08 * u, 0.6, CHROME, [0, -0.45, 0.24 * u], 'y', 8);
-      });
-      this.group.add(object);
-      this.arms.push({ object, side: s, from: new THREE.Vector3(s * x, y, z) });
-    }
+    this.group.add(this.axle, this.filter.onBody, this.hitch.frame, this.filter.onNose);
   }
 
   /** Où une pièce du tambour tient sans mordre dans les cages, et où finissent celles-ci. */
   get room() {
-    const { free, ends } = this.filter;
-    return { free, ends };
+    const { free, ends, span } = this.filter;
+    return { free, ends, w: span ?? this.core, wide: this.width };
   }
 
   get width() {
     return this.core * (1 + this.extra);
   }
 
-  /** `up` : le tambour se lève pour laisser entrer une épave. */
+  /** `up` : le tambour s'efface pour laisser entrer une épave ; elle passe par-dessus. */
   update(dt: number, body: THREE.Group, position: THREE.Vector3, yaw: number, speed: number, up: boolean, time: number, bite: number) {
-    const { filter, radius: r, plan: { u } } = this;
+    const { filter, hitch, radius: r, plan: { u }, at } = this;
     this.lift += ((up ? 1 : 0) - this.lift) * Math.min(1, dt * 3);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-    const [x, z] = [position.x + sin * this.ahead, position.z + cos * this.ahead];
     const half = this.width * 0.45;
-    const [right, left] = [heightAt(x + cos * half, z - sin * half), heightAt(x - cos * half, z + sin * half)];
-    const ground = Math.max(heightAt(x, z), (right + left) / 2);
-    this.contact.set(x, ground, z);
     // Il tressaute sur ce qu'il accroche.
-    const kick = Math.abs(Math.sin(time * 23) * Math.sin(time * 9.7)) * bite * 0.16 * u;
-    body.worldToLocal(this.axle.position.set(x, ground + r * 0.62 + kick + this.lift * filter.high, z));
+    const kick = Math.abs(Math.sin(time * 23) * Math.sin(time * 9.7)) * bite * 0.1 * u;
     this.group.position.z = this.slide;
-    this.axle.position.z -= this.slide;
-    this.e.set(0, yaw, Math.atan2(right - left, half * 2));
-    this.axle.quaternion.copy(this.q.copy(body.quaternion).invert()).multiply(this.q.setFromEuler(this.e));
-    this.axle.updateMatrix();
-    for (const { object, from, side } of this.arms) {
-      const [hx, hy, hz] = filter.hold;
-      this.to.set(side * hx, hy, hz).applyMatrix4(this.axle.matrix);
-      aim(object, from, this.to, SIDE);
-      object.scale.y = from.distanceTo(this.to);
+    // La verticale, vue de la caisse.
+    this.up.set(0, 1, 0).applyQuaternion(this.q.copy(body.quaternion).invert());
+    // Le timon tourne autour de sa charnière : le tambour avance ou recule un peu, on relit le sable là où il est vraiment.
+    let far = this.ahead + this.slide;
+    for (let pass = 0; pass < 2; pass++) {
+      const [x, z] = [position.x + sin * far, position.z + cos * far];
+      const [right, left] = [heightAt(x + cos * half, z - sin * half), heightAt(x - cos * half, z + sin * half)];
+      const ground = Math.max(heightAt(x, z), (right + left) / 2);
+      if (!pass) this.contact.set(x, ground, z);
+      hitch.settle(this.up, ground + r * 0.62 + kick + this.lift * filter.high - body.position.y - this.up.z * this.slide, Math.sin(Math.atan2(right - left, half * 2)));
+      hitch.carry(this.axle);
+      at.copy(this.axle.position).setZ(this.axle.position.z + this.slide).applyQuaternion(body.quaternion).add(body.position);
+      far = (at.x - position.x) * sin + (at.z - position.z) * cos;
     }
     // À l'arrêt, le sable coule encore un peu ; levé, il se vide.
     const pace = Math.min(1, Math.abs(speed) / 3);
     const eager = Math.min(1, bite * 1.6);
-    this.pour += ((0.3 + 0.5 * pace + 0.2 * eager) * (1 - this.lift * 0.85) - this.pour) * Math.min(1, dt * 2.5);
+    this.pour += ((0.3 + 0.5 * pace + 0.2 * eager) * (1 - this.lift * 0.6) - this.pour) * Math.min(1, dt * 2.5);
     this.busy += (eager - this.busy) * Math.min(1, dt * 3);
-    filter.update({ dt, time, speed: Math.max(0, speed), pour: this.pour, busy: this.busy, up: this.lift, axle: this.axle.matrix, aft: this.slide * -2 });
+    filter.update({ dt, time, speed: Math.max(0, speed), pour: this.pour, busy: this.busy, up: this.lift, axle: this.axle.matrix, frame: hitch.frame.matrix });
   }
 
   /** Montre tout ce que le filtre balaie le long de la caisse : rien ne doit s'y souder. */

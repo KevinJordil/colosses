@@ -35,13 +35,13 @@ export interface Desert {
 /** Encombrement d'un géant, au plus large. */
 const REACH: Record<Size, number> = { 1: 11, 2: 18, 3: 29 };
 /** Le géant qui rôde commence ici : personne d'autre. */
-const PROWLER = { x: -110, z: 385, r: 170 };
+const PROWLER = { x: -85, z: 325, r: 190 };
 /** Rayon laissé vide au centre : c'est là que tout se finit. */
-export const HUB = 95;
+export const HUB = 110;
 /** Combien de parts, selon le nombre de joueurs. */
 const PARTS = [3, 3, 4, 6, 4, 5, 6];
-/** À quelle distance du centre on commence, en part du rayon : moins on est, plus on se rapproche. Entre 680 et 860 m du voisin. */
-const HOME = [0.755, 0.755, 0.58, 0.55, 0.67, 0.74, 0.755];
+/** À quelle distance du centre on commence, en part du rayon : moins on est, plus on se rapproche. Entre 850 et 1050 m du voisin. */
+const HOME = [0.68, 0.68, 0.5, 0.47, 0.57, 0.65, 0.68];
 const R = PLAY_RADIUS;
 
 /** Secondes où le sable s'ouvre, sur une partie de vingt minutes : au plus fort de chaque tempête. */
@@ -62,9 +62,9 @@ export function desertFor(seed: number, count: number, obstacles: Obstacle[], ha
   const lived = (i: number) => (count === 2 ? i < 2 : i % (parts / count) === 0);
   /** Angle jusqu'au joueur suivant. */
   const apart = count === 2 ? share : (Math.PI * 2) / Math.max(1, count);
-  const near = 134 + rng() * 14;
+  const near = 150 + rng() * 16;
   const lean = wobble(rng) * 0.3;
-  const back = home + 74 + rng() * 10;
+  const back = home + 82 + rng() * 11;
   // Le milieu exact entre deux voisins : personne n'y est avantagé.
   const frontFar = Math.max(R * 0.33, home * Math.cos(share / 2)) + wobble(rng) * 10;
   const outer = Math.min(share * 0.42, 0.37) * flip;
@@ -91,7 +91,7 @@ export function desertFor(seed: number, count: number, obstacles: Obstacle[], ha
       if (taken) add(1, 0, 1, [hx + Math.sin(inward + 1.05 * flip) * near * 1.15, hz + Math.cos(inward + 1.05 * flip) * near * 1.15], [starts[i], outerAt]);
       // Au milieu de deux voisins, aussi loin de l'un que de l'autre.
       if (taken && count > 1 && (count > 2 || !i)) add(1, 0, 1, polar(a + apart / 2, Math.max(R * 0.44, home * Math.cos(apart / 2) + 100)), [starts[i], polar(a + apart, home)]);
-      if (taken) add(11, 0, 2, [hx + Math.sin(inward - 0.8 * flip) * 235, hz + Math.cos(inward - 0.8 * flip) * 235], [starts[i], null]);
+      if (taken) add(11, 0, 2, [hx + Math.sin(inward - 0.8 * flip) * 275, hz + Math.cos(inward - 0.8 * flip) * 275], [starts[i], null]);
       add(2, 0, 2, frontAt, [starts[i], next(i)]);
       add(3, 0, 3, polar(a + half, heavy), [polar(a + half, R * 0.6), [0, 0]]);
       // Les dormeurs : d'abord chez soi, puis entre voisins, puis au milieu.
@@ -115,7 +115,7 @@ export function desertFor(seed: number, count: number, obstacles: Obstacle[], ha
     let cost = 0;
     for (const s of starts.filter((_, i) => lived(i))) {
       for (const o of obstacles) cost += Math.max(0, o.r + 24 - gap(s, [o.x, o.z])) * 6;
-      if (!openGround(s[0], s[1], 6)) cost += 260;
+      if (!openGround(s[0], s[1], 6)) cost += 520;
       cost += Math.max(0, PROWLER.r - gap(s, [PROWLER.x, PROWLER.z])) * 2;
     }
     const placed: { at: P; size: Size; wave: number }[] = [];

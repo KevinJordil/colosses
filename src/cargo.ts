@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Colossus } from './colossus';
 import type { Target } from './combat/target';
 import { weld, type Weld } from './forge';
-import { PIECE_IDS, PIECES, type PieceId, type Rarity } from './pieces';
+import { IN_PLAY, PIECES, type PieceId, type Rarity } from './pieces';
+import { scan } from './works';
 import { pick, seeded } from './random';
 import { Skin } from './skin';
 
@@ -46,10 +47,10 @@ export class Cargo implements Target {
       child.updateMatrix();
       skin.stamp(child, child.matrix);
     }
-    const wants: Rarity[] = ['legendaire', 'epique', 'epique', 'rare', 'rare', 'commun'];
+    const wants: Rarity[] = ['legendaire', 'rare', 'rare', 'rare', 'rare', 'rare'];
     const taken = new Set<PieceId>();
     for (const rarity of wants) {
-      const list = PIECE_IDS.filter((id) => {
+      const list = IN_PLAY.filter((id) => {
         const { zone, needs, boost } = PIECES[id];
         // Rien qui vive sur le filtre, ni qui dépende d'une autre pièce ou d'une troupe au sol.
         return PIECES[id].rarity === rarity && !taken.has(id) && zone !== 'drum' && !needs && !boost.pups && !boost.scouts && id !== 'rafistoleurs' && id !== 'mitrailleuse';
@@ -90,7 +91,7 @@ export class Cargo implements Target {
       const { group, moves, spinners, turntables } = p.weld;
       for (const move of moves) move(beat);
       for (const s of spinners) s.object.rotation[s.axis] += s.idle * dt * 0.6;
-      turntables.forEach((t, i) => (t.rotation.y = Math.sin(this.time * 0.4 + i * 2) * 0.9));
+      turntables.forEach((t, i) => scan(t, Math.sin(this.time * 0.4 + i * 2), Math.min(1, dt * 3)));
       // Mal boulonnée, elle branle ; tirée, elle se décolle.
       const loose = p.worn * 0.06 + (p === held ? 0.08 + torn * 0.5 : 0);
       group.position.set(Math.sin(this.time * 31) * loose, Math.sin(this.time * 23) * loose * 0.6, Math.sin(this.time * 37) * loose);

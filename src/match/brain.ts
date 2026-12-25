@@ -64,7 +64,7 @@ export class Brain {
   private marked = new WeakSet<object>();
   private duck: { x: number; z: number; left: number } | null = null;
   private bored = 0;
-  /** Avant de repenser à la bordée, et qui l'a déjà vu ou manqué tirer. */
+  /** Avant de repenser à la salve, et qui l'a déjà vu ou manqué tirer. */
   private broadside = 3;
   private alert = new Map<number, { until: number; quick: boolean }>();
 
@@ -92,9 +92,17 @@ export class Brain {
       m.boost = false;
       return;
     }
+    // Amarré, personne n'est au volant : son capitaine se bat (src/boarding/mind.ts).
+    if (means.moored(f)) {
+      this.shop(dt);
+      this.still = 0;
+      this.think = 0;
+      this.anchor.copy(m.position);
+      return;
+    }
     this.deal(dt);
     this.shop(dt);
-    if (this.free(dt)) return;
+    if (!means.kneeling(f) && this.free(dt)) return;
     if ((this.think -= dt) <= 0) {
       this.think = this.between(this.skill.think);
       this.ponder();
@@ -165,7 +173,7 @@ export class Brain {
     if (!o.alive || o.machine.buried) return false;
     const { stats } = this.f.evolution;
     const clear = stats.radar > 1000 ? 1 : 1 - 0.75 * this.stage.storm;
-    const range = o === this.match.leader ? PLAY_RADIUS * 1.1 : [190, 290, 400][o.evolution.size - 1];
+    const range = o === this.match.leader ? PLAY_RADIUS * 1.1 : [230, 350, 480][o.evolution.size - 1];
     return flat(this.f.machine.position, o.machine.position) < range * clear;
   }
 
@@ -222,6 +230,20 @@ export class Brain {
     }
     if (this.mood === 'abri') this.mood = 'gratte';
 
+    // Une machine à genoux tout près : plus rien d'autre ne compte, on va la prendre.
+    if (!means.kneeling(f) && hurt > 0.18) {
+      if (this.mood === 'chasse' && this.prey && this.falls(this.prey)) return;
+      const easy = stage.arena.foes(f).find((o) => this.falls(o) && !this.sulking(o));
+      if (easy && rng() < 0.3 + 0.4 * persona.hunt + 0.2 * skill.daring) {
+        this.mood = 'chasse';
+        this.prey = easy;
+        this.snack = this.flight = null;
+        this.until = this.time + 26;
+        return;
+      }
+      if (easy) this.sulk.set(easy, this.time + 8);
+    }
+
     // Un plus fort trop près ?
     if (this.mood === 'fuite') {
       const near = stage.arena.foes(f)[0];
@@ -269,7 +291,7 @@ export class Brain {
         this.mood = 'chasse';
         this.prey = bully;
         this.snack = null;
-        this.until = this.time + this.between([10, 22]);
+        this.until = this.time + this.between([28, 50]);
         return;
       }
     }
@@ -287,7 +309,7 @@ export class Brain {
     }
     // Une proie ? Jamais deux chasseurs sur la même, et l'humain compte comme les autres.
     const late = match.staged && match.now.phase !== 'libre' ? 2.2 : stage.arena.setup.minutes === 10 ? 2 : 1.4;
-    if (this.mood !== 'chasse' && this.time > this.calm && hurt > 0.5 && rng() < 0.2 * persona.hunt * skill.daring * late) {
+    if (this.mood !== 'chasse' && this.time > this.calm && hurt > 0.5 && rng() < 0.4 * persona.hunt * skill.daring * late) {
       const target = stage.arena.foes(f).find((o) => {
         const g = this.seen.get(o.id);
         if (!g || this.sulking(o) || means.sheltered(o)) return false;
@@ -297,7 +319,7 @@ export class Brain {
         const might = mine + (prize ? pack.reduce((s, b) => s + means.threat(b.f) * 0.7, 0) : 0);
         if (g.threat / might > persona.attacks * (means.lame(o) ? 1.4 : !prize ? 1 : match.now.phase === 'libre' ? 1.2 : 1.5)) return false;
         // Une plus petite file toujours plus vite : inutile de lui courir après de loin.
-        const reach = (o.evolution.size < f.evolution.size ? 70 : prize ? 460 : 220) * late;
+        const reach = (o.evolution.size < f.evolution.size ? 85 : prize ? 560 : 270) * late;
         if (flat(g, m.position) > reach) return false;
         return pack.length < (prize ? 2 : 1);
       });
@@ -305,7 +327,7 @@ export class Brain {
         this.mood = 'chasse';
         this.prey = target;
         this.snack = null;
-        this.until = this.time + flat(target.machine.position, m.position) / m.pace + this.between([14, 32]);
+        this.until = this.time + flat(target.machine.position, m.position) / m.pace + this.between([38, 70]);
         return;
       }
     }
@@ -339,7 +361,7 @@ export class Brain {
     }
     // Un bâtiment à démolir : le sien, ou celui d'où monte une colonne de poussière. C'est long, et ça se voit de loin.
     if (rng() < 0.12 + 0.18 * persona.hunt) {
-      const near = (b: Building) => flat(b.at, m.position) < (b.busy ? 380 * persona.hunt : 130);
+      const near = (b: Building) => flat(b.at, m.position) < (b.busy ? 460 * persona.hunt : 155);
       const list = means.buildings().filter((b) => b.left > 0 && b.size <= f.evolution.size && !this.sulking(b) && near(b) && this.calmAt(b.at) && this.within(b.at));
       // Un chantier occupé d'abord : il y a du butin par terre, et quelqu'un à déranger.
       const dusty = list.filter((b) => b.busy);
@@ -479,6 +501,8 @@ export class Brain {
     const { f, stage } = this;
     const { machine: m } = f;
     const { position } = m;
+    // Des grappins le tiennent : pleine vapeur pour les casser, s'il y pense.
+    if (means.hooked(f) && m.breath > 0.2 && this.rng() < 1.5 * this.skill.wary * dt) this.burst = true;
     if (this.mood === 'abri' || this.mood === 'fuite') {
       if (this.flight) this.go(this.flight.x, this.flight.z);
       return;
@@ -589,29 +613,55 @@ export class Brain {
     const d = flat(p, m.position);
     const close = m.plan.handling.girth + prey.machine.plan.handling.girth;
     const side = this.f.id % 2 ? 1 : -1;
+    // À genoux : s'il a de quoi, il l'aborde ; sinon il l'achève de loin, et c'est long.
+    if (means.kneeling(prey)) {
+      this.until = Math.max(this.until, this.time + 6);
+      const bold = this.daring(prey);
+      const near = close + (bold ? 3 : 24);
+      if (d > near) this.go(p.x, p.z);
+      else {
+        // Il attend sur place, c'est voulu : il n'est pas coincé.
+        m.destination = null;
+        this.still = 0;
+      }
+      if (d > close + 30 && m.breath > 0.4 && !m.shapes.has('ciseaux')) this.burst = true;
+      if ((this.hop -= dt) > 0) return;
+      this.hop = this.between([0.6, 1.8]);
+      if (bold && d < close + 60) means.board(f, prey);
+      return;
+    }
     // Ouvert : il fonce dedans, plein gaz.
     if (means.split(prey) && this.skill.wary > 0.6) {
       this.go(p.x, p.z);
       if (m.breath > 0.3 && !m.shapes.has('ciseaux')) this.burst = true;
-      if (d < close + 40) means.board(f, prey);
       return;
     }
     const a = Math.atan2(m.position.x - p.x, m.position.z - p.z) + side * (d < close + 45 ? 0.55 : 0.12);
     // Avec des gens à bord, il se colle : une corde ne va pas loin.
-    const keep = close + (means.aboard(f) > 1 && this.persona.id !== 'prudent' ? 7 : 26);
+    const keep = close + (means.aboard(f) > 2 && this.persona.id !== 'prudent' ? 9 : 26);
     this.go(p.x + Math.sin(a) * keep, p.z + Math.cos(a) * keep);
     if ((this.hop -= dt) > 0) return;
     this.hop = this.between([1.5, 4]);
-    if (d < close + 40) means.board(f, prey);
+    // Beaucoup plus de monde qu'en face : il n'attend pas qu'elle tombe à genoux.
+    if (d < close + 30 && means.aboard(f) > 3 && means.brawn(f) > 2 * means.brawn(prey) && this.rng() < 0.25) means.board(f, prey);
     else if (d < close + 75) means.harpoon(f, prey);
   }
 
-  /** La bordée quand elle est prête, et la gueule quand l'autre est ouvert. */
+  /** À genoux, à portée, et prenable. */
+  private falls(o: Fighter) {
+    return o.alive && means.kneeling(o) && !means.moored(o) && !means.sheltered(o) && flat(o.machine.position, this.f.machine.position) < 150 && this.daring(o);
+  }
+
+  /** De quoi l'emporter sur son pont ? Les prudents veulent être sûrs. */
+  private daring(prey: Fighter) {
+    return means.brawn(this.f) > (this.persona.id === 'prudent' ? 1.2 : 0.75) * means.brawn(prey);
+  }
+
+  /** La salve quand elle est prête. */
   private strike(dt: number) {
     if ((this.broadside -= dt) > 0) return;
     const { f, skill, prey, rng } = this;
     this.broadside = 0.35;
-    if (means.devour(f)) return;
     // Il attend souvent que l'autre soit ralenti ou ouvert : c'est là qu'il ne peut plus s'écarter.
     const ripe = prey && (means.split(prey) || means.lame(prey));
     if (rng() < (ripe ? 0.8 : 0.1 + 0.16 * skill.wary) && means.salvo(f, this.between([0.35, 0.9 + 0.6 * skill.wary]))) this.broadside = this.between([2.5, 5]);
@@ -628,7 +678,7 @@ export class Brain {
       const danger = s.radius + m.plan.handling.girth * 0.8 + 2;
       const ahead = { x: x + Math.sin(m.yaw) * m.speed * t, z: z + Math.cos(m.yaw) * m.speed * t };
       if (Math.min(flat(ahead, s.to), flat(m.position, s.to)) > danger) continue;
-      // Une seule chance de le remarquer, la même pour toute une bordée.
+      // Une seule chance de le remarquer, la même pour toute une salve.
       this.marked.add(s.to);
       let seen = this.alert.get(s.by);
       if (!seen || seen.until < this.time) this.alert.set(s.by, (seen = { until: this.time + 2, quick: rng() < 0.2 + 0.5 * skill.wary }));

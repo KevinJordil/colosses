@@ -58,17 +58,20 @@
       <p id="note" role="status"></p>
     </div>
     <div id="stamp" role="status" hidden><b></b><span></span></div>
-    <button id="pause" aria-label="Menu" title="Menu et son (Échap)"><i></i><i></i><i></i></button>
+    <button id="pause" aria-label="Menu" title="Menu et son (Esc)"><i></i><i></i><i></i></button>
     <div id="bottom">
+      <div id="fresh" role="status" hidden></div>
       <p id="hint" role="status" hidden></p>
       <section id="offers" aria-label="Choix d’une carte" hidden></section>
+      <!-- Une case par chose que ma machine sait faire : src/abilities.ts les remplit. -->
       <div id="gauges">
-        <button id="devour" hidden>Dévorer <kbd>E</kbd></button>
-        <button id="salvo" hidden><b>Bordée</b> <kbd>A</kbd></button>
-        <button id="sprint" hidden><span>Sprint <kbd>Espace</kbd></span><div><i></i></div></button>
+        <button id="salvo" class="slot"><kbd data-key="KeyQ"></kbd><b>Salve</b><small></small><i class="fill"></i></button>
+        <button id="sprint" class="slot" hidden><kbd data-key="Space"></kbd><b>Sprint</b><small></small><i class="fill"></i></button>
+        <button id="harpoon" class="slot"><kbd data-key="KeyF"></kbd><b>Poste de tir</b><small></small><i class="fill"></i></button>
+        <button id="grapple" class="slot" hidden><kbd data-key="KeyG"></kbd><b>Aborder</b><small></small><i class="fill"></i></button>
       </div>
       <div id="controls">
-        <button id="harpoon">Harponneur <kbd>F</kbd></button>
+        <div id="alone" hidden><p>Agit tout seul</p><ul></ul></div>
       </div>
     </div>
     <div id="seat" hidden>
@@ -107,6 +110,7 @@
         <div id="ways">
           <button id="go" class="main">Jouer seul</button>
           <button id="friends">Jouer avec des amis</button>
+          <button id="learn">Apprendre à jouer</button>
           <p id="why" role="alert"></p>
           <button id="options" class="quiet">Son, options et touches</button>
         </div>
@@ -125,6 +129,7 @@
       <p id="menu-said"></p>
       <div id="menu-acts">
         <button id="resume" class="main">Reprendre</button>
+        <button id="see">Voir ma machine</button>
         <button id="invite">Inviter : copier le lien</button>
         <button id="again">Tous au salon</button>
         <button id="restart">Abandonner la partie</button>
@@ -139,8 +144,6 @@
         <button id="relearn" class="quiet">Revoir les conseils</button>
       </div>
       <div id="menu-pieces">
-        <h3>Ta machine <span id="tally"></span></h3>
-        <ul id="pieces" tabindex="0"></ul>
       </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

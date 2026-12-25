@@ -165,7 +165,7 @@ export class Gunner {
     if (!sand && small) small.hit(damage);
     else if (!sand && struck) {
       const { foe, hit: { part, local } } = struck;
-      combat.hurt(foe, me.id, damage * combat.soft(foe.machine, machine.position), local, 'balles', part);
+      combat.hurt(foe, me.id, damage * combat.soft(foe.machine, machine.position, machine), local, 'balles', part);
     } else if (onTitan) combat.titan.prick(me.id, onTitan.id, 0.3);
     if (hit) this.bite = 1;
     this.recoil = 1;

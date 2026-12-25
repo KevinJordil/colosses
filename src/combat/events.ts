@@ -19,7 +19,6 @@ declare module '../arena' {
     /** Le blindage de `who` lâche ; dit par son propriétaire. */
     split: { who: number; by: number };
     /** `by` a `who` dans la gueule : son propriétaire vérifie qu'elle est encore ouverte. */
-    devour: { who: number; by: number };
     /** Le harpon de `by`, quelques fois par seconde. `who` : combattant, TITAN, ou NOBODY. */
     cable: { by: number; who: number; piece: PieceId | null; phase: 'ready' | 'fly' | 'hooked' | 'back'; tension: number; torn: number; rope: number; tip: [number, number, number] };
     /** La pièce vient de s'arracher ; le propriétaire répond par `robbed` si elle y était encore. */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SLOTS, type SlotId } from './chassis';
-import { BRASS, chain, CHROME, gear, plate, RUBBER, TOOTH, truss } from './machinery';
+import { BRASS, chain, CHROME, plate, RUBBER, TOOTH, truss } from './machinery';
 import { Batch, DARK, IRON, metal, placed, RUSTY, SCRAP } from './parts';
 import { pick, seeded, type Rng } from './random';
 
@@ -23,7 +23,8 @@ interface Kind {
 
 const ring = (b: Batch) => {
   b.cyl(2.2, 2.5, 0.8, IRON, [0, 0.4, 0], 'y', 20);
-  gear(b, 1.2, 0.5, 11, BRASS, [2.4, 0.8, -1]);
+  // Le moteur qui fait tourner la couronne reste sous ce qui tourne.
+  b.cyl(0.55, 0.62, 0.74, BRASS, [2.6, 0.37, -1], 'y', 14);
 };
 
 function cabin(b: Batch, rng: Rng, w: number, h: number, d: number) {

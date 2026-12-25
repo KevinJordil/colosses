@@ -1,0 +1,72 @@
+/* « Ma machine » : un tableau d'atelier. En haut, ce que je suis ; dessous, une colonne par voie, son mât et ses pièces. */
+#mine { position: fixed; inset: 50% auto auto 50%; z-index: 3; translate: -50% -50%; width: min(1180px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; border: 20px solid transparent; border-image: var(--laiton) 25% fill / 22px; color: var(--ink); scrollbar-color: #6b573a transparent; animation: rise 0.16s ease-out; }
+.mining #chart, .mining #ranks, .mining #tier, .mining #bottom, .mining #labels, .mining #stamp, .mining #note { visibility: hidden; }
+#mine .close { display: block; min-height: 46px; margin: 12px auto 0; padding: 0 28px; }
+
+.mine .who { display: flex; align-items: center; gap: 14px; }
+.mine .who > .emblem { width: 52px; height: 52px; color: var(--voie); }
+.mine .who > div { flex: 1; min-width: 0; }
+.mine h3 { margin: 0; color: var(--gold); font-family: var(--plaque); font-size: 34px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
+.mine .who p { margin-top: 4px; font-size: 15px; line-height: 1.3; }
+.mine .who p b { color: var(--brass); }
+.mine dl { display: flex; gap: 0; margin: 0; }
+.mine dl div { padding: 0 13px; border-left: 1px solid var(--rim); text-align: center; }
+.mine dd { margin: 0; font-family: var(--plaque); font-size: 24px; line-height: 1; white-space: nowrap; }
+.mine dt { margin-top: 3px; color: var(--dim); font-size: 12px; white-space: nowrap; }
+
+.lanes { display: flex; align-items: stretch; gap: 8px; margin-top: 9px; }
+.lane { flex: var(--grow, 1) 1 0; min-width: min(100%, 146px); background: #0d0a08a6; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #ffffff12; }
+.lane header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--grain), linear-gradient(var(--voie), color-mix(in srgb, var(--voie) 74%, #000)); color: #140d07; }
+.lane header div { flex: 1; min-width: 0; }
+.lane header b { display: block; font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; }
+.lane header small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.1; }
+.lane .count { font-family: var(--plaque); font-size: 28px; font-style: normal; line-height: 1; }
+.lane.empty header { filter: saturate(0.6) brightness(0.72); }
+.lane.main { box-shadow: 0 0 0 2px var(--voie), 0 0 16px color-mix(in srgb, var(--voie) 50%, #0000); }
+
+/* Le mât : trois paliers, de bas en haut dans la tête, de haut en bas à la lecture. Allumé, c'est acquis. */
+.mast { padding: 6px 8px; }
+.mast li { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding: 5px 0; color: #8d806b; font-size: 13px; line-height: 1.25; }
+.mast li + li { border-top: 1px solid #ffffff12; }
+.mast .rivets { padding-top: 3px; }
+.mast b { display: block; font-size: 14px; }
+.mast b span { font-weight: 400; }
+.mast .next { color: var(--ink); }
+.mast .next b span { color: var(--hot); }
+.mast .open { margin: 0 -8px; padding-inline: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--voie) 42%, #0000), color-mix(in srgb, var(--voie) 14%, #0000)); color: #fbf0da; }
+.mast .open b { color: color-mix(in srgb, var(--voie) 55%, #fff4dc); }
+.lane .rivets > .on { background: radial-gradient(circle at 35% 30%, #fff5 0 18%, #0000 40%), var(--voie); }
+
+.mine ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr)); gap: 0 10px; margin: 0; padding: 0 8px 7px; }
+.mine ul li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: start; padding: 5px 0; border-top: 1px solid #ffffff1f; }
+.mine .photo { width: 48px; height: 38px; background: #0d0a08; object-fit: cover; }
+.mine ul b { display: block; font-size: 13.5px; line-height: 1.15; }
+.mine ul p { margin-top: 2px; color: #c3b498; font-size: 12.5px; line-height: 1.25; }
+.mine .bare { margin-top: 8px; padding: 0 8px; background: #0d0a08a6; }
+.mine .bare li { border: 0; }
+
+.mine footer { display: flex; flex-wrap: wrap; gap: 5px 18px; margin-top: 9px; font-size: 14px; }
+.mine footer { align-items: center; }
+.mine footer kbd { margin-inline: 0 3px; }
+.mine footer kbd:last-of-type { margin-right: 7px; }
+
+/* Dans la pause, la place est comptée. */
+#menu-pieces h3 { font-size: 28px; }
+#menu-pieces .who, #menu-pieces .lanes { flex-wrap: wrap; }
+#menu-pieces .lane { flex-basis: 30%; }
+
+@media (max-width: 1080px) { .lanes { flex-wrap: wrap; } .lane { flex-basis: 30%; } .mine .who { flex-wrap: wrap; } }
+@media (max-width: 700px) {
+  #mine { inset: 6px 6px auto; translate: none; width: auto; max-height: calc(100dvh - 12px); border-width: 14px; border-image-width: 16px; }
+  .mine .who > .emblem { width: 34px; height: 34px; }
+  .mine h3, #menu-pieces h3 { font-size: 23px; }
+  .mine .who p { font-size: 14px; }
+  .mine dl { flex-basis: 100%; justify-content: space-between; }
+  .mine dl div { padding: 0 5px; border: 0; }
+  .mine dd { font-size: 19px; }
+  .lane { flex: 1 1 100%; }
+  .lane.empty .mast li:not(.next) { display: none; }
+  #mine .close { position: sticky; bottom: 0; width: 100%; background: linear-gradient(#4d4236, #332b24); }
+}
+@media (min-width: 1900px) { @supports not (-moz-appearance: none) { #mine { zoom: 1.2; width: min(1180px, 80vw); max-height: 80dvh; } #tier { zoom: 1.2; } } }
+@media (prefers-reduced-motion: reduce) { #mine { animation: none; } }

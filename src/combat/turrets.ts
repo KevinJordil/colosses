@@ -7,6 +7,7 @@ import { bearing, bulkOf, gapOf, hidden, turretsOf } from './body';
 import { POWER, type Combat } from './combat';
 import { PIECES } from '../pieces';
 import { NOBODY } from './events';
+import { KNEEL } from '../boarding/tuning';
 
 /** Secondes entre deux visées. */
 const LOOK = 0.35;
@@ -73,7 +74,7 @@ export class Turrets {
     const { size } = machine.plan;
     const { fireRate } = machine.evolution.stats;
     // Chaque tourelle de plus compte un peu moins : un donjon fait mal, il ne raye personne en dix secondes.
-    // Le feu continu use ; ce qui tranche, c'est la bordée et le choc.
+    // Le feu continu use ; ce qui tranche, c'est la salve et le choc.
     return POWER[size - 1] * [0.74, 0.55, 0.38][size - 1] * this.count(f) ** 0.44 * fireRate ** 0.6;
   }
 
@@ -120,7 +121,7 @@ export class Turrets {
     const now = this.aims.get(f);
     let best: Fighter | null = null;
     let least = Infinity;
-    if (!machine.busy && !hidden(f) && !this.combat.harmless(f.id)) for (const foe of arena.fighters) {
+    if (!machine.busy && !hidden(f) && !this.combat.harmless(f.id) && !this.combat.moored(f)) for (const foe of arena.fighters) {
       if (foe === f || !this.sees(f, foe)) continue;
       const gap = gapOf(machine, foe.machine);
       if (gap > this.range(machine) * (foe === now ? 1.12 : 1)) continue;
@@ -136,7 +137,7 @@ export class Turrets {
     const { machine } = f;
     const { evolution, plan } = machine;
     const target = foe.machine;
-    if (f.local && evolution.pieces.has('canon') && !combat.jammed(f, 'canon') && (c.siege -= dt) < 0) {
+    if (f.local && evolution.pieces.has('canon') && !combat.jammed(f, 'canon') && !combat.knees.of(f) && (c.siege -= dt) < 0) {
       c.siege = 6.2;
       this.siege(f, foe);
     }
@@ -145,7 +146,7 @@ export class Turrets {
     if (!guns.length) return;
     // Plus de tourelles, plus de rafales ; mais jamais un mur de feu illisible.
     const pause = 1.15 / (this.count(f) ** 0.6 * evolution.stats.fireRate ** 0.5);
-    c.reload = (pause * (0.85 + Math.random() * 0.3)) / (combat.stakes.frenzied(f) ? FRENZY.fire : 1);
+    c.reload = ((pause * (0.85 + Math.random() * 0.3)) / (combat.stakes.frenzied(f) ? FRENZY.fire : 1)) * (combat.knees.of(f) ? KNEEL.silence : 1);
     const { gun, k } = guns[c.shot++ % guns.length];
     gun.localToWorld(muzzle.set(0, 3, 6));
     const hit = Math.random() < this.odds(machine, target);
@@ -175,7 +176,7 @@ export class Turrets {
     particles.emit(muzzle, [0, 0.3, 0], { color: '#ffd08a', power: 5, size: 0.3 * k ** 0.8, grow: 0.36 * k ** 0.8, heat: 1, life: 0.09 });
     if (Math.random() < 0.4) particles.emit(muzzle, [0, 1.4, 0], { color: '#6a5a4a', size: 0.25 * k, grow: 1.1 * k, opacity: 0.35, life: 0.9 });
     if (!hit || !f.local) return;
-    combat.hurt(foe, f.id, this.force(f) * pause * combat.soft(target, machine.position), null, 'balles');
+    combat.hurt(foe, f.id, this.force(f) * pause * combat.soft(target, machine.position, machine), null, 'balles');
   }
 
   /** Le canon de siège : un obus lent, là où la cible sera si elle ne change rien. */

@@ -1,14 +1,19 @@
 import * as THREE from 'three';
 
+import { berth, carrier, coil, coilLength, HELM, helm, housing, ladder, travel, type Berth } from './axles';
 import { BODY_HEIGHT, YELLOW } from './chassis';
+import { guideFrame, guideSlide, PIVOT, SHELF, teethOf, trackFrame, trackShoe, trackSprocket, type Guide, type Pulley } from './crawler';
+import { BEND, BREADTH, bracket, LIFT, PIN, shin as calf, SKIN, SPAN, thigh as ham, TREAD, yoke } from './legs';
 import { ANKLE, bone, sole, type Bone, type Sole } from './limbs';
-import { BRASS, CHROME, gear, machinery, plate, RUBBER } from './machinery';
-import { CASTING, CREAM, LAGGING, MINIUM, STEEL, TAR } from './relics';
-import { foot as footing, fork, joint, strut, wheel as rolling, type FootLook, type LegLook, type WheelLook } from './running';
+import { CASTING, LAGGING, MINIUM, TAR, ZINC } from './relics';
+import { foot as footing, strut, wheel as rolling, type FootLook, type LegLook, type WheelLook } from './running';
 import { grit } from './materials';
-import { Batch, DARK, IRON, metal, Occlusion, placed, riveted, RUSTY, SCRAP, type Mat, type V3 } from './parts';
-import { pick, seeded, wobble, type Rng } from './random';
+import { Batch, IRON, metal, Occlusion, RUSTY, type Mat } from './parts';
+import { pick, seeded, type Rng } from './random';
+import { aim, Struts } from './struts';
 import { heightAt } from './terrain';
+
+export { aim };
 
 export type DriveId = 'chenilles' | 'roues' | 'pattes';
 
@@ -57,6 +62,8 @@ export interface Drive {
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** De combien une roue ou une chenille s'enfonce dans le sable. */
+const SINK = 0.45;
 
 function groundPoint(m: Motion, x: number, z: number, out: THREE.Vector3) {
   const [sin, cos] = [Math.sin(m.yaw), Math.cos(m.yaw)];
@@ -74,6 +81,8 @@ export interface TrackSpec {
   width: number;
   /** Nez relevé, en losange. */
   steep?: boolean;
+  /** Décalage de l'arbre qui le tient, le long du corps. */
+  pivot?: number;
 }
 export interface WheelSpec {
   kind: 'wheel';
@@ -90,11 +99,13 @@ export interface Mount {
   ride: number;
   /** Échelle des pièces : 1 pour un géant. */
   k: number;
-  /** Attaches des bras et des vérins, côté corps. */
+  /** Attaches des bras et des vérins, côté corps. Pour des chenilles : la ferraille où leurs glissières se boulonnent (`arm`), puis le flanc qui les arrête en dedans et leur plafond (`piston`). */
   arm: [number, number];
   piston: [number, number];
   /** Dessous des chaudières, au-dessus des chenilles : elles n'ont pas le droit de monter plus haut. */
   roof?: number;
+  /** Vide laissé au milieu du châssis par un soufflet. */
+  gap?: number;
 }
 export interface LegSpec {
   side: number;
@@ -114,6 +125,8 @@ export interface Gait {
   /** Secondes pour que toutes les pattes aient fait un pas. */
   cycle: number;
   speed: number;
+  /** Longueur de poutre entre la caisse et chaque palier de hanche, quand rien d'autre n'y mène. */
+  stub?: number;
 }
 
 /** Assiette du corps d'après la hauteur de ses appuis. */
@@ -130,18 +143,6 @@ function settle(points: { x: number; z: number; h: number }[], ride: number) {
   };
 }
 
-const [ax, ay, az] = [v(0, 0, 0), v(0, 0, 0), v(0, 0, 0)];
-const basis = new THREE.Matrix4();
-/** Place un membre (dessiné vers -Y) entre deux points. `across` : où garder son axe X, pour ce qui file vers l'avant et vrillerait sinon. */
-export function aim(object: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, across?: THREE.Vector3) {
-  object.position.copy(from);
-  ay.subVectors(from, to).normalize();
-  if (across) ax.crossVectors(ay, az.crossVectors(across, ay)).normalize();
-  else ax.crossVectors(ay, az.set(0, 0, 1)).normalize();
-  az.crossVectors(ax, ay);
-  object.quaternion.setFromRotationMatrix(basis.makeBasis(ax, ay, az));
-}
-
 /** Ce qui pend sous une machine en l'air : ça prend du retard, puis ça se balance. */
 class Dangle {
   angle = 0;
@@ -155,83 +156,6 @@ class Dangle {
     this.rate += (-this.angle * 38 - this.rate * 2.6 - jerk * 9) * dt;
     this.angle = THREE.MathUtils.clamp(this.angle + this.rate * dt, -0.5, 0.5);
     return this.angle;
-  }
-}
-
-interface End {
-  on: THREE.Object3D | null;
-  at: THREE.Vector3;
-  /** Ancré sur la caisse : à l'avant (1) ou à l'arrière (-1), pour suivre la bonne moitié d'une caisse à soufflet. */
-  side?: number;
-}
-
-/** Bras et vérins qui relient le châssis à ce qui bouge. */
-class Struts {
-  /** `long` et `slide` : longueurs dessinées du fourreau et de la tige. */
-  private list: { sleeve: THREE.Group; rod: THREE.Group | null; a: End; b: End; long: number; slide: number }[] = [];
-  private pa = v(0, 0, 0);
-  private pb = v(0, 0, 0);
-
-  constructor(private group: THREE.Group, private rng: Rng, private k = 1) {}
-
-  /** Dimensions données à l'échelle du géant, réduites par k. */
-  piston(a: End, b: End, sleeveLength: number, rodLength: number, size = 1) {
-    const sleeve = new Batch(this.rng);
-    sleeve.cyl(0.7 * size, 0.7 * size, sleeveLength, pick(this.rng, [CASTING, LAGGING, TAR]), [0, -sleeveLength / 2, 0], 'y', 16);
-    for (const y of [0.04, 1]) sleeve.cyl(0.92 * size, 0.92 * size, 0.5, CASTING, [0, -sleeveLength * y, 0], 'y', 16);
-    sleeve.tube([[0.6 * size, -0.6, 0.3], [1.05 * size, -sleeveLength * 0.4, 0.4], [0.7 * size, -sleeveLength * 0.92, 0.2]], [0.13 * size], BRASS, 7, 6);
-    const rod = new Batch(this.rng);
-    rod.cyl(0.4 * size, 0.4 * size, rodLength, CHROME, [0, -rodLength / 2, 0], 'y', 12);
-    this.push(sleeve.build(), rod.build(), a, b, sleeveLength, rodLength);
-  }
-
-  /** Bras de suspension massif ; il s'allonge un peu pour que sa bague reste sur le moyeu. */
-  arm(a: End, b: End, real: number, size: number) {
-    const length = real / this.k;
-    const beam = new Batch(this.rng);
-    // Longeron embouti : deux semelles, une âme percée.
-    beam.box(size * 0.24, length, size * 0.8, CASTING, [0, -length / 2, 0]);
-    for (const s of [-1, 1]) beam.box(size * 0.62, length * 0.98, size * 0.16, riveted(TAR, -0.7), [0, -length / 2, s * size * 0.42]);
-    beam.cyl(size * 0.7, size * 0.7, size * 1.5, IRON, [0, 0, 0], 'z', 16);
-    beam.cyl(size * 0.62, size * 0.62, size * 1.5, BRASS, [0, -length, 0], 'z', 16);
-    this.push(beam.build(), null, a, b, length, 0);
-  }
-
-  private push(sleeve: THREE.Group, rod: THREE.Group | null, a: End, b: End, long: number, slide: number) {
-    sleeve.scale.setScalar(this.k);
-    rod?.scale.setScalar(this.k);
-    this.group.add(sleeve);
-    if (rod) this.group.add(rod);
-    this.list.push({ sleeve, rod, a, b, long, slide });
-  }
-
-  /** Les bouts tenus par la caisse. */
-  get anchors() {
-    return this.list.flatMap((s) => [s.a, s.b]).filter((e) => !e.on);
-  }
-
-  update(stretch = 0) {
-    const place = (end: End, out: THREE.Vector3) => {
-      out.copy(end.at);
-      if (end.on) out.applyQuaternion(end.on.quaternion).add(end.on.position);
-      else out.z += (end.side ?? 0) * stretch;
-    };
-    for (const s of this.list) {
-      place(s.a, this.pa);
-      place(s.b, this.pb);
-      aim(s.sleeve, this.pa, this.pb);
-      const far = Math.max(0.05, this.pa.distanceTo(this.pb) / this.k);
-      if (!s.rod) {
-        // Un bras s'allonge un peu, pour que sa bague reste sur le moyeu.
-        s.sleeve.scale.y = (this.k * far) / s.long;
-        continue;
-      }
-      // La tige rentre et sort : elle finit toujours dans le fourreau, et rien ne dépasse d'un bout ni de l'autre.
-      const sleeve = Math.min(s.long, far * 0.86);
-      aim(s.rod, this.pb, this.pa);
-      s.sleeve.scale.y = (this.k * sleeve) / s.long;
-      s.rod.scale.y = (this.k * (far - sleeve * 0.6)) / s.slide;
-    }
   }
 }
 
@@ -287,6 +211,17 @@ interface Unit {
   steers: boolean;
   /** Ce qui dépasse le plus sur le dessus d'une chenille : hauteur et place, en mètres dans son repère. */
   tops: [y: number, z: number][];
+  /** Une chenille monte, descend et pique autour de son arbre, entre deux glissières. */
+  hung?: Hung;
+}
+
+/** Ce qui tient une chenille à la caisse : les glissières, la traverse qui y coulisse, et l'arbre dans le repère du train. */
+interface Hung {
+  frame: THREE.Group;
+  slide: THREE.Group;
+  guide: Guide;
+  y: number;
+  z: number;
 }
 
 /** Chenilles et roues : des trains indépendants, chacun suit son bout de dune. */
@@ -313,87 +248,194 @@ export class Rolling implements Drive {
   private dangle = new Dangle();
   private hung = v(0, 0, 0);
   private swung = new THREE.Quaternion();
+  /** Les roues et ce qui les tient ; `rest` : hauteur de leur repère quand la caisse est au repos. */
+  private berths: { unit: Unit; g: Berth; rest: number; up: number; spring: THREE.Group; long: number; bar: THREE.Group | null }[] = [];
+  /** Le châssis des roues : ce que tient la moitié avant, et la moitié arrière. */
+  readonly frames: THREE.Group[] = [];
 
   constructor(readonly id: 'chenilles' | 'roues', seed: number, specs: (TrackSpec | WheelSpec)[], private mount: Mount) {
     const rng = seeded(seed);
     this.struts = new Struts(this.group, rng, mount.k);
     for (const s of specs) {
-      if (s.kind === 'track') this.crawler(rng, s, pick(rng, [TAR, MINIUM, LAGGING]));
+      if (s.kind === 'track') this.crawler(rng, s, pick(rng, [TAR, MINIUM, LAGGING]), specs);
       else this.wheel(rng, s);
     }
+    if (this.berths.length) this.underframe(rng);
   }
 
   private add(rng: Rng, unit: Omit<Unit, 'y' | 'tilt' | 'shift' | 'hang' | 'rolled' | 'marked' | 'at'>, top: number) {
     this.group.add(unit.object);
     this.units.push({ ...unit, y: 0, tilt: 0, shift: 0, hang: 0, rolled: 0, marked: 0, at: v(0, 0, 0) });
-    const s = Math.sign(unit.x);
-    const hub = v(-s * unit.width * 0.42, top, 0);
+    if (unit.radius) this.hangWheel(rng, this.units[this.units.length - 1], top);
+    else this.hangTrack(rng, this.units[this.units.length - 1]);
+  }
+
+  /** Ce qui tient une roue à la caisse. `half` : du milieu de la roue à ce qui en dépasse le plus, moyeu compris. */
+  private hangWheel(rng: Rng, unit: Unit, half: number) {
     const { k, ride, arm, piston } = this.mount;
-    const [side, low, far] = [Math.abs(unit.x) - arm[0] - unit.width * 0.42, ride + arm[1] - top, unit.reach * 0.62 - 1.4 * k];
-    this.units[this.units.length - 1].hang = Math.sqrt((Math.hypot(side, low, far) + 0.6 * k) ** 2 - side * side - far * far) - Math.abs(low);
-    for (const dz of [-1, 1]) {
-      const drop = ride + arm[1] - top;
-      this.struts.arm({ on: null, side: Math.sign(unit.z), at: v(s * arm[0], arm[1], unit.z + dz * unit.reach * 0.62) }, { on: unit.object, at: hub.clone().setZ(dz * 1.4 * k) }, Math.hypot(Math.abs(unit.x) - arm[0] - unit.width * 0.42, drop, unit.reach * 0.62 - 1.4 * k) + 0.6 * k, 1.5);
-      const from = v(s * piston[0], piston[1], unit.z + dz * 3 * k);
-      const span = Math.hypot(Math.abs(unit.x) - piston[0], ride + piston[1] - top - 1.2 * k) / k;
-      this.struts.piston({ on: null, side: Math.sign(unit.z), at: from }, { on: unit.object, at: v(-s * 0.4 * k, top + 1.2 * k, dz * 2.2 * k) }, span * 0.62, span * 0.74, 1.25 + rng() * 0.3);
+    const q = 6.2 * k;
+    const s = Math.sign(unit.x);
+    const rest = -ride - SINK * k;
+    const g = berth({ s, at: [unit.x, rest + unit.radius, unit.z], radius: unit.radius, half, q, bump: 2.6 * k, droop: 2.9 * k, steers: unit.steers, girder: arm[0], post: piston[0], deck: arm[1] }, -ride);
+    const [held, wound] = [new Batch(rng), new Batch(rng)];
+    carrier(held, g);
+    const long = coilLength(g);
+    coil(wound, g, long);
+    const spring = wound.build();
+    spring.position.set(-s * g.off, unit.radius + g.high + (g.steers ? 0 : 0.05 * q), 0);
+    unit.object.add(held.build(), spring);
+    let bar: THREE.Group | null = null;
+    if (g.steers) {
+      const b = new Batch(rng);
+      helm(b, q);
+      bar = b.build();
+      this.group.add(bar);
+      const y = g.at[1] + g.perch;
+      bar.position.set(unit.x, y, unit.z);
+      // Le vérin tient au poteau ; il pousse ou tire la barre, dans son plan.
+      const [side, up] = [Math.sign(unit.z), y + 0.13 * q];
+      const wall = piston[0] + 0.065 * q;
+      const reach = Math.abs(unit.x) - wall - 0.14 * q;
+      this.struts.ram(
+        { on: null, side, at: v(s * (wall + 0.14 * q), up, unit.z - HELM * q), foot: v(s * wall, up, unit.z - HELM * q), pin: UP },
+        { on: bar, at: v(0, 0.13 * q, -HELM * q), foot: v(0, 0.13 * q, -0.17 * q), pin: UP },
+        0.05 * q, reach * 0.68, CASTING,
+      );
+    }
+    this.berths.push({ unit, g, rest, up: 0, spring, long, bar });
+  }
+
+  /** Le châssis où les roues sont boulonnées : deux longerons, des traverses, et la monture de chaque roue. */
+  private underframe(rng: Rng) {
+    const { k, arm, gap = 0 } = this.mount;
+    const q = 6.2 * k;
+    for (const side of [1, -1]) {
+      const own = this.berths.filter(({ unit }) => Math.sign(unit.z) === side);
+      if (!own.length) continue;
+      const b = new Batch(rng);
+      const far = Math.max(...own.map(({ unit }) => side * unit.z)) + 0.36 * q;
+      const near = own.every(({ unit }) => side * unit.z > gap / 2 + 0.3 * q) ? gap / 2 : Math.min(...own.map(({ unit }) => side * unit.z)) - 0.42 * q;
+      const rungs: number[] = [];
+      for (const z of [far - 0.1 * q, ...own.map(({ unit }) => side * unit.z), near + 0.2 * q]) if (rungs.every((o) => Math.abs(o - z) > 0.7 * q)) rungs.push(z);
+      ladder(b, arm[0], arm[1], Math.min(side * near, side * far), Math.max(side * near, side * far), rungs.map((z) => z * side), q);
+      for (const { g } of own) housing(b, g);
+      const frame = b.build(new Occlusion([b], 0.3 * q));
+      frame.userData.side = side;
+      this.group.add(frame);
+      this.frames.push(frame);
     }
   }
 
-  private crawler(rng: Rng, { x, z, length: realLength, height: realHeight, width: realWidth, steep }: TrackSpec, mat: Mat) {
+  /** De combien une roue doit monter dans ses glissières pour que la caisse, là où elle est, la laisse poser sur le sable. */
+  private climb(o: { unit: Unit; g: Berth; rest: number; up: number }, body: THREE.Object3D, air: number) {
+    const { unit: u, g, rest } = o;
+    const z = u.z + u.shift;
+    const { x: qx, y: qy, z: qz, w: qw } = body.quaternion;
+    // Une caisse penchée emporte le haut de la roue de côté : elle touche le sable un peu plus loin.
+    this.p.set(u.x, rest + o.up + u.radius, z).applyQuaternion(body.quaternion).add(body.position);
+    const goal = u.y + heightAt(this.p.x, this.p.z) - u.at.y + u.radius + air;
+    const y = (goal - body.position.y - 2 * (qx * qy + qw * qz) * u.x - 2 * (qy * qz - qw * qx) * z) / (1 - 2 * (qx * qx + qz * qz));
+    return y - g.at[1];
+  }
+
+  /** Les cotes du guidage d'une chenille : entre elle et ce qui la borde en dedans, la caisse ou la chenille voisine. */
+  private guide({ x, z, length, height, width }: TrackSpec, specs: (TrackSpec | WheelSpec)[]): Guide {
+    const { k: big, ride, arm, piston, roof } = this.mount;
+    const k = height / 8.6;
+    const s = Math.sign(x) || 1;
+    const edge = x - s * width * 0.51;
+    const hung = Math.abs(edge) < piston[0] || !x;
+    let limit = hung ? -Infinity : piston[0];
+    if (hung) for (const o of specs) {
+      if (o.kind !== 'track' || o.x * s >= x * s || Math.abs(o.z - z) > (o.length + length) / 2) continue;
+      // Deux jumelles face à face se partagent le milieu.
+      limit = Math.max(limit, Math.abs(o.x + x) < 0.01 * width ? 0 : o.x * s + o.width * 0.51);
+    }
+    const gap = 0.12 * k;
+    const thick = Math.max(0.4 * k, Math.min(edge * s - limit - 2 * gap, 1.4 * k));
+    const r = Math.min(thick / 3.25, 0.42 * k);
+    const ram = 0.93 * k + 1.5 * r;
+    const rest = PIVOT * k - ride - 0.45 * big;
+    const tallest = Math.max(...specs.map((o) => (o.kind === 'track' ? o.height : 0)));
+    const up = (roof === undefined ? 0.45 * big : roof + ride - tallest) + 0.15 * big;
+    const head = Math.min((hung ? arm[1] : piston[1]) - 0.55 * k, rest + 6.5 * k);
+    // La course que des vérins de cette hauteur peuvent vraiment faire.
+    const calm = head - rest + SHELF * k - 2.7 * r;
+    const down = THREE.MathUtils.clamp(1.62 * (calm - up) - calm, 0.3 * k, 2.2 * k);
+    return { k, r, x: edge - s * (gap + thick / 2), thick, ram, post: ram + 1.9 * r + 0.35 * k, rest, up, down, head, hold: arm[1], into: s * arm[0], hung };
+  }
+
+  /** Ce qui tient une chenille à la caisse : deux glissières, une traverse dedans, et deux vérins droits qui la poussent vers le sol. */
+  private hangTrack(rng: Rng, unit: Unit) {
+    const { guide: g, frame, slide, z } = unit.hung!;
+    const [still, moving] = [new Batch(rng), new Batch(rng)];
+    guideFrame(still, g);
+    guideSlide(moving, g, pick(rng, [TAR, MINIUM]));
+    frame.add(still.build());
+    slide.add(moving.build());
+    slide.position.set(g.x, g.rest, unit.z + z);
+    this.group.add(frame, slide);
+    const pin = v(0, 0, 1);
+    const calm = g.head - g.rest + SHELF * g.k - 2.7 * g.r;
+    const long = Math.min((calm - g.up) / 1.12, Math.max((calm + g.down) / 1.82, (calm - g.up) / 1.3));
+    for (const s of [-1, 1]) {
+      const at = unit.z + z + s * g.ram;
+      this.struts.ram(
+        { on: null, side: Math.sign(unit.z), at: v(g.x, g.head - 1.35 * g.r, at), foot: v(g.x, g.head, at), pin },
+        { on: slide, at: v(0, 1.35 * g.r - SHELF * g.k, s * g.ram), foot: v(0, -SHELF * g.k, s * g.ram), pin },
+        g.r, long,
+      );
+    }
+  }
+
+  private crawler(rng: Rng, spec: TrackSpec, mat: Mat, specs: (TrackSpec | WheelSpec)[]) {
+    const { x, z, length: realLength, height: realHeight, width: realWidth, steep } = spec;
     // Dessinée à l'échelle du géant, puis réduite d'un bloc.
     const u = realHeight / 8.6;
     const [length, height, width] = [realLength / u, realHeight / u, realWidth / u];
     const object = new THREE.Group();
     object.scale.setScalar(u);
-    const s = Math.sign(x);
-    const drive = height * 0.27;
-    const circles: [number, number, number][] = [
-      [length / 2 - 2.2, height * (steep ? 0.62 : 0.36), 1.9],
-      [-length / 2 + drive + 0.3, height * 0.46, drive],
-      [-length * 0.1, height - 1.2, 0.9],
-    ];
+    const s = Math.sign(x) || 1;
     const wheels = Math.max(2, Math.floor((length - 6) / 2.6));
-    for (let i = 0; i < wheels; i++) circles.push([-length / 2 + 3.6 + (i * (length - 7.4)) / (wheels - 1), 1.35, 1]);
+    const circlesFor = (r: number): Pulley[] => [
+      [length / 2 - 2.7, height * (steep ? 0.62 : 0.36), 1.9],
+      [-length / 2 + r + 0.8, height * 0.46, r],
+      [-length * 0.1, height - 1.2, 0.9],
+      ...Array.from({ length: wheels }, (_, i): Pulley => [-length / 2 + 4 + (i * (length - 8.4)) / (wheels - 1), 1.35, 1]),
+    ];
     const count = Math.round((length * 2 + height) / 1.15);
-    const loop = loopAround(circles, count);
-
-    const b = new Batch(rng);
-    // Flasques, galets et mécanique visible entre les brins.
-    b.box(width * 0.5, height * 0.42, length * 0.72, DARK, [0, height * 0.5, 0]);
-    for (const [cz, cy, r] of circles) b.cyl(r - 0.12, r - 0.12, width * 0.82, r < 1.1 ? STEEL : CASTING, [0, cy, cz], 'x', 18);
-    for (const side of [-1, 1]) {
-      // Longeron à pans coupés, percé, avec ses balanciers.
-      b.box(0.5, height * 0.26, length * 0.6, riveted(mat, -0.8), [side * width * 0.36, height * 0.54, -0.2], [0.03, 0, 0]);
-      for (const k of [-1, 1]) b.box(0.44, height * 0.2, length * 0.2, riveted(mat, -0.8), [side * width * 0.355, height * 0.46, k * length * 0.34 - 0.2], [k * 0.5, 0, 0]);
-      for (let i = 0; i < 3; i++) b.at(placed([side * width * 0.36, height * 0.56, -length * 0.2 + i * length * 0.2], [0, side > 0 ? 0 : Math.PI, 0]), () => machinery(b, rng, 1, height * 0.24, length * 0.13));
-      for (const [cz, cy, r] of circles) {
-        b.cyl(r * 0.42, r * 0.5, 0.5, BRASS, [side * width * 0.45, cy, cz], [0, 0, (-side * Math.PI) / 2], 12);
-        if (r < 1.1 && cy < height * 0.4) b.beam([side * width * 0.42, cy, cz], [side * width * 0.4, height * 0.42, cz + 1], 0.42, CASTING);
-      }
+    // Le rayon du barbotin s'ajuste : un nombre entier de patins fait juste le tour, chaque dent tombe entre deux.
+    let drive = height * 0.27;
+    let loop = loopAround(circlesFor(drive), count);
+    const teeth = teethOf(drive, loop.pitch);
+    for (let i = 0; i < 4; i++) {
+      drive = (teeth * loop.pitch) / (24 * 2 * Math.sin(Math.PI / 24));
+      loop = loopAround(circlesFor(drive), count);
     }
-    // Tendeur à vis et bac à graisse, à la place du garde-boue.
-    b.cyl(0.42, 0.42, length * 0.3, STEEL, [s * width * 0.42, circles[0][1], length * 0.27], 'z', 12);
-    b.cyl(0.8, 0.8, 1.1, BRASS, [s * width * 0.42, circles[0][1], length * 0.2], 'z', 6);
-    b.box(width * 0.7, 1.2, 5, CASTING, [0, height + 0.1, 0]);
+    const circles = circlesFor(drive);
+
+    // Au milieu, l'arbre de la chenille centrale est décalé : son guidage passe derrière celui de sa voisine.
+    const guide = this.guide(spec, specs);
+    const pivot = { y: PIVOT, z: x ? (spec.pivot ?? 0) / u : -7.6, reach: Math.abs(guide.x - x) / u + (guide.thick / u) * 0.5 };
+    const b = new Batch(rng);
+    trackFrame(b, rng, { length, width, side: s, pulleys: circles, pivot }, mat);
     object.add(b.build(new Occlusion([b], 0.42)));
 
     const shoe = new Batch(rng);
-    shoe.box(width, 0.36, loop.pitch * 0.9, metal('#3a3835', 0.55, 'cast'), [0, 0, 0]);
-    shoe.box(width * 1.02, 0.5, 0.26, metal('#85827c', 0.7, 'bare'), [0, -0.36, 0]);
-    for (const side of [-1, 1]) shoe.box(0.4, 0.5, loop.pitch * 0.5, IRON, [side * width * 0.3, 0.3, 0]);
+    trackShoe(shoe, width, loop.pitch);
     const shoes = new THREE.InstancedMesh(shoe.geometry(), grit, count);
     shoes.castShadow = shoes.receiveShadow = true;
     shoes.frustumCulled = false;
     object.add(shoes);
     const sprocket = new Batch(rng);
-    gear(sprocket, drive * 0.96, width * 0.2, 14, CREAM, [s * width * 0.4, 0, 0]);
+    trackSprocket(sprocket, drive, width, teeth);
     const spin = sprocket.build();
     spin.position.set(0, circles[1][1], circles[1][0]);
     object.add(spin);
 
     const matrix = new THREE.Matrix4();
     const e = new THREE.Euler();
+    const turn = (Math.PI * 2) / (teeth * loop.pitch);
     const roll = (real: number) => {
       const distance = real / u;
       // Le brin du bas reste collé au sol : les patins reculent quand la machine avance.
@@ -403,33 +445,32 @@ export class Rolling implements Drive {
         shoes.setMatrixAt(i, matrix);
       }
       shoes.instanceMatrix.needsUpdate = true;
-      spin.rotation.x = distance / drive;
+      spin.rotation.x = distance * turn;
     };
-    // Les patins, au-dessus de chaque poulie, et le bac à graisse.
-    const tops: Unit['tops'] = [...circles.slice(0, 3).map(([cz, cy, r]): [number, number] => [(cy + r + 0.7) * u, cz * u]), [(height + 0.7) * u, 2.5 * u], [(height + 0.7) * u, -2.5 * u]];
-    this.add(rng, { object, x, z, reach: realLength * 0.36, width: realWidth, roll, radius: 0, steers: false, tops }, realHeight * 0.9);
+    // Les patins, au-dessus de chaque poulie.
+    const tops = circles.slice(0, 3).map(([cz, cy, r]): [number, number] => [(cy + r + 0.7) * u, cz * u]);
+    const hung: Hung = { frame: new THREE.Group(), slide: new THREE.Group(), guide, y: pivot.y * u, z: pivot.z * u };
+    this.add(rng, { object, x, z, reach: realLength * 0.36, width: realWidth, roll, radius: 0, steers: false, tops, hung }, realHeight * 0.9);
   }
 
   private wheel(rng: Rng, { x, z, radius: realRadius, width: realWidth, steers, look }: WheelSpec) {
     const u = realRadius / 7;
     const [radius, width] = [7, realWidth / u];
     const object = new THREE.Group();
-    object.scale.setScalar(u);
     const s = Math.sign(x);
     const turning = new Batch(rng);
-    rolling(turning, rng, look ?? pick(rng, ['batteuse', 'pneu', 'rouleau', 'locomotive'] as const), radius, width, s);
+    const kind = look ?? pick(rng, ['batteuse', 'pneu', 'rouleau', 'locomotive'] as const);
+    rolling(turning, rng, kind, radius, width, s);
     const tyre = turning.build(new Occlusion([turning], 0.4));
-    tyre.position.y = radius;
-    const frame = new Batch(rng);
-    fork(frame, radius, width, s);
-    object.add(tyre, frame.build());
-    // Sur une roue géante, la suspension s'accroche plus bas que le sommet.
-    this.add(rng, { object, x, z, reach: Math.min(realRadius * 0.5, this.mount.k * 5), width: realWidth, roll: (d) => (tyre.rotation.x = d / realRadius), radius: realRadius, steers, tops: [] }, realRadius * 1.7);
+    tyre.scale.setScalar(u);
+    tyre.position.y = realRadius;
+    object.add(tyre);
+    this.add(rng, { object, x, z, reach: Math.min(realRadius * 0.5, this.mount.k * 5), width: realWidth, roll: (d) => (tyre.rotation.x = d / realRadius), radius: realRadius, steers, tops: [] }, realWidth * (kind === 'rouleau' ? 0.6 : 0.51) + 0.3 * this.mount.k);
   }
 
   move(dt: number, m: Motion) {
     const { k, ride } = this.mount;
-    const sink = 0.45 * k;
+    const sink = SINK * k;
     const { air = 0, stretch = 0 } = m;
     const pushed = stretch - this.stretch;
     this.stretch = stretch;
@@ -490,6 +531,12 @@ export class Rolling implements Drive {
 
   push(body: THREE.Object3D, up: THREE.Vector3) {
     const { roof, k } = this.mount;
+    if (this.berths.length) {
+      // Une roue au bout de sa course soulève la caisse, au lieu d'entrer dans le sable.
+      let sum = 1;
+      for (const o of this.berths) sum += Math.exp((this.climb(o, body, 0) - o.g.bump) / (0.2 * k));
+      return Math.log(sum) * 0.2 * k * up.y;
+    }
     if (roof === undefined) return 0;
     // Une butée en caoutchouc : elle commence à porter juste avant le contact, jamais d'un coup.
     const soft = 0.2 * k;
@@ -499,6 +546,9 @@ export class Rolling implements Drive {
       const base = (u.at.x - body.position.x) * up.x + (u.y - body.position.y) * up.y + (u.at.z - body.position.z) * up.z - roof;
       this.p.copy(up).applyQuaternion(this.world.setFromEuler(this.euler.set(u.tilt, body.rotation.y, this.bank, 'YXZ')).conjugate());
       for (const [y, z] of u.tops) sum += Math.exp((base + y * this.p.y + z * this.p.z) / soft);
+      // La traverse arrive en haut de ses glissières : elle pousse la caisse au lieu de passer au travers.
+      const { hung } = u;
+      if (hung) sum += Math.exp((base + roof + hung.y * this.p.y + hung.z * this.p.z - hung.guide.rest - hung.guide.up) / soft + 1);
     }
     return (Math.log(sum) * soft) / up.y;
   }
@@ -511,7 +561,23 @@ export class Rolling implements Drive {
     const loft = Math.min(1, Math.max(0, air) / (5 * k));
     const tuck = m.tuck ?? 0;
     const swing = this.dangle.update(dt, m);
-    this.units.forEach((u, i) => {
+    // Une roue coulisse dans sa monture : elle monte, elle descend, elle braque, et rien d'autre.
+    for (const o of this.berths) {
+      const { unit: u, g } = o;
+      const up = THREE.MathUtils.lerp(this.climb(o, m.body, air), -g.droop * (1 - tuck), loft);
+      o.up = travel(g, up);
+      u.object.position.set(u.x, o.rest + o.up, u.z + u.shift);
+      if (u.steers) u.object.quaternion.setFromAxisAngle(UP, this.steer);
+      o.spring.scale.y = (o.long - o.up) / o.long;
+      if (o.bar) {
+        o.bar.position.z = u.z + u.shift;
+        o.bar.quaternion.copy(u.object.quaternion);
+      }
+      u.roll(u.rolled);
+    }
+    for (const f of this.frames) f.position.z = f.userData.side * this.stretch;
+    if (!this.berths.length) this.units.forEach((u, i) => {
+      if (u.hung) return this.ride(u, u.hung, m, loft, tuck, swing * (1 + 0.35 * Math.sin(i * 2.3)));
       u.object.position.copy(m.body.worldToLocal(this.p.copy(u.at).setY(u.y + air)));
       this.world.setFromEuler(this.euler.set(u.tilt, m.yaw + (u.steers ? this.steer : 0), this.bank, 'YXZ'));
       u.object.quaternion.multiplyQuaternions(this.inverse, this.world);
@@ -524,12 +590,32 @@ export class Rolling implements Drive {
     });
     this.struts.update(this.stretch);
   }
+
+  /** Une chenille ne va que là où ses glissières la mènent : elle monte, elle descend, et elle pique autour de son arbre. Rien d'autre. */
+  private ride(u: Unit, { frame, slide, guide, y, z }: Hung, m: Motion, loft: number, tuck: number, swing: number) {
+    const p = m.body.worldToLocal(this.p.copy(u.at).setY(u.y + (m.air ?? 0)));
+    this.world.setFromEuler(this.euler.set(u.tilt, m.yaw, this.bank, 'YXZ'));
+    const ahead = this.hung.set(0, 0, 1).applyQuaternion(this.world.premultiply(this.inverse));
+    let lean = THREE.MathUtils.clamp(Math.atan2(-ahead.y, ahead.z), -0.5, 0.5);
+    const home = u.z + u.shift;
+    // Hauteur de l'arbre pour que les patins touchent le sable.
+    let high = p.y - Math.tan(lean) * (home - p.z) + y * Math.cos(lean) - z * Math.sin(lean);
+    if (loft) {
+      high = THREE.MathUtils.lerp(high, guide.rest - guide.down * (1 - tuck), loft);
+      lean = THREE.MathUtils.lerp(lean, swing, loft);
+    }
+    high = THREE.MathUtils.clamp(high, guide.rest - guide.down, guide.rest + guide.up);
+    const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
+    u.object.position.set(u.x, high - y * cos + z * sin, home + z - y * sin - z * cos);
+    u.object.rotation.set(lean, 0, 0);
+    slide.position.set(guide.x, high, home + z);
+    frame.position.z = home + z;
+    u.roll(u.rolled);
+  }
 }
 
 /** Longueur d'un segment à l'échelle du géant. */
 const BONE = 13;
-/** Où le vérin de levée d'une jambe s'accroche au corps ; la potence se dessine jusque-là. */
-export const hoist = (gait: Gait, { side, z }: LegSpec): V3 => [side * gait.hip[0] * 0.66, gait.hip[1] + (gait.segment / BONE) * 6.6, z * 0.72];
 const UP = v(0, 1, 0);
 const STANCE = 0.68; // part du cycle où le pied est au sol
 
@@ -539,6 +625,15 @@ interface Leg {
   root: number;
   rest: THREE.Vector3;
   offset: number;
+  /** Pattes voisines du même côté. */
+  before?: Leg;
+  behind?: Leg;
+  /** Allures : l'offset en marche avant, et en marche arrière. */
+  wave: [number, number];
+  way: number;
+  /** Paliers boulonnés au châssis, et la fourche de hanche qui y pivote. */
+  held: THREE.Group;
+  post: THREE.Group;
   upper: THREE.Group;
   lower: THREE.Group;
   foot: THREE.Group;
@@ -558,19 +653,16 @@ export class Walking implements Drive {
   onStep: Drive['onStep'] = () => {};
   readonly legs: Leg[];
   private struts: Struts;
-  get anchors() {
-    return this.struts.anchors;
-  }
   private phase = 0;
   /** Vide entre deux genoux voisins au repos. */
   private room = Infinity;
+  /** Distance à garder entre deux pieds voisins, le long du corps. */
+  private berth: number;
   private sag = 0;
   private lurch = 0;
   private fresh = true;
   private tmp = v(0, 0, 0);
-  private dir = v(0, 0, 0);
   private pole = v(0, 0, 0);
-  private knee = v(0, 0, 0);
   private dangle = new Dangle();
   private hung = v(0, 0, 0);
   private inverse = new THREE.Quaternion();
@@ -590,6 +682,10 @@ export class Walking implements Drive {
       ['truss', 'stack', 'wheels', IRON, RUSTY],
       ['digger', 'truss', 'slab', RUSTY, YELLOW],
     ];
+    // Serrées, les pattes chaussent plus petit : deux pieds voisins ne se touchent jamais. Quand il y a la place, celles de devant se tiennent un peu en retrait du tambour.
+    const tight = Math.min(...legs.flatMap((a) => legs.map((b) => (a.side === b.side && a.z > b.z ? a.z - b.z : Infinity)))) / k;
+    const snug = Math.min(1, (tight * 1.12 - 2.2) / TREAD);
+    this.berth = (TREAD * snug + 0.8) * k;
     this.legs = legs.map((spec, i) => {
       const { side, z, offset, look } = spec;
       const [thigh, shin, shoe, main, second] = kinds[i % kinds.length];
@@ -601,41 +697,27 @@ export class Walking implements Drive {
         this.group.add(g);
         return g;
       };
-      const pipes = (b: Batch) => {
-        for (let i = 0; i < 3; i++) b.tube([[wobble(rng), -0.6, 2], [wobble(rng) * 2, -7, 3 + rng()], [wobble(rng), -BONE + 0.4, 1.8]], [0.18], i ? RUBBER : BRASS, 12, 6);
-      };
-      const upper = build((b) => {
-        if (look) {
-          joint(b, 2.5, 3.6, CASTING);
-          strut(b, rng, look[0], BONE, 2.7);
-          return pipes(b);
-        }
-        b.cyl(2.7, 2.7, 4.4, IRON, [0, 0, 0], 'z', 22);
-        b.cyl(1.4, 1.4, 5.4, BRASS, [0, 0, 0], 'z', 14);
-        bone(b, rng, thigh, BONE, 3, main);
-        plate(b, rng, 3.6, 4, [side * 2, -5, 0], [0, (side * Math.PI) / 2, 0], pick(rng, SCRAP));
-        pipes(b);
-      });
-      const lower = build((b) => {
-        if (look) {
-          joint(b, 2.1, 4.4, MINIUM);
-          return strut(b, rng, look[1], BONE, 2);
-        }
-        b.cyl(2.3, 2.3, 5, IRON, [0, 0, 0], 'z', 20);
-        b.cyl(1.2, 1.2, 6, YELLOW, [0, 0, 0], 'z', 14);
-        bone(b, rng, shin, BONE, 2.1, second);
-      });
-      const foot = build((b) => (look ? footing(b, rng, look[2], ANKLE) : sole(b, rng, shoe, main)));
+      const held = build((b) => bracket(b, side, (gait.stub ?? 0) / k));
+      const post = build((b) => yoke(b, side));
+      const upper = build((b) => ham(b, look ? [MINIUM, LAGGING, ZINC, RUSTY, YELLOW][i % 5] : main, (long) => (look ? strut(b, rng, look[0], long, 1.6) : bone(b, rng, thigh, long, 2.1, main))));
+      const lower = build((b) => calf(b, side, (long) => (look ? strut(b, rng, look[1], long, 1.5) : bone(b, rng, shin, long, 1.8, second))));
+      const foot = build((b) => (look ? footing(b, rng, look[2], ANKLE, snug) : sole(b, rng, shoe, main)));
       const [hx, hy] = gait.hip;
       const at = (x: number, y: number) => v(side * x * k, y * k, 0);
-      const body = (x: number, y: number) => ({ on: null, side: Math.sign(z), at: v(side * x, y, z) });
-      const leg: Leg = { hip: v(side * hx, hy, z), root: z, rest: v(side * (spec.spread ?? gait.spread), 0, z * 1.12), offset, upper, lower, foot, at: v(0, 0, 0), from: v(0, 0, 0), to: v(0, 0, 0), swing: -1, flat: new THREE.Quaternion(), sole: new THREE.Quaternion() };
-      this.struts.piston(look ? { on: null, side: Math.sign(z), at: v(...hoist(gait, spec)) } : body(hx - 0.4 * k, hy + 8.6 * k), { on: upper, at: at(0.6, -7.6) }, 6.4, 8, 1.4);
-      this.struts.piston(body(hx - 3 * k, hy - 5 * k), { on: upper, at: at(-1.2, -7) }, 4.6, 6, 1.1);
-      this.struts.piston({ on: upper, at: at(-1.6, -5) }, { on: lower, at: at(-1.3, -6) }, 5, 7, 1);
+      const leg: Leg = { hip: v(side * hx, hy, z), root: z, rest: v(side * (spec.spread ?? gait.spread), 0, z * 1.12 - (z > 0 && tight > 11 ? gait.segment * 0.12 : 0)), offset, wave: [offset, offset], way: 0, held, post, upper, lower, foot, at: v(0, 0, 0), from: v(0, 0, 0), to: v(0, 0, 0), swing: -1, flat: new THREE.Quaternion(), sole: new THREE.Quaternion() };
+      this.struts.ram({ on: post, at: at(LIFT.foot[0], LIFT.foot[1]) }, { on: upper, at: at(-LIFT.lug[1], -LIFT.lug[0]), foot: at(-SKIN, -LIFT.lug[0]) }, LIFT.r * k, LIFT.long * k);
+      this.struts.ram({ on: upper, at: at(BEND.lug[1], -BEND.lug[0]), foot: at(SKIN, -BEND.lug[0]) }, { on: lower, at: at(-BEND.horn[0], BEND.horn[1]) }, BEND.r * k, BEND.long * k);
       return leg;
     });
-    for (const a of this.legs) for (const b of this.legs) if (a.root > b.root && a.hip.x * b.hip.x > 0) this.room = Math.min(this.room, Math.max(k, a.root - b.root - 4.4 * k));
+    // Une onde court de l'avant vers l'arrière de chaque côté : une patte ne s'avance que quand celle de devant vient de le faire. En marche arrière, l'onde repart dans l'autre sens.
+    for (const s of [-1, 1]) {
+      const file = this.legs.filter((leg) => leg.hip.x * s > 0).sort((a, b) => b.root - a.root);
+      file.forEach((leg, i) => {
+        leg.wave[1] = file[file.length - 1 - i].offset;
+        [leg.before, leg.behind] = [file[i - 1], file[i + 1]];
+        if (i) this.room = Math.min(this.room, Math.max(k, Math.min(file[i - 1].root - leg.root - BREADTH * k, file[i - 1].rest.z - leg.rest.z - TREAD * snug * k)));
+      });
+    }
   }
 
   /** Où le pied devrait se trouver dans `ahead` secondes si l'allure ne change pas. */
@@ -646,6 +728,18 @@ export class Walking implements Drive {
     out.set(m.position.x + Math.sin(mid) * m.speed * ahead + leg.rest.x * cos + rz * sin, 0, m.position.z + Math.cos(mid) * m.speed * ahead - leg.rest.x * sin + rz * cos);
     out.y = heightAt(out.x, out.z);
     return out;
+  }
+
+  /** Un pied levé ne dépasse jamais ses voisins : il se pose court, et repart plus tôt. */
+  private yieldTo(leg: Leg, m: Motion, p: THREE.Vector3) {
+    const [sin, cos] = [Math.sin(m.yaw), Math.cos(m.yaw)];
+    const along = (q: THREE.Vector3) => q.x * sin + q.z * cos;
+    const z = along(p);
+    const most = leg.before ? along(leg.before.at) - this.berth : Infinity;
+    const least = leg.behind ? along(leg.behind.at) + this.berth : -Infinity;
+    const push = (least > most ? (least + most) / 2 : THREE.MathUtils.clamp(z, least, most)) - z;
+    p.x += sin * push;
+    p.z += cos * push;
   }
 
   /** La semelle se couche sur la pente, tournée comme la machine ; ensuite elle ne bouge plus jusqu'au prochain pas. */
@@ -671,14 +765,23 @@ export class Walking implements Drive {
     const walking = (m.air ?? 0) <= 0.3 * k && (moving || this.legs.some((l) => l.swing >= 0 || strayed(l)));
     // En sprint et en virage, le pas se presse au lieu de s'allonger sans fin : sinon les genoux voisins se traversent.
     const stride = ((Math.abs(m.speed) + Math.abs(m.turn) * spread) * cycle) / 4;
-    const rush = Math.max(1, stride / this.room) ** 0.8;
+    // Un pied qui traîne trop loin de sa place presse aussi toute la troupe.
+    const drag = this.legs.reduce((s, leg) => (leg.swing < 0 ? Math.max(s, this.restPoint(leg, m, 0, this.tmp).distanceTo(leg.at)) : s), 0) / segment;
+    const rush = Math.max(1, stride / Math.min(this.room, segment * 0.55)) ** 0.85 * (1 + 2 * Math.max(0, drag - 0.8));
     const rate = walking ? (THREE.MathUtils.lerp(0.62, 1, effort) * rush) / cycle : 0;
     this.phase = (this.phase + rate * dt) % 1;
     for (const leg of this.legs) {
+      const pace = m.speed - m.turn * leg.rest.x;
+      if (Math.abs(pace) > 0.1 * speed) leg.way = pace > 0 ? 0 : 1;
+      // L'onde ne se retourne qu'en avançant dans le cycle : aucun pied ne saute.
+      const late = (leg.wave[leg.way] - leg.offset + 2) % 1;
+      const slip = late > 1e-4 && late < 0.9999 ? Math.min(late, dt / cycle) : 0;
+      leg.offset = (leg.offset + slip) % 1;
       const p = (this.phase + leg.offset) % 1;
       if (p < STANCE || !walking) {
         if (leg.swing >= 0) {
-          leg.at.copy(leg.to);
+          this.yieldTo(leg, m, leg.to);
+          leg.at.copy(leg.to).setY(heightAt(leg.to.x, leg.to.z));
           leg.swing = -1;
           this.tread(leg, m.yaw);
           this.lurch += Math.sign(leg.hip.x) * 0.008;
@@ -688,14 +791,15 @@ export class Walking implements Drive {
       }
       if (leg.swing < 0) {
         // On ne démarre un pas qu'au début de sa fenêtre, sinon le pied sauterait.
-        if (p > STANCE + Math.max(0.06, rate * dt * 1.5)) continue;
+        if (p > STANCE + Math.max(0.06, (rate * dt + slip) * 1.5)) continue;
         if (!moving && !strayed(leg)) continue;
         leg.from.copy(leg.at);
       }
       leg.swing = (p - STANCE) / (1 - STANCE);
       this.restPoint(leg, m, (1 - p) / rate + (STANCE / rate) * 0.5, leg.to);
       leg.at.lerpVectors(leg.from, leg.to, smooth(leg.swing));
-      leg.at.y = Math.max(leg.at.y, heightAt(leg.at.x, leg.at.z)) + Math.sin(Math.PI * leg.swing ** 0.8) * 5 * k;
+      this.yieldTo(leg, m, leg.at);
+      leg.at.y = Math.max(leg.at.y, heightAt(leg.at.x, leg.at.z)) + Math.sin(Math.PI * leg.swing ** 0.8) * 4.2 * k;
     }
     this.lurch *= Math.exp(-1.5 * dt);
     const beat = this.phase * Math.PI * 2;
@@ -711,9 +815,9 @@ export class Walking implements Drive {
   pose(dt: number, m: Motion) {
     const { segment } = this.gait;
     const k = segment / BONE;
-    const longest = segment * 2;
+    const [nearest, longest] = [SPAN[0] * k, SPAN[1] * k];
     this.inverse.copy(m.body.quaternion).invert();
-    let stretch = 0;
+    let [stretch, squat] = [0, 0];
     const air = m.air ?? 0;
     const { ride } = this.mount;
     const loft = Math.min(1, Math.max(0, air) / (4 * k));
@@ -735,45 +839,56 @@ export class Walking implements Drive {
       leg.sole.slerp(this.level, 1 - Math.exp(-22 * dt));
       this.normal.set(0, ANKLE * k, 0).applyQuaternion(leg.sole);
       const ankle = m.body.worldToLocal(this.tmp.copy(leg.at).add(this.normal).setY(leg.at.y + this.normal.y + air));
-      const { dir, pole, knee, hung } = this;
+      const { pole, hung } = this;
       if (loft) {
         // Trois poses : prêtes à se poser, étirées vers le bas, ramassées sous le ventre.
         const { hip, rest } = leg;
         const s = Math.sign(hip.x);
         hung.set(rest.x, -ride + ANKLE * k - 1.6 * k, rest.z + leg.hip.z - leg.root);
-        hung.lerp(pole.set(hip.x + s * segment * 0.28, hip.y - segment * 1.88, hip.z * 0.9), pulled);
-        hung.lerp(pole.set(hip.x + s * segment * 0.72, hip.y - segment * 0.62, hip.z * 1.15), tuck);
+        hung.lerp(pole.set(hip.x + s * segment * 1.12, hip.y - segment * 1.32, hip.z * 0.95), pulled);
+        hung.lerp(pole.set(hip.x + s * segment * 0.86, hip.y - segment * 0.55, hip.z * 1.12), tuck);
         hung.z += Math.sin(swing * (1 + 0.4 * Math.sin(i * 2.1))) * segment * 1.3;
         ankle.lerp(hung, loft);
       }
-      dir.subVectors(ankle, leg.hip);
-      const far = dir.length();
-      stretch = Math.max(stretch, far - longest + 1.4 * k);
-      const reach = Math.min(far, longest - 0.05 * k);
-      dir.divideScalar(far);
-      const along = reach / 2;
-      const out = Math.sqrt(Math.max(0, segment ** 2 - along ** 2));
-      // Le genou va dehors quand le pied est dessous, dessus quand le pied est au large : il tourne avec la patte, sans jamais basculer de l'autre côté.
-      const side = Math.sign(leg.hip.x);
-      pole.set(side * (1.2 - dir.y), 0.84 + side * dir.x, 0);
-      pole.addScaledVector(dir, -pole.dot(dir)).normalize();
-      knee.copy(leg.hip).addScaledVector(dir, along).addScaledVector(pole, out);
-      leg.foot.position.copy(leg.hip).addScaledVector(dir, reach);
-      aim(leg.upper, leg.hip, knee);
-      aim(leg.lower, knee, leg.foot.position);
+      // La fourche tourne sur son pivot vers le pied ; tout le reste de la jambe se plie dans ce seul plan.
+      const s = Math.sign(leg.hip.x);
+      const out = Math.max(s * (ankle.x - leg.hip.x), (PIN + 2) * k);
+      const along = THREE.MathUtils.clamp(ankle.z - leg.hip.z, -1.5 * out, 1.5 * out);
+      const flat = Math.hypot(out, along);
+      const yaw = Math.atan2(-s * along, out);
+      leg.held.position.copy(leg.hip);
+      leg.post.position.copy(leg.hip);
+      leg.post.quaternion.setFromAxisAngle(UP, yaw);
+      const [a, b] = [flat - PIN * k, ankle.y - leg.hip.y];
+      const far = Math.hypot(a, b);
+      stretch = Math.max(stretch, far - longest + 0.7 * k);
+      squat = Math.max(squat, nearest + 0.7 * k - far);
+      const reach = THREE.MathUtils.clamp(far, nearest, longest);
+      // Le genou va toujours au-dessus et au large de la ligne qui joint la hanche au pied.
+      const [half, bow] = [reach / 2 / far, Math.sqrt(segment ** 2 - (reach / 2) ** 2) / far];
+      const [ka, kb] = [a * half - b * bow, b * half + a * bow];
+      const place = (o: THREE.Object3D, x: number, y: number) => o.position.set(leg.hip.x + ((PIN * k + x) * s * out) / flat, leg.hip.y + y, leg.hip.z + ((PIN * k + x) * along) / flat);
+      const [fa, fb] = [(a * reach) / far, (b * reach) / far];
+      place(leg.upper, 0, 0);
+      place(leg.lower, ka, kb);
+      place(leg.foot, fa, fb);
+      leg.upper.quaternion.setFromEuler(this.euler.set(0, yaw, Math.atan2(s * ka, -kb), 'YXZ'));
+      leg.lower.quaternion.setFromEuler(this.euler.set(0, yaw, Math.atan2(s * (fa - ka), kb - fb), 'YXZ'));
       leg.foot.quaternion.multiplyQuaternions(this.inverse, leg.sole);
     });
-    this.sag = THREE.MathUtils.clamp(this.sag + (stretch > 0 && !loft ? stretch * 9 : -0.7 * k) * dt, 0, 6 * k);
+    // Une patte trop tendue fait baisser la caisse ; trop pliée, elle la soulève.
+    const lean = loft ? 0 : stretch > 0 ? stretch : -Math.max(0, squat);
+    this.sag = lean ? THREE.MathUtils.clamp(this.sag + lean * 9 * dt, -4 * k, 6 * k) : this.sag - Math.sign(this.sag) * Math.min(Math.abs(this.sag), 0.7 * k * dt);
     this.struts.update(m.stretch);
   }
 }
 
 /** Train d'un géant de 75 mètres. */
 export function createDrive(id: DriveId, seed: number): Drive {
-  const mount: Mount = { ride: BODY_HEIGHT, k: 1, arm: [8, -8.4], piston: [11.6, -3.4] };
+  const mount: Mount = { ride: BODY_HEIGHT, k: 1, arm: [8, -8.4], piston: [id === 'chenilles' ? 10 : 11.6, -3.4] };
   if (id === 'pattes') {
-    const legs: LegSpec[] = [[1, 17, 0], [-1, 0, 0.06], [1, -18, 0.34], [-1, 17, 0.5], [1, -1, 0.56], [-1, -18, 0.84]].map(([side, z, offset]) => ({ side, z, offset }));
-    return new Walking(seed, legs, mount, { segment: BONE, hip: [12, -5.6], spread: 21, cycle: 4.6, speed: DRIVES.pattes.speed });
+    const legs: LegSpec[] = [[1, 17, 0], [-1, 0, 0.29], [1, -18, 0.5], [-1, 17, 0.54], [1, -1, 0.75], [-1, -18, 0.04]].map(([side, z, offset]) => ({ side, z, offset }));
+    return new Walking(seed, legs, mount, { segment: BONE, hip: [18.9, -5.6], stub: 7, spread: 31.5, cycle: 4.6, speed: DRIVES.pattes.speed });
   }
   if (id === 'chenilles') {
     const specs = [[15.6, 16, 17, 7.4, 5.6], [-15.6, 16, 15.5, 8.2, 5.2], [15.2, -15, 25, 10, 7], [-15.2, -15, 26, 9.4, 7]];

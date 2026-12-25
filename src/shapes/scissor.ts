@@ -17,7 +17,7 @@ export function scissorSpec({ w, h, l, u, gait }: Plan) {
   const pivot = deck + 0.62 * u;
   const foot = 0.1 * u;
   /** De la dernière ligne d'axes au ventre de la caisse : berceau et ressorts. */
-  const cradle = 0.92 * u;
+  const cradle = (gait ? 1.95 : 1.45) * u;
   return { deck, arm, rest, low: tall(FLAT) - rest, high: tall(WIDE) - rest, pivot, foot, cradle, lift: pivot + foot + rest + cradle + h / 2 };
 }
 export type ScissorSpec = ReturnType<typeof scissorSpec>;

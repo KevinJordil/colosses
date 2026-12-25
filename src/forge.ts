@@ -8,7 +8,10 @@ import { Batch, DARK, IRON, metal, placed, RUSTY, SCRAP, type V3 } from './parts
 import { PIECES, type PieceId } from './pieces';
 import { pick, seeded, wobble, type Rng } from './random';
 import { anchor, BRICK, BURNT, CASTING, fangs, hatch, ladder, links, MINIUM, shack, STEEL, ZINC } from './relics';
+import { SIGNS } from './signs';
 import type { Berth, Skin } from './skin';
+import { Struts, aim } from './struts';
+import { ACROSS, belt, lever, pulley, scan, settle, survey, swivel, trim, type Arc } from './works';
 
 const OXIDE = MINIUM;
 const ARMOUR = CASTING;
@@ -31,6 +34,8 @@ export interface Beat {
   /** Allure, de 0 à 1,6. */
   pace: number;
   grinding: boolean;
+  /** Tours que donne la route, négatifs en marche arrière. */
+  road?: number;
   /** Des étincelles, à ce point du monde. */
   spark: (at: THREE.Vector3, big: boolean) => void;
 }
@@ -53,8 +58,20 @@ export interface Weld {
   nozzles: THREE.Object3D[];
   /** Gestes propres à la pièce : une cloche qui balance, un marteau qui frappe. */
   moves: ((b: Beat) => void)[];
+  /** Ce que ses plateaux balaient : ils s'arrêtent avant de cogner un voisin. */
+  arcs: Arc[];
   age: number;
 }
+
+/** Fait tourner les plateaux d'une pièce : `want` sert aux tourelles, `sway` à ce qui balaie l'horizon. */
+export function turnTables(f: Weld, dt: number, sway: (k: number) => number, want: (g: THREE.Object3D, k: number) => number) {
+  f.turntables.forEach((t, k) => scan(t, sway(k), Math.min(1, dt * 3)));
+  f.guns.forEach((g, k) => swivel(g, want(g, k), Math.min(1, dt * 9)));
+}
+/** Une pièce de plus sur la machine : chaque plateau relit ce qui l'entoure. */
+export const heed = (f: Weld) => f.arcs.forEach(trim);
+
+const road = ({ road, pace }: Beat) => road ?? pace;
 
 /** Établi d'une pièce : tout s'y dessine en mètres pour une machine de taille 1. */
 class Bench {
@@ -63,8 +80,23 @@ class Bench {
   readonly spinners: Weld['spinners'] = [];
   readonly nozzles: THREE.Object3D[] = [];
   readonly moves: Weld['moves'] = [];
+  /** Ce que balaie chaque plateau : distance à l'axe, hauteur du dessous. */
+  readonly sweeps: { table: THREE.Object3D; probes: [number, number][]; posts?: [number, number, number][] }[] = [];
 
   constructor(readonly root: THREE.Object3D, readonly rng: Rng, readonly team: string, readonly base: DriveId, private seed: number) {}
+
+  /** L'avant de la machine est du côté +X sur le flanc gauche, -X sur le droit. */
+  get fore() {
+    return this.root.rotation.y < 0 ? 1 : -1;
+  }
+
+  /** Vérins et barres de la pièce ; à mettre à jour après ce qui les pousse. */
+  struts() {
+    const group = new THREE.Group();
+    group.userData.loose = true;
+    this.root.add(group);
+    return new Struts(group, this.rng);
+  }
 
   draw(paint: (b: Batch) => void, parent = this.root) {
     const b = new Batch(this.rng);
@@ -84,12 +116,13 @@ class Bench {
   }
 
   /** Un plateau qui balaie l'horizon. */
-  turn(p: V3 = [0, 0, 0]) {
+  turn(p: V3 = [0, 0, 0], probes: [number, number][] = []) {
     const g = new THREE.Group();
     g.position.set(...p);
     g.userData.loose = true;
     this.root.add(g);
     this.turntables.push(g);
+    if (probes.length) this.sweeps.push({ table: g, probes });
     return g;
   }
 
@@ -102,7 +135,8 @@ class Bench {
   }
 
   /** Affût repris des grands modules, réduit. */
-  turret(p: V3, scale: number, yaw = 0, what: 'mitrailleuse' | 'canon' = 'mitrailleuse') {
+  /** `posts` : ce que son tube doit contourner dans la pièce elle-même, en [x, z, rayon]. */
+  turret(p: V3, scale: number, yaw = 0, what: 'mitrailleuse' | 'canon' = 'mitrailleuse', posts: [number, number, number][] = []) {
     const built = createModule(what, this.seed + this.guns.length);
     built.group.scale.setScalar(scale);
     built.group.position.set(...p);
@@ -110,7 +144,21 @@ class Bench {
     built.turntable.userData.loose = true;
     this.root.add(built.group);
     this.guns.push(built.turntable);
+    // Le tube, vu de l'axe : il ne doit rien faucher en visant.
+    const [low, long] = what === 'canon' ? [1.1, 10.4] : [1.25, 7.3];
+    this.sweeps.push({ table: built.turntable, probes: [0.4, 0.55, 0.7, 0.85, 1].map((t) => [t * long * scale, low * scale]), posts: posts.map(([x, z, r]) => [x - p[0], z - p[2], r]) });
     if (built.spinner) this.spinners.push({ object: built.spinner, axis: 'z', idle: 1.2, busy: 0, pace: 'idle' });
+  }
+
+  /** Une porte mal fermée sur ses gonds : `hang` donne son angle moyen et son plus grand battement, que la route donne. */
+  flap(p: V3, [middle, swing]: [number, number], phase: number, paint: (b: Batch) => void) {
+    let [clock, shake] = [phase, 0.2];
+    const door = this.move(p, paint, (o, { dt, pace }) => {
+      shake += (0.15 + 0.85 * Math.min(1, pace) - shake) * Math.min(1, dt * 2);
+      clock += dt * 2.6;
+      o.rotation.y = middle + Math.sin(clock) * swing * shake;
+    });
+    door.rotation.y = middle;
   }
 
   /** Un morceau qui a son propre geste. */
@@ -126,10 +174,12 @@ class Bench {
 }
 
 /** Pièce posée sur la caisse : son encombrement (largeur, profondeur ou hauteur) et son dessin. */
-interface Shape {
+export interface Shape {
   foot: [number, number];
-  /** Hauteur, pour les haubans. */
-  tall?: number;
+  /** Où les haubans prennent : une vraie ferraille, jamais ce qui tourne. */
+  guy?: number;
+  /** Sur un flanc, de combien les équerres peuvent avancer sans gêner ce qui bouge. */
+  prop?: number;
   draw: (k: Bench) => void;
 }
 
@@ -150,6 +200,57 @@ const wheelOf = (b: Batch, n: number, r: number, draw: (i: number, a: number) =>
   }
 };
 
+/**
+ * Une petite grue : un mât fixe et haubané, une couronne dentée dessus, et la flèche qui tourne autour en mordant la couronne avec son pignon.
+ * Rend ce qui pend au bout, à dessiner autour de l'origine ; la charge se balance quand la flèche démarre ou s'arrête.
+ */
+function derrick(k: Bench, high: number, reach: number, rise: number, drop: number, low: number, wide: number, load: (b: Batch) => void) {
+  const [ring, pinion] = [0.3, 0.3 * (6 / 15)];
+  k.draw((b) => {
+    b.cyl(0.42, 0.52, 0.2, IRON, [0, 0.12, 0], 'y', 18);
+    truss(b, [0, 0.2, 0], [0, high - 0.1, 0], 0.32, YELLOW, 5);
+    b.cyl(0.24, 0.24, 0.1, CASTING, [0, high - 0.08, 0], 'y', 16);
+    b.at(placed([0, high + 0.02, 0], [0, 0, Math.PI / 2]), () => gear(b, ring, 0.09, 15, BRASS));
+  });
+  const beam = high + 0.36;
+  const probes: [number, number][] = [[reach - wide, low], [reach, low], [reach + wide, low], [reach * 0.4, beam + rise * 0.4 - 0.2], [reach * 0.7, beam + rise * 0.7 - 0.2], [-0.45, high], [-0.72, high]];
+  const t = k.turn([0, high, 0], probes);
+  k.draw((b) => {
+    b.cyl(0.28, 0.28, 0.1, CASTING, [0, 0.14, 0], 'y', 18);
+    b.box(0.5, 0.14, 1, IRON, [0, 0.26, -0.2]);
+    truss(b, [0, 0.42, 0], [0, 0.36 + rise, reach], 0.24, YELLOW, 7);
+    // Un poinçon, et ses tirants : la flèche est tenue par le haut.
+    for (const s of [-1, 1]) b.beam([s * 0.2, 0.3, -0.1], [0, 0.95, -0.12], 0.07, RUSTY);
+    b.beam([0, 0.95, -0.12], [0, 0.44 + rise, reach * 0.92], 0.025, IRON, true);
+    for (const s of [-1, 1]) b.beam([0, 0.95, -0.12], [s * 0.18, 0.4, -0.66], 0.025, IRON, true);
+    // Le contrepoids, et le moteur qui descend jusqu'au pignon.
+    b.box(0.52, 0.4, 0.3, DARK, [0, 0.46, -0.56]);
+    b.cyl(0.13, 0.13, 0.3, MINIUM, [ring + pinion, 0.36, 0], 'y', 14);
+    b.cyl(0.04, 0.04, 0.3, CHROME, [ring + pinion, 0.12, 0], 'y', 8);
+    b.box(0.3, 0.08, 0.2, IRON, [ring * 0.8, 0.26, 0]);
+    // Le câble : du treuil à la poulie de tête, puis la charge.
+    b.cyl(0.13, 0.13, 0.3, RUBBER, [0, 0.76, -0.56], 'x', 12);
+    for (const s of [-1, 1]) b.box(0.05, 0.26, 0.2, YELLOW, [s * 0.19, 0.72, -0.56]);
+    b.beam([0, 0.88, -0.56], [0, 0.5 + rise, reach], 0.02, RUBBER, true);
+    for (const s of [-1, 1]) b.box(0.05, 0.3, 0.26, IRON, [s * 0.1, 0.36 + rise, reach + 0.12]);
+    b.cyl(0.14, 0.14, 0.1, BRASS, [0, 0.36 + rise, reach + 0.14], 'x', 16);
+  }, t);
+  k.move([ring + pinion, 0.02, 0], (b) => b.at(placed([0, 0, 0], [0, 0, Math.PI / 2]), () => gear(b, pinion, 0.1, 6, STEEL)), (o) => (o.rotation.y = (t.rotation.y * ring) / pinion), t);
+  let [tilt, rate, yaw, spun] = [0, 0, t.rotation.y, 0];
+  k.move([0, 0.36 + rise, reach + 0.26], load, (o, { dt }) => {
+    if (dt <= 0) return;
+    // La charge est un pendule : elle reste en arrière quand la flèche part.
+    const w = THREE.MathUtils.clamp((t.rotation.y - yaw) / dt, -2, 2);
+    yaw = t.rotation.y;
+    const push = THREE.MathUtils.clamp((w - spun) / dt, -6, 6);
+    spun = w;
+    const h = Math.min(dt, 0.05);
+    rate += (-tilt * 7 - rate * 1.1 - ((push * reach) / drop) * 0.4) * h;
+    tilt = THREE.MathUtils.clamp(tilt + rate * h, -0.3, 0.3);
+    o.rotation.z = tilt;
+  }, t);
+}
+
 const SHAPES: Partial<Record<PieceId, Shape>> = {
   mitrailleuse: { foot: [0.8, 0.8], draw: (k) => k.turret([0, 0, 0], 0.2) },
 
@@ -161,12 +262,15 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         // Un parapet de tôles et de sacs, monté à la va-vite.
         for (let i = 0; i < 9; i++) {
           const a = (i / 9) * 6.283;
-          b.box(0.62, 0.34 + k.rng() * 0.3, 0.09, k.steel(), [Math.cos(a) * 0.95, 0.38, Math.sin(a) * 0.68], [wobble(k.rng) * 0.2, 1.57 - a, wobble(k.rng) * 0.2]);
+          b.box(0.62, 0.34 + k.rng() * 0.3, 0.09, k.steel(), [Math.cos(a) * 0.95, 0.34, Math.sin(a) * 0.68], [wobble(k.rng) * 0.2, 1.57 - a, wobble(k.rng) * 0.2]);
         }
-        b.cyl(0.3, 0.34, 0.5, OXIDE, [0.42, 0.36, -0.1], 'y', 14);
+        // Deux fûts de hauteurs différentes : aucun tube ne passe à la hauteur de l'autre.
+        b.cyl(0.36, 0.4, 0.34, RUSTY, [-0.42, 0.34, 0.12], 'y', 14);
+        b.cyl(0.3, 0.34, 0.9, OXIDE, [0.42, 0.6, -0.1], 'y', 14);
+        for (const y of [0.4, 0.8]) b.cyl(0.35, 0.35, 0.06, IRON, [0.42, y, -0.1], 'y', 14);
       });
-      k.turret([-0.42, 0.18, 0.12], 0.19);
-      k.turret([0.42, 0.6, -0.1], 0.19);
+      k.turret([-0.42, 0.5, 0.12], 0.19, 0, 'mitrailleuse', [[0.42, -0.1, 0.5]]);
+      k.turret([0.42, 1.04, -0.1], 0.19);
     },
   },
 
@@ -177,9 +281,10 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         // Un affût de marine posé sur des traverses, et ses obus en tas.
         for (const z of [-0.6, 0, 0.6]) b.box(1.7, 0.14, 0.26, RUSTY, [0, 0.08, z], [0, wobble(k.rng) * 0.1, 0]);
         b.cyl(0.62, 0.7, 0.22, MINIUM, [0, 0.24, 0], 'y', 20);
-        for (let i = 0; i < 3; i++) {
-          b.cyl(0.11, 0.11, 0.42, BRASS, [-0.72, 0.36, -0.42 + i * 0.27], 'y', 12);
-          b.cyl(0.01, 0.11, 0.2, CASTING, [-0.72, 0.67, -0.42 + i * 0.27], 'y', 12);
+        // Couchés : le tube passe au-dessus.
+        for (const x of [-0.92, -0.68, 0.82]) {
+          b.cyl(0.11, 0.11, 0.5, BRASS, [x, 0.26, -0.1], 'z', 12);
+          b.cyl(0.01, 0.11, 0.22, CASTING, [x, 0.26, 0.26], [Math.PI / 2, 0, 0], 12);
         }
       });
       k.turret([0, 0.26, 0], 0.21, 0, 'canon');
@@ -205,14 +310,24 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   scie: {
     foot: [1.5, 1.4],
+    prop: 0.2,
     draw(k) {
       k.draw((b) => {
-        b.box(1, 0.5, 0.3, YELLOW, [-0.2, -0.3, 0.15]);
-        b.beam([-0.2, -0.2, 0.3], [0.2, 0.3, 0.78], 0.18, MINIUM);
-        b.cyl(0.13, 0.13, 0.5, CHROME, [0.2, 0.3, 0.72], 'z', 12);
-        b.box(0.5, 0.6, 0.06, RUSTY, [0.2, 0.86, 0.72], [0, 0, 0.1]);
+        // Le moteur en bas, la courroie, et l'arbre de la lame au bout de son bras.
+        b.box(0.8, 0.5, 0.3, YELLOW, [-0.3, -0.3, 0.15]);
+        b.cyl(0.18, 0.18, 0.24, DARK, [-0.42, -0.3, 0.38], 'z', 14);
+        for (const s of [-1, 1]) b.beam([0.2 + s * 0.3, -0.1, 0.05], [0.2, 0.3, 0.36], 0.14, MINIUM);
+        b.box(0.34, 0.34, 0.24, CASTING, [0.2, 0.3, 0.36]);
+        b.cyl(0.07, 0.07, 0.5, CHROME, [0.2, 0.3, 0.7], 'z', 12);
+        // Le carter couvre le haut de la lame, sans la toucher.
+        b.beam([0.2, 0.44, 0.36], [0.2, 1.16, 0.62], 0.12, IRON);
+        b.box(1, 0.06, 0.34, RUSTY, [0.2, 1.2, 0.86], [0, 0, 0.06]);
+        b.box(1, 0.3, 0.05, RUSTY, [0.2, 1.04, 0.7], [0, 0, 0.06]);
+        belt(b, [-0.42, -0.3], 0.1, [0.2, 0.3], 0.15, 0.09, 0.58);
       });
-      k.spin([0.2, 0.3, 0.92], 'z', 9, (b) => {
+      k.spin([-0.42, -0.3, 0.58], 'z', 13.5, (b) => pulley(b, 0.1, 0.1, STEEL));
+      k.spin([0.2, 0.3, 0.88], 'z', 9, (b) => {
+        pulley(b, 0.15, 0.1, STEEL, -0.3);
         b.cyl(0.62, 0.62, 0.05, STEEL, [0, 0, 0], 'z', 26);
         b.cyl(0.16, 0.16, 0.14, DARK, [0, 0, 0], 'z', 12);
         for (let i = 0; i < 16; i++) b.at(placed([0, 0, 0], [0, 0, i * 0.3927]), () => b.box(0.08, 0.2, 0.07, TOOTH, [0, 0.66, 0], [0, 0, 0.5]));
@@ -224,12 +339,12 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
     foot: [1.1, 1],
     draw(k) {
       k.draw((b) => {
-        b.cyl(0.62, 0.4, 0.3, ARMOUR, [0, -0.16, 0.55], 'y', 9);
+        b.cyl(0.62, 0.4, 0.36, ARMOUR, [0, -0.13, 0.55], 'y', 9);
         b.box(0.9, 0.9, 0.12, k.steel(), [0, 0.1, 0.04]);
         for (const s of [-1, 1]) b.beam([s * 0.36, -0.5, 0], [s * 0.3, -0.2, 0.9], 0.1, IRON);
-        for (let i = 0; i < 6; i++) b.box(0.44, 0.36, 0.07, i % 2 ? ARMOUR : metal(k.team, 0.5), [Math.cos(i * 0.6 + 0.07) * 0.62, 0.12, 0.55 + Math.sin(i * 0.6 + 0.07) * 0.56], [0, 1.5 - i * 0.6, 0]);
+        for (let i = 0; i < 6; i++) b.box(0.44, 0.36, 0.07, i % 2 ? ARMOUR : metal(k.team, 0.5), [Math.cos(i * 0.6 + 0.07) * 0.62, 0.08, 0.55 + Math.sin(i * 0.6 + 0.07) * 0.56], [0, 1.5 - i * 0.6, 0]);
       });
-      k.turret([0, 0, 0.55], 0.19);
+      k.turret([0, 0.05, 0.55], 0.19);
     },
   },
 
@@ -270,8 +385,8 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
     draw(k) {
       k.draw((b) => {
         // Un toit de wagon bombé, encore avec ses fenêtres.
-        b.add(new THREE.CylinderGeometry(1.25, 1.25, 2.7, 22, 1, true, -0.92, 1.84).rotateX(Math.PI / 2).rotateZ(0), OXIDE, [0, -0.08, 0]);
-        b.add(new THREE.CylinderGeometry(1.2, 1.2, 2.66, 22, 1, true, -0.92, 1.84).scale(-1, 1, 1).rotateX(Math.PI / 2), DARK, [0, -0.08, 0]);
+        b.add(new THREE.CylinderGeometry(1.25, 1.25, 2.7, 22, 1, true, -0.92, 1.84).rotateX(-Math.PI / 2), OXIDE, [0, -0.08, 0]);
+        b.add(new THREE.CylinderGeometry(1.2, 1.2, 2.66, 22, 1, true, -0.92, 1.84).scale(-1, 1, 1).rotateX(-Math.PI / 2), DARK, [0, -0.08, 0]);
         for (const z of [-1.2, -0.4, 0.4, 1.2]) b.add(new THREE.TorusGeometry(1.27, 0.045, 6, 22, 1.84), IRON, [0, -0.08, z], [0, 0, Math.PI / 2 - 0.92]);
         for (const s of [-1, 1]) {
           b.box(0.07, 0.62, 2.6, metal('#3f5148', 0.75), [s * 0.99, 0.4, 0], [0, 0, s * 0.04]);
@@ -301,21 +416,13 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   boule: {
     foot: [1.1, 1.1],
-    tall: 2.4,
+    guy: 1.35,
     draw(k) {
-      const t = k.turn();
-      k.draw((b) => {
-        b.cyl(0.42, 0.52, 0.26, IRON, [0, 0.12, 0], 'y', 18);
-        truss(b, [0, 0.2, 0], [0, 2.1, 0.2], 0.32, YELLOW, 6);
-        truss(b, [0, 2.05, 0.1], [0, 2.6, 1.9], 0.26, YELLOW, 7);
-        b.box(0.5, 0.4, 0.5, DARK, [0, 0.5, -0.36]);
-        b.beam([0, 2.1, 0.1], [0, 0.6, -0.4], 0.03, RUBBER, true);
-        b.at(placed([0, 2.55, 1.85]), () => {
-          for (let i = 0; i < 7; i++) b.add(new THREE.TorusGeometry(0.07, 0.024, 6, 10), IRON, [0, -0.1 - i * 0.12, 0], [0, i * 1.57, 0]);
-          b.add(new THREE.SphereGeometry(0.4, 22, 16), metal('#2d2e30', 0.3), [0, -1.3, 0]);
-          b.cyl(0.12, 0.18, 0.16, RUSTY, [0, -0.9, 0], 'y', 10);
-        });
-      }, t);
+      derrick(k, 1.6, 1.6, 0.62, 1.2, 0.95, 0.4, (b) => {
+        for (let i = 0; i < 7; i++) b.add(new THREE.TorusGeometry(0.07, 0.024, 6, 10), IRON, [0, -0.1 - i * 0.12, 0], [0, i * 1.57, 0]);
+        b.add(new THREE.SphereGeometry(0.4, 22, 16), metal('#2d2e30', 0.3), [0, -1.24, 0]);
+        b.cyl(0.12, 0.18, 0.16, RUSTY, [0, -0.86, 0], 'y', 10);
+      });
     },
   },
 
@@ -360,27 +467,75 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         b.box(0.44, 0.24, 0.72, CHROME, [0, 0.8, 0]);
         b.box(0.5, 0.34, 0.44, metal(k.team, 0.4), [0, 1.06, 0.12], [-0.3, 0, 0]);
         b.box(0.42, 0.22, 0.05, DARK, [0, 1.09, 0.36], [-0.3, 0, 0]);
+        // Le vilebrequin entraîne le compresseur par une courroie.
+        b.cyl(0.05, 0.05, 0.2, STEEL, [0, 0.3, 0.68], 'z', 8);
+        b.cyl(0.05, 0.05, 0.42, STEEL, [0, 0.78, 0.55], 'z', 8);
+        belt(b, [0, 0.3], 0.19, [0, 0.78], 0.12, 0.1, 0.7);
       });
-      k.spin([0, 0.46, 0.68], 'z', 7, (b) => b.at(placed([0, 0, 0], [0, 1.57, 0]), () => gear(b, 0.3, 0.1, 10, BRASS)));
+      k.spin([0, 0.3, 0.7], 'z', 7, (b) => pulley(b, 0.19, 0.12, BRASS));
+      k.spin([0, 0.78, 0.7], 'z', (7 * 0.19) / 0.12, (b) => pulley(b, 0.12, 0.12, STEEL));
     },
   },
 
   chaudiere: {
     foot: [2.3, 1],
+    prop: 0.2,
     draw(k) {
+      // Les roues, leurs bielles et le cylindre d'une vraie locomotive.
+      const [y, z, r, crank, rod] = [-0.36, 1.02, 0.25, 0.14, 0.42];
+      const axles = [-0.78, 0.06];
       k.draw((b) => {
         tank(b, 0.52, 2.1, [0, 0.1, 0.42], 'x', metal('#26282a', 0.5));
         for (const x of [-0.8, -0.3, 0.2, 0.7]) b.cyl(0.55, 0.55, 0.07, BRASS, [x, 0.1, 0.42], 'x', 24);
         b.cyl(0.3, 0.2, 0.7, IRON, [0.72, 0.86, 0.42], 'y', 16);
         b.add(new THREE.SphereGeometry(0.2, 14, 8), BRASS, [-0.1, 0.62, 0.42]);
         b.shine(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 18), '#ff6a1a', 3, [-1.24, 0.1, 0.42], [0, 0, Math.PI / 2]);
-        b.beam([-0.9, -0.42, 0.98], [0.8, -0.34, 0.98], 0.08, CHROME, true);
         for (const s of [-1, 1]) b.beam([s * 0.7, -0.6, 0], [s * 0.7, -0.2, 0.5], 0.13, IRON);
+        // Le longeron porte les deux essieux et le cylindre.
+        b.box(1.95, 0.14, 0.12, MINIUM, [0, y, 0.84]);
+        for (const x of axles) b.cyl(0.06, 0.06, 0.3, STEEL, [x, y, 0.98], 'z', 12);
+        b.box(0.34, 0.24, 0.3, CASTING, [0.87, y, 1]);
+        b.cyl(0.14, 0.14, 0.42, CASTING, [0.87, y, z + 0.17], 'x', 16);
+        for (const x of [0.66, 1.08]) b.cyl(0.165, 0.165, 0.05, BRASS, [x, y, z + 0.17], 'x', 16);
+        // La glissière de la crosse.
+        for (const s of [-1, 1]) b.box(0.46, 0.035, 0.09, STEEL, [0.45, y + s * 0.095, z + 0.17]);
+        b.tube([[0.9, y + 0.1, z + 0.14], [0.9, 0.1, 1.04], [0.72, 0.46, 0.8]], [0.045], COPPER, 9, 7);
       });
-      for (const x of [-0.6, 0.5]) k.spin([x, -0.34, 0.92], 'z', 2.4, (b) => {
-        b.add(new THREE.TorusGeometry(0.34, 0.05, 7, 24), RUSTY);
-        for (let i = 0; i < 4; i++) b.box(0.05, 0.66, 0.05, IRON, [0, 0, 0], [0, 0, i * 0.785]);
-      }, 'roll');
+      let turn = 0;
+      const wheels = axles.map((x) => k.move([x, y, z], (b) => {
+        b.add(new THREE.TorusGeometry(r, 0.045, 7, 24), RUSTY);
+        for (let i = 0; i < 4; i++) b.box(0.045, r * 1.95, 0.05, IRON, [0, 0, 0], [0, 0, i * 0.785]);
+        b.cyl(0.08, 0.08, 0.1, BRASS, [0, 0, 0], 'z', 12);
+        b.cyl(0.035, 0.035, 0.24, CHROME, [crank, 0, 0.12], 'z', 10);
+      }, () => {}));
+      const joined = k.draw((b) => {
+        const long = axles[1] - axles[0];
+        b.box(long, 0.065, 0.035, STEEL, [-long / 2, 0, 0]);
+        for (const x of [0, -long]) b.cyl(0.07, 0.07, 0.05, BRASS, [x, 0, 0], 'z', 12);
+      });
+      const main = k.draw((b) => {
+        b.box(0.06, rod, 0.035, STEEL, [0, -rod / 2, 0]);
+        for (const s of [0, -rod]) b.cyl(0.062, 0.062, 0.05, BRASS, [0, s, 0], 'z', 12);
+      });
+      const piston = k.draw((b) => {
+        b.box(0.12, 0.14, 0.11, CASTING, [0, 0, 0]);
+        b.cyl(0.035, 0.035, 0.36, CHROME, [0.24, 0, 0], 'x', 10);
+      });
+      for (const o of [joined, main, piston]) o.userData.loose = true;
+      const [pin, cross] = [new THREE.Vector3(), new THREE.Vector3()];
+      const pose = () => {
+        for (const w of wheels) w.rotation.z = turn;
+        pin.set(axles[1] + Math.cos(turn) * crank, y + Math.sin(turn) * crank, z + 0.17);
+        cross.set(pin.x + Math.sqrt(rod * rod - (pin.y - y) ** 2), y, pin.z);
+        joined.position.set(pin.x, pin.y, z + 0.11);
+        aim(main, pin, cross);
+        piston.position.copy(cross);
+      };
+      pose();
+      k.moves.push((beat) => {
+        turn -= k.fore * 2.8 * road(beat) * beat.dt;
+        pose();
+      });
     },
   },
 
@@ -405,21 +560,21 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
     draw(k) {
       const [r, y, z] = [0.46, 0.05, 0.62];
       k.draw((b) => {
-        b.cyl(r, r * 0.9, 1.8, PALE, [0.1, y, z], [0, 0, k.root.rotation.y < 0 ? Math.PI / 2 : -Math.PI / 2], 22);
+        b.cyl(r, r * 0.9, 1.8, PALE, [0, y, z], [0, 0, k.root.rotation.y < 0 ? Math.PI / 2 : -Math.PI / 2], 22);
         for (const x of [-0.6, 0, 0.6]) b.cyl(r * 1.05, r * 1.05, 0.08, IRON, [x, y, z], 'x', 22);
         for (const s of [-1, 1]) b.beam([s * 0.5, 0.4, 0], [s * 0.4, y + 0.2, z], 0.14, IRON);
         for (let i = 0; i < 4; i++) b.tube([[-0.5 + i * 0.3, y + r, z], [-0.5 + i * 0.32, y + r * 1.3, z - 0.3], [-0.5 + i * 0.3, y, z - r]], [0.035], BRASS, 8, 5);
         b.decal('warning', 0.5, 0.5, [0.1, y, z + r + 0.02]);
       });
-      // L'avant de la machine est du côté +X sur le flanc gauche, -X sur le droit.
-      const fore = k.root.rotation.y < 0 ? 1 : -1;
+      const { fore } = k;
       k.draw((b) => {
         b.add(new THREE.TorusGeometry(r * 1.02, 0.08, 8, 24), CHROME, [fore, y, z], [0, Math.PI / 2, 0]);
-        b.cyl(r * 0.9, r * 0.9, 0.04, DARK, [fore * 0.97, y, z], 'x', 20);
+        b.cyl(r * 0.9, r * 0.9, 0.04, DARK, [fore * 0.91, y, z], 'x', 20);
         b.cyl(r * 0.92, r * 0.92, 0.3, RUSTY, [-fore * 0.94, y, z], 'x', 18);
         b.shine(new THREE.CylinderGeometry(r * 0.66, r * 0.66, 0.05, 18), '#ff6a1a', 4, [-fore * 1.1, y, z], [0, 0, Math.PI / 2]);
       });
-      k.spin([fore * 1.02, y, z], 'x', 4, (b) => {
+      k.spin([fore * 1.01, y, z], 'x', 4, (b) => {
+        b.cyl(fore > 0 ? 0.01 : 0.09, fore > 0 ? 0.09 : 0.01, 0.16, CHROME, [fore * 0.07, 0, 0], [0, 0, -Math.PI / 2], 12);
         for (let i = 0; i < 9; i++) b.box(0.04, r * 0.8, r * 0.18, TOOTH, [0, Math.cos(i * 0.698) * r * 0.44, Math.sin(i * 0.698) * r * 0.44], [i * 0.698, 0.4, 0]);
       }, 'boost');
       k.nozzle([-fore * 1.16, y, z], (-fore * Math.PI) / 2);
@@ -428,52 +583,81 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   volant: {
     foot: [1.5, 1.5],
+    prop: 0.2,
     draw(k) {
+      const motor: [number, number] = [0.8, -0.78];
       k.draw((b) => {
-        b.box(0.5, 0.5, 0.4, IRON, [0, 0, 0.16]);
-        for (const s of [-1, 1]) b.beam([s * 0.7, -0.6, 0], [0, 0, 0.44], 0.12, OXIDE);
-        b.cyl(0.12, 0.12, 0.6, CHROME, [0, 0, 0.4], 'z', 14);
+        b.box(0.5, 0.5, 0.36, IRON, [0, 0, 0.16]);
+        for (const s of [-1, 1]) b.beam([s * 0.7, -0.6, 0], [0, 0, 0.24], 0.12, OXIDE);
+        b.cyl(0.12, 0.12, 0.5, CHROME, [0, 0, 0.45], 'z', 14);
+        // Un moteur au coin : sa courroie passe devant le volant.
+        b.box(0.42, 0.42, 0.12, IRON, [motor[0] - 0.06, motor[1] + 0.06, 0.04]);
+        b.cyl(0.14, 0.14, 0.5, YELLOW, [...motor, 0.34], 'z', 16);
+        b.cyl(0.045, 0.045, 0.3, CHROME, [...motor, 0.72], 'z', 10);
+        belt(b, [0, 0], 0.17, motor, 0.09, 0.09, 0.8);
       });
-      k.spin([0, 0, 0.52], 'z', 2.6, (b) => {
+      const rate = -2.6 * k.fore;
+      k.spin([0, 0, 0.52], 'z', rate, (b) => {
         b.add(new THREE.TorusGeometry(0.78, 0.13, 10, 36), metal('#33363a', 0.35));
         for (let i = 0; i < 6; i++) b.at(placed([0, 0, 0], [0, 0, i * 1.047]), () => b.box(0.11, 0.74, 0.1, i % 3 ? RUSTY : YELLOW, [0, 0.38, 0]));
         b.cyl(0.2, 0.2, 0.26, BRASS, [0, 0, 0], 'z', 16);
+        pulley(b, 0.17, 0.11, STEEL, 0.28);
       }, 'roll');
+      k.spin([...motor, 0.8], 'z', (rate * 0.17) / 0.09, (b) => pulley(b, 0.09, 0.11, STEEL), 'roll');
     },
   },
 
   treuil: {
     foot: [1.3, 1.1],
-    tall: 2.2,
     draw(k) {
+      // Le tambour enroule un câble qui passe sur la molette et plonge dans le pont. Un moteur le mène par deux engrenages.
+      const [dy, dz, my, mz] = [0.74, -0.42, 0.3, 0.1];
+      const mesh = Math.hypot(dy - my, dz - mz);
+      const [big, small] = [(mesh * 22) / 30, (mesh * 8) / 30];
       k.draw((b) => {
-        // Un petit chevalement de mine : deux jambes, une molette en haut.
+        // Un petit chevalement de mine : deux jambes de chaque côté, une molette en haut.
         for (const s of [-1, 1]) {
-          truss(b, [s * 0.55, 0, 0.4], [s * 0.16, 2, 0], 0.18, YELLOW, 5);
-          b.beam([s * 0.5, 0, -0.7], [s * 0.16, 1.9, 0], 0.12, RUSTY);
+          truss(b, [s * 0.5, 0, 0.46], [s * 0.33, 2, 0.02], 0.15, YELLOW, 5);
+          b.beam([s * 0.5, 0, -0.62], [s * 0.33, 1.95, 0], 0.12, RUSTY);
+          b.box(0.16, 0.2, 0.22, CASTING, [s * 0.33, 2.05, 0]);
+          b.box(0.14, 0.2, 0.24, CASTING, [s * 0.44, dy, dz]);
         }
-        b.box(1, 0.5, 0.5, DARK, [0, 0.25, -0.55]);
-        b.beam([0, 2.3, 0.3], [0, 0.5, -0.5], 0.03, RUBBER, true);
+        b.cyl(0.05, 0.05, 0.84, STEEL, [0, 2.05, 0], 'x', 12);
+        b.cyl(0.05, 0.05, 1.3, STEEL, [0.08, dy, dz], 'x', 12);
+        b.cyl(0.17, 0.17, 0.6, DARK, [0, my, mz], 'x', 16);
+        b.box(0.5, 0.18, 0.3, IRON, [0, 0.09, mz]);
+        b.cyl(0.04, 0.04, 0.5, STEEL, [0.45, my, mz], 'x', 10);
+        b.beam([0, dy, dz - 0.27], [0, 2.05, -0.41], 0.025, RUBBER, true);
+        b.beam([0, 2.05, 0.41], [0, 0.05, 0.41], 0.025, RUBBER, true);
+        b.box(0.3, 0.1, 0.24, CASTING, [0, 0.08, 0.41]);
       });
-      k.spin([0, 2.05, 0], 'x', 1.6, (b) => {
-        b.at(placed([0, 0, 0], [0, 1.571, 0]), () => {
-          b.add(new THREE.TorusGeometry(0.4, 0.06, 7, 24), IRON);
-          for (let i = 0; i < 4; i++) b.box(0.05, 0.78, 0.05, OXIDE, [0, 0, 0], [0, 0, i * 0.785]);
+      const rate = 1.6;
+      k.spin([0, 2.05, 0], 'x', rate, (b) => {
+        b.at(ACROSS, () => {
+          b.add(new THREE.TorusGeometry(0.42, 0.04, 7, 24), IRON, [0, 0, 0.04]);
+          b.add(new THREE.TorusGeometry(0.42, 0.04, 7, 24), IRON, [0, 0, -0.04]);
+          for (let i = 0; i < 4; i++) b.box(0.05, 0.8, 0.05, OXIDE, [0, 0, 0], [0, 0, i * 0.785]);
         });
       }, 'roll');
-      k.spin([0, 0.62, -0.5], 'x', 1.6, (b) => {
-        b.cyl(0.3, 0.3, 0.8, RUBBER, [0, 0, 0], 'x', 16);
-        for (const s of [-1, 1]) b.at(placed([s * 0.44, 0, 0]), () => gear(b, 0.4, 0.08, 14, BRASS));
+      const wind = (rate * 0.41) / 0.27;
+      k.spin([0, dy, dz], 'x', wind, (b) => {
+        b.cyl(0.25, 0.25, 0.56, RUBBER, [0, 0, 0], 'x', 16);
+        for (const s of [-1, 1]) b.cyl(0.34, 0.34, 0.05, BRASS, [s * 0.29, 0, 0], 'x', 20);
+        b.box(0.03, 0.56, 0.08, YELLOW, [-0.325, 0, 0]);
+        b.at(placed([0.64, 0, 0]), () => gear(b, big, 0.08, 22, BRASS));
       }, 'roll');
+      k.spin([0.64, my, mz], 'x', (-wind * big) / small, (b) => gear(b, small, 0.1, 8, STEEL), 'roll');
     },
   },
 
   cheminees: {
     foot: [1.5, 1.2],
-    tall: 2.2,
+    guy: 1.2,
     draw(k) {
       k.draw((b) => {
         b.box(1.4, 0.4, 1, IRON, [0, 0.16, 0]);
+        // Une ceinture tient les six fûts ensemble : c'est elle qu'on haubane.
+        b.box(1.5, 0.09, 0.7, RUSTY, [0, 1.2, 0]);
         for (let i = 0; i < 6; i++) stack(b, 0.12 + k.rng() * 0.1, 1.3 + k.rng() * 1.5, [-0.55 + (i % 3) * 0.55 + wobble(k.rng) * 0.1, 0.25, i < 3 ? -0.26 : 0.26], wobble(k.rng) * 0.22);
         b.shine(new THREE.BoxGeometry(1.1, 0.12, 0.03), '#ff6a1a', 2.4, [0, 0.16, 0.51]);
       });
@@ -500,25 +684,20 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   aimant: {
     foot: [1, 1],
-    tall: 1.9,
+    guy: 1.2,
     draw(k) {
-      const t = k.turn();
-      k.draw((b) => {
-        b.cyl(0.36, 0.44, 0.22, IRON, [0, 0.1, 0], 'y', 16);
-        truss(b, [0, 0.1, 0], [0, 1.7, 0], 0.28, YELLOW, 5);
-        truss(b, [0, 1.65, -0.5], [0, 1.9, 1.7], 0.24, YELLOW, 7);
-        b.box(0.44, 0.34, 0.4, IRON, [0, 1.55, -0.5]);
-        for (const a of [0, 2.1, 4.2]) b.beam([0, 1.85, 1.6], [Math.cos(a) * 0.3, 1.2, 1.6 + Math.sin(a) * 0.3], 0.025, RUBBER, true);
-        b.cyl(0.46, 0.54, 0.24, metal('#8c1f1a', 0.4), [0, 1.1, 1.6], 'y', 22);
-        b.cyl(0.48, 0.48, 0.06, CHROME, [0, 0.95, 1.6], 'y', 22);
-        for (let i = 0; i < 9; i++) b.box(0.16, 0.05, 0.3, k.steel(), [Math.cos(i * 2.4) * 0.3, 0.86 - k.rng() * 0.14, 1.6 + Math.sin(i * 2.4) * 0.3], [k.rng(), k.rng() * 3, k.rng()]);
-      }, t);
+      derrick(k, 1.45, 1.45, 0.4, 0.8, 0.85, 0.5, (b) => {
+        b.cyl(0.05, 0.05, 0.24, IRON, [0, -0.12, 0], 'y', 8);
+        for (const a of [0, 2.1, 4.2]) b.beam([0, -0.2, 0], [Math.cos(a) * 0.3, -0.76, Math.sin(a) * 0.3], 0.025, RUBBER, true);
+        b.cyl(0.46, 0.54, 0.24, metal('#8c1f1a', 0.4), [0, -0.86, 0], 'y', 22);
+        b.cyl(0.48, 0.48, 0.06, CHROME, [0, -1.0, 0], 'y', 22);
+        for (let i = 0; i < 9; i++) b.box(0.16, 0.05, 0.3, k.steel(), [Math.cos(i * 2.4) * 0.3, -1.09 - k.rng() * 0.12, Math.sin(i * 2.4) * 0.3], [k.rng(), k.rng() * 3, k.rng()]);
+      });
     },
   },
 
   marteau: {
     foot: [1.3, 1.3],
-    tall: 2.6,
     draw(k) {
       k.draw((b) => {
         // Un pilon de forge entre deux jambes, et l'enclume qui prend tout.
@@ -528,6 +707,8 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         }
         b.box(1.5, 0.3, 0.7, MINIUM, [0, 2.5, 0]);
         b.cyl(0.3, 0.3, 0.8, BRASS, [0, 2.95, 0], 'y', 16);
+        // Deux glissières guident le bloc.
+        for (const s of [-1, 1]) b.box(0.05, 1.7, 0.2, STEEL, [s * 0.425, 1.45, 0]);
         b.tube([[0.2, 3.2, 0], [0.8, 3.3, 0], [0.95, 2.2, -0.3], [0.8, 0.3, -0.4]], [0.07], COPPER, 14, 8);
         b.box(0.95, 0.42, 0.75, CASTING, [0, 0.22, 0]);
         b.shine(new THREE.BoxGeometry(0.5, 0.1, 0.34), '#ff6a1a', 2.6, [0, 0.48, 0]);
@@ -537,12 +718,13 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
       k.move([0, 1, 0], (b) => {
         b.box(0.72, 0.6, 0.6, CASTING, [0, 0, 0]);
         b.box(0.78, 0.12, 0.66, YELLOW, [0, 0.2, 0]);
-        b.cyl(0.11, 0.11, 1.5, STEEL, [0, 1, 0], 'y', 12);
+        b.cyl(0.11, 0.11, 1.3, STEEL, [0, 0.95, 0], 'y', 12);
       }, (o, { dt, grinding, spark }) => {
         // Il monte lentement, tombe d'un coup. Son tour s'accumule : quand le broyeur démarre, il accélère sans sauter.
         const last = turn;
         const t = (turn = (turn + dt * (grinding ? 1.5 : 0.75)) % 1);
-        o.position.y = 0.84 + (t < 0.8 ? (t / 0.8) ** 0.7 : 1 - ((t - 0.8) / 0.2) ** 2) * 1.02;
+        // La tige ne quitte jamais son cylindre, et n'en crève jamais le fond.
+        o.position.y = 0.84 + (t < 0.8 ? (t / 0.8) ** 0.7 : 1 - ((t - 0.8) / 0.2) ** 2) * 0.86;
         if (t < last) spark(k.root.localToWorld(at.set(0, 0.5, 0.4)), true);
       });
     },
@@ -550,86 +732,148 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   trieurs: {
     foot: [2.3, 1.4],
-    tall: 1.4,
     draw(k) {
+      const [y, r, end] = [0.62, 0.1, 0.95];
       k.draw((b) => {
         // Un tapis roulant bancal, et trois bidons à bras qui jettent ce qui ne sert à rien.
-        for (const z of [-0.34, 0.34]) b.box(2.5, 0.16, 0.08, MINIUM, [0, 0.62, z]);
-        for (const x of [-1.1, 0, 1.1]) for (const z of [-0.34, 0.34]) b.beam([x * 1.05, 0, z * 1.4], [x, 0.6, z], 0.08, x ? RUSTY : YELLOW);
-        b.box(2.4, 0.04, 0.58, RUBBER, [0, 0.66, 0]);
-        b.box(0.7, 0.6, 0.8, CASTING, [1.35, 0.3, 0]);
-        b.box(0.8, 0.1, 0.9, YELLOW, [1.35, 0.62, 0], [0, 0, 0.2]);
-        for (let i = 0; i < 7; i++) b.box(0.2, 0.1, 0.2, k.steel(), [1.35 + wobble(k.rng) * 0.2, 0.72 + k.rng() * 0.12, wobble(k.rng) * 0.24], [k.rng(), k.rng() * 3, 0]);
+        belt(b, [-end, y], r, [end, y], r, 0.56, 0, RUBBER);
+        for (const z of [-0.35, 0.35]) b.box(2.16, 0.16, 0.08, MINIUM, [0, y, z]);
+        for (const [x, z] of [[-1.05, 0.35], [0, 0.35], [1.05, 0.35], [-0.5, -0.35], [0.5, -0.35]]) b.beam([x, 0, z * 1.4], [x * 0.98, y, z], 0.08, z > 0 ? RUSTY : YELLOW);
+        // Au départ, une goulotte ; au bout, une trémie où tout tombe.
+        for (const z of [-0.27, 0.27]) b.box(0.4, 0.42, 0.05, RUSTY, [-0.95, 1.02, z]);
+        b.box(0.05, 0.42, 0.56, RUSTY, [-1.14, 1.02, 0]);
+        b.box(0.46, 0.06, 0.62, YELLOW, [-0.95, 1.24, 0], [0, 0, 0.1]);
+        b.box(0.7, 0.4, 0.8, CASTING, [1.5, 0.2, 0]);
+        for (const z of [-0.38, 0.38]) b.box(0.7, 0.24, 0.06, YELLOW, [1.5, 0.5, z]);
+        for (const x of [1.18, 1.82]) b.box(0.06, 0.24, 0.8, YELLOW, [x, 0.5, 0]);
+        for (let i = 0; i < 7; i++) b.box(0.2, 0.1, 0.2, k.steel(), [1.5 + wobble(k.rng) * 0.18, 0.41 + k.rng() * 0.05, wobble(k.rng) * 0.24], [0.2 * k.rng(), k.rng() * 3, 0]);
       });
-      for (const x of [-1.2, 1.2]) k.spin([x, 0.62, 0], 'z', -5, (b) => {
-        b.cyl(0.11, 0.11, 0.62, STEEL, [0, 0, 0], 'z', 10);
-        b.box(0.2, 0.04, 0.6, DARK, [0, 0, 0]);
+      // Le tapis, les rouleaux et la ferraille vont à la même vitesse.
+      const pass = 9;
+      const way = end * 2 + 0.55;
+      for (const x of [-end, end]) k.spin([x, y, 0], 'z', -way / pass / (r + 0.03), (b) => {
+        b.cyl(r * 0.96, r * 0.96, 0.54, STEEL, [0, 0, 0], 'z', 12);
+        b.cyl(0.04, 0.04, 0.84, CHROME, [0, 0, 0], 'z', 8);
+        for (const s of [-1, 1]) b.box(0.13, 0.04, 0.03, YELLOW, [0, 0, s * 0.42]);
       });
-      // La ferraille défile.
-      for (let i = 0; i < 7; i++) k.move([0, 0.74, 0], (b) => {
-        if (i % 3 === 0) gear(b, 0.15, 0.07, 8, BRASS, [0, 0, 0]);
-        else b.box(0.2 + k.rng() * 0.14, 0.09, 0.2, k.steel(), [0, 0, 0], [0.2, i, 0.2]);
+      for (let i = 0; i < 7; i++) k.move([0, 0.8, 0], (b) => {
+        if (i % 3 === 0) b.at(placed([0, 0, 0], [0, 0, Math.PI / 2]), () => gear(b, 0.14, 0.06, 8, BRASS));
+        else b.box(0.18 + k.rng() * 0.12, 0.08, 0.2, k.steel(), [0, 0, 0], [0, i, 0]);
       }, (o, { time }) => {
-        const t = (time * 0.24 + i / 7) % 1;
-        o.position.x = -1.15 + t * 2.4;
-        // Il naît au bout du tapis et finit dans la trémie : jamais de retour d'un coup.
-        o.scale.setScalar(Math.max(0.01, Math.min(1, t * 14, (1 - t) * 14)));
-        o.position.y = 0.74 + Math.abs(Math.sin(time * 13 + i * 2)) * 0.02;
-        o.rotation.y = i * 1.3;
+        const far = ((time / pass + i / 7) % 1) * way;
+        const fall = Math.max(0, far - end * 2) / 0.55;
+        o.position.set(far - end, 0.8 - fall * fall * 0.4, 0);
+        // Il naît sous la goulotte et finit au fond de la trémie : jamais de retour d'un coup.
+        o.scale.setScalar(Math.max(0.01, Math.min(1, far * 7, (1 - fall) * 3)));
       });
       for (let i = 0; i < 3; i++) {
-        const [x, side] = [-0.75 + i * 0.75, i % 2 ? -1 : 1];
+        const [x, side] = [-0.62 + i * 0.62, i % 2 ? -1 : 1];
         const robot = new THREE.Group();
-        robot.position.set(x, 0, side * 0.66);
+        robot.position.set(x + (i === 1 ? 0 : 0.03 * side), 0, side * 0.72);
         robot.rotation.y = side > 0 ? Math.PI : 0;
         k.root.add(robot);
-        k.move([0, 0, 0], (b) => {
-          b.cyl(0.2, 0.24, 0.5, i === 1 ? metal(k.team, 0.5) : MINIUM, [0, 0.62, 0], 'y', 12);
+        k.draw((b) => {
           b.cyl(0.05, 0.05, 0.4, IRON, [0, 0.2, 0], 'y', 8);
-          b.cyl(0.22, 0.26, 0.06, IRON, [0, 0.03, 0], 'y', 10);
+          b.cyl(0.2, 0.24, 0.06, IRON, [0, 0.03, 0], 'y', 10);
+        }, robot);
+        // Tout le haut pivote sur son pied, bras compris.
+        const torso = k.move([0, 0, 0], (b) => {
+          b.cyl(0.2, 0.22, 0.5, i === 1 ? metal(k.team, 0.5) : MINIUM, [0, 0.62, 0], 'y', 12);
           b.cyl(0.17, 0.2, 0.22, ZINC, [0, 1, 0], 'y', 12);
+          b.cyl(0.05, 0.05, 0.56, STEEL, [0, 0.8, 0], 'x', 8);
           for (const s of [-1, 1]) b.shine(new THREE.SphereGeometry(0.05, 8, 6), '#ffc05a', 3, [s * 0.08, 1.02, 0.17]);
-        }, (o, { time }) => (o.rotation.y = Math.sin(time * 2.4 + i * 2) * 0.8), robot);
-        for (const s of [-1, 1]) k.move([s * 0.24, 0.78, 0], (b) => {
+        }, (o, { time }) => (o.rotation.y = Math.sin(time * 1.2 + i * 2) * 0.5), robot);
+        for (const s of [-1, 1]) k.move([s * 0.26, 0.8, 0], (b) => {
+          b.cyl(0.07, 0.07, 0.07, IRON, [0, 0, 0], 'x', 10);
           b.beam([0, 0, 0], [0, -0.02, 0.42], 0.06, STEEL, true);
-          b.box(0.14, 0.06, 0.14, YELLOW, [0, -0.02, 0.46]);
-        }, (o, { time }) => (o.rotation.x = -0.3 - Math.max(0, Math.sin(time * 4.8 + i * 2 + s)) * 2.1), robot);
+          b.box(0.12, 0.06, 0.14, YELLOW, [0, -0.02, 0.46]);
+        }, (o, { time }) => (o.rotation.x = -0.5 - (0.5 + 0.5 * Math.sin(time * 2.4 + i * 2 + s * 1.2)) * 1.3), torso);
       }
     },
   },
 
   bras: {
     foot: [1.7, 1.2],
+    prop: 0.2,
     draw(k) {
+      // Quatre bras de pelle sur un seul vilebrequin : chacun a sa bielle, et une barre qui plie son coude. En [hauteur, avancée].
+      const [hip, shaft, throwing] = [[0.3, 0.34], [-0.28, 0.36], 0.12];
+      const [ear, elbow, long] = [[-0.1, 0.36], [0.2, 0.95], 0.6];
+      const [post, horn, tie] = [[0.62, 0.3], [0.14, -0.04], 0.95];
+      const [earFar, earAt] = [Math.hypot(ear[0], ear[1]), Math.atan2(ear[1], ear[0])];
+      const [hornFar, hornAt] = [Math.hypot(horn[0], horn[1]), Math.atan2(horn[1], horn[0])];
+      const places = [-0.6, -0.2, 0.2, 0.6];
       k.draw((b) => {
         b.box(1.7, 0.9, 0.2, CASTING, [0, 0, 0.08]);
-        for (let i = 0; i < 4; i++) b.cyl(0.19, 0.19, 0.24, BRASS, [-0.63 + i * 0.42, i % 2 ? 0.2 : -0.16, 0.24], 'z', 12);
+        for (const x of places) {
+          for (const s of [-1, 1]) b.box(0.05, 0.22, 0.28, IRON, [x + s * 0.105, hip[0], 0.29]);
+          b.beam([x + 0.1, 0.38, 0.1], [x + 0.1, post[0], post[1]], 0.055, RUSTY);
+        }
+        b.cyl(0.05, 0.05, 1.56, CHROME, [0, hip[0], hip[1]], 'x', 12);
+        b.cyl(0.035, 0.035, 1.5, CHROME, [0.06, post[0], post[1]], 'x', 10);
+        // Les paliers du vilebrequin, et le moteur en bout d'arbre.
+        for (const x of [-0.8, 0, 0.8]) b.box(0.07, 0.18, 0.28, CASTING, [x, shaft[0], 0.3]);
+        b.cyl(0.17, 0.17, 0.34, YELLOW, [1.02, shaft[0], shaft[1]], 'x', 16);
+        b.box(0.3, 0.3, 0.24, IRON, [0.98, shaft[0], 0.14]);
       });
-      // Quatre bras de pelle qui n'obéissent à personne ; ils s'énervent quand ça broie, sans jamais sauter d'une pose à l'autre.
-      let [swing, fold] = [0, 0];
-      k.moves.push(({ dt, grinding }) => {
-        swing += dt * (grinding ? 2.4 : 1.3);
-        fold += dt * (grinding ? 3 : 1.7);
+      const crank = k.draw((b) => {
+        b.cyl(0.04, 0.04, 0.12, STEEL, [-0.76, 0, 0], 'x', 10);
+        [-0.4, 0, 0.4].forEach((x) => b.cyl(0.04, 0.04, 0.26, STEEL, [x, 0, 0], 'x', 10));
+        b.cyl(0.04, 0.04, 0.2, STEEL, [0.77, 0, 0], 'x', 10);
+        places.forEach((x, i) => b.at(placed([x, 0, 0], [i * 1.9, 0, 0]), () => {
+          for (const s of [-1, 1]) b.box(0.04, throwing + 0.12, 0.09, CASTING, [s * 0.065, throwing / 2, 0]);
+          b.cyl(0.035, 0.035, 0.15, CHROME, [0, throwing, 0], 'x', 10);
+        }));
       });
-      for (let i = 0; i < 4; i++) {
-        const shoulder = new THREE.Group();
-        shoulder.position.set(-0.63 + i * 0.42, i % 2 ? 0.2 : -0.16, 0.36);
-        k.root.add(shoulder);
-        k.moves.push(() => {
-          const t = swing + i * 1.9;
-          shoulder.rotation.set(Math.sin(t) * 0.55 - 0.15, Math.sin(t * 0.7 + i) * 0.5, 0);
+      crank.position.set(0, shaft[0], shaft[1]);
+      const bar = (far: number, w: number, x: number) => k.draw((b) => {
+        b.box(w, far, 0.05, STEEL, [x, far / 2, 0]);
+        for (const y of [0, far]) b.cyl(0.05, 0.05, w * 1.3, BRASS, [x, y, 0], 'x', 10);
+      });
+      const arms = places.map((x, i) => {
+        const arm = k.draw((b) => {
+          b.beam([0, 0, 0], [0, elbow[0], elbow[1]], 0.12, i % 2 ? YELLOW : MINIUM);
+          b.cyl(0.09, 0.09, 0.14, CASTING, [0, 0, 0], 'x', 12);
+          for (const s of [-1, 1]) b.box(0.03, 0.24, 0.12, IRON, [s * 0.05, -0.02, ear[1]]);
         });
-        k.draw((b) => b.beam([0, 0, 0], [0, 0.2, 0.95], 0.13, i % 2 ? YELLOW : MINIUM), shoulder);
-        const elbow = k.move([0, 0.2, 0.95], (b) => {
-          b.cyl(0.11, 0.11, 0.2, STEEL, [0, 0, 0], 'x', 10);
+        arm.position.set(x, hip[0], hip[1]);
+        const fore = k.draw((b) => {
+          b.cyl(0.1, 0.1, 0.16, STEEL, [0, 0, 0], 'x', 12);
+          b.beam([0.1, 0, 0], [0.1, horn[0], horn[1]], 0.05, IRON);
+          b.cyl(0.035, 0.035, 0.2, CHROME, [0.06, 0, 0], 'x', 8);
           b.beam([0, 0, 0], [0, -0.75, 0.35], 0.1, IRON);
-          b.cyl(0.1, 0.14, 0.12, CASTING, [0, -0.78, 0.36], 'y', 10);
-        }, (o) => (o.rotation.x = Math.sin(fold + i * 2.6) * 0.7 - 0.1), shoulder);
-        for (const s of [-1, 1]) k.move([s * 0.08, -0.84, 0.36], (b) => {
-          b.beam([0, 0, 0], [s * 0.16, -0.2, 0], 0.06, YELLOW);
-          b.beam([s * 0.16, -0.2, 0], [s * 0.02, -0.42, 0], 0.05, TOOTH);
-        }, (o, { time }) => (o.rotation.z = s * (0.25 + Math.sin(time * 5 + i) * 0.3)), elbow);
-      }
+          // Un petit godet à dents, d'une pièce avec l'avant-bras.
+          b.box(0.28, 0.2, 0.2, CASTING, [0, -0.8, 0.36], [0.4, 0, 0]);
+          for (const s of [-1, 0, 1]) b.beam([s * 0.1, -0.88, 0.32], [s * 0.1, -1.06, 0.16], 0.05, s ? TOOTH : YELLOW);
+        }, arm);
+        fore.position.set(0, elbow[0], elbow[1]);
+        return { x, arm, fore, rod: bar(long, 0.05, 0), link: bar(tie, 0.04, 0.1) };
+      });
+      for (const o of [crank, ...arms.flatMap((a) => [a.arm, a.rod, a.link])]) o.userData.loose = true;
+      let [turn, haste] = [0, 1.3];
+      const pose = () => {
+        crank.rotation.x = turn;
+        arms.forEach(({ x, arm, fore, rod, link }, i) => {
+          const a = turn + i * 1.9;
+          const [u, v] = [shaft[0] + Math.cos(a) * throwing, shaft[1] + Math.sin(a) * throwing];
+          const t = lever(u - hip[0], v - hip[1], earFar, long, -1) - earAt;
+          arm.rotation.x = t;
+          rod.position.set(x, u, v);
+          rod.rotation.x = Math.atan2(hip[1] + Math.sin(t + earAt) * earFar - v, hip[0] + Math.cos(t + earAt) * earFar - u);
+          const [p, q] = [hip[0] + Math.cos(t) * elbow[0] - Math.sin(t) * elbow[1], hip[1] + Math.sin(t) * elbow[0] + Math.cos(t) * elbow[1]];
+          const g = lever(post[0] - p, post[1] - q, hornFar, tie, 1);
+          fore.rotation.x = g - hornAt - t;
+          link.position.set(x, post[0], post[1]);
+          link.rotation.x = Math.atan2(q + Math.sin(g) * hornFar - post[1], p + Math.cos(g) * hornFar - post[0]);
+        });
+      };
+      pose();
+      // Ils s'énervent quand ça broie, sans jamais sauter d'une pose à l'autre.
+      k.moves.push(({ dt, grinding }) => {
+        haste += ((grinding ? 3 : 1.3) - haste) * Math.min(1, dt * 3);
+        turn += dt * haste;
+        pose();
+      });
     },
   },
 
@@ -661,9 +905,11 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         b.box(2, 0.08, 0.8, RUSTY, [0, 0.58, 0.34], [0.2, 0, 0.03]);
         b.box(1.9, 0.07, 0.5, YELLOW, [0, -0.56, 0.5]);
       });
-      for (let i = 0; i < 3; i++) k.move([-0.76 + i * 0.58, -0.08, 0.58], (b) => {
-        b.box(0.36, 0.7, 0.04, RUSTY, [0.18, 0, 0]);
-      }, (o, { time }) => (o.rotation.y = -0.9 - Math.sin(time * 1.7 + i * 2) * 0.6));
+      // Mal fermées, les portes battent quand la machine roule.
+      for (let i = 0; i < 3; i++) k.flap([-0.76 + i * 0.58, -0.08, 0.63], [-1.5 + i * 0.3, 0.3], i * 2, (b) => {
+        b.box(0.34, 0.7, 0.04, RUSTY, [0.18, 0, 0]);
+        for (const y of [-0.24, 0.24]) b.cyl(0.03, 0.03, 0.1, IRON, [0, y, 0], 'y', 8);
+      });
     },
   },
 
@@ -678,7 +924,11 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         b.shine(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 14), '#ff8a3a', 1.6, [0, -0.1, 1.03], [Math.PI / 2, 0, 0]);
         for (const s of [-1, 1]) links(b, [s * 0.4, -0.4, 1], [s * 0.5, -1, 0.9], 0.1, 0.1);
       });
-      k.move([-0.62, 0, 1.02], (b) => b.at(placed([0.62, 0, 0.04], [Math.PI / 2, 0, 0]), () => hatch(b, 0.58)), (o, { time }) => (o.rotation.y = -1.9 + Math.sin(time * 1.3) * 0.25));
+      k.flap([-0.7, 0, 1.06], [-1.9, 0.25], 0, (b) => {
+        b.at(placed([0.7, 0, 0.04], [Math.PI / 2, 0, 0]), () => hatch(b, 0.58));
+        b.cyl(0.05, 0.05, 0.3, IRON, [0, 0, 0], 'y', 10);
+        b.box(0.2, 0.12, 0.05, IRON, [0.1, 0, 0.02]);
+      });
     },
   },
 
@@ -696,49 +946,83 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         }
         b.tube([[0.7, 0.6, 0.2], [0.9, 1.2, 0.2], [0.8, 1.7, 0.5], [0.7, 1.8, 1.1]], [0.05, 0.09, 0.15, 0.42], BRASS, 16, 14);
       });
-      k.move([0, 1.2, 0.2], (b) => {
-        b.beam([0, 0, 0], [0, 1.4, 0], 0.05, IRON, true);
-        b.cloth(0.9, 0.55, metal(k.team, 0), [0.46, 1.1, 0]);
-      }, (o, { time }) => (o.rotation.z = Math.sin(time * 1.6) * 0.18));
+      // La hampe est plantée dans la couveuse du haut et penche vers le dehors ; seule la toile bouge.
+      k.draw((b) => {
+        b.box(0.18, 0.14, 0.18, IRON, [0, 1.12, 0.5]);
+        b.beam([0, 1.1, 0.5], [0, 2.6, 0.85], 0.05, IRON, true);
+        b.cloth(0.9, 0.55, metal(k.team, 0), [0.46, 2.28, 0.78]);
+      });
     },
   },
 
   tamis: {
     foot: [1.6, 1.2],
+    prop: 0.2,
     draw(k) {
+      // Une caisse grillagée posée de travers sur quatre ressorts, pleine de cailloux. Son moteur à balourd la secoue sans arrêt.
+      const [tilt, high, out, rest] = [0.5, 0.1, 0.74, 0.34];
+      const lugs = [-1, 1].flatMap((x) => [-0.4, 0.4].map((z) => new THREE.Vector3(x * 0.7, -0.2, z)));
+      const turned = lugs.map((l) => l.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt).add(new THREE.Vector3(0, high, out)));
+      const feet = turned.map((l) => new THREE.Vector3(l.x, l.y - rest, l.z));
       k.draw((b) => {
-        for (const x of [-0.7, 0.7]) for (const z of [0.2, 1]) for (let i = 0; i < 5; i++) b.add(new THREE.TorusGeometry(0.1, 0.024, 5, 12), STEEL, [x, -0.62 + i * 0.09 + (z < 0.5 ? 0.24 : 0), z], [Math.PI / 2, 0.15, 0]);
-        for (const x of [-0.7, 0.7]) b.box(0.14, 0.12, 1.2, IRON, [x, -0.68, 0.55]);
+        for (const x of [-0.7, 0.7]) b.box(0.14, 0.12, 1.3, IRON, [x, -0.72, 0.62]);
+        b.box(1.4, 0.1, 0.12, IRON, [0, -0.72, 1.2]);
+        for (const f of feet) {
+          b.beam([f.x, -0.7, f.z], [f.x, f.y - 0.03, f.z], 0.11, RUSTY);
+          b.cyl(0.12, 0.12, 0.05, CASTING, [f.x, f.y - 0.02, f.z], 'y', 12);
+        }
       });
-      // Une caisse grillagée pendue de travers sur ses ressorts, pleine de cailloux. Elle ne s'arrête jamais de secouer.
-      k.move([0, 0.05, 0.6], (b) => {
+      const springs = feet.map(() => k.draw((b) => {
+        for (let i = 0; i < 5; i++) b.add(new THREE.TorusGeometry(0.085, 0.022, 5, 12), STEEL, [0, -(i + 0.5) * (rest / 5), 0], [Math.PI / 2, 0.15, 0]);
+      }));
+      let turn = 0;
+      const tray = k.move([0, high, out], (b) => {
         for (const s of [-1, 1]) {
           b.box(0.08, 0.34, 1.1, MINIUM, [s * 0.78, 0, 0]);
           b.box(1.6, 0.34, 0.08, MINIUM, [0, 0, s * 0.55]);
         }
+        for (const l of lugs) b.box(0.18, 0.05, 0.18, IRON, [l.x, l.y + 0.02, l.z]);
         for (let i = 0; i < 13; i++) b.box(0.025, 0.03, 1.1, STEEL, [-0.72 + i * 0.12, -0.1, 0]);
         for (let i = 0; i < 8; i++) b.box(1.5, 0.03, 0.025, STEEL, [0, -0.12, -0.48 + i * 0.137]);
         for (let i = 0; i < 12; i++) b.add(new THREE.IcosahedronGeometry(0.07 + k.rng() * 0.09, 0), k.steel(), [wobble(k.rng) * 0.66, 0, wobble(k.rng) * 0.42], [k.rng() * 3, k.rng() * 3, 0]);
-      }, (o, { time }) => {
-        o.position.set(Math.sin(time * 27) * 0.07, 0.05 + Math.cos(time * 27) * 0.04, 0.6);
-        o.rotation.set(0.5, 0, 0.1 + Math.sin(time * 27) * 0.03);
+        b.cyl(0.17, 0.17, 0.2, YELLOW, [0.92, 0, 0], 'x', 16);
+        b.cyl(0.04, 0.04, 0.2, CHROME, [1.08, 0, 0], 'x', 8);
+      }, (o, { dt }) => {
+        turn = (turn + Math.min(dt, 0.05) * 27) % (Math.PI * 2);
+        o.position.set(0, high + Math.cos(turn) * 0.035, out + Math.sin(turn) * 0.035);
+        // Le balourd est du côté où la caisse part.
+        weight.rotation.x = turn - tilt;
+        springs.forEach((s, i) => {
+          top.copy(turned[i]);
+          top.y += o.position.y - high;
+          top.z += o.position.z - out;
+          aim(s, top, feet[i]);
+          s.scale.y = top.distanceTo(feet[i]) / rest;
+        });
       });
-      k.spin([0.92, 0.1, 0.5], 'x', 5, (b) => {
-        gear(b, 0.34, 0.09, 12, BRASS);
-        b.cyl(0.05, 0.05, 0.3, IRON, [0.06, 0.2, 0], 'x', 8);
+      tray.rotation.x = tilt;
+      const top = new THREE.Vector3();
+      const weight = k.draw((b) => {
+        b.cyl(0.08, 0.08, 0.1, CASTING, [0, 0, 0], 'x', 10);
+        for (const a of [-0.7, 0, 0.7]) b.box(0.08, 0.2, 0.15, BRASS, [0, Math.cos(a) * 0.13, Math.sin(a) * 0.13], [a, 0, 0]);
+      }, tray);
+      weight.position.set(1.12, 0, 0);
+      springs.forEach((s, i) => {
+        s.userData.loose = true;
+        aim(s, turned[i], feet[i]);
       });
     },
   },
 
   longuevue: {
     foot: [0.9, 0.9],
-    tall: 1.5,
     draw(k) {
       k.draw((b) => {
         for (let i = 0; i < 3; i++) b.beam([Math.cos(i * 2.09) * 0.5, 0, Math.sin(i * 2.09) * 0.5], [0, 1.05, 0], 0.08, i ? RUSTY : YELLOW);
         b.cyl(0.14, 0.18, 0.24, IRON, [0, 1.08, 0], 'y', 14);
       });
-      const t = k.turn([0, 1.3, 0]);
+      const t = k.turn([0, 1.36, 0], [[1.5, 0], [1.1, -0.05], [0.7, -0.1], [-0.6, -0.25], [-1.05, -0.35]]);
+      k.draw((b) => b.cyl(0.07, 0.07, 0.24, CHROME, [0, -0.14, 0], 'y', 12), t);
       k.draw((b) => b.at(placed([0, 0, 0], [-0.2, 0, 0]), () => {
         // Trois tubes de laiton qui coulissent, et une lentille grosse comme une assiette.
         let z = -1.1;
@@ -749,14 +1033,14 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         }
         b.cyl(0.32, 0.2, 0.26, COPPER, [0, 0, z + 0.1], [Math.PI / 2, 0, 0], 20);
         b.cyl(0.27, 0.27, 0.03, metal('#9fc0bd', 0.05), [0, 0, z + 0.24], 'z', 20);
-        b.box(0.12, 0.5, 0.12, DARK, [0, -0.2, -0.1]);
+        b.box(0.12, 0.12, 0.3, DARK, [0, -0.04, 0]);
       }), t);
     },
   },
 
   phare: {
     foot: [1.1, 1.1],
-    tall: 2.2,
+    guy: 1.2,
     draw(k) {
       k.draw((b) => {
         // Le haut d'un phare de côte, arraché avec sa rambarde.
@@ -778,7 +1062,6 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   cloche: {
     foot: [1.3, 1.1],
-    tall: 1.8,
     draw(k) {
       k.draw((b) => {
         for (const s of [-1, 1]) {
@@ -787,14 +1070,21 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         }
         b.cyl(0.09, 0.09, 1.4, STEEL, [0, 1.8, 0], 'x', 10);
       });
-      k.move([0, 1.8, 0], (b) => {
+      // Pendue à deux colliers sur l'arbre : plus la machine roule, plus elle se balance.
+      let sway = 0.1;
+      k.move([0, 1.8, 0], (b) => b.at(new THREE.Matrix4().makeScale(0.9, 0.95, 0.9), () => {
+        b.cyl(0.14, 0.14, 0.34, BRASS, [0, 0, 0], 'x', 14);
+        b.box(0.3, 0.2, 0.2, IRON, [0, -0.2, 0]);
         b.lathe([[0.62, -1.35], [0.55, -1.27], [0.42, -0.95], [0.36, -0.55], [0.27, -0.36], [0.1, -0.26], [0, -0.25]], GREEN, [0, 0, 0], [0, 0, 0], 26);
         for (const [y, r] of [[-1.24, 0.55], [-0.6, 0.375]]) b.add(new THREE.TorusGeometry(r, 0.025, 6, 26), COPPER, [0, y, 0], [Math.PI / 2, 0, 0]);
         b.cyl(0.53, 0.53, 0.02, DARK, [0, -1.27, 0], 'y', 22);
         b.add(new THREE.SphereGeometry(0.13, 12, 8), RUSTY, [0.1, -1.42, 0]);
         // La fêlure, ressoudée à la va-vite.
         for (let i = 0; i < 5; i++) b.box(0.13, 0.05, 0.05, STEEL, [wobble(k.rng) * 0.03, -1.15 + i * 0.13, 0.53 - i * 0.035], [0, 0, wobble(k.rng)]);
-      }, (o, { time }) => (o.rotation.x = Math.sin(time * 2.6) * 0.62));
+      }), (o, { time, dt, pace }) => {
+        sway += (0.08 + 0.24 * Math.min(1, pace) - sway) * Math.min(1, dt);
+        o.rotation.x = Math.sin(time * 2.6) * sway;
+      });
     },
   },
 
@@ -824,7 +1114,7 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   vigie: {
     foot: [0.8, 0.8],
-    tall: 3.2,
+    guy: 2.3,
     draw(k) {
       k.draw((b) => {
         b.beam([0, 0, 0], [0.08, 4.4, 0], 0.15, metal('#6b5440', 0.8), true);
@@ -849,9 +1139,15 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
     draw(k) {
       k.draw((b) => {
         // Une machine à sous géante, toute cabossée. Son bras marche encore.
-        b.box(1.3, 1.7, 0.62, MINIUM, [0, 0, 0.32], [0, 0, 0.05]);
-        b.cyl(0.65, 0.65, 0.6, COPPER, [-0.04, 0.84, 0.32], 'z', 26);
-        b.box(1.06, 0.52, 0.1, DARK, [0, 0.3, 0.62], [0, 0, 0.05]);
+        // Le coffre a une vraie fenêtre : les rouleaux tournent dedans, tous dans le même sens.
+        b.at(placed([0, 0, 0.32], [0, 0, 0.05]), () => {
+          b.box(1.3, 0.88, 0.62, MINIUM, [0, -0.41, 0]);
+          b.box(1.3, 0.29, 0.62, MINIUM, [0, 0.705, 0]);
+          b.box(1.3, 0.54, 0.22, DARK, [0, 0.29, -0.2]);
+          for (const s of [-1, 1]) b.box(0.13, 0.54, 0.62, MINIUM, [s * 0.585, 0.29, 0]);
+        });
+        b.cyl(0.04, 0.04, 1.1, STEEL, [-0.015, 0.3, 0.45], [0, 0, Math.PI / 2 + 0.05], 8);
+        b.add(new THREE.CylinderGeometry(0.65, 0.65, 0.6, 26, 1, false, Math.PI / 2, Math.PI), COPPER, [-0.04, 0.84, 0.32], [Math.PI / 2, 0, 0]);
         b.box(1.16, 0.09, 0.16, BRASS, [0, 0.6, 0.64], [0, 0, 0.05]);
         b.box(1.16, 0.09, 0.16, BRASS, [0.02, 0, 0.64], [0, 0, 0.05]);
         b.box(0.9, 0.2, 0.34, BRASS, [0.04, -0.62, 0.72], [0.3, 0, 0.05]);
@@ -862,16 +1158,16 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         b.beam([1, 0.1, 0.5], [1.05, 0.92, 0.66], 0.07, STEEL, true);
         b.add(new THREE.SphereGeometry(0.15, 14, 10), metal('#b3261a', 0.2), [1.06, 1, 0.68]);
       });
-      for (let i = 0; i < 3; i++) k.spin([-0.33 + i * 0.33, 0.3 + (i - 1) * 0.016, 0.52], 'x', [3, -4.4, 6.1][i], (b) => {
-        b.cyl(0.2, 0.2, 0.28, metal('#cfc6ae', 0.5), [0, 0, 0], 'x', 20);
-        for (let n = 0; n < 6; n++) b.at(placed([0, 0, 0], [n * 1.047, 0, 0]), () => b.box(0.14, 0.02, 0.1, n % 3 === 0 ? metal('#b3261a', 0.4) : n % 2 ? BRASS : DARK, [0, 0.2, 0]));
+      for (let i = 0; i < 3; i++) k.spin([-0.35 + i * 0.335, 0.3 + (i - 1) * 0.016, 0.45], 'x', [3, 4.4, 6.1][i], (b) => {
+        b.cyl(0.155, 0.155, 0.28, metal('#cfc6ae', 0.5), [0, 0, 0], 'x', 20);
+        for (let n = 0; n < 6; n++) b.at(placed([0, 0, 0], [n * 1.047, 0, 0]), () => b.box(0.14, 0.02, 0.09, n % 3 === 0 ? metal('#b3261a', 0.4) : n % 2 ? BRASS : DARK, [0, 0.157, 0]));
       });
     },
   },
 
   bidonville: {
     foot: [2.1, 1.9],
-    tall: 2.4,
+    guy: 1.73,
     draw(k) {
       k.draw((b) => {
         b.box(2.2, 0.12, 2, RUSTY, [0, 0.08, 0], [0.02, 0, -0.03]);
@@ -889,7 +1185,7 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   avion: {
     foot: [1.7, 2.3],
-    tall: 2.4,
+    guy: 1.73,
     draw(k) {
       k.draw((b) => b.at(placed([0, 0.75, 0.55], [0.34, 0, 0.12]), () => {
         const [r, l] = [0.72, 3.9];
@@ -937,15 +1233,19 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
           b.box(0.25, 0.2, 0.3, CASTING, [0, 0, 0]);
           b.cyl(0.015, 0.12, 0.55, i % 3 ? STEEL : YELLOW, [0, 0.34, 0.02], 'y', 5);
         });
+        // Deux montants tiennent les vérins au-dessus de la mâchoire.
         for (const s of [-1, 1]) {
-          b.beam([s * 0.85, 0.55, 0], [s * 0.85, 0.98, 0.55], 0.17, IRON, true);
-          b.beam([s * 0.85, 0.85, 0.4], [s * 0.85, 1.12, 0.78], 0.1, CHROME, true);
+          b.beam([s * 1.06, -0.3, 0], [s * 1.06, 1.8, 0], 0.17, IRON);
+          b.beam([s * 0.6, 0.4, -0.02], [s * 1.06, 1.4, -0.02], 0.09, RUSTY);
         }
+        b.beam([-1.06, 1.74, -0.02], [1.06, 1.74, -0.02], 0.1, IRON);
+        b.cyl(0.09, 0.09, 2.5, CHROME, [0, 0.36, 0.16], 'x', 12);
       });
       // Mâchoire du haut : elle baille en roulant, et mâche quand le broyeur tourne.
       let chew = 0;
-      k.move([0, 0.36, 0.16], (b) => {
-        b.box(2.4, 0.18, 1.5, MINIUM, [0, 0.2, 0.75]);
+      const upper = k.move([0, 0.36, 0.16], (b) => {
+        for (const x of [-0.7, 0.05, 0.8]) b.beam([x, 0, 0], [x, 0.2, 0.16], 0.2, CASTING);
+        b.box(2.3, 0.18, 1.4, MINIUM, [0, 0.2, 0.8]);
         b.box(2.5, 0.3, 0.2, CASTING, [0, 0.16, 1.5]);
         fangs(b, k.rng, 2.2, 7, 0.13, 0.62, [0, 0.06, 1.5]);
         for (const x of [-0.7, 0.05, 0.8]) b.box(0.16, 0.24, 1.4, CASTING, [x, 0.38, 0.7]);
@@ -957,22 +1257,39 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         }
       }, (o, { time, dt, grinding }) => {
         chew += ((grinding ? 1 : 0) - chew) * Math.min(1, dt * 7);
-        o.rotation.set(THREE.MathUtils.lerp(-0.5 + Math.sin(time * 1.1) * 0.12, -0.42 + Math.sin(time * 9) * 0.3, chew), 0, 0.05);
+        o.rotation.x = THREE.MathUtils.lerp(-0.5 + Math.sin(time * 1.1) * 0.12, -0.42 + Math.sin(time * 9) * 0.26, chew);
       });
+      upper.rotation.x = -0.5;
+      const rams = k.struts();
+      const across = new THREE.Vector3(1, 0, 0);
+      for (const s of [-1, 1]) rams.ram(
+        { on: null, at: new THREE.Vector3(s * 1.06, 1.65, 0.2), foot: new THREE.Vector3(s * 1.06, 1.65, 0.07), pin: across },
+        { on: upper, at: new THREE.Vector3(s * 1.06, 0.4, 0.75), foot: new THREE.Vector3(s * 1.06, 0.28, 0.75), pin: across }, 0.065, 0.565);
+      rams.update();
+      k.moves.push(() => rams.update());
     },
   },
 
   grandroue: {
     foot: [1.3, 2],
-    tall: 3.6,
     draw(k) {
       const [r, y] = [1.85, 2.35];
       k.draw((b) => {
-        for (const s of [-1, 1]) for (const z of [-0.95, 0.95]) truss(b, [s * 0.55, 0, z], [s * 0.42, y, 0], 0.16, z > 0 ? YELLOW : MINIUM, 6);
-        b.cyl(0.13, 0.13, 1.2, STEEL, [0, y, 0], 'x', 12);
+        for (const s of [-1, 1]) for (const z of [-0.95, 0.95]) truss(b, [s * 0.5, 0, z], [s * 0.5, y, 0], 0.16, z > 0 ? YELLOW : MINIUM, 6);
+        for (const s of [-1, 1]) b.box(0.18, 0.3, 0.3, CASTING, [s * 0.5, y, 0]);
         b.box(1.3, 0.14, 2.1, IRON, [0, 0.06, 0]);
+        // Un moteur au pied, et une longue courroie jusqu'au moyeu.
+        b.cyl(0.15, 0.15, 0.22, YELLOW, [0.49, 0.32, 0], 'x', 16);
+        b.box(0.24, 0.12, 0.3, IRON, [0.49, 0.16, 0]);
+        b.at(ACROSS, () => belt(b, [0, y], 0.3, [0, 0.32], 0.09, 0.08, 0.68));
       });
+      k.spin([0, 0.32, 0], 'x', (0.32 * 0.3) / 0.09, (b) => b.at(ACROSS, () => {
+        pulley(b, 0.09, 0.1, STEEL, 0.68);
+        b.cyl(0.03, 0.03, 0.2, CHROME, [0, 0, 0.64], 'z', 8);
+      }));
       k.spin([0, y, 0], 'x', 0.32, (b) => {
+        b.cyl(0.09, 0.09, 1.38, STEEL, [0.06, 0, 0], 'x', 12);
+        b.at(ACROSS, () => pulley(b, 0.3, 0.1, BRASS, 0.68));
         for (const s of [-1, 1]) {
           b.add(new THREE.TorusGeometry(r, 0.055, 7, 40), MINIUM, [s * 0.24, 0, 0], [0, Math.PI / 2, 0]);
           b.add(new THREE.TorusGeometry(r * 0.6, 0.035, 6, 30), IRON, [s * 0.24, 0, 0], [0, Math.PI / 2, 0]);
@@ -993,9 +1310,13 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   clocher: {
     foot: [1.8, 1.8],
-    tall: 4,
+    guy: 2,
     draw(k) {
-      k.draw((b) => b.at(placed([0, 0, 0], [0.05, 0, -0.08]), () => {
+      // Tout penche avec la tour : la cloche et la girouette aussi.
+      const tower = new THREE.Group();
+      tower.rotation.set(0.05, 0, -0.08);
+      k.root.add(tower);
+      k.draw((b) => {
         const slate = metal('#38434a', 0.6);
         // La tour de brique, cerclée de fer pour ne pas éclater.
         b.box(1.6, 2.3, 1.6, BRICK, [0, 1.15, 0]);
@@ -1009,7 +1330,8 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
           b.add(new THREE.TorusGeometry(0.44, 0.07, 6, 14, Math.PI), BRICK, [0, 3.12, 0.72]);
         });
         b.box(1.76, 0.16, 1.76, slate, [0, 3.56, 0]);
-        b.beam([0, 3.1, 0], [0, 3.5, 0], 0.07, IRON);
+        b.cyl(0.05, 0.05, 1.36, STEEL, [0, 3.38, 0], 'z', 10);
+        for (const s of [-1, 1]) b.box(0.2, 0.26, 0.1, IRON, [0, 3.4, s * 0.62]);
         // La flèche, trouée, son ardoise qui s'en va.
         b.at(placed([0, 3.62, 0], [0, Math.PI / 4, 0]), () => {
           b.cyl(0.03, 1.2, 2.5, slate, [0, 1.25, 0], 'y', 4);
@@ -1018,23 +1340,30 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         for (let i = 0; i < 4; i++) b.box(0.45, 0.32, 0.05, k.steel(), [wobble(k.rng) * 0.2, 4 + i * 0.3, 0.72 - i * 0.12], [-0.33, 0, wobble(k.rng) * 0.3]);
         b.beam([0, 6.05, 0], [0, 6.9, 0], 0.05, IRON, true);
         for (const s of [-1, 1]) links(b, [s * 0.86, 2.5, 0.8], [s * 1.2, 0.1, 1.1], 0.2, 0.1);
-      }));
-      k.move([0.25, 3.45, 0], (b) => {
+      }, tower);
+      let sway = 0.1;
+      k.move([0, 3.38, 0], (b) => b.at(new THREE.Matrix4().makeScale(0.85, 0.85, 0.85), () => {
+        b.cyl(0.1, 0.1, 0.3, BRASS, [0, 0, 0], 'z', 12);
         b.lathe([[0.42, -1], [0.36, -0.93], [0.28, -0.7], [0.22, -0.43], [0.12, -0.31], [0, -0.29]], GREEN, [0, 0, 0], [0, 0, 0], 22);
         b.beam([0, -0.32, 0], [0, 0, 0], 0.06, IRON);
         b.add(new THREE.SphereGeometry(0.1, 10, 8), RUSTY, [0.04, -1.04, 0]);
-      }, (o, { time }) => (o.rotation.z = Math.sin(time * 2.2) * 0.55));
-      k.spin([0.5, 6.7, 0], 'y', 0.7, (b) => {
+      }), (o, { time, dt, pace }) => {
+        sway += (0.1 + 0.25 * Math.min(1, pace) - sway) * Math.min(1, dt);
+        o.rotation.z = Math.sin(time * 2.2) * sway;
+      }, tower);
+      // La girouette cherche le vent.
+      k.move([0, 6.72, 0], (b) => {
+        b.cyl(0.06, 0.06, 0.12, IRON, [0, 0, 0], 'y', 10);
         b.beam([-0.4, 0, 0], [0.4, 0, 0], 0.04, BRASS, true);
         b.cyl(0.01, 0.12, 0.26, BRASS, [0.5, 0, 0], [0, 0, -Math.PI / 2], 4);
         b.box(0.24, 0.24, 0.03, BRASS, [-0.42, 0, 0]);
-      });
+      }, (o, { time }) => (o.rotation.y = Math.sin(time * 0.5) * 0.7 + Math.sin(time * 1.7) * 0.2), tower);
     },
   },
 
   orgue: {
     foot: [2.2, 1.2],
-    tall: 3,
+    guy: 2.16,
     draw(k) {
       k.draw((b) => {
         b.box(2.2, 0.8, 0.9, MINIUM, [0, 0.4, 0]);
@@ -1061,7 +1390,7 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   enseigne: {
     foot: [0.7, 0.7],
-    tall: 2.6,
+    guy: 1.87,
     draw(k) {
       k.draw((b) => {
         truss(b, [0, 0, 0], [0, 2.9, 0], 0.26, RUSTY, 8);
@@ -1189,7 +1518,7 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
 
   donjon: {
     foot: [1.9, 1.9],
-    tall: 3,
+    guy: 2.16,
     draw(k) {
       k.draw((b) => {
         for (let n = 0; n < 3; n++) b.at(placed([wobble(k.rng) * 0.12, n * 0.95, wobble(k.rng) * 0.12], [0, wobble(k.rng) * 0.24, 0]), () => {
@@ -1205,13 +1534,20 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
           for (let i = 0; i < 4; i++) b.box(0.26, 0.42, 0.12, i % 2 ? ARMOUR : YELLOW, [-0.62 + i * 0.41, 0.16, 0.86], [0.12, 0, 0]);
         });
         b.box(1.8, 0.12, 1.8, IRON, [0, 2.88, 0]);
-        b.beam([0, 2.9, -0.6], [0.1, 5, -0.7], 0.05, CHROME, true);
-        b.cloth(1.1, 0.8, metal(k.team, 0), [0.6, 4.9, -0.7]);
+        // La hampe est au coin, et les deux tourelles à deux hauteurs : aucun tube ne passe à la hauteur de l'autre.
+        b.beam([-0.74, 2.9, -0.74], [-0.7, 5, -0.8], 0.05, CHROME, true);
+        b.cloth(1.1, 0.8, metal(k.team, 0), [-0.15, 4.9, -0.8]);
+        b.cyl(0.3, 0.34, 0.24, RUSTY, [-0.42, 3.04, 0.32], 'y', 14);
+        b.cyl(0.27, 0.32, 0.72, OXIDE, [0.45, 3.28, -0.24], 'y', 14);
+        for (const y of [3.1, 3.5]) b.cyl(0.32, 0.32, 0.06, IRON, [0.45, y, -0.24], 'y', 14);
       });
-      k.turret([-0.42, 2.94, 0.3], 0.18);
-      k.turret([0.45, 2.94, -0.2], 0.18);
+      const pole: [number, number, number] = [-0.72, -0.77, 0.2];
+      k.turret([-0.42, 3.16, 0.32], 0.18, 0, 'mitrailleuse', [pole, [0.45, -0.24, 0.45]]);
+      k.turret([0.45, 3.64, -0.24], 0.18, 0, 'mitrailleuse', [pole]);
     },
   },
+  // Celles de signs.ts remplacent les dessins du même nom ci-dessus.
+  ...SIGNS,
 };
 
 /** Pièces du tambour : dessinées dans son repère, en vrais mètres. `w` : largeur du rouleau, `r` : son rayon. */
@@ -1225,17 +1561,32 @@ interface Drum {
   ends?: [number, number];
 }
 /** Ce qui barrerait les cages : ça se loge entre elles. */
-const BETWEEN = new Set<PieceId>(['tunnelier', 'arrosage', 'fouets', 'moissonneuse']);
+const BETWEEN = new Set<PieceId>(['tunnelier', 'arrosage', 'fouets', 'moissonneuse', 'pics']);
+/** La barre où s'accroche ce qui travaille devant le tambour : [hauteur, avancée], en rayons. */
+const BAR: [number, number] = [0.6, 1.42];
+/** Deux bras partent des bouts du châssis et passent devant le tambour, au large de ce qui tourne. Rend l'écart du milieu à un bras. */
+function outrig(b: Batch, { w, r, free }: Drum, [y, z]: [number, number], thick: number) {
+  const x = free ? w * 0.56 + r * 0.15 : w * 0.52 + r * 0.12;
+  for (const s of [-1, 1]) {
+    // Entre les cages, ils partent des chevalets, au-dessus de la vis.
+    const [ry, rz] = !free ? [0, 0] : s < 0 ? [0.6, 1.2] : [1.04, 0.62];
+    b.beam([s * x, r * ry, r * rz], [s * x, r * y, r * z], r * thick, YELLOW);
+    b.cyl(r * 0.2, r * 0.2, r * 0.26, CASTING, [s * x, r * y, r * z], 'x', 12);
+  }
+  return x;
+}
 const DRUM: Partial<Record<PieceId, (k: Bench, d: Drum) => void>> = {
-  pics(k, { w, r }) {
+  pics(k, drum) {
+    const { w, r } = drum;
     k.draw((b) => {
-      b.box(w * 1.02, r * 0.3, r * 0.34, OXIDE, [0, r * 1.15, -r * 1.2]);
+      const reach = outrig(b, drum, BAR, 0.2);
+      b.box(reach * 2, r * 0.3, r * 0.26, OXIDE, [0, r * BAR[0], r * BAR[1]]);
       const n = Math.max(4, Math.round(w / (r * 1.5)));
       for (let i = 0; i < n; i++) {
         const x = ((i + 0.5) / n - 0.5) * w * 0.96;
-        // Un croc de défonceuse : il dépasse au-dessus, et plonge derrière le tambour.
-        b.tube([[x, r * 2.1, -r * 0.9], [x, r * 1.2, -r * 1.35], [x, r * 0.1, -r * 1.55], [x, -r * 0.9, -r * 0.9]], [r * 0.1, r * 0.17, r * 0.16, r * 0.03], i % 3 ? TOOTH : YELLOW, 14, 7);
-        b.box(r * 0.42, r * 0.4, r * 0.5, IRON, [x, r * 1.15, -r * 1.25]);
+        // Un croc de défonceuse : il dépasse au-dessus, et plonge devant le tambour pour ouvrir le sol.
+        b.tube([[x, r * 1.25, r * 1.2], [x, r * 0.7, r * 1.4], [x, 0, r * 1.4], [x, -r * 0.85, r * 1.5]], [r * 0.08, r * 0.14, r * 0.12, r * 0.03], i % 3 ? TOOTH : YELLOW, 14, 7);
+        b.box(r * 0.42, r * 0.4, r * 0.34, IRON, [x, r * BAR[0], r * BAR[1]]);
       }
     });
   },
@@ -1243,62 +1594,87 @@ const DRUM: Partial<Record<PieceId, (k: Bench, d: Drum) => void>> = {
     k.draw((b) => {
       for (const s of [-1, 1]) {
         // Sur les chenilles, l'aile part du chevalet, pas du milieu de la cage.
-        const from = ends?.[s < 0 ? 0 : 1] ?? (s * w) / 2;
+        const from = ends ? ends[s < 0 ? 0 : 1] + s * r * 0.34 : s * (w * 0.52 + r * 0.3);
+        // Sinon il passe devant les pattes et les roues.
+        const ahead = ends ? 0 : r * 0.8;
         const to = s * Math.max(wide / 2, Math.abs(from) + r * 1.6);
-        truss(b, ends ? [from, r * 0.55, -r * 0.8] : [from * 0.9, r * 0.9, -r * 0.8], [to, r * 0.5, r * 0.2], r * 0.34, YELLOW, 6);
+        truss(b, [from, r * 0.55, ahead - r * 0.8], [to, r * 0.5, ahead + r * 0.2], r * 0.34, YELLOW, 6);
+        b.box(r * 0.46, r * 0.6, r * 0.4, IRON, [from - s * r * 0.02, r * 0.35, ahead - r * 0.8]);
         const n = Math.max(3, Math.round(Math.abs(to - from) / (r * 0.42)));
         for (let i = 0; i <= n; i++) {
           const t = i / n;
-          const [x, y, z] = [THREE.MathUtils.lerp(from, to, t), r * (0.9 - 0.4 * t), r * (-0.8 + t)];
+          const [x, y, z] = [THREE.MathUtils.lerp(from, to, t), r * (0.9 - 0.4 * t), ahead + r * (-0.8 + t)];
           b.tube([[x, y + r * 0.5, z], [x, y, z - r * 0.2], [x, -r * 0.2, z], [x, -r * 0.7, z + r * 0.45]], [r * 0.07, r * 0.08, r * 0.07, r * 0.015], TOOTH, 10, 6);
         }
-        b.box(0.14 * u, r * 1.3, r * 1.5, metal(k.team, 0.5), [to, r * 0.1, r * 0.1], [0.3, 0, s * 0.1]);
+        b.box(0.14 * u, r * 1.3, r * 1.5, metal(k.team, 0.5), [to, r * 0.1, ahead + r * 0.1], [0.3, 0, s * 0.1]);
       }
     });
   },
-  fouets(k, { w, r }) {
-    k.spin([0, 0, 0], 'x', 5, (b) => {
-      const n = Math.max(6, Math.round(w / (r * 0.55)));
+  fouets(k, drum) {
+    const { r } = drum;
+    // Un arbre à lui, devant et au-dessus du tambour, avec son moteur au bout : les chaînes battent le sable sans toucher le reste.
+    const [y, z] = [1.5, 1.4];
+    let reach = 0;
+    k.draw((b) => {
+      reach = outrig(b, drum, [y, z], 0.2);
+      b.cyl(r * 0.24, r * 0.24, r * 0.5, OXIDE, [reach - r * 0.38, r * y, r * z], 'x', 14);
+    });
+    k.spin([-r * 0.25, r * y, r * z], 'x', 4, (b) => {
+      const span = (reach - r * 0.5) * 2;
+      b.cyl(r * 0.11, r * 0.11, reach * 2 - r * 0.6, DARK, [0, 0, 0], 'x', 12);
+      const n = Math.max(6, Math.round(span / (r * 0.4)));
       for (let i = 0; i < n; i++) {
-        const [x, a] = [((i + 0.5) / n - 0.5) * w * 0.94, i * 2.4];
+        const [x, a] = [((i + 0.5) / n - 0.5) * span, i * 2.4];
         b.at(placed([x, 0, 0], [a, 0, 0]), () => {
-          for (let c = 0; c < 5; c++) b.add(new THREE.TorusGeometry(r * 0.1, r * 0.035, 5, 9), IRON, [0, r * (0.95 + c * 0.17), -c * c * r * 0.03], [0, c * 1.571, 0]);
-          b.add(new THREE.IcosahedronGeometry(r * 0.17, 0), RUSTY, [0, r * 1.88, -r * 0.6]);
+          for (let c = 0; c < 3; c++) b.add(new THREE.TorusGeometry(r * 0.09, r * 0.032, 5, 9), IRON, [0, r * (0.16 + c * 0.12), 0], [0, c * 1.571, 0]);
+          b.add(new THREE.IcosahedronGeometry(r * 0.13, 0), RUSTY, [0, r * 0.51, 0]);
         });
       }
-    }, 'reel');
+    }, 'roll');
   },
-  tunnelier(k, { w, r }) {
+  tunnelier(k, drum) {
+    const { w, r } = drum;
+    k.draw((b) => {
+      const reach = outrig(b, drum, BAR, 0.24);
+      b.cyl(r * 0.16, r * 0.16, reach * 2, OXIDE, [0, r * BAR[0], r * BAR[1]], 'x', 12);
+    });
     for (const s of [-1, 1]) {
-      const x = s * w * 0.34;
+      const x = s * w * 0.44;
       k.draw((b) => {
-        b.tube([[x, r * 1.1, -r * 1.3], [x, r * 1.9, 0], [x, r * 1.2, r * 1.5], [x, r * 0.5, r * 1.7]], [r * 0.2], OXIDE, 16, 9);
-        b.cyl(r * 0.5, r * 0.5, r * 0.5, DARK, [x, r * 0.4, r * 1.7], 'z', 18);
+        // Son moteur, et le tuyau qui l'alimente depuis la barre.
+        b.cyl(r * 0.42, r * 0.46, r * 0.55, DARK, [x, r * 0.4, r * 1.65], 'z', 18);
+        b.cyl(r * 0.52, r * 0.52, r * 0.1, BRASS, [x, r * 0.4, r * 1.6], 'z', 18);
+        b.tube([[x - s * r * 0.7, r * 0.7, r * 1.42], [x - s * r * 0.6, r * 1.2, r * 1.5], [x - s * r * 0.15, r * 1.15, r * 1.6], [x, r * 0.75, r * 1.7]], [r * 0.09], OXIDE, 14, 8);
       });
-      const cone = k.spin([x, r * 0.4, r * 1.9], 'z', 4 * s, (b) => {
-        b.cyl(r * 0.02, r * 0.8, r * 1.9, PALE, [0, 0, r * 0.95], [Math.PI / 2, 0, 0], 18);
+      const cone = k.spin([x, r * 0.4, r * 2.04], 'z', 4 * s, (b) => {
+        b.cyl(r * 0.16, r * 0.16, r * 0.3, CHROME, [0, 0, -r * 0.08], 'z', 12);
+        b.cyl(r * 0.02, r * 0.64, r * 1.8, PALE, [0, 0, r * 0.95], [Math.PI / 2, 0, 0], 18);
         for (let i = 0; i < 26; i++) {
           const t = i / 26;
-          const [a, q] = [t * 15, r * 0.8 * (1 - t)];
-          b.box(r * 0.3, r * 0.13, r * 0.2, i % 4 ? TOOTH : YELLOW, [Math.cos(a) * q, Math.sin(a) * q, r * 1.9 * t], [0, 0, a]);
+          const [a, q] = [t * 15, r * 0.64 * (1 - t)];
+          b.box(r * 0.26, r * 0.12, r * 0.2, i % 4 ? TOOTH : YELLOW, [Math.cos(a) * q, Math.sin(a) * q, r * (0.12 + 1.75 * t)], [0, 0, a]);
         }
       }, 'roll');
       cone.rotation.order = 'YXZ';
       cone.rotation.x = 0.14;
     }
   },
-  arrosage(k, { w, r }) {
+  arrosage(k, drum) {
+    const { w, r } = drum;
+    const [y, z] = [2.35, 1.1];
     k.draw((b) => {
-      b.cyl(r * 0.13, r * 0.13, w * 1.02, BRASS, [0, r * 1.75, r * 0.3], 'x', 12);
+      const reach = outrig(b, drum, [y, z], 0.14);
+      b.cyl(r * 0.13, r * 0.13, reach * 2, BRASS, [0, r * y, r * z], 'x', 12);
       const n = Math.max(5, Math.round(w / (r * 0.8)));
       for (let i = 0; i < n; i++) {
+        // Les buses crachent devant.
         const x = ((i + 0.5) / n - 0.5) * w * 0.96;
-        b.cyl(r * 0.05, r * 0.13, r * 0.4, IRON, [x, r * 1.5, r * 0.42], [-0.5, 0, 0], 8);
-        b.shine(new THREE.SphereGeometry(r * 0.08, 8, 6), '#a8f03c', 4, [x, r * 1.28, r * 0.54]);
+        b.cyl(r * 0.05, r * 0.11, r * 0.36, IRON, [x, r * (y - 0.03), r * (z + 0.26)], [Math.PI / 2 + 0.2, 0, 0], 8);
+        b.shine(new THREE.SphereGeometry(r * 0.08, 8, 6), '#a8f03c', 4, [x, r * (y - 0.07), r * (z + 0.46)]);
       }
       for (const s of [-1, 1]) {
-        b.beam([s * w * 0.49, r * 0.2, -r * 0.3], [s * w * 0.49, r * 1.75, r * 0.3], r * 0.14, YELLOW);
-        tank(b, r * 0.36, r * 0.9, [s * w * 0.36, r * 2.1, r * 0.05], 'x', ACID);
+        tank(b, r * 0.36, r * 0.9, [s * w * 0.36, r * (y + 0.46), r * z], 'x', ACID);
+        for (const q of [-0.3, 0.3]) b.box(r * 0.08, r * 0.2, r * 0.4, IRON, [s * w * 0.36 + q * r, r * (y + 0.12), r * z]);
       }
     });
   },
@@ -1306,14 +1682,21 @@ const DRUM: Partial<Record<PieceId, (k: Bench, d: Drum) => void>> = {
     // Une roue de mine à ciel ouvert, bien plus haute que le filtre, au bout de son bras.
     // Sur les chenilles, elle passe à l'extérieur de la grande cage, qui déborde déjà.
     const edge = ends && -Math.max(-ends[0], wide > w ? Math.max(wide * 0.5, r * 1.6 - ends[0]) : 0);
-    const x = edge ? edge - r * 1.7 : -w * 0.5 - r * 0.7;
-    const [y, z, big] = [r * 1.75, r * 1.3, r * 2.75];
+    const x = edge ? edge - r * 1.7 : -w * 0.52 - r * 1.4;
+    const [y, z, big] = [r * 1.75, r * (edge ? 1.3 : 2.4), r * 2.75];
+    // Le pied des bras.
+    const foot = (s: number): V3 => edge ? [x + s * r * 0.85 + r * 0.7, r * 1.6, -r * 2] : [x + s * r * 0.85, r * 1.3, -r * 1.1];
     k.draw((b) => {
       // Ses deux bras partent de la poutre du tambour, derrière la cage.
-      if (edge) for (const s of [-1, 1]) b.beam([-w * 0.48, r * 0.2, -r * 1.62], [x + s * r * 0.62 + r * 0.7, r * 1.6, -r * 2], r * 0.24, CASTING);
-      for (const s of [-1, 1]) truss(b, [x + s * r * 0.62 + r * 0.7, r * 1.6, -r * 2], [x + s * r * 0.62, y, z], r * 0.34, YELLOW, 6);
-      b.cyl(r * 0.24, r * 0.24, r * 1.7, STEEL, [x, y, z], 'x', 14);
-      b.box(r * 0.8, r * 0.8, r * 0.8, CASTING, [x + r * 0.95, y, z]);
+      if (edge) for (const s of [-1, 1]) b.beam([-w * 0.48, r * 0.2, -r * 1.62], foot(s), r * 0.24, CASTING);
+      else {
+        b.beam([-w * 0.52 - r * 0.1, 0, 0], foot(1), r * 0.26, CASTING);
+        b.beam([-w * 0.52 - r * 0.1, r * 0.2, -r * 0.6], foot(-1), r * 0.24, CASTING);
+        b.beam(foot(-1), foot(1), r * 0.24, CASTING);
+      }
+      for (const s of [-1, 1]) truss(b, foot(s), [x + s * r * 0.85, y, z], r * 0.34, YELLOW, 6);
+      b.cyl(r * 0.24, r * 0.24, r * 2.3, STEEL, [x, y, z], 'x', 14);
+      b.box(r * 0.6, r * 0.8, r * 0.8, CASTING, [x + r * 1.2, y, z]);
     });
     k.spin([x, y, z], 'x', 2.2, (b) => {
       for (const s of [-1, 1]) b.add(new THREE.TorusGeometry(big * 0.78, r * 0.11, 7, 34), MINIUM, [s * r * 0.36, 0, 0], [0, Math.PI / 2, 0]);
@@ -1329,21 +1712,34 @@ const DRUM: Partial<Record<PieceId, (k: Bench, d: Drum) => void>> = {
       });
     }, 'roll');
   },
-  moissonneuse(k, { w, r, u }) {
+  moissonneuse(k, drum) {
+    const { w, r, u } = drum;
+    // Le rouleau passe entre les deux têtes de forage, si elles y sont.
+    const [y, z, half] = [0.1, 2.5, w * 0.44 - r * 0.85];
     k.draw((b) => {
+      const reach = outrig(b, drum, BAR, 0.24);
+      b.box(reach * 2, r * 0.24, r * 0.24, OXIDE, [0, r * BAR[0], r * BAR[1]]);
       for (const s of [-1, 1]) {
-        truss(b, [s * w * 0.52, r * 0.8, -r * 0.6], [s * w * 0.52, r * 0.2, r * 2.5], r * 0.3, YELLOW, 6);
-        b.cyl(r * 0.9, r * 0.9, 0.1 * u, IRON, [s * w * 0.55, r * 0.1, r * 2.5], 'x', 22);
+        const x = s * (half - r * 0.12);
+        b.beam([x, r * BAR[0], r * BAR[1]], [x, r * y, r * z], r * 0.18, YELLOW);
+        b.beam([x, r * BAR[0], r * BAR[1]], [x, r * 1.42, r * 2.3], r * 0.12, RUSTY);
+        b.beam([x, r * y, r * z], [x, r * 1.42, r * 2.3], r * 0.12, RUSTY);
+        b.cyl(r * 0.26, r * 0.26, r * 0.22, BRASS, [x, r * y, r * z], 'x', 14);
       }
-      b.box(w * 1.08, 0.12 * u, r * 0.9, metal(k.team, 0.45), [0, r * 1.25, r * 2.2], [-0.5, 0, 0]);
-      b.decal('ON AVALE TOUT', r * 1.6, r * 1.6, [0, r * 1.38, r * 2.24], [-Math.PI / 2 - 0.5 + Math.PI * 0, 0, 0]);
+      // Le moteur sur la barre, et le carter de sa chaîne.
+      b.cyl(r * 0.24, r * 0.24, r * 0.5, MINIUM, [half - r * 0.4, r * 0.95, r * BAR[1]], 'x', 14);
+      b.beam([half + r * 0.04, r * 0.95, r * BAR[1]], [half + r * 0.04, r * y, r * z], r * 0.14, DARK);
+      b.box(half * 2, 0.12 * u, r * 0.9, metal(k.team, 0.45), [0, r * 1.38, r * 2.4], [-0.35, 0, 0]);
+      b.decal('ON AVALE TOUT', r * 1.6, r * 1.6, [0, r * 1.38 + 0.08 * u, r * 2.43], [-Math.PI / 2 - 0.35, 0, 0]);
     });
-    k.spin([0, r * 0.1, r * 2.5], 'x', 3.5, (b) => {
-      b.cyl(r * 0.36, r * 0.36, w, DARK, [0, 0, 0], 'x', 14);
+    k.spin([0, r * y, r * z], 'x', 3.5, (b) => {
+      const span = half * 2 - r * 0.6;
+      b.cyl(r * 0.36, r * 0.36, span, DARK, [0, 0, 0], 'x', 14);
+      b.cyl(r * 0.13, r * 0.13, half * 2, CHROME, [0, 0, 0], 'x', 10);
       const n = Math.max(8, Math.round(w / (r * 0.5)));
       for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) {
         const a = c * 2.094 + i * 0.4;
-        b.cyl(0.02, r * 0.13, r * 0.65, i % 4 ? TOOTH : YELLOW, [((i + 0.5) / n - 0.5) * w * 0.98, Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6], [a, 0, 0], 5);
+        b.cyl(0.02, r * 0.13, r * 0.65, i % 4 ? TOOTH : YELLOW, [((i + 0.5) / n - 0.5) * span * 0.96, Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6], [a, 0, 0], 5);
       }
     }, 'roll');
   },
@@ -1361,7 +1757,7 @@ export interface Host {
 /** Une pièce trouvée petite reste plus petite que les suivantes : on lit l'histoire de la machine. */
 const scaleOf = ({ u, born }: Host) => u * (born / u) ** 0.42;
 
-const pack = (id: PieceId, group: THREE.Group, k: Bench, drum: boolean, spot: THREE.Vector3): Weld => ({ id, group, drum, spot, owner: 0, turntables: k.turntables, guns: k.guns, spinners: k.spinners, nozzles: k.nozzles, moves: k.moves, age: 0 });
+const pack = (id: PieceId, group: THREE.Group, k: Bench, drum: boolean, spot: THREE.Vector3): Weld => ({ id, group, drum, spot, owner: 0, turntables: k.turntables, guns: k.guns, spinners: k.spinners, nozzles: k.nozzles, moves: k.moves, arcs: [], age: 0 });
 
 /** Soude une pièce là où elle trouve de la place, l'étaye et la câble à ses voisines. */
 export function weld(id: PieceId, host: Host, skin: Skin): Weld | null {
@@ -1382,14 +1778,21 @@ export function weld(id: PieceId, host: Host, skin: Skin): Weld | null {
   const bench = new Bench(holder, rng, host.team, host.base, host.seed);
   shape.draw(bench);
   const props = new Batch(rng);
-  brace(props, rng, skin, berth, k, shape.tall ?? 0.8);
+  brace(props, rng, skin, berth, k, shape.guy ?? 0, shape.prop ?? 0.42);
   group.add(props.build());
+  // Chaque plateau relève ce qui l'entoure avant que la pièce ne s'y inscrive : il ne se gêne pas lui-même.
+  group.updateMatrixWorld(true);
+  const arcs = bench.sweeps.map(({ table, probes, posts }) => {
+    const turned = new THREE.Vector3(0, 0, 1).transformDirection(table.parent!.matrixWorld);
+    return survey(table, skin, table.getWorldPosition(new THREE.Vector3()), Math.atan2(turned.x, turned.z), probes.map(([r, low]) => [r * k, low * k]), posts?.map(([x, z, r]) => [x * k, z * k, r * k]));
+  });
   skin.stamp(group, new THREE.Matrix4(), berth.owner);
-  return { ...pack(id, group, bench, false, holder.position.clone()), owner: berth.owner };
+  arcs.forEach(settle);
+  return { ...pack(id, group, bench, false, holder.position.clone()), arcs, owner: berth.owner };
 }
 
 /** Pieds, équerres, haubans et câbles : ce qui rend l'ensemble crédible, et de plus en plus fouillis. */
-function brace(b: Batch, rng: Rng, skin: Skin, berth: Berth, k: number, tall: number) {
+function brace(b: Batch, rng: Rng, skin: Skin, berth: Berth, k: number, guy: number, prop: number) {
   const [x, y, z] = berth.at;
   const { face, a, b: d, owner } = berth;
   if (face === 'top') {
@@ -1406,11 +1809,11 @@ function brace(b: Batch, rng: Rng, skin: Skin, berth: Berth, k: number, tall: nu
         if (hold) b.beam([hold.at[0], hold.at[1] - 0.1 * k, hold.at[2]], [px, y, pz], 0.1 * k, mat);
       }
     }
-    if (tall > 1.5) for (let i = 0; i < 3; i++) {
+    if (guy) for (let i = 0; i < 3; i++) {
       const t = rng() * 6.283;
       const [px, pz] = [x + Math.cos(t) * a * 1.2, z + Math.sin(t) * d * 1.2];
       const under = skin.height('top', px, pz, owner);
-      if (under !== null && under < y + tall * k * 0.5) b.beam([px, under, pz], [x, y + tall * k * 0.72, z], 0.02 * k, RUBBER, true);
+      if (under !== null && under < y + guy * k * 0.7) b.beam([px, under, pz], [x, y + guy * k, z], 0.02 * k, RUBBER, true);
     }
   } else {
     const yaw = berth.yaw;
@@ -1428,7 +1831,7 @@ function brace(b: Batch, rng: Rng, skin: Skin, berth: Berth, k: number, tall: nu
     for (const s of [-1, 1]) {
       const low = grip(spot(s * a * 0.36, -d * 0.66, 0));
       const mat = pick(rng, [IRON, YELLOW, RUSTY]);
-      if (low) b.beam(spot(s * a * 0.3, -d * 0.3, 0.42 * k), low.at, 0.09 * k, mat);
+      if (low) b.beam(spot(s * a * 0.3, -d * 0.3, prop * k), low.at, 0.09 * k, mat);
       for (const v of [-1, 1]) {
         const back = grip(spot(s * a * 0.34, v * d * 0.3, 0));
         const from = spot(s * a * 0.34, v * d * 0.3, -0.05 * k);

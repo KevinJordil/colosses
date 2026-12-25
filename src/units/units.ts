@@ -6,8 +6,9 @@ import type { Part, Stage } from '../stage';
 import { heightAt } from '../terrain';
 import { Bar } from './bar';
 import { Deck, decksOf } from './deck';
-import { Act, COST, KINDS, MIGHT, Mode, RAID, ROOM, TALL, TRADES, type Kind } from './kinds';
+import { Act, CAST, COST, KINDS, MIGHT, Mode, RAID, ROOM, TALL, TRADES, type Hired, type Kind } from './kinds';
 import { Look } from './look';
+import { Trades } from './trades';
 import { copy, pack, Person, Reader, type Spot } from './person';
 
 declare module '../arena' {
@@ -15,7 +16,7 @@ declare module '../arena' {
     /** Où en est l'équipage de `who`, où qu'il se trouve. Plusieurs fois par seconde, dit par son propriétaire. */
     troop: { who: number; all: number[] };
     /** Un personnage prend un coup ; seul le propriétaire du personnage l'applique. */
-    wound: { unit: number; who: number; by: number; amount: number; push: [number, number]; heavy: boolean };
+    wound: { unit: number; who: number; by: number; amount: number; push: [number, number]; heavy: boolean; /** Un coup de pied : il recule, ou passe par-dessus bord. */ boot?: boolean };
     /** Une main dans la soute de `who`. Seul `who` retire, et répond. */
     pinch: { who: number; by: number; unit: number; want: number };
     /** La réponse : ce qui a vraiment été pris. Seul `by` ajoute. */
@@ -46,9 +47,41 @@ export interface Fray {
   readonly cables: { readonly live: ReadonlyMap<number, { who: number; phase: string }> };
 }
 
+/** Une passerelle posée entre deux ponts : un bout chez l'un, un bout chez l'autre. */
+export interface Plank {
+  readonly a: Spot;
+  readonly b: Spot;
+}
+
+/** Ce que l'abordage (src/boarding) prête aux équipages. Sans lui, ils vivent leur vie. */
+export interface Mooring {
+  /** Les passerelles entre ces deux machines, une fois posées ; vide tant qu'elles se tendent ; null si rien ne les relie. */
+  planks(f: Fighter, o: Fighter): readonly Plank[] | null;
+  /** La vanne à garder ou à prendre, sur cette machine, pendant un abordage. */
+  valve(f: Fighter): Spot | null;
+  /** Le crochet le plus proche à faire sauter, chez soi. */
+  hook(u: Person): Spot | null;
+  /** Un coup de barre à mine sur ce crochet. */
+  pry(u: Person): void;
+  /** Un capitaine conduit à la main, à chaque pas. Faux : un robot, qu'on dirige ici. */
+  steer(u: Person, dt: number): boolean;
+  /** Ce que décide un capitaine robot, quelques fois par seconde. */
+  think(u: Person, host: Fighter): void;
+  /** Taille des gens de cette machine pendant l'abordage, en mètres ; null : comme d'habitude. */
+  stature(f: Fighter): number | null;
+  /** Ce qui reste des coups entre bonshommes sur cette machine, et la chance qu'un coup lourd fasse voler ; null hors d'un abordage. */
+  melee(f: Fighter, foe?: Person): { soft: number; fling: number } | null;
+  /** Un mécano soigne son capitaine, s'il est près de lui et blessé. Vrai s'il l'a fait. */
+  heal(u: Person, dt: number): boolean;
+  /** Quelqu'un de chez moi vient de tomber pour de bon. */
+  lost(u: Person, how: 'coup' | 'bord'): void;
+}
+
 /** Ce qu'on retient de chaque machine. */
 class Ship {
   decks: Deck[] = [];
+  /** À l'abordage, on se bat sur le flanc rabattu : ses vrais ponts attendent ici. */
+  kept: { decks: Deck[]; hatch: number } | null = null;
   machine: Machine | null = null;
   rig: unknown = null;
   fittings = 0;
@@ -95,6 +128,9 @@ const b = new THREE.Vector3();
 const c = new THREE.Vector3();
 const q = new THREE.Vector3();
 
+/** Places à bord : la taille, et tout ce qui héberge du monde. */
+export const roomOf = (f: Fighter) => ROOM[f.evolution.size] + f.evolution.stats.room + f.evolution.quarters;
+
 /** Les petits bonshommes : on les achète, ils défendent, ils abordent, ils volent, ils réparent. */
 export class Units implements Part {
   readonly all: Person[] = [];
@@ -102,10 +138,19 @@ export class Units implements Part {
   /** Les feux à bord, si quelqu'un en allume. À brancher par le module des combats. */
   fires: (f: Fighter) => readonly Blaze[] = () => [];
   private fray: Fray | null = null;
+  /** Le bouton « À l'abordage » et qui il vise : à brancher par src/boarding. */
+  order: (() => void) | null = null;
+  hunted: (() => Fighter | null) | null = null;
+  /** Secondes avant de pouvoir relancer mes grappins. */
+  rewinding: (() => number) | null = null;
+  /** L'abordage en cours, s'il y en a un : à brancher par src/boarding. */
+  mooring: Mooring | null = null;
   private ships = new Map<number, Ship>();
   private byId = new Map<number, Person>();
-  private look: Look;
+  readonly look: Look;
   private bar: Bar;
+  /** Les métiers vus par le joueur : le tutoriel et la barre lisent ici. */
+  readonly trades: Trades;
   private serial = 0;
   private bags = 0;
   private time = 0;
@@ -129,11 +174,11 @@ export class Units implements Part {
     });
     arena.remember('equipage', {
       fighter: {
-        save: (f) => [...this.all.filter((u) => u.owner === f && u.alive).map((u) => u.kind), ...(this.ships.get(f.id)?.queue ?? []).map((q) => q.kind)],
+        save: (f) => [...this.all.filter((u) => u.owner === f && u.alive && u.kind !== 'capitaine').map((u) => u.kind), ...(this.ships.get(f.id)?.queue ?? []).map((q) => q.kind)],
         load: (f, crew: Kind[]) => {
           // S'ils sont déjà là, c'est qu'on les voyait vivre : ils continuent.
-          if (!f.alive || this.all.some((u) => u.owner === f)) return;
-          for (const kind of crew.filter((k) => KINDS.includes(k)).slice(0, ROOM[f.evolution.size])) this.ships.get(f.id)?.queue.push({ kind, left: 0.4, wait: 0.4 });
+          if (!f.alive || this.all.some((u) => u.owner === f && u.kind !== 'capitaine')) return;
+          for (const kind of crew.filter((k): k is Hired => (KINDS as Kind[]).includes(k)).slice(0, roomOf(f))) this.ships.get(f.id)?.queue.push({ kind, left: 0.4, wait: 0.4 });
         },
       },
     });
@@ -141,6 +186,7 @@ export class Units implements Part {
 
   constructor(private stage: Stage) {
     this.look = new Look(stage, this);
+    this.trades = new Trades(stage, this);
     this.bar = new Bar(stage, this);
     this.keepsake();
     const { arena } = stage;
@@ -255,12 +301,12 @@ export class Units implements Part {
   }
 
   /** Le prix d'aujourd'hui, pour cette machine. */
-  price(f: Fighter, kind: Kind) {
-    return Math.round((TRADES[kind].price * COST[f.evolution.size]) / 5) * 5;
+  price(f: Fighter, kind: Hired) {
+    return Math.round((TRADES[kind].price * COST[f.evolution.size] * f.evolution.stats.hire) / 5) * 5;
   }
 
   /** Achète un personnage : il sort de la trappe quelques secondes plus tard. */
-  buy(f: Fighter, kind: Kind): boolean {
+  buy(f: Fighter, kind: Hired): boolean {
     const ship = this.ships.get(f.id);
     if (!ship || !f.local || !f.alive) return false;
     const price = this.price(f, kind);
@@ -273,9 +319,9 @@ export class Units implements Part {
 
   /** Combien de chaque, en file, dehors, et combien de places restent. */
   aboard(f: Fighter) {
-    const n = { tireur: 0, abordeur: 0, pillard: 0, mecano: 0, total: 0, away: 0, queued: 0, room: ROOM[f.evolution.size], free: 0 };
+    const n = { tireur: 0, abordeur: 0, pillard: 0, mecano: 0, capitaine: 0, total: 0, away: 0, queued: 0, room: roomOf(f), free: 0 };
     for (const u of this.all) {
-      if (u.owner !== f || !u.alive) continue;
+      if (u.owner !== f || !u.alive || u.kind === 'capitaine') continue;
       n[u.kind]++;
       n.total++;
       if (u.at.host !== f.id || u.mode === Mode.sand) n.away++;
@@ -295,7 +341,7 @@ export class Units implements Part {
     const ship = this.ships.get(f.id);
     const prey = target ?? this.stage.arena.foes(f)[0];
     if (!ship || !f.local || !f.alive || !prey?.alive || prey === f || this.safe(prey) || this.safe(f) || this.gap(f, prey) > RAID.forget) return false;
-    if (!this.all.some((u) => u.owner === f && u.alive && TRADES[u.kind].raids)) return false;
+    if (!this.mooring?.planks(f, prey) && !this.all.some((u) => u.owner === f && u.alive && TRADES[u.kind].raids)) return false;
     if (ship.target !== prey) {
       ship.target = prey;
       for (const u of this.all) if (u.owner === f && u.at.host === f.id && u.act === Act.swing) u.play(Act.idle);
@@ -324,6 +370,11 @@ export class Units implements Part {
   /** Secondes pendant lesquelles ses tourelles restent muettes. */
   jammed(f: Fighter) {
     return this.ships.get(f.id)?.jammed ?? 0;
+  }
+
+  /** Coque rendue par seconde par ce mécano-là. */
+  mended(u: Person) {
+    return RAID.mend * u.might;
   }
 
   /** File d'attente de la trappe. */
@@ -394,6 +445,96 @@ export class Units implements Part {
     return this.ships.values();
   }
 
+  /** Pour l'abordage : ce dont un capitaine a besoin pour se déplacer, se battre et rentrer. */
+  ship(id: number) {
+    return this.ships.get(id);
+  }
+  /** Un robot capitaine marche vers cette case. Vrai quand il y est. */
+  walk(u: Person, deckIndex: number, cell: number) {
+    const ship = this.ships.get(u.at.host);
+    return !ship || this.go(u, ship, deckIndex, cell);
+  }
+  /** Il va au contact de cet ennemi, et cogne. */
+  charge(u: Person, foe: Person) {
+    const ship = this.ships.get(u.at.host);
+    if (ship) this.brawl(u, ship, foe);
+  }
+  /** Il passe chez l'autre par une passerelle. */
+  over(u: Person, there: Fighter) {
+    const ship = this.ships.get(u.at.host);
+    if (ship) this.walkOver(u, ship, there);
+  }
+  /** Tout le monde rentre d'un bond : les passerelles vont se relever. */
+  recall(f: Fighter) {
+    const home = this.ships.get(f.id);
+    if (!home) return;
+    home.target = null;
+    home.recall = false;
+    for (const u of this.all) if (u.owner === f && f.local && u.alive && (u.mode === Mode.rope || (u.mode === Mode.deck && u.at.host !== f.id))) {
+      u.plank = u.roped = u.homing = false;
+      const { x, y, z } = u.p;
+      u.at.host = -1;
+      [u.at.x, u.at.y, u.at.z] = [x, y, z];
+      const deck = home.decks[0];
+      this.hop(u, f.id, 0, deck.nearest(deck.local(u.p, b).x, b.z));
+    }
+  }
+  /** Tout l'équipage passe sur ce plancher, ou revient sur sa machine si `deck` est nul. */
+  lodge(f: Fighter, deck: Deck | null, door = -1) {
+    const ship = this.ships.get(f.id);
+    if (!ship || !!ship.kept === !!deck) return;
+    if (deck) {
+      ship.kept = { decks: ship.decks, hatch: ship.hatch };
+      ship.decks = [deck];
+      ship.hatch = door;
+    } else {
+      [ship.decks, ship.hatch] = [ship.kept!.decks, ship.kept!.hatch];
+      ship.kept = null;
+    }
+    ship.opened = 9;
+    let n = 0;
+    for (const u of this.all) {
+      if (!u.alive) {
+        if (u.at.host === f.id) u.life = -1e3;
+        continue;
+      }
+      if (u.owner !== f) {
+        // Un intrus sur ce qui disparaît : son maître le rappelle.
+        if (u.at.host === f.id) {
+          u.at.host = -1;
+          [u.at.x, u.at.y, u.at.z] = [u.p.x, u.p.y, u.p.z];
+        }
+        continue;
+      }
+      if (u.mode === Mode.sand) continue;
+      const on = ship.decks[0];
+      // Rangés au fond, de part et d'autre de la trappe ; dans le même ordre sur chaque ordinateur.
+      const [x, z] = deck ? [-0.14 * on.nx * on.cell, (((n++ * 0.37 + 0.2) % 1) * 0.5 - 0.42) * on.nz * on.cell] : [(Math.random() - 0.5) * ship.w, (Math.random() - 0.5) * ship.l];
+      const cell = on.nearest(x, z);
+      if (cell < 0) continue;
+      Object.assign(u.at, { host: f.id, deck: 0, x: on.xOf(cell), y: on.height(cell), z: on.zOf(cell) });
+      copy(u.told, u.at);
+      u.mode = Mode.deck;
+      u.t = 0;
+      u.tall = this.mooring?.stature(f) ?? u.grown;
+      u.plank = u.roped = u.homing = u.leaving = false;
+      u.post = -1;
+      u.yaw = Math.PI / 2;
+      u.halt();
+      u.play(Act.idle);
+      this.locate(u);
+    }
+  }
+  /** Retire quelqu'un sans bruit. */
+  remove(u: Person) {
+    u.life = -1e3;
+    this.hurry(u);
+  }
+  /** On le dit aux autres sans attendre. */
+  rush(u: Person) {
+    this.hurry(u);
+  }
+
   // ------------------------------------------------------------ Les ponts
 
   /** Un endroit, dans le monde. */
@@ -407,6 +548,7 @@ export class Units implements Part {
 
   /** Relève les ponts quand la machine a changé. */
   private moor(ship: Ship, dt: number) {
+    if (ship.kept) return;
     const { f } = ship;
     const m = f.machine;
     if (ship.machine !== m || ship.rig !== m.rig) {
@@ -507,6 +649,7 @@ export class Units implements Part {
     for (const ship of this.ships.values()) {
       const { f } = ship;
       ship.folk.length = ship.raiders.length = 0;
+      f.machine.folk = 0;
       // Parti de la partie : son équipage aussi.
       if (arena.fighter(f.id) !== f) {
         for (const u of this.all) if (u.owner === f) u.life = -1e3;
@@ -530,6 +673,8 @@ export class Units implements Part {
     }
     for (const u of this.all) {
       const host = this.ships.get(u.at.host);
+      // La ville sur le dos s'éclaire avec ceux qui l'habitent (shapes/town.ts).
+      if (u.alive && u.mode !== Mode.sand && (u.mode === Mode.air ? u.to : u.at).host === u.owner.id) u.owner.machine.folk++;
       if (!host || (u.mode !== Mode.deck && u.mode !== Mode.hatch)) continue;
       host.folk.push(u);
       if (u.owner !== host.f && u.alive) host.raiders.push(u);
@@ -537,6 +682,8 @@ export class Units implements Part {
     for (const u of this.all) {
       u.beat += dt;
       u.flash = Math.max(0, u.flash - dt * 4);
+      const small = this.mooring?.stature(u.owner) ?? u.grown;
+      if (u.tall !== small) u.tall += THREE.MathUtils.clamp(small - u.tall, -u.grown * 0.4 * dt, u.grown * 0.4 * dt);
       if (u.owner.local) this.live(u, dt);
       else this.echo(u, dt);
       this.locate(u);
@@ -555,7 +702,8 @@ export class Units implements Part {
     if (!f.local || !queue.length || !f.alive) return;
     if (f.machine.busy || f.machine.buried || ship.hatch < 0) return;
     const first = queue[0];
-    first.left -= dt;
+    // Une ville debout a déjà du monde qui attend.
+    first.left -= dt * (f.evolution.shapes.has('ville') ? 2 : 1);
     // La trappe se soulève juste avant.
     if (first.left < 0.5) ship.opened = Math.min(ship.opened, 0.5 - Math.max(0, first.left));
     if (first.left > 0) return;
@@ -564,12 +712,13 @@ export class Units implements Part {
   }
 
   /** Fait sortir quelqu'un de la trappe, sans rien payer. */
-  hire(f: Fighter, kind: Kind) {
+  hire(f: Fighter, kind: Kind, skill = 1) {
     const ship = this.ships.get(f.id)!;
     const { size } = f.evolution;
-    const might = MIGHT[size];
+    const might = MIGHT[size] * f.evolution.stats.might * skill;
     const life = TRADES[kind].life * might;
     const u = new Person((f.id + 1) * 100000 + ++this.serial, kind, f, life, life, might, TALL[size]);
+    u.tall = this.mooring?.stature(f) ?? u.tall;
     const deck = ship.decks[0];
     u.at.host = f.id;
     [u.at.x, u.at.y, u.at.z] = [deck.xOf(ship.hatch), deck.height(ship.hatch), deck.zOf(ship.hatch)];
@@ -595,6 +744,12 @@ export class Units implements Part {
       this.where(u.to, b);
       p.lerp(b, t);
       p.y += u.arc * 4 * t * (1 - t);
+      return;
+    }
+    if (u.mode === Mode.rope && u.plank) {
+      this.where(u.ra, p);
+      this.where(u.rb, b);
+      p.lerp(b, u.t).y += 0.12 * u.tall;
       return;
     }
     if (u.mode === Mode.rope) {
@@ -665,6 +820,8 @@ export class Units implements Part {
 
   /** Passe par-dessus bord, dans cette direction du monde. */
   overboard(u: Person, dx: number, dz: number, falling = true) {
+    if (falling && u.owner.local && u.alive) this.mooring?.lost(u, 'bord');
+    u.plank = false;
     const m = this.ships.get(u.at.host)?.f.machine;
     const n = Math.hypot(dx, dz) || 1;
     [dx, dz] = [dx / n, dz / n];
@@ -773,6 +930,7 @@ export class Units implements Part {
     // Sous le sable, l'intrus étouffe.
     if (ship.f !== u.owner && ship.f.machine.air < -1 && u.alive && (u.life -= 9 * dt) <= 0) this.die(u);
     if (!u.alive) return;
+    if (u.kind === 'capitaine' && this.mooring?.steer(u, dt)) return;
     if (u.act === Act.down) {
       if (u.beat > 1.1) u.play(Act.idle);
       else return;
@@ -792,7 +950,8 @@ export class Units implements Part {
     }
     if ((u.think -= dt) <= 0) {
       u.think = 0.25 + Math.random() * 0.15;
-      if (u.at.host === u.owner.id) this.atHome(u, ship);
+      if (u.kind === 'capitaine') this.mooring?.think(u, ship.f);
+      else if (u.at.host === u.owner.id) this.atHome(u, ship);
       else this.away(u, ship);
       // Il a pu décider de bondir.
       if ((u.mode as Mode) !== Mode.deck) return;
@@ -844,7 +1003,7 @@ export class Units implements Part {
     const cell = u.path[u.step];
     const [dx, dz] = [deck.xOf(cell) - u.at.x, deck.zOf(cell) - u.at.z];
     const d = Math.hypot(dx, dz);
-    const hurry = u.at.host !== u.owner.id || this.ships.get(u.owner.id)!.raiders.length > 0 || this.ships.get(u.owner.id)!.target ? 1.5 : 1;
+    const hurry = u.kind === 'capitaine' ? 1 : u.at.host !== u.owner.id || this.ships.get(u.owner.id)!.raiders.length > 0 || this.ships.get(u.owner.id)!.target ? 1.5 : 1;
     const go = Math.min(d, TRADES[u.kind].pace * u.tall * hurry * dt);
     const [nx, nz] = d > 1e-4 ? [u.at.x + (dx / d) * go, u.at.z + (dz / d) * go] : [u.at.x, u.at.z];
     if (d > 0.02) this.turn(u, Math.atan2(dx, dz), dt);
@@ -962,6 +1121,13 @@ export class Units implements Part {
   /** Chez lui : défendre, tirer, réparer, ou se préparer à l'abordage. */
   private atHome(u: Person, ship: Ship) {
     u.leaving = false;
+    // Un crochet ennemi mord la coque : tout le monde va le faire sauter, sauf les tireurs.
+    const hook = u.kind === 'tireur' ? null : this.mooring?.hook(u);
+    if (hook) {
+      if (this.go(u, ship, hook.deck, ship.decks[hook.deck]?.nearest(hook.x, hook.z) ?? -1)) u.play(Act.smash);
+      return;
+    }
+    if (u.act === Act.smash) u.play(Act.idle);
     const intruder = ship.raiders.length ? this.nearestFoe(u, ship, Infinity) : null;
     if (u.kind === 'tireur') {
       const mark = this.mark(u, ship);
@@ -972,6 +1138,8 @@ export class Units implements Part {
         return;
       }
       if (u.act === Act.shoot) u.play(Act.idle);
+    } else if (u.kind === 'mecano' && this.guard(u, ship)) {
+      return;
     } else if (u.kind === 'mecano') {
       const fire = this.fires(u.owner).find((o) => o.heat > 0);
       const hurt = u.owner.hull < u.owner.sturdy * 0.995;
@@ -1006,9 +1174,23 @@ export class Units implements Part {
     }
   }
 
+  /** Pendant un abordage, le mécano garde la vanne et cogne qui s'en approche. */
+  private guard(u: Person, ship: Ship) {
+    const valve = this.mooring?.valve(ship.f);
+    if (!valve) return false;
+    this.where(valve, a);
+    const thief = ship.raiders.find((o) => o.alive && o.p.distanceTo(a) < 3.2 * u.tall);
+    if (thief) this.brawl(u, ship, thief);
+    else if (this.go(u, ship, valve.deck, ship.decks[valve.deck]?.nearest(valve.x, valve.z) ?? -1)) u.play(Act.fix);
+    return true;
+  }
+
   /** Va au bastingage le plus proche de la cible, fait tourner son grappin, et lance dès que c'est à portée. */
   private muster(u: Person, ship: Ship, foe: Fighter) {
+    if (this.walkOver(u, ship, foe)) return;
     const there = this.ships.get(foe.id);
+    // Plus de cordes : sans passerelle, on attend au bord que les câbles rapprochent les machines.
+    if (this.mooring) return void (u.act === Act.swing && u.play(Act.idle));
     if (!there || foe.machine.buried || !this.landing(u, there)) return;
     // Mon bord le plus proche de cette case, là où personne n'attend déjà.
     this.where(u.rb, c);
@@ -1102,6 +1284,7 @@ export class Units implements Part {
   }
 
   private climb(u: Person, dt: number) {
+    if (u.plank) return this.cross(u, dt);
     const [f, o] = [this.ships.get(u.ra.host)?.f, this.ships.get(u.rb.host)?.f];
     this.where(u.ra, a);
     this.where(u.rb, b);
@@ -1126,6 +1309,65 @@ export class Units implements Part {
     if (u.homing) u.roped = false;
     this.arrive(u);
     this.hurry(u);
+  }
+
+  /** Sur une passerelle, il court. Si elle disparaît sous lui, il finit dans le sable. */
+  private cross(u: Person, dt: number) {
+    const [f, o] = [this.ships.get(u.ra.host)?.f, this.ships.get(u.rb.host)?.f];
+    this.where(u.ra, a);
+    this.where(u.rb, b);
+    u.face = Math.atan2(b.x - a.x, b.z - a.z) + (u.homing ? Math.PI : 0);
+    if (!f?.alive || !o?.alive || !this.mooring?.planks(f, o)) {
+      u.plank = false;
+      this.overboard(u, Math.random() - 0.5, Math.random() - 0.5);
+      return;
+    }
+    if (u.kind === 'capitaine' && this.mooring.steer(u, dt)) return;
+    u.play(Act.run);
+    u.stride += (TRADES[u.kind].pace * 1.5 * 6.5 * dt);
+    u.t += ((u.homing ? -1 : 1) * dt) / u.span;
+    if (u.t > 0 && u.t < 1) return;
+    copy(u.at, u.homing ? u.ra : u.rb);
+    u.mode = Mode.deck;
+    u.plank = u.homing = false;
+    u.t = 0;
+    u.play(Act.idle);
+    u.halt();
+    u.think = 0;
+    this.arrive(u);
+    this.hurry(u);
+  }
+
+  /** Prend la passerelle la moins encombrée pour passer chez l'autre. Vrai s'il s'en occupe. */
+  walkOver(u: Person, ship: Ship, there: Fighter): boolean {
+    const planks = this.mooring?.planks(ship.f, there);
+    if (!planks) return false;
+    let best: { here: Spot; far: Spot } | null = null;
+    let least = Infinity;
+    for (const [i, { a: one, b: two }] of planks.entries()) {
+      const [here, far] = one.host === ship.f.id ? [one, two] : [two, one];
+      const d = this.where(here, c).distanceTo(u.p) + (here.deck === u.at.deck ? 0 : 2 * u.tall) + ((u.id + i) % planks.length) * 1.5 * u.tall;
+      if (d < least) [best, least] = [{ here, far }, d];
+    }
+    if (!best) {
+      // Elles tombent encore : il attend au bord, l'arme haute.
+      if (u.step >= u.steps) u.play(Act.idle);
+      return true;
+    }
+    const { here, far } = best;
+    const deck = ship.decks[here.deck];
+    if (!deck) return true;
+    if (!this.go(u, ship, here.deck, deck.nearest(here.x, here.z))) return true;
+    copy(u.ra, here);
+    copy(u.rb, far);
+    u.roped = u.homing = false;
+    u.plank = true;
+    u.mode = Mode.rope;
+    u.t = 0;
+    u.span = Math.max(0.5, this.where(here, a).distanceTo(this.where(far, b)) / (TRADES[u.kind].pace * 1.6 * u.tall));
+    u.play(Act.run);
+    this.hurry(u);
+    return true;
   }
 
   /** Il vient de poser le pied sur un pont. */
@@ -1255,6 +1497,12 @@ export class Units implements Part {
   private choosePost(u: Person, ship: Ship) {
     const m = ship.f.machine;
     u.hits = 0;
+    const valve = u.kind === 'pillard' ? null : this.mooring?.valve(ship.f);
+    if (valve) {
+      u.postDeck = valve.deck;
+      u.post = ship.decks[valve.deck]?.nearest(valve.x, valve.z, -1, (cx, cz) => this.crowd(ship.f.id, valve.deck, cx, cz, u)) ?? -1;
+      return;
+    }
     if (u.kind === 'pillard') {
       const [x, , z] = m.plan.intake.at;
       u.postDeck = 0;
@@ -1276,6 +1524,7 @@ export class Units implements Part {
   }
 
   private goHome(u: Person, ship: Ship, home: Ship) {
+    if (this.walkOver(u, ship, home.f)) return;
     if (u.roped && u.rb.host === ship.f.id) {
       const deck = ship.decks[u.rb.deck];
       if (!this.go(u, ship, u.rb.deck, deck.at(u.rb.x, u.rb.z))) return;
@@ -1311,7 +1560,7 @@ export class Units implements Part {
     switch (u.act) {
       case Act.hit: {
         const foe = this.byId.get(u.aim);
-        if (!foe?.alive || foe.at.host !== u.at.host || foe.p.distanceTo(u.p) > (u.tall + foe.tall) * 0.75) {
+        if (!foe?.alive || foe.at.host !== u.at.host || foe.p.distanceTo(u.p) > (u.tall + foe.tall) * 0.8) {
           u.play(Act.idle);
           return;
         }
@@ -1319,15 +1568,16 @@ export class Units implements Part {
         if (u.reload > 0) return;
         u.reload = trade.pause * (0.85 + Math.random() * 0.3);
         u.beat = 0;
-        const brute = u.kind === 'abordeur';
-        arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: trade.blow * u.might * (0.8 + Math.random() * 0.4), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: brute && chance(0.55) });
+        const brute = u.kind === 'abordeur' || u.kind === 'capitaine';
+        const melee = this.mooring?.melee(ship.f, foe);
+        arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: trade.blow * u.might * (0.8 + Math.random() * 0.4) * (melee?.soft ?? 1), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: brute && chance(melee?.fling ?? 0.55) });
         return;
       }
       case Act.shoot: {
         if (!this.target(u.aim, a)) return;
         this.face(u, a, dt);
         if (u.reload > 0) return;
-        u.reload = trade.pause * (0.85 + Math.random() * 0.3);
+        u.reload = trade.pause * (u.kind === 'capitaine' ? 2.2 : 1) * (0.85 + Math.random() * 0.3);
         u.beat = 0;
         this.fire(u, a);
         return;
@@ -1337,6 +1587,9 @@ export class Units implements Part {
         u.reload = RAID.beat;
         u.beat = 0;
         this.look.burst(u.p, 5, '#ffb35c');
+        // Chez lui, il tape sur un crochet ennemi ; amarré, sur la vanne d'en face.
+        if (ship.f === u.owner) return this.mooring?.pry(u);
+        if (this.mooring?.valve(ship.f)) return;
         ship.f.machine.body.worldToLocal(b.copy(u.p));
         this.batter(ship.f, u, RAID.smash * u.might, b, 'abordage', this.nearGun(ship, u));
         if (++u.hits < RAID.jamHits) return;
@@ -1357,7 +1610,9 @@ export class Units implements Part {
       case Act.fix: {
         const f = u.owner;
         const fire = this.fires(f).find((o) => o.heat > 0);
-        if (fire) fire.heat = Math.max(0, fire.heat - dt * 0.35 * u.might);
+        const healing = this.mooring?.heal(u, dt);
+        if (healing) u.aim = 0;
+        else if (fire) fire.heat = Math.max(0, fire.heat - dt * 0.35 * u.might);
         else if (this.fray) this.fray.mend(f, RAID.mend * u.might * dt);
         else f.hull = Math.min(f.sturdy, f.hull + RAID.mend * u.might * dt);
         if (u.reload > 0) return;
@@ -1422,14 +1677,14 @@ export class Units implements Part {
 
   private fire(u: Person, at: THREE.Vector3) {
     const { arena } = this.stage;
-    const { blow } = TRADES.tireur;
+    const blow = TRADES.tireur.blow * (u.kind === 'capitaine' ? 3 : 1);
     this.look.shot(u, at);
     if (u.aim > 0) {
       const foe = this.byId.get(u.aim)!;
       const d = foe.p.distanceTo(u.p);
       const range = 20 + 5.5 * u.owner.machine.plan.u;
       if (!chance(0.85 - 0.45 * (d / range))) return;
-      arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: blow * u.might, push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: chance(0.15) });
+      arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: blow * u.might * (this.mooring?.melee(u.owner)?.soft ?? 1), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: chance(0.15) });
       return;
     }
     const f = arena.fighter(-1 - u.aim);
@@ -1441,7 +1696,7 @@ export class Units implements Part {
 
   // ------------------------------------------------------------ Coups, chutes, sacs
 
-  private takeWound({ unit, who, by, amount, push, heavy }: { unit: number; who: number; by: number; amount: number; push: [number, number]; heavy: boolean }) {
+  private takeWound({ unit, who, by, amount, push, heavy, boot }: { unit: number; who: number; by: number; amount: number; push: [number, number]; heavy: boolean; boot?: boolean }) {
     const u = this.byId.get(unit);
     if (!u?.alive || u.mode === Mode.hatch) return;
     u.flash = 1;
@@ -1452,6 +1707,14 @@ export class Units implements Part {
     const n = Math.hypot(push[0], push[1]) || 1;
     const [dx, dz] = [push[0] / n, push[1] / n];
     const done = u.life <= 0;
+    if (u.mode === Mode.rope && u.plank) {
+      // Sur une passerelle, un coup de pied ne pardonne pas.
+      if (!done && !boot) return;
+      u.plank = false;
+      if (u.load) this.spill(u);
+      this.overboard(u, dx, dz);
+      return;
+    }
     if (u.mode === Mode.rope) {
       if (done || chance(heavy ? 0.6 : 0.2)) this.cut(u);
       return;
@@ -1461,13 +1724,15 @@ export class Units implements Part {
       if (!deck) return;
       const { yaw } = deck;
       const [lx, lz] = [dx * Math.cos(yaw) - dz * Math.sin(yaw), dx * Math.sin(yaw) + dz * Math.cos(yaw)];
-      const edge = deck.brink(u.at.x, u.at.z, lx, lz, u.tall * (done ? 2.6 : 1.5));
-      if (edge && (done || (heavy && chance(0.7)))) {
+      const edge = deck.brink(u.at.x, u.at.z, lx, lz, u.tall * (boot ? 3.4 : done ? 2.6 : 1.5));
+      // Un capitaine tient mieux debout : il n'y a qu'un coup de pied pour le jeter.
+      if (edge && (boot || done || (heavy && u.kind !== 'capitaine' && chance(0.7)))) {
         if (done && u.load) this.spill(u);
         this.overboard(u, dx, dz);
         return;
       }
-      if (!done && heavy && chance(0.45)) {
+      if (boot && !done) this.reel(u, deck, lx, lz);
+      if (!done && u.kind !== 'capitaine' && (boot || (heavy && chance(0.45)))) {
         u.halt();
         u.play(Act.down);
         if (u.at.host === u.owner.id) u.roped = false;
@@ -1477,7 +1742,18 @@ export class Units implements Part {
     if (done) this.die(u);
   }
 
+  /** Le coup de pied le fait reculer d'un ou deux pas, tant qu'il y a du pont. */
+  private reel(u: Person, deck: Deck, dx: number, dz: number) {
+    for (let i = 0; i < 8; i++) {
+      const [x, z] = [u.at.x + dx * u.tall * 0.2, u.at.z + dz * u.tall * 0.2];
+      const h = deck.floor(x, z);
+      if (h === null || Math.abs(h - u.at.y) > u.tall * 0.5) return;
+      [u.at.x, u.at.y, u.at.z] = [x, h, z];
+    }
+  }
+
   private die(u: Person) {
+    if (u.owner.local) this.mooring?.lost(u, 'coup');
     u.life = Math.min(u.life, 0);
     if (u.load) this.spill(u);
     u.halt();
@@ -1567,9 +1843,10 @@ export class Units implements Part {
     for (const ship of this.ships.values()) {
       ship.spoken += dt;
       if (!arena.wire || !ship.f.local) continue;
-      if (ship.spoken < (ship.urgent ? 0.05 : 0.2)) continue;
+      // En plein abordage, on se vise à l'œil : les nouvelles vont deux fois plus vite.
+      if (ship.spoken < (ship.urgent ? 0.05 : this.mooring?.valve(ship.f) ? 0.1 : 0.2)) continue;
       const all: number[] = [];
-      for (const u of this.all) if (u.owner === ship.f) pack(u, KINDS, all);
+      for (const u of this.all) if (u.owner === ship.f) pack(u, CAST, all);
       // Personne à bord : inutile de le répéter.
       if (!all.length && !ship.urgent && ship.spoken < 2) continue;
       ship.spoken = 0;
@@ -1583,7 +1860,7 @@ export class Units implements Part {
     if (!f || f.local) return;
     const r = new Reader(all);
     while (r.more) {
-      const [id, kind, life, full, might, tall] = [r.next(), KINDS[r.next()], r.next(), r.next(), r.real(), r.real()];
+      const [id, kind, life, full, might, tall] = [r.next(), CAST[r.next()], r.next(), r.next(), r.real(), r.real()];
       let u = this.byId.get(id);
       const fresh = !u;
       if (!u) u = new Person(id, kind, f, life, full, might, tall);
@@ -1606,7 +1883,8 @@ export class Units implements Part {
       if (flags & 1) r.spot(u.to);
       const had = u.roped;
       u.roped = (flags & 2) > 0;
-      if (u.roped) {
+      u.plank = (flags & 16) > 0;
+      if (u.roped || u.plank) {
         r.spot(u.ra);
         r.spot(u.rb);
       } else if (had) this.look.snap(this.onRope(u, 0.5, q));
@@ -1663,7 +1941,7 @@ export class Units implements Part {
     }
     // Les pieds suivent la tôle d'ici, pas celle qu'on nous a décrite.
     const floor = this.deck(at)?.floor(at.x, at.z);
-    this.ease(u, floor ?? told.y, dt);
+    this.ease(u, u.kind === 'capitaine' ? told.y : (floor ?? told.y), dt);
     if (u.reload > 0) return;
     if (u.act === Act.shoot && this.target(u.aim, a)) {
       u.reload = TRADES.tireur.pause;

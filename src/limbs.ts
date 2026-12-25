@@ -1,3 +1,4 @@
+import { socket } from './legs';
 import { BRASS, CHROME, machinery, RUBBER, TOOTH, truss, tyre } from './machinery';
 import { Batch, DARK, IRON, metal, placed, RUSTY, type Mat } from './parts';
 import { wobble, type Rng } from './random';
@@ -38,8 +39,8 @@ export function bone(b: Batch, rng: Rng, kind: Bone, length: number, size: numbe
 }
 
 export function sole(b: Batch, rng: Rng, kind: Sole, main: Mat) {
-  b.cyl(1.7, 1.7, 4.6, IRON, [0, 0, 0], 'x', 16);
-  b.cyl(1.9, 2.8, 1.5, main, [0, -0.9, 0], 'y', 16);
+  socket(b);
+  b.cyl(1.9, 2.8, 1.1, main, [0, -1.3, 0], 'y', 16);
   if (kind === 'claw') {
     for (const toe of [-1, 0, 1]) {
       b.box(1.7, 1.3, 5.4, DARK, [toe * 2, -ANKLE + 0.75, 1], [0, toe * 0.2, 0]);

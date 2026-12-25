@@ -1,6 +1,7 @@
 import { volume } from './audio';
 import './menu.css';
-import { broad, driving, onOptions, options, setOptions, type Options } from './settings';
+import { cap, steering } from './keys';
+import { onOptions, options, setOptions, type Options } from './settings';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -122,29 +123,40 @@ export class Menu {
     pick('Image', 'quality', [['Auto', 'auto'], ['Haute', 'haute'], ['Moyenne', 'moyenne'], ['Basse', 'basse']]);
     slide('Secousses de caméra', 'shaking', [0, 100], () => options.shake, (shake) => setOptions({ shake }));
     slide('Vitesse de la souris', 'mousing', [30, 250], () => options.mouse, (mouse) => setOptions({ mouse }));
-    pick('Clavier', 'keys', [['AZERTY', 'azerty'], ['QWERTY', 'qwerty']]);
+    pick('Clavier', 'keys', [['QWERTZ', 'qwertz'], ['AZERTY', 'azerty'], ['QWERTY', 'qwerty']]);
   }
 
   private keys() {
-    const rows: [string[], string][] = [
-      [[...driving()], 'Conduire'],
-      [['Clic'], 'Y aller, attraper, ronger'],
-      [['Espace'], 'Sprint, saut ou plongée'],
-      [['1', '2', '3'], 'Prendre une carte'],
-      [[broad()], 'Tenir puis lâcher : la bordée'],
-      [['E'], 'Attraper l’épave la plus proche, dévorer'],
-      [['F'], 'Siège du harponneur'],
-      [['R', 'T', 'Y', 'U'], 'Recruter'],
-      [['G'], 'À l’abordage, ou repli'],
-      [['M'], 'Carte'],
-      [['V'], 'Vue au sol'],
-      [['B'], 'Couper le son'],
+    // Rangées par moment de jeu : on cherche ce qu'on veut faire, pas une lettre.
+    const rows: [string, [string[], string][]][] = [
+      ['Rouler', [
+        [['steer'], 'Conduire'],
+        [['Clic'], 'Y aller, attraper, ronger'],
+        [['Space'], 'Sprint, saut ou plongée'],
+        [['E'], 'Attraper'],
+      ]],
+      ['Se battre', [
+        [['KeyQ'], 'Salve : tiens, lâche'],
+        [['F'], 'Poste de tir, ou volant'],
+        [['G'], 'Grappins, ou les rappeler'],
+        [['KeyR', 'KeyT', 'KeyY', 'KeyU'], 'Recruter'],
+      ]],
+      ['Regarder', [
+        [['Tab'], 'Cartes, machine'],
+        [['1', '2', '3'], 'Prendre une carte'],
+        [['M'], 'Carte du désert'],
+        [['V'], 'Vue au sol'],
+        [['B'], 'Couper le son'],
+      ]],
     ];
-    $('#menu-keys dl').replaceChildren(...rows.flatMap(([keys, what]) => {
-      const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
-      dt.append(...keys.map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
-      dd.textContent = what;
-      return [dt, dd];
-    }));
+    $('#menu-keys dl').replaceChildren(...rows.flatMap(([title, list]) => [
+      Object.assign(document.createElement('dt'), { className: 'part', textContent: title }),
+      ...list.flatMap(([keys, what]) => {
+        const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
+        dt.append(...keys.map((k) => (k === 'steer' ? steering() : cap(k))));
+        dd.textContent = what;
+        return [dt, dd];
+      }),
+    ]));
   }
 }

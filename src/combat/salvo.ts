@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { heightAt } from '../terrain';
+import { BROADSIDE } from '../shapes/battery';
+import { batteryOf } from './broadside';
 import { gapOf, hidden, turretsOf } from './body';
 import { POWER, type Combat } from './combat';
 
@@ -10,7 +12,7 @@ import { drape, groundDisc } from './fx';
 const REST = 17;
 /** Secondes à tenir la visée pour que tous les obus tombent au même endroit. */
 export const STEADY = 1.25;
-/** Obus d'une bordée, selon la taille. */
+/** Obus d'une salve, selon la taille. */
 const SHELLS = [3, 4, 5];
 
 interface Battery {
@@ -23,7 +25,7 @@ interface Battery {
   foe: Fighter | null;
 }
 
-/** Ce qu'une bordée peut viser. */
+/** Ce qu'une salve peut viser. */
 interface Mark {
   who: Fighter | null;
   position: THREE.Vector3;
@@ -32,7 +34,7 @@ interface Mark {
 }
 
 /**
- * La bordée : toutes les tourelles à la fois, quand on le décide. On tient, la visée se resserre ; on lâche, ça part.
+ * La salve : toutes les tourelles à la fois, quand on le décide. On tient, la visée se resserre ; on lâche, ça part.
  * Les obus tombent là où l'autre sera s'il ne change rien : bloqué ou ralenti il prend tout, sinon il s'écarte.
  */
 export class Salvo {
@@ -51,7 +53,7 @@ export class Salvo {
       const [f, o] = [combat.stage.arena.fighter(by), combat.stage.arena.fighter(who)];
       if (!f || !o || f === o || cause === 'obus') return;
       const b = this.of(f);
-      b.charge = Math.min(1, b.charge + (amount / o.sturdy) * 1.1);
+      b.charge = Math.min(1, b.charge + (amount / o.sturdy) * 1.6);
     });
     combat.stage.arena.on('reborn', ({ who }) => void this.batteries.delete(who));
   }
@@ -86,7 +88,7 @@ export class Salvo {
 
   ready(f: Fighter) {
     const { machine } = f;
-    return this.of(f).charge >= 1 && f.alive && !machine.busy && !hidden(f) && !this.combat.harmless(f.id) && this.combat.running();
+    return this.of(f).charge >= 1 && f.alive && !machine.busy && !hidden(f) && !this.combat.harmless(f.id) && this.combat.running() && !this.combat.knees.of(f) && !this.combat.moored(f);
   }
 
   /** On tient : la visée se resserre. Faux si rien n'est prêt. */
@@ -120,6 +122,7 @@ export class Salvo {
     const b = this.of(f);
     const { held } = b;
     b.held = null;
+    b.until = 0;
     if (held === null || !this.ready(f)) return false;
     const mark = this.target(f);
     if (!mark) return false;
@@ -128,17 +131,21 @@ export class Salvo {
     const { plan, evolution } = machine;
     const { flight, wide } = this.spot(f, mark, held, this.p);
     const guns = [...turretsOf(machine)];
-    const n = SHELLS[plan.size - 1];
-    const amount = POWER[plan.size - 1] * [1.95, 1.75, 1.35][plan.size - 1] * Math.max(1, this.combat.turrets.count(f)) ** 0.22 * evolution.stats.fireRate ** 0.3;
+    // Un pont-batterie tire plus d'obus, de ses propres canons, le bord qui regarde la cible d'abord.
+    const battery = batteryOf(f);
+    const order = battery?.order(this.p);
+    const n = (battery ? BROADSIDE.shells : SHELLS)[plan.size - 1];
+    const amount = POWER[plan.size - 1] * [1.95, 1.75, 1.35][plan.size - 1] * Math.max(1, this.combat.turrets.count(f)) ** 0.22 * evolution.stats.fireRate ** 0.3 * evolution.stats.salvo;
     const turn = Math.random() * 6.28;
     for (let i = 0; i < n; i++) {
       const { gun } = guns.length ? guns[i % guns.length] : { gun: null };
-      if (gun) gun.localToWorld(this.q.set(0, 2.4, 5));
+      if (battery) battery.muzzle(order![i % order!.length], this.q);
+      else if (gun) gun.localToWorld(this.q.set(0, 2.4, 5));
       else machine.body.localToWorld(this.q.set(0, plan.h, 0));
       // Le premier tombe en plein milieu, les autres autour.
       const [a, r] = [turn + i * 2.4, i ? wide * Math.sqrt(i / (n - 1)) : 0];
       const to: [number, number] = [this.p.x + Math.sin(a) * r, this.p.z + Math.cos(a) * r];
-      this.combat.stage.arena.tell('shell', { by: f.id, from: [this.q.x, this.q.y, this.q.z], to, warn: 0.05 + i * 0.13, flight, radius: 3 + 1.1 * plan.u, amount });
+      this.combat.stage.arena.tell('shell', { by: f.id, from: [this.q.x, this.q.y, this.q.z], to, warn: battery ? 0.12 + i * BROADSIDE.gap : 0.05 + i * 0.13, flight, radius: 3 + 1.1 * plan.u, amount });
     }
     return true;
   }
@@ -147,15 +154,17 @@ export class Salvo {
     const { arena, particles } = this.combat.stage;
     for (const f of arena.fighters) {
       const b = this.of(f);
+      const battery = batteryOf(f);
+      if (battery) battery.aiming = b.held !== null && f.alive;
       if (!f.alive) {
         b.held = null;
         continue;
       }
-      if (this.combat.running()) b.charge = Math.min(1, b.charge + (dt / REST) * f.evolution.stats.fireRate ** 0.4);
+      if (this.combat.running()) b.charge = Math.min(1, b.charge + (dt / REST) * f.evolution.stats.fireRate ** 0.4 * f.evolution.stats.reload);
       if (b.held === null || !f.local) continue;
       b.held += dt;
       if (!this.target(f)) b.held = null;
-      else if (f !== arena.me && b.held > b.until) this.release(f);
+      else if (b.until && b.held > b.until) this.release(f);
       // Les tubes chauffent pendant qu'on vise.
       if (b.held !== null) for (const { gun, k } of turretsOf(f.machine)) if (Math.random() < dt * 16) {
         gun.localToWorld(this.q.set(0, 2.4, 5));
@@ -188,15 +197,13 @@ export class Salvo {
 }
 
 /** Force d'un coup contre le blindage : les gros chocs l'ouvrent, les balles l'usent à peine. */
-const CRACK: Record<string, number> = { obus: 3, choc: 3.4, souffle: 2.4, balles: 0.5, scie: 0.9, flammes: 0.4, acide: 1.2 };
+const CRACK: Record<string, number> = { obus: 6, choc: 5, souffle: 3.4, balles: 1, scie: 1.6, flammes: 0.8, acide: 2 };
 /** Ouverte : combien de temps, ce qu'elle prend en plus, à quelle allure elle se traîne, et le répit avant de pouvoir craquer encore. */
 export const SPLIT = { lasts: 6, soft: 1.5, speed: 0.4, dumb: 2, rest: 10 };
-/** Sous cette part de coque, une machine ouverte se dévore. */
-export const PREY = 0.36;
 
 /**
  * Le blindage : les gros coups le font craquer. Quand il lâche, la machine reste ouverte quelques secondes.
- * C'est le moment d'arracher une pièce, d'aborder, d'éperonner, ou de la dévorer si elle est presque morte.
+ * C'est le moment d'arracher une pièce, d'aborder ou d'éperonner.
  */
 export class Armour {
   private cracks = new Map<number, { worn: number; calm: number; open: number; side: THREE.Vector3 }>();
@@ -208,11 +215,6 @@ export class Armour {
     arena.on('split', ({ who, by }) => {
       const f = arena.fighter(who);
       if (f?.alive) this.burst(f, by);
-    });
-    // La dévorée décide elle-même : elle seule sait si elle est encore ouverte.
-    arena.on('devour', ({ who, by }) => {
-      const f = arena.fighter(who);
-      if (f?.local && f.alive && combat.open(f) && f.hull < f.sturdy * (PREY + 0.06)) combat.finish(f, by);
     });
     arena.on('reborn', ({ who }) => void this.cracks.delete(who));
   }
@@ -246,7 +248,7 @@ export class Armour {
     c.calm = 0;
     if (at[0] || at[2]) c.side.set(at[0], 0, at[2]).normalize();
     if (c.open > -SPLIT.rest) return;
-    c.worn = Math.min(1, c.worn + rough * (CRACK[cause] ?? 0.4));
+    c.worn = Math.min(1, c.worn + rough * (CRACK[cause] ?? 0.8));
     if (c.worn < 1 || !f.local || f.hull <= 0) return;
     this.combat.stage.arena.tell('split', { who: f.id, by });
   }
@@ -299,23 +301,5 @@ export class Armour {
       if (Math.random() < dt * 30) particles.emit(at, [out.x * 2 + (Math.random() - 0.5) * 2, 1 + Math.random() * 3, out.z * 2 + (Math.random() - 0.5) * 2], { color: Math.random() < 0.4 ? '#ffd08a' : '#ff5a14', power: 4, size: 0.4 * u, grow: 0.8 * u, heat: 1, life: 0.35 });
       if (Math.random() < dt * 7) particles.spark(at, 10, '#ffc27a', 8 * Math.sqrt(u));
     }
-  }
-
-  /** Qui `f` peut dévorer là, tout de suite : ouvert, presque mort, et devant sa gueule. */
-  prey(f: Fighter): Fighter | null {
-    const { near, stage } = this.combat;
-    if (!f.alive || f.machine.busy || hidden(f)) return null;
-    for (const o of stage.arena.foes(f)) {
-      const gap = near.gapOf(f.machine, o.machine);
-      if (gap > 12 + 4 * f.machine.plan.u) continue;
-      if (this.open(o) > 0 && this.combat.open(o) && !hidden(o) && o.hull < o.sturdy * PREY && Math.abs(near.bearing(f.machine, o.machine.position)) < 1.35) return o;
-    }
-    return null;
-  }
-
-  devour(f: Fighter) {
-    const o = this.prey(f);
-    if (o) this.combat.stage.arena.tell('devour', { who: o.id, by: f.id });
-    return !!o;
   }
 }

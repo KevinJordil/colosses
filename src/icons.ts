@@ -31,6 +31,8 @@ const DRAWN: Record<Topic, string> = {
   foreuse: '<path d="M2 6h5v12H2zM7 5l14 7-14 7zM10 6.500l-1 11.500M14 8.500l-1.500 7.500M17.500 10.200l-1 3.500"/>',
   machoires: '<path d="M3 11C4 5 10 3 21 5l-2 4-2.500-2-1.500 3-3-2-1.500 3zM3 13c1 6 7 8 18 6l-2-4-2.500 2-1.500-3-3 2-1.500-3z"/>',
   attelage: '<path d="M10 2h4v5h-4zM2 14h5v6H2zM17 14h5v6h-5zM9.500 15h5v6h-5zM11 7l-6 7M13 7l6 7M12 7v8"/>',
+  ville: '<path d="M2 21h20M4 21v-7h8v7M12 21V10h8v11M6 14V8h7M8 8V4h6v6M11 4V1M7 17v.1M15.5 14v.1M15.5 17.500v.1M11 7v.1M17 10V6l2-1"/>',
+  batterie: '<path d="M2 5h15v14H2zM5 8h5v3H5zM5 14h5v3H5zM10 9.500h9M10 15.500h9M21 8.500v2M21 14.500v2M2 5L5 2h11l1 3"/>',
 };
 
 export function icon(topic: Topic) {

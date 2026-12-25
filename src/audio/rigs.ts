@@ -172,7 +172,7 @@ export class Rigs {
       heavy: gap >= 0,
       chew: [1.16, 1, 0.9][clamp(gap + 1, 0, 2)],
       // Le blindage ouvert crache sa vapeur tant qu'il n'est pas refermé.
-      steam: this.combat.armour.open(f) > 0 && f.alive ? 1 : machine.sprinting ? 0.75 : this.combat.stakes.frenzied(f) ? 1 : 0,
+      steam: this.combat.armour.open(f) > 0 && f.alive ? 1 : this.combat.stakes.frenzied(f) ? 1 : Math.max(machine.sprinting ? 0.75 : 0, machine.steam),
       strain: Math.max(pulled, feeding.load * 0.45),
       tow: feeding.meals.some((m) => m.phase === 'haul') ? 1 : 0,
       mine,

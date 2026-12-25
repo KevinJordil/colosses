@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { YELLOW } from '../chassis';
-import { aim, hoist, type Drive, type Motion } from '../drives';
+import { aim, type Drive, type Motion } from '../drives';
 import type { Machine } from '../machine';
-import { BRASS, CHROME, gear, machinery, TOOTH, truss } from '../machinery';
+import { BRASS, CHROME, gear, machinery, TOOTH } from '../machinery';
 import { grit } from '../materials';
 import { Batch, IRON, metal, placed, riveted, RUSTY, type Mat, type V3 } from '../parts';
 import type { Plan } from '../plans';
 import { seeded, type Rng } from '../random';
 import { BURNT, CASTING, CREAM, LAGGING, MINIUM, pitchOf, STEEL, TAR, ZINC } from '../relics';
 import { wheel } from '../running';
+import { raked } from '../sifter';
+import { Struts } from '../struts';
 import { heightAt } from '../terrain';
 import { giantRadius, giantWidth } from './kinds';
 import { scissorSpec, STAGES, type ScissorSpec } from './scissor';
@@ -22,6 +24,12 @@ function hoop(b: Batch, r: number, thin: number, w: number, mat: Mat, x = 0) {
     for (const s of [-1, 1]) b.band(s > 0 ? r - thin : r, s > 0 ? r : r - thin, 1e-3, mat, [0, (s * w) / 2, 0], 'y', 56);
   });
 }
+
+/** Couronne d'une roue géante et pignon qui la mène : rayons (en part de la roue), dents, et où ils se touchent. */
+const [RING, CROWN, COG, TEETH, MESH] = [0.36, 26, 0.125, 9, -0.85];
+
+/** Butées du bras de la roulette, en radians sous l'horizontale. */
+const STOP = [-0.35, 1.3];
 
 /** Une roue plus haute que la machine. Ce qui touche le sable rappelle le train qu'elle a remplacé. */
 function giant(b: Batch, rng: Rng, plan: Plan, r: number, w: number, s: number) {
@@ -41,10 +49,11 @@ function giant(b: Batch, rng: Rng, plan: Plan, r: number, w: number, s: number) 
       else b.beam(from, to, r * 0.034, i % 4 ? main : RUSTY);
     }
   }
-  b.cyl(r * 0.17, r * 0.17, w * 1.2, CASTING, [0, 0, 0], 'x', 24);
+  b.cyl(r * 0.17, r * 0.17, w * 1.5, CASTING, [0, 0, 0], 'x', 24);
   b.cyl(r * 0.1, r * 0.13, w * 0.5, BRASS, [s * w * 0.78, 0, 0], [0, 0, (-s * Math.PI) / 2], 18);
   for (let i = 0; i < 8; i++) b.cyl(r * 0.018, r * 0.018, w * 0.2, STEEL, [s * w * 0.64, Math.cos(i * 0.785) * r * 0.135, Math.sin(i * 0.785) * r * 0.135], 'x', 6);
-  if (s < 0) gear(b, r * 0.4, w * 0.2, 26, BRASS, [w * 0.42, 0, 0]);
+  // La couronne, côté caisse : le pignon du moteur la mène.
+  gear(b, r * RING, w * 0.2, CROWN, s < 0 ? BRASS : IRON, [-s * w * 0.72, 0, 0]);
   const count = { chenilles: 34, roues: 26, pattes: 13 }[plan.base];
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
@@ -79,18 +88,17 @@ export class Giants implements Drive {
   onStep: Drive['onStep'] = () => {};
   private r: number;
   private wide: number;
-  private x: number;
   /** Hauteur de l'essieu dans le repère de la caisse. */
   private axle: number;
-  private wheels: { object: THREE.Group; side: number; rolled: number; marked: number; y: number }[];
-  private tail: { arm: THREE.Group; roller: THREE.Group; z: number; r: number };
+  private wheels: { object: THREE.Group; side: number; x: number; rolled: number; marked: number; y: number; pinion: THREE.Group }[];
+  /** La roulette, au bout d'un bras raide articulé derrière la caisse. Rien quand une remorque tient déjà l'arrière. */
+  private tail: { stern: THREE.Group; arm: THREE.Group; roller: THREE.Group; r: number; long: number; angle: number; rolled: number } | null = null;
+  private struts: Struts;
   private swing = 0;
   private rate = 0;
   private before = 0;
   private fresh = true;
   private p = new THREE.Vector3();
-  private q = new THREE.Quaternion();
-  private e = new THREE.Euler();
   private from = new THREE.Vector3();
 
   constructor(plan: Plan, seed: number) {
@@ -98,45 +106,88 @@ export class Giants implements Drive {
     const { w, h, u } = stock;
     const r = (this.r = giantRadius(stock));
     const wide = (this.wide = giantWidth(stock));
-    this.x = w / 2 + 0.55 * u + wide / 2;
+    // Chaque roue passe à côté de la caisse et de ce que le filtre a de plus large : l'élévateur à gauche, ou les deux cribles.
+    const near = w / 2 + (plan.base === 'chenilles' ? 1.6 : 0.7) * u;
+    const [left, right] = plan.base === 'pattes' ? [Math.max(near, raked(plan) / 2), Math.max(near, raked(plan) / 2)] : [plan.base === 'roues' ? Math.max(near, w * 0.52 + 2.5 * u) : near, near];
     this.axle = r - plan.mount.ride;
     const rng = seeded(seed);
     this.wheels = [-1, 1].map((side) => {
       const object = forged(seed + side, (b) => giant(b, rng, plan, r, wide, side), 0.22 * u);
       this.group.add(object);
-      return { object, side, rolled: side, marked: 0, y: 0 };
+      const pinion = forged(seed + side + 20, (b) => {
+        gear(b, r * COG, wide * 0.26, TEETH, STEEL);
+        b.cyl(r * 0.03, r * 0.03, wide * 0.6, CHROME, [-side * wide * 0.3, 0, 0], 'x', 10);
+      });
+      this.group.add(pinion);
+      return { object, side, x: side * ((side < 0 ? left : right) + wide * 0.8), rolled: side, marked: 0, y: 0, pinion };
     });
     // L'essieu passe au travers de la caisse ; deux étriers le tiennent.
+    const [low, end] = [-h * 0.42, -(plan.l / 2 + (plan.base === 'pattes' ? 1.25 : 0.45) * u)];
     this.group.add(forged(seed + 5, (b) => {
       const y = this.axle;
-      b.cyl(0.24 * u, 0.24 * u, this.x * 2, STEEL, [0, y, 0], 'x', 16);
-      for (const s of [-1, 1]) {
+      const [a, c] = this.wheels;
+      b.cyl(0.24 * u, 0.24 * u, c.x - a.x, STEEL, [(a.x + c.x) / 2, y, 0], 'x', 16);
+      for (const { side: s, x: out } of this.wheels) {
         const x = s * (w / 2 + 0.16 * u);
+        const hub = out - s * wide * 0.72;
+        // Le moteur : boulonné sur l'essieu, son pignon mord dans la couronne de la roue.
+        const [py, pz] = [y + Math.cos(MESH) * r * (RING + COG), Math.sin(MESH) * r * (RING + COG)];
+        const seat = hub - s * (wide * 0.3 + 0.3 * u);
+        b.cyl(0.4 * u, 0.4 * u, 0.3 * u, CASTING, [seat, y, 0], 'x', 20);
+        b.beam([seat, y, 0], [seat, py, pz], 0.3 * u, riveted(TAR, -0.14 * u));
+        b.cyl(r * 0.1, r * 0.1, 0.62 * u, s > 0 ? MINIUM : ZINC, [seat, py, pz], 'x', 18);
+        for (const k of [-1, 1]) b.cyl(r * 0.112, r * 0.112, 0.08 * u, CASTING, [seat + k * 0.27 * u, py, pz], 'x', 18);
+        b.tube([[seat, py + r * 0.08, pz], [seat - s * 0.2 * u, py + r * 0.08 + 0.5 * u, pz - 0.1 * u], [seat - s * 0.24 * u, py + r * 0.08 + 0.9 * u, pz - 0.3 * u]], [0.07 * u], BURNT, 8, 8);
+        // Loin de la caisse, l'essieu plierait : une jambe de force descend au longeron.
+        if (Math.abs(seat) - Math.abs(x) > 0.7 * u) b.beam([seat - s * 0.1 * u, y - 0.2 * u, 0], [x, low, 0], 0.16 * u, s > 0 ? YELLOW : TAR);
         b.cyl(0.62 * u, 0.62 * u, 0.3 * u, CASTING, [x, y, 0], 'x', 24);
         b.cyl(0.44 * u, 0.44 * u, 0.44 * u, BRASS, [x, y, 0], 'x', 20);
         for (const k of [-1, 1]) {
           b.beam([x, y, 0], [x, -h * 0.42, k * Math.min(stock.l * 0.36, r * 0.55)], 0.26 * u, s > 0 ? YELLOW : TAR);
-          b.beam([x, y, 0], [x, h * 0.4, k * Math.min(stock.l * 0.3, r * 0.4)], 0.18 * u, CASTING);
+          // Devant à droite, sur des roues, tourne la trémie.
+          if (s < 0 || k < 0 || plan.base !== 'roues') b.beam([x, y, 0], [x, h * 0.4, k * Math.min(stock.l * 0.3, r * 0.4)], 0.18 * u, CASTING);
         }
         b.box(0.2 * u, 0.26 * u, Math.min(stock.l * 0.8, r * 1.2), riveted(TAR, -0.16 * u), [x, -h * 0.42, 0]);
-        gear(b, 0.8 * u, 0.16 * u, 18, s > 0 ? IRON : BRASS, [s * (w / 2 + 0.38 * u), y, 0]);
         b.at(placed([s * w * 0.3, -h * 0.62, 0], [0, s > 0 ? 0 : Math.PI, 0]).multiply(new THREE.Matrix4().makeScale(u / 3, u / 3, u / 3)), () => machinery(b, rng, 2, 2.2, 4));
       }
       // Du lest sous le ventre : c'est lui qui garde tout ça debout.
-      b.box(w * 0.7, 0.5 * u, stock.l * 0.4, riveted(metal('#4a4a48', 0.7, 'cast'), -0.2 * u), [0, -h * 0.5 - 0.3 * u, -stock.l * 0.05]);
+      b.box(w * 0.7, 0.5 * u, stock.l * 0.28, riveted(metal('#4a4a48', 0.7, 'cast'), -0.2 * u), [0, -h * 0.5 - 0.3 * u, -stock.l * 0.22]);
     }, 0.25 * u));
-    // Une roulette folle au bout d'une flèche : sans elle, la caisse ferait le tour.
-    const z = -Math.max(plan.l / 2 + 1.2 * u, r * 1.05);
+    this.struts = new Struts(this.group, rng, u);
+    if (plan.trailers.length || plan.shapes.includes('attelage')) return;
+    // Une roulette folle au bout d'un bras : sans elle, la caisse ferait le tour.
     const tr = 0.62 * u + r * 0.07;
-    const drop = Math.hypot(z + plan.l * 0.36, plan.mount.ride - h * 0.3 - tr);
+    const long = Math.hypot(Math.max(2.1 * u, r * 1.05 + end), plan.mount.ride + low - tr);
+    const gauge = 0.62 * u;
+    // La traverse arrière coulisse dans les longerons : elle suit la moitié arrière d'une caisse à soufflet.
+    const stern = forged(seed + 8, (b) => {
+      const x = w / 2 + 0.16 * u;
+      for (const s of [-1, 1]) {
+        b.box(0.13 * u, 0.17 * u, -end - 0.2 * u, STEEL, [s * x, low, (end - 0.2 * u) / 2]);
+        for (const k of [-1, 1]) b.box(0.1 * u, 0.5 * u, 0.5 * u, IRON, [s * gauge + k * 0.17 * u, low, end - 0.2 * u]);
+        b.cyl(0.1 * u, 0.1 * u, 0.56 * u, CHROME, [s * gauge, low, end - 0.3 * u], 'x', 12);
+      }
+      b.box(x * 2 + 0.3 * u, 0.24 * u, 0.24 * u, riveted(TAR, -0.14 * u), [0, low, end]);
+      b.beam([0, low, end], [0, low + 0.85 * u, end], 0.22 * u, CASTING);
+    });
     const arm = forged(seed + 6, (b) => {
-      truss(b, [0, 0, 0], [0, -drop, 0], 0.42 * u, YELLOW, 5);
-      for (const y of [0, -drop]) b.cyl(0.3 * u, 0.3 * u, 0.9 * u, CASTING, [0, y, 0], 'x', 14);
+      for (const s of [-1, 1]) {
+        b.beam([s * gauge, 0, 0], [s * gauge, -long, 0], 0.2 * u, s > 0 ? YELLOW : riveted(TAR, -0.12 * u));
+        b.cyl(0.19 * u, 0.19 * u, 0.22 * u, CASTING, [s * gauge, 0, 0], 'x', 14);
+        b.cyl(0.24 * u, 0.24 * u, 0.24 * u, CASTING, [s * gauge, -long, 0], 'x', 14);
+      }
+      b.box(gauge * 2, 0.2 * u, 0.24 * u, CASTING, [0, -long * 0.42, 0]);
+      b.cyl(0.1 * u, 0.1 * u, gauge * 2 + 0.3 * u, STEEL, [0, -long, 0], 'x', 12);
     });
     const roller = forged(seed + 7, (b) => wheel(b, rng, plan.base === 'chenilles' ? 'rouleau' : 'locomotive', tr, 0.8 * u, 1));
-    this.group.add(arm, roller);
-    this.tail = { arm, roller, z, r: tr };
-    this.from.set(0, -h * 0.3, -plan.l * 0.36);
+    this.group.add(stern, arm, roller);
+    this.from.set(0, low, end - 0.3 * u);
+    this.tail = { stern, arm, roller, r: tr, long, angle: 1, rolled: 0 };
+    // L'amortisseur tire entre le montant et le milieu du bras.
+    const [head, grip] = [new THREE.Vector3(0, low + 1 * u, end - 0.2 * u), long * 0.42];
+    const far = (a: number) => Math.hypot(head.y - low + Math.sin(a) * grip + Math.cos(a) * 0.34 * u, head.z - this.from.z + Math.cos(a) * grip - Math.sin(a) * 0.34 * u);
+    const most = Math.max(...Array.from({ length: 9 }, (_, i) => far(STOP[0] + ((STOP[1] - STOP[0]) * i) / 8)));
+    this.struts.ram({ on: null, at: head, foot: new THREE.Vector3(0, low + 0.8 * u, end), side: -1 }, { on: arm, at: new THREE.Vector3(0, -grip, 0.34 * u), foot: new THREE.Vector3(0, -grip, 0.1 * u) }, 0.13 * u, most / 1.8);
   }
 
   private spot(m: Motion, x: number, z: number) {
@@ -150,14 +201,14 @@ export class Giants implements Drive {
     const { r } = this;
     for (const o of this.wheels) {
       let y = -Infinity;
-      for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) y = Math.max(y, this.spot(m, o.side * this.x, k * r).y - r * (1 - Math.sqrt(1 - k * k)));
+      for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) y = Math.max(y, this.spot(m, o.x, k * r).y - r * (1 - Math.sqrt(1 - k * k)));
       o.y += (y - o.y) * (this.fresh ? 1 : Math.min(1, dt * 24));
-      const run = (m.speed - m.turn * o.side * this.x) * dt;
+      const run = (m.speed - m.turn * o.x) * dt;
       o.rolled += run / r;
       o.marked += Math.abs(run);
       if (o.marked > this.wide * 0.6) {
         o.marked = 0;
-        if (Math.abs(m.air ?? 0) < 0.3) this.onStep(this.spot(m, o.side * this.x, 0), this.wide, this.wide * 0.7);
+        if (Math.abs(m.air ?? 0) < 0.3) this.onStep(this.spot(m, o.x, 0), this.wide, this.wide * 0.7);
       }
     }
     // La caisse est un pendule : elle part en arrière au démarrage, en avant au freinage.
@@ -169,21 +220,38 @@ export class Giants implements Drive {
     this.swing = THREE.MathUtils.clamp(this.swing + this.rate * dt, -0.42, 0.42);
     const [right, left] = [this.wheels[0].y, this.wheels[1].y];
     const sink = 0.12 * this.wide;
-    return { height: (left + right) / 2 + r - sink - this.axle, pitch: this.swing, roll: Math.atan2(left - right, this.x * 2) };
+    return { height: (left + right) / 2 + r - sink - this.axle, pitch: this.swing, roll: Math.atan2(left - right, this.wheels[1].x - this.wheels[0].x) };
   }
 
-  pose(_dt: number, m: Motion) {
+  pose(dt: number, m: Motion) {
+    const { r } = this;
     for (const o of this.wheels) {
-      o.object.position.set(o.side * this.x, this.axle, 0);
-      o.object.rotation.set(o.rolled - m.body.rotation.x, 0, 0);
+      const turn = o.rolled - m.body.rotation.x;
+      o.object.position.set(o.x, this.axle, 0);
+      o.object.rotation.x = turn;
+      o.pinion.position.set(o.x - o.side * this.wide * 0.72, this.axle + Math.cos(MESH) * r * (RING + COG), Math.sin(MESH) * r * (RING + COG));
+      // Dents dans les creux, et à l'envers de la roue.
+      o.pinion.rotation.x = MESH + Math.PI - Math.PI / TEETH + (CROWN / TEETH) * (MESH - turn);
     }
-    const { arm, roller, z, r } = this.tail;
-    const ground = this.spot(m, 0, z);
-    ground.y += r * 0.9 + (m.air ?? 0);
-    m.body.worldToLocal(ground);
-    aim(arm, this.from, ground);
-    roller.position.copy(ground);
-    roller.quaternion.copy(this.q.copy(m.body.quaternion).invert()).multiply(this.q.setFromEuler(this.e.set(this.wheels[0].rolled * (this.r / r), m.yaw, 0, 'YXZ')));
+    const { tail, from } = this;
+    if (tail) {
+      const back = from.z - (m.stretch ?? 0);
+      // On cherche l'angle où la roulette touche le sable ; le bras garde sa longueur.
+      let a = tail.angle;
+      for (let i = 0; i < 4; i++) {
+        const world = m.body.localToWorld(this.p.set(0, from.y - Math.sin(a) * tail.long, back - Math.cos(a) * tail.long));
+        const gap = world.y - heightAt(world.x, world.z) - (m.air ?? 0) - tail.r * 0.92;
+        a = THREE.MathUtils.clamp(a + gap / (tail.long * Math.max(0.35, Math.cos(a))), STOP[0], STOP[1]);
+      }
+      tail.angle = a;
+      tail.rolled += (m.speed * dt) / tail.r;
+      tail.stern.position.z = back - from.z;
+      tail.arm.position.set(0, from.y, back);
+      tail.arm.rotation.x = Math.PI / 2 - a;
+      tail.roller.position.set(0, from.y - Math.sin(a) * tail.long, back - Math.cos(a) * tail.long);
+      tail.roller.rotation.x = tail.rolled;
+    }
+    this.struts.update(m.stretch);
   }
 }
 
@@ -240,14 +308,15 @@ export class Scissors implements Shape {
 
   constructor(plan: Plan, _team: string, seed: number) {
     const stock = (this.plan = plan.stock!);
-    const { w, h, u, gait } = stock;
+    const { w, h, u } = stock;
     const { l } = plan;
     const spec = (this.spec = scissorSpec(stock));
     const { deck, arm, pivot, foot } = spec;
     this.lift = spec.lift;
     const rng = seeded(seed);
     // Un grand X devant, un derrière : la caméra suit la machine, c'est ce qu'elle voit.
-    const half = arm / 2 + 0.44 * u;
+    // Devant passe le bras du filtre : la tour s'arrête avant lui.
+    const half = Math.min(arm / 2 + 0.44 * u, Math.max(0.8 * u, l / 2 - 1.05 * u));
     const side = w * 0.31;
     this.faces = [{ at: placed([0, 0, half]) }, { at: placed([0, 0, -half], [0, Math.PI, 0]) }];
     const eye = 0.27 * u;
@@ -255,12 +324,15 @@ export class Scissors implements Shape {
     const rail = (b: Batch, face: THREE.Matrix4, mat: Mat, up: 1 | -1) => b.at(face, () => {
       const long = arm + eye * 3;
       b.box(long, 0.2 * u, 0.62 * u, riveted(mat, -0.16 * u), [0, -up * (eye + 0.1 * u), 0]);
+      // Une seule joue, dehors : dedans passent les tubes qui relient les deux faces.
+      b.box(long, 0.34 * u, 0.06 * u, CASTING, [0, -up * (eye - 0.03 * u), 0.3 * u]);
       for (const s of [-1, 1]) {
-        b.box(long, 0.34 * u, 0.06 * u, CASTING, [0, -up * (eye - 0.03 * u), s * 0.29 * u]);
         b.box(0.16 * u, 0.5 * u, 0.66 * u, STEEL, [s * long * 0.5, -up * eye * 0.6, 0]);
       }
     });
     const girder = Math.min(w * 0.4, side + 0.36 * u);
+    /** Les deux gros vérins se croisent au milieu, entre les tubes du centre et ceux qui se resserrent quand tout se déplie. */
+    const beside = 0.41 * u;
 
     this.frame.add(forged(seed, (b) => {
       // Le châssis : ce qui reste de l'ancienne machine, avec ses entrailles à l'air.
@@ -281,12 +353,6 @@ export class Scissors implements Shape {
         b.box(0.3 * u, 0.2 * u, 1.9 * u, riveted(CASTING, -0.14 * u), [x, deck + 0.04 * u, 0]);
       }
       for (const s of [-1, 1]) for (const z of [-0.5, 0.5]) b.light(0.22 * u, 0.14 * u, 0.05 * u, z > 0 ? '#ffc777' : '#ff2412', 2.4, [s * w * 0.36, deck - 0.18 * u, z * l * 1.03]);
-      if (gait) for (const leg of plan.legs) {
-        // Les potences des jambes, qui n'ont plus de caisse où s'accrocher.
-        const p = hoist(gait, leg);
-        b.beam([p[0], deck, p[2]], p, 0.22 * u, CASTING);
-        b.beam([p[0], deck - 0.1 * u, p[2] + Math.sign(leg.z) * -0.7 * u], [p[0], p[1] - 0.1 * u, p[2]], 0.13 * u, IRON);
-      } else for (const s of plan.specs) b.beam([Math.sign(s.x) * w * 0.4, deck - 0.2 * u, s.z], [s.x * 0.86, deck - 0.16 * u, s.z], 0.26 * u, CASTING);
     }, 0.24 * u));
 
     this.tower.position.y = pivot;
@@ -297,15 +363,17 @@ export class Scissors implements Shape {
         for (const f of this.faces) rail(b, f.at, YELLOW, 1);
         for (const s of [-1, 1]) b.box(0.4 * u, 0.3 * u, half * 2 + 0.62 * u, riveted(TAR, -0.18 * u), [s * (arm / 2 + eye * 1.6), -eye - 0.12 * u, 0]);
       });
+      // Le talon des gros vérins, contre le rail.
+      for (const s of [-1, 1]) b.box(0.46 * u, 0.24 * u, 0.44 * u, CASTING, [s * beside, foot - 0.32 * u, s * (half - 0.46 * u)]);
       b.cyl(0.2 * u, 0.2 * u, w * 0.98, CHROME, [0, 0, 0], 'x', 16);
     }, 0.24 * u));
     this.top = forged(seed + 8, (b) => {
       for (const f of this.faces) rail(b, f.at, YELLOW, -1);
       const y = eye + 0.28 * u;
       for (const s of [-1, 1]) {
-        b.box(0.34 * u, 0.32 * u, l * 0.9, riveted(YELLOW, -0.18 * u), [s * girder, y, 0]);
+        b.box(0.34 * u, 0.32 * u, half * 2 + 0.66 * u, riveted(YELLOW, -0.18 * u), [s * girder, y, 0]);
         b.box(w * 0.92, 0.2 * u, 0.3 * u, CASTING, [0, y + 0.02 * u, s * half]);
-        b.box(w * 0.92, 0.2 * u, 0.3 * u, CASTING, [0, y + 0.02 * u, s * l * 0.42]);
+        b.box(0.46 * u, 0.24 * u, 0.44 * u, CASTING, [-s * beside, 0.32 * u, s * (half - 0.46 * u)]);
       }
       for (const s of [-1, 1]) b.decal('warning', 0.5 * u, 0.5 * u, [0, y, s * (half + 0.33 * u)], [0, s > 0 ? 0 : Math.PI, 0]);
     }, 0.24 * u);
@@ -320,7 +388,7 @@ export class Scissors implements Shape {
       for (const s of [-1, 1]) {
         b.box(arm * 0.05, tall * 1.04, deep * 1.06, TAR, [s * arm * 0.27, 0, 0], [0, 0, 0.5]);
         b.cyl(eye, eye, deep * 1.35, CASTING, [(s * arm) / 2, 0, 0], 'z', 18);
-        b.cyl(eye * 0.55, eye * 0.55, deep * 3.6, CHROME, [(s * arm) / 2, 0, 0], 'z', 14);
+        b.cyl(eye * 0.55, eye * 0.55, deep * 3, CHROME, [(s * arm) / 2, 0, 0], 'z', 14);
       }
       b.cyl(eye * 1.25, eye * 1.25, deep * 1.35, CASTING, [0, 0, 0], 'z', 20);
       b.cyl(eye * 0.7, eye * 0.7, deep * 3.8, BRASS, [0, 0, 0], 'z', 14);
@@ -336,30 +404,32 @@ export class Scissors implements Shape {
     const tube = new Batch(seeded(seed + 4));
     tube.cyl(0.12 * u, 0.12 * u, half * 2, STEEL, [0, 0, 0], 'z', 14);
     for (const s of [-1, 1]) tube.cyl(0.2 * u, 0.2 * u, 0.2 * u, CASTING, [0, 0, s * (half - 0.42 * u)], 'z', 14);
-    this.tubes = new THREE.InstancedMesh(tube.geometry(), grit, STAGES + (STAGES + 1) * 2);
+    this.tubes = new THREE.InstancedMesh(tube.geometry(), grit, STAGES * 3);
     this.tubes.castShadow = this.tubes.receiveShadow = true;
     this.tubes.frustumCulled = false;
     this.tower.add(this.tubes);
 
     const ram = (seedling: number, long: number, r: number, count: number, sleeve: Mat): THREE.Group[] => Array.from({ length: count }, (_, i) => forged(seedling + i, (b) => {
-      const rr = r * (1 - i * 0.26);
+      const rr = r * (1 - (i * 0.52) / (count - 1));
       b.cyl(rr, rr, long, i ? CHROME : sleeve, [0, -long / 2, 0], 'y', 18);
       b.cyl(rr * 1.18, rr * 1.18, 0.14 * u, CASTING, [0, i === count - 1 ? -0.07 * u : -long + 0.07 * u, 0], 'y', 18);
       if (!i) b.cyl(rr * 1.18, rr * 1.18, 0.14 * u, CASTING, [0, -0.1 * u, 0], 'y', 18);
       // L'œil, au bout qui s'accroche.
       if (!i || i === count - 1) b.cyl(rr * 1.05, rr * 1.05, rr * 1.7, BRASS, [0, 0, 0], 'z', 16);
     }));
-    // Sur chaque flanc, deux gros vérins télescopiques croisés : ce sont eux qui poussent.
-    const push = arm * 0.7;
-    this.rams = [-1, 1].flatMap((x) => [-1, 1].map((z) => ({
-      stages: ram(seed + 20 + x * 8 + z * 3, push, 0.21 * u, 3, x * z > 0 ? LAGGING : MINIUM),
+    // Deux gros vérins télescopiques croisés : ce sont eux qui poussent. Tassés, ils tiennent d'un bout à l'autre ; dépliés, leurs étages se recouvrent encore.
+    const across = half * 2 - u;
+    const push = Math.min(arm * 0.7, Math.hypot(across, spec.rest + spec.low + 0.2 * u) * 0.92);
+    const count = THREE.MathUtils.clamp(Math.ceil(Math.hypot(across, spec.rest + spec.high + 0.2 * u) / push / 0.9), 3, 6);
+    this.rams = [-1, 1].map((s) => ({
+      stages: ram(seed + 20 + s * 8, push, 0.2 * u, count, s > 0 ? LAGGING : MINIUM),
       long: push,
-      from: new THREE.Vector3(x * (side + z * 0.24 * u), foot - 0.1 * u, z * (half - 0.5 * u)),
-      to: new THREE.Vector3(x * (side + z * 0.24 * u), 0, -z * (half - 0.5 * u)),
-    })));
+      from: new THREE.Vector3(s * beside, foot - 0.1 * u, s * (half - 0.5 * u)),
+      to: new THREE.Vector3(s * beside, 0, -s * (half - 0.5 * u)),
+    }));
     // Quatre petits, aux coins : ils tiennent la tour quand elle penche.
     const reach = Math.min(arm / 2 + 0.44 * u, half);
-    this.jacks = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z], i) => ({ stages: ram(seed + 40 + i * 3, 0.36 * u, 0.13 * u, 2, CASTING), long: 0.36 * u, from: new THREE.Vector3(x * w * 0.34, deck, z * reach), to: new THREE.Vector3(x * w * 0.34, foot - eye - 0.1 * u, z * reach) }));
+    this.jacks = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z], i) => ({ stages: ram(seed + 40 + i * 3, 0.2 * u, 0.13 * u, 3, CASTING), long: 0.2 * u, from: new THREE.Vector3(x * w * 0.34, deck, z * reach), to: new THREE.Vector3(x * w * 0.34, foot - eye - 0.1 * u, z * reach) }));
     for (const r of this.rams) this.tower.add(...r.stages);
     for (const r of this.jacks) this.frame.add(...r.stages);
 
@@ -371,7 +441,7 @@ export class Scissors implements Shape {
     });
     this.relief.push(this.cab);
     // La caisse repose sur des ressorts de wagon : ils encaissent ce qui gîte.
-    this.perches = [-1, 1].flatMap((s) => [-0.4, 0.4].map((z) => new THREE.Vector3(s * girder, 0, z * l)));
+    this.perches = [-1, 1].flatMap((s) => [-1, 1].map((z) => new THREE.Vector3(s * girder, 0, z * half)));
     const c = new Batch(seeded(seed + 9));
     coil(c, 0.2 * u, 0.055 * u, 4, CREAM);
     c.cyl(0.07 * u, 0.07 * u, 1, CHROME, [0, 0.5, 0], 'y', 10);
@@ -416,7 +486,7 @@ export class Scissors implements Shape {
       let i = 0;
       // Chaque sens de bras a son plan : ils se croisent sans se toucher.
       for (const f of this.faces) for (let s = 0; s < STAGES; s++) {
-        m.makeRotationZ(k ? -angle : angle).setPosition(0, foot + stage * (s + 0.5), (k ? -0.1 : 0.1) * u);
+        m.makeRotationZ(k ? -angle : angle).setPosition(0, foot + stage * (s + 0.5), (k ? -0.125 : 0.125) * u);
         mesh.setMatrixAt(i++, n.multiplyMatrices(f.at, m));
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -424,7 +494,7 @@ export class Scissors implements Shape {
     let i = 0;
     const tube = (y: number, x: number) => this.tubes.setMatrixAt(i++, m.makeTranslation(x, y, 0));
     for (let s = 0; s < STAGES; s++) tube(foot + stage * (s + 0.5), 0);
-    for (let s = 0; s <= STAGES; s++) for (const way of [-1, 1]) tube(foot + stage * s, way * span);
+    for (let s = 1; s <= STAGES; s++) for (const way of [-1, 1]) tube(foot + stage * s, way * span);
     this.tubes.instanceMatrix.needsUpdate = true;
 
     for (const r of this.rams) {

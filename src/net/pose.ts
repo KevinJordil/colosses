@@ -14,9 +14,9 @@ type Kind = keyof typeof BYTES;
  * C'est le seul endroit à toucher : un champ ajouté à `Pose` doit l'être ici, sinon TypeScript refuse de compiler. Le serveur n'en sait rien.
  */
 const TABLE: { [K in keyof Required<Omit<Pose, 'old'>>]: 'flag' | [Kind, number, 'rare'?] } = {
-  // À 3 cm près, jusqu'à 936 m du centre : le désert en fait 910.
-  x: ['i16', 35],
-  z: ['i16', 35],
+  // À 4 cm près, jusqu'à 1310 m du centre : le désert s'arrête juste là. Plus grand, il faudra une autre échelle.
+  x: ['i16', 25],
+  z: ['i16', 25],
   yaw: ['i16', 10000],
   speed: ['i16', 400],
   turn: ['i16', 4000],
@@ -26,6 +26,7 @@ const TABLE: { [K in keyof Required<Omit<Pose, 'old'>>]: 'flag' | [Kind, number,
   stretch: ['i16', 1000, 'rare'],
   inhale: ['u8', 200, 'rare'],
   bounty: ['u8', 200, 'rare'],
+  steam: ['u8', 200, 'rare'],
   hull: ['u16', 50000],
   purse: ['u32', 10],
   weight: ['u32', 10],

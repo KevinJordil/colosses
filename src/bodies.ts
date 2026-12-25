@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { BRASS, cable, chain, machinery, RUBBER, TOOTH, truss, tyre } from './machinery';
 import { drain } from './kiln';
-import { hoist } from './drives';
 import { TAGS } from './materials';
 import { Batch, DARK, IRON, matte, metal, Occlusion, placed, riveted, RUSTY, Surface, type V3 } from './parts';
 import type { Plan, TrailerPlan } from './plans';
@@ -176,8 +175,8 @@ class Yard {
         b.box(0.16 * u, 0.36 * u, long * 1.01, riveted(wood ? MINIUM : CASTING, -0.16 * u), [s * wide * 0.5, y + 0.02 * u, 0]);
         b.box(wide * 1.01, 0.3 * u, 0.16 * u, riveted(wood ? MINIUM : CASTING, -0.16 * u), [0, y + 0.02 * u, (s * long) / 2]);
       }
-      // Ce qui reste des cheminées : des moignons.
-      for (const v of this.exhausts) flue(b, this.rng, 'droit', 0.13 * u, 1 * u, [v.position.x, y, v.position.z]);
+      // Ce qui reste des cheminées : des moignons. Une ville ou une batterie a les siennes ; sous une foreuse qui bascule, rien ne dépasse.
+      if (!shapes.some((s) => s === 'foreuse' || s === 'ville' || s === 'batterie')) for (const v of this.exhausts) flue(b, this.rng, 'droit', 0.13 * u, 1 * u, [v.position.x, y, v.position.z]);
     });
   }
 
@@ -240,13 +239,55 @@ class Yard {
   }
 }
 
-/** Rouleaux à crocs, axe X. */
-export function roller(b: Batch, r: number, w: number) {
-  b.cyl(r * 0.72, r * 0.72, w, DARK, [0, 0, 0], 'x', 14);
+/** Rouleau à crocs, axe X. `bite` : décale ses rangs d'un quart de pas d'un côté ou de l'autre, pour que les crocs de deux rouleaux passent entre ceux du voisin. */
+export function roller(b: Batch, r: number, w: number, bite = 0, x = 0) {
+  b.cyl(r * 0.72, r * 0.72, w, DARK, [x, 0, 0], 'x', 14);
   const rows = Math.max(4, Math.round(w / (r * 0.75)));
   for (let i = 0; i < rows; i++) for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + i * 0.45;
-    b.box((w / rows) * 0.6, r * 0.62, r * 0.36, i % 3 ? TOOTH : RUSTY, [-w / 2 + ((i + 0.5) * w) / rows, Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86], [a + 0.35, 0, 0]);
+    b.box((w / rows) * (bite ? 0.42 : 0.6), r * 0.62, r * 0.36, i % 3 ? TOOTH : RUSTY, [x - w / 2 + ((i + 0.5 + bite * 0.25) * w) / rows, Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86], [a + 0.35, 0, 0]);
+  }
+}
+
+/** Jusqu'où vont les crocs d'un rouleau, et les dents d'une roue de `cog`, en part du rayon. */
+const [CLAW, TIP] = [1.215, 1.08];
+/** Dents d'une roue d'entraînement. */
+const COGS = 12;
+/** Roue dentée pleine, axe X, faite pour en mener une autre : `half` la décale d'une demi-dent, sinon les dents se rentreraient dedans. */
+function cog(b: Batch, r: number, thick: number, x: number, half: boolean, mat: typeof IRON) {
+  b.cyl(r * 0.88, r * 0.88, thick, mat, [x, 0, 0], 'x', 24);
+  b.cyl(r * 0.34, r * 0.34, thick * 1.35, DARK, [x, 0, 0], 'x', 12);
+  for (let i = 0; i < COGS; i++) {
+    const a = ((i + (half ? 0.5 : 0)) / COGS) * Math.PI * 2;
+    b.box(thick, r * 0.28, r * 0.19, mat, [x, Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.94], [a, 0, 0]);
+  }
+  for (let i = 0; i < 5; i++) b.cyl(r * 0.12, r * 0.12, thick * 1.12, DARK, [x, Math.cos(i * 1.257) * r * 0.6, Math.sin(i * 1.257) * r * 0.6], 'x', 8);
+}
+
+/**
+ * Un broyeur : deux rouleaux qui tournent l'un vers l'autre et tirent la ferraille entre eux, menés par une paire de roues dentées, entre deux paliers.
+ * `half` : d'un palier à l'autre, du milieu ; `r` : demi-écart des axes ; `down` : on y jette par le dessus, sinon ça entre par l'avant.
+ */
+function crusher(yard: Yard, [x, y, z]: V3, half: number, r: number, u: number, down: boolean) {
+  const [plate, thick, play] = [0.14 * u, 0.2 * u, 0.04 * u];
+  const from = -half + plate + play * 2 + thick;
+  const to = half - plate - play;
+  yard.part([0, 6 * u, 0], (b) => {
+    for (const s of [-1, 1]) {
+      const px = x + s * (half - plate / 2);
+      const [tall, wide]: [number, number] = [r * 1.1, r * 3.1];
+      b.box(plate, down ? tall : wide, down ? wide : tall, riveted(CASTING, -0.14 * u), [px, y, z]);
+      for (const k of [-1, 1]) b.cyl(r * 0.42, r * 0.42, plate * 1.3, BRASS, [px, y + (down ? 0 : k * r), z + (down ? k * r : 0)], 'x', 14);
+    }
+  }, false);
+  // Au milieu, les deux surfaces vont dans le même sens : vers le fond de la gueule, ou vers le bas de la trémie.
+  for (const k of [-1, 1]) {
+    const way = down ? -k : k;
+    yard.spin([x, y + (down ? 0 : k * r), z + (down ? k * r : 0)], 'x', way * 0.5, way * 8, (b) => {
+      b.cyl(r * 0.26, r * 0.26, half * 2 - 0.02 * u, STEEL, [0, 0, 0], 'x', 12);
+      cog(b, r, thick, -half + plate + play + thick / 2, k > 0, k > 0 ? CREAM : BRASS);
+      roller(b, (r * TIP) / CLAW, to - from, k, (from + to) / 2);
+    });
   }
 }
 
@@ -262,9 +303,11 @@ function hopper(yard: Yard, plan: Plan, team: string) {
       b.band(top, low, h, riveted(ZINC, -pitchOf(w)), [0, 0, 0], 'y', 8);
       b.band(top * 0.97, low * 0.97, h, metal('#4f4238', 0.95), [0, 0, 0], 'y', 8, true);
       b.lathe([[top * 0.97, 0], [top * 1.05, 0], [top * 1.05, 0.09 * u], [top * 0.97, 0.09 * u]], CASTING, [0, h * 0.5, 0], [0, 0, 0], 8);
-      b.cyl(low * 1.08, low * 1.08, 0.14 * u, CASTING, [0, -h * 0.5, 0], 'y', 8);
+      b.lathe([[low * 0.97, 0], [low * 1.08, 0], [low * 1.08, 0.14 * u], [low * 0.97, 0.14 * u]], CASTING, [0, -h * 0.5 - 0.07 * u, 0], [0, 0, 0], 8);
+      // Le fond : sans lui, on voyait le sable autour de la braise.
+      b.cyl(low, low, 0.04 * u, DARK, [0, -h * 0.5 - 0.13 * u, 0], 'y', 8);
     });
-    b.light(w * 0.8, 0.05, w * 0.8, '#ff3a0a', 1.3, [x, y - 0.42 * u, z]);
+    b.light(w * 0.8, 0.05, w * 0.8, '#ff3a0a', 1.3, [x, y - 0.56 * u, z]);
   });
   // À part et hors du relief : personne ne marche sur les dents.
   yard.part([0, 6 * u, 0], (b) => {
@@ -272,6 +315,8 @@ function hopper(yard: Yard, plan: Plan, team: string) {
       // Dents de godets, toutes dépareillées ; deux manquent.
       if (i % 7 === 3) continue;
       const a = (i / 16) * Math.PI * 2 + 0.2;
+      // Par devant à gauche, le crible du filtre se pose sur la lèvre.
+      if (i > 11) continue;
       const r = w * 0.74;
       const long = (0.34 + (i % 3) * 0.13) * u;
       b.at(placed([x + Math.sin(a) * r, y + 0.5 * u, z + Math.cos(a) * r], [0.32, a, wobble(yard.rng) * 0.1]), () => {
@@ -280,7 +325,7 @@ function hopper(yard: Yard, plan: Plan, team: string) {
       });
     }
   }, false);
-  for (const s of [-1, 1]) yard.spin([x, y - 0.12 * u, z + s * w * 0.24], 'x', s * 0.5, s * 9, (b) => roller(b, w * 0.2, w * 0.86));
+  crusher(yard, [x, y - 0.08 * u, z], w * 0.41, Math.min(w * 0.18, 0.34 * u), u * Math.min(1, w / (2 * u)), true);
 }
 
 /** Échelle de ce qui sert aux mécanos : elle grandit moins vite que la machine, c'est ce qui la rend énorme. */
@@ -305,12 +350,15 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
   // Le berceau : longerons, traverses et ventre plein d'organes.
   yard.part([0, 0, -4 * u], (b) => {
     const belly = l - maw;
-    engineRoom(b, rng, { y: -h * 0.24, z: -maw / 2, w: w * 0.78, h: h * 0.44, l: belly * 0.96 }, 1.15 * u, size > 1 ? ['back', 'left', 'right'] : ['back']);
+    engineRoom(b, rng, { y: -h * 0.24, z: -maw / 2, w: wide || size < 2 ? w * 0.78 : w * 0.84 - 1.2 * u, h: h * 0.44, l: belly * 0.96 }, 1.15 * u, size > 1 ? ['back', 'left', 'right'] : ['back']);
     for (const s of [-1, 1]) {
-      b.box(w * 0.05, h * 0.26, l * 1.02, riveted(CASTING, -pitchOf(h * 0.5)), [s * w * 0.43, -h * 0.36, 0]);
-      for (const y of [-0.5, -0.22]) b.box(w * 0.12, h * 0.045, l * 1.03, CASTING, [s * w * 0.43, h * y, 0]);
+      // Leur flanc est plat : c'est là que se boulonnent les glissières des chenilles.
+      b.box(w * 0.04, h * 0.26, l * 1.02, riveted(CASTING, -pitchOf(h * 0.5)), [s * w * 0.427, -h * 0.36, 0]);
+      b.box(w * 0.1, h * 0.045, l * 1.03, CASTING, [s * w * 0.4, -h * 0.5, 0]);
+      // La semelle du haut s'arrête à la gueule : devant, les rouleaux prennent toute la largeur.
+      b.box(w * 0.1, h * 0.045, l * 1.015 - maw, CASTING, [s * w * 0.4, -h * 0.22, -maw / 2 - l * 0.0075]);
     }
-    b.box(w * 0.92, h * 0.1, l * 0.95, IRON, [0, -h * 0.46, 0]);
+    b.box(w * 0.86, h * 0.1, l * 0.95, IRON, [0, -h * 0.46, 0]);
     // Attelage et tuyaux d'échappement sous le tablier arrière.
     b.cyl(0.2 * u, 0.2 * u, 0.5 * u, STEEL, [0, -h * 0.3, -l * 0.53], 'z', 12);
     b.box(0.34 * u, 0.5 * u, 0.14 * u, CASTING, [0, -h * 0.3, -l * 0.53 - 0.25 * u]);
@@ -323,7 +371,9 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
     const [half, sill, spring] = [w * 0.44, -h * 0.5, h * 0.06];
     const rise = h * 0.4;
     for (const s of [-1, 1]) {
-      b.box(w * 0.12, spring - sill, maw * 0.96, riveted(CASTING, -pitchOf(h * 0.6)), [s * (half + w * 0.05), (spring + sill) / 2, front - maw * 0.5]);
+      b.box(w * 0.02, spring - sill, maw * 0.96, riveted(CASTING, -pitchOf(h * 0.6)), [s * (half - w * 0.001), (spring + sill) / 2, front - maw * 0.5]);
+      // Le gros montant est tout devant : derrière lui, contre le mur, montent les glissières des chenilles.
+      b.box(w * 0.09, spring - sill, maw * 0.24, riveted(CASTING, -pitchOf(h * 0.6)), [s * (half + w * 0.04), (spring + sill) / 2, front - maw * 0.12]);
       b.box(w * 0.035, spring - sill, maw * 0.98, BRICK, [s * (half - w * 0.02), (spring + sill) / 2, front - maw * 0.46]);
     }
     const stones = 11 + size * 2;
@@ -340,13 +390,17 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
     fangs(b, rng, w * 0.62, Math.round(w / (0.5 * u)), 0.12 * u, h * 0.16, [0, spring + rise * 0.8, front + 0.02 * u], [-0.12, 0, 0]);
     // Seuil incliné, à barreaux : le sable retombe, le métal monte.
     const bars = Math.round(w / (0.24 * u));
-    for (let i = 0; i < bars; i++) b.box(0.09 * u, 0.1 * u, maw * 0.9, i % 6 ? STEEL : RUSTY, [((i + 0.5) / bars - 0.5) * w * 0.86, -h * 0.47, front - maw * 0.2], [0.22, 0, 0]);
-    b.cyl(0.13 * u, 0.13 * u, w * 1.06, CASTING, [0, -h * 0.55, front + 0.18 * u], 'x', 12);
+    // Au milieu, ni barreaux ni barre : c'est la place du tapis qui vient du filtre.
+    for (let i = 0; i < bars; i++) {
+      const x = ((i + 0.5) / bars - 0.5) * w * 0.86;
+      if (Math.abs(x) > 0.84 * u) b.box(0.09 * u, 0.1 * u, maw * 0.9, i % 6 ? STEEL : RUSTY, [x, -h * 0.47, front - maw * 0.2], [0.22, 0, 0]);
+    }
+    for (const s of [-1, 1]) b.cyl(0.13 * u, 0.13 * u, w * 0.53 - 0.8 * u, CASTING, [s * (w * 0.265 + 0.4 * u), -h * 0.55, front + 0.18 * u], 'x', 12);
     // La porte.
     const round = Math.min(h * 0.6, w * 0.4);
-    const hinge: V3 = [half + w * 0.13, Math.max(spring + rise * 0.3, shoes + round + 0.1 * u), front - 0.1 * u];
+    const hinge: V3 = [half + w * 0.13, Math.max(spring + rise * 0.3, shoes + round + 0.28 * u), front - 0.1 * u];
     // Sous un pont rasé ou entre des mâchoires, elle finirait sciée en deux : elle est partie.
-    const whole = hinge[1] + round < yard.roofline;
+    const whole = hinge[1] + round < yard.roofline && outer > w * 0.5 + 0.01;
     if (whole) b.at(placed(hinge, [0, -0.5, 0]), () => {
       b.cyl(0.12 * u, 0.12 * u, round * 1.5, STEEL, [0, 0, 0], 'y', 10);
       b.at(placed([round * 1.06, 0, 0], [Math.PI / 2, 0, 0]), () => {
@@ -354,17 +408,25 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
         b.lathe([[0, -0.12 * u], [round * 0.86, -0.1 * u], [round, 0]], BRICK, [0, 0, 0], [0, 0, 0], 22);
       });
     });
+    // Ses gonds, scellés dans la voûte.
+    if (whole) for (const k of [-0.5, 0.5]) b.box(w * 0.13, 0.16 * u, 0.24 * u, CASTING, [hinge[0] - w * 0.06, hinge[1] + k * round, hinge[2]]);
     if (whole) links(b, [hinge[0] + round * 1.6, hinge[1] + round * 0.6, front - round], [w * 0.4, cy + r * 0.6, 0], 0.3 * u, 0.16 * u);
     lamp(b, 0.2 * u, [-w * 0.42, spring + rise * 1.12 + 0.1 * u, front - maw * 0.05]);
     lamp(b, 0.13 * u, [-w * 0.42 + 0.44 * u, spring + rise * 1.2 + 0.1 * u, front - maw * 0.05]);
   });
-  for (const [dy, way] of [[0.2, 1], [-0.2, -1]]) yard.spin([0, my + dy * h, mz - maw * 0.12], 'x', way * 0.5, way * 8, (b) => roller(b, h * 0.18, w * 0.8));
+  // Le broyeur tient entre les barreaux et la voûte.
+  const bite = mz - maw * 0.12;
+  const ceiling = h * 0.305 - 0.2 * u;
+  let jaw = h * 0.2;
+  const floorAt = (r: number) => -h * 0.47 + 0.224 * (front - maw * 0.2 - bite + r) + 0.12 * u;
+  while (floorAt(jaw) + jaw * 4.2 > ceiling) jaw *= 0.97;
+  crusher(yard, [0, floorAt(jaw) + jaw * 2.1, bite], w * 0.4, jaw, u, false);
 
   // Les chaudières, en travers. Aucune n'a le même calibre ni le même porte-à-faux.
   const barrels: { r: number; z: number; y: number; from: number; to: number }[] = [];
   for (let i = 0; i < rows; i++) {
     const k = [1, 0.8, 0.92][i];
-    const z = l * 0.14 - pitch * i * 0.98 - (rows > 1 ? 0 : l * 0.13);
+    const z = l * 0.14 - pitch * i * 0.94 - (rows > 1 ? 0 : l * 0.13);
     barrels.push({ r: r * k, z, y: cy - r * (1 - k), from: -outer - [0.62, 0.05, 0.4][i] * r, to: outer + [-0.1, 0.55, 0.1][i] * r });
   }
   // Une plus petite à cheval sur les autres quand la machine s'élargit.
@@ -414,47 +476,80 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
         b.box(0.3 * m, 0.05 * m, 0.05 * m, STEEL, [0, 0, 0.07 * m], [0, 0, n]);
       });
     }
-    if (size > 1) ladder(b, k.y + k.r * 0.8 + h * 0.1, m, [mid + length * 0.24, -h * 0.02, k.z - k.r * 1.02], [0.06, Math.PI, 0]);
+    if (size > 1) ladder(b, k.y + k.r * 0.8 + h * 0.1, m, [Math.min(mid + length * 0.24, w * 0.38), -h * 0.02, k.z - k.r * 1.02], [0.06, Math.PI, 0]);
   }));
 
   // La salle des machines à ciel ouvert, tout derrière : volant, pistons, cheminées.
   const last = barrels[rows - 1];
   const stern = -l * 0.5 + Math.min(l * 0.1, 1.2 * u);
-  const wheel = Math.min(h * 0.4, 0.95 * u * 1.5 ** (size - 1));
-  const axle: V3 = [0, Math.max(shoes + wheel + 0.12 * u, h * 0.16), stern - 0.25 * u];
-  const throwing = wheel * 0.36;
+  const pins = Array.from({ length: size + 1 }, (_, i) => -w * 0.28 + (i / size) * w * 0.34);
+  // Deux tailles : le volant prend toute la place que la chaudière lui laisse ; les bielles, celle qu'il y a entre deux paliers.
+  let wheel = Math.min(h * 0.4, 0.95 * u * 1.5 ** (size - 1));
+  const e = Math.min(wheel, (pins[1] - pins[0]) * 1.6);
+  const throwing = e * 0.36;
+  const sole = -h * 0.01 + 0.07 * u;
+  let back = 0.35;
+  const seat = (): V3 => [0, Math.max(shoes + wheel + 0.24 * u, sole + throwing * 1.3 + 0.1 * u, h * 0.16), -l / 2 + e * back];
+  while (wheel > 0.5 * u && Math.hypot(seat()[1] - last.y, seat()[2] - last.z) < wheel + last.r * 1.14 + 0.1 * u) {
+    // Trop près de la chaudière : le moteur recule d'abord sur le bord, le volant ne rapetisse qu'après.
+    if (back > -0.1) back -= 0.05;
+    else wheel *= 0.97;
+  }
+  const axle = seat();
   const rod = throwing * 3.4;
-  const pins = Array.from({ length: size + 1 }, (_, i) => -w * 0.24 + (i / size) * w * 0.4);
+  const fly = -(outer + w * 0.4) / 2;
+  const aside = Math.min((pins[1] - pins[0]) / 2, e * 0.42);
+  // Un palier de chaque côté de chaque bielle.
+  const rests = [pins[0] - aside, ...pins.slice(1).map((x, i) => (x + pins[i]) / 2), pins[size] + aside];
   yard.part([0, 0, -9 * u], (b) => {
-    b.box(w * 0.94, 0.14 * u, l * 0.2, riveted(CASTING, -0.2 * u), [0, -h * 0.01, stern]);
+    const [aft, fore] = [axle[2] - e * 0.62, stern + l * 0.1];
+    b.box(w * 0.89, 0.14 * u, fore - aft, riveted(CASTING, -0.2 * u), [0, -h * 0.01, (aft + fore) / 2]);
+    if (aft < -l / 2 - 0.1 * u) for (const s of [-1, 1]) b.beam([s * w * 0.4, -h * 0.03, aft + 0.12 * u], [s * w * 0.4, -h * 0.3, -l * 0.505], 0.16 * u, IRON);
     const high = axle[1] + rod + throwing * 1.5;
-    const bore = wheel * 0.33;
+    const bore = e * 0.33;
+    const low = axle[1] + rod - throwing - e * 0.12;
+    // Où sont les jambes du bâti à cette hauteur.
+    const splay = (y: number) => THREE.MathUtils.lerp(e * 0.5, bore * 0.7, y / high);
     for (const x of pins) {
-      for (const s of [-1, 1]) for (const z of [-1, 1]) b.beam([x + s * bore * 1.1, 0, axle[2] + z * wheel * 0.62], [x + s * bore * 0.8, high, axle[2] + z * bore * 0.7], bore * 0.26, CASTING);
+      for (const s of [-1, 1]) {
+        for (const z of [-1, 1]) b.beam([x + s * bore * 1.1, 0, axle[2] + z * e * 0.5], [x + s * bore * 0.8, high, axle[2] + z * bore * 0.7], bore * 0.26, CASTING);
+        // La crosse coulisse entre deux glissières.
+        b.box(e * 0.05, high - low, e * 0.13, STEEL, [x + s * e * 0.172, (high + low) / 2, axle[2]]);
+        b.box(e * 0.17, e * 0.07, splay(low) * 2 + bore * 0.2, CASTING, [x + s * e * 0.235, low + e * 0.04, axle[2]]);
+      }
       b.at(placed([x, high, axle[2]]), () => cylinder(b, bore, bore * 2.6, x === pins[0] ? LAGGING : pick(rng, [TAR, OXIDE, CREAM])));
       b.tube([[x, high + bore * 3.1, axle[2]], [x, high + bore * 4, axle[2] + bore], [x * 0.6, last.y + last.r * 0.9, last.z - last.r * 0.3]], [bore * 0.26], BRASS, 10, 8);
     }
-    for (const s of [-1, 1]) b.box(0.3 * u, axle[1] + 0.12 * u, 0.5 * u, CASTING, [s * w * 0.36, axle[1] / 2, axle[2]]);
+    for (const x of rests) {
+      b.box(e * 0.13, axle[1] - sole + 0.06 * u, e * 0.34, CASTING, [x, (axle[1] + sole) / 2 - 0.03 * u, axle[2]]);
+      b.cyl(e * 0.19, e * 0.19, e * 0.14, BRASS, [x, axle[1], axle[2]], 'x', 14);
+      b.box(e * 0.12, e * 0.1, e * 0.42, IRON, [x, axle[1] + e * 0.17, axle[2]]);
+    }
   });
-  yard.engine(axle, { length: outer + w * 0.4, r: wheel * 0.11, throwing, rod, toward: 0, pins }, (b) => {
-    b.at(placed([-(outer + w * 0.4) * 0.5, 0, 0]), () => flywheel(b, wheel, wheel * 0.24, OXIDE));
+  const shaft = [fly - wheel * 0.18, rests[size + 1] + e * 0.12];
+  const centre = (shaft[0] + shaft[1]) / 2;
+  yard.engine([centre, axle[1], axle[2]], { length: shaft[1] - shaft[0], r: e * 0.11, throwing, rod, toward: 0, pins: pins.map((x) => x - centre) }, (b) => {
+    b.at(placed([fly - centre, 0, 0]), () => flywheel(b, wheel, wheel * 0.24, OXIDE));
   });
 
   yard.part([0, 7 * u, 0], (b) => {
     // Trop de cheminées, toutes du même côté.
-    const [x0, z0, y0] = [w * 0.26, stern + 0.1 * u, 0];
+    const [x0, z0, y0] = [w * 0.27, stern + 0.1 * u, Math.max(sole, shoes + 0.34 * u)];
     const tall = [2.9, 3.4, 3.3][size - 1] * u;
     const list: [Flue, number, number, V3, V3?][] = [
       ['ballon', 0.24 * u, tall, [x0 + 0.2 * u, y0, z0 - 0.1 * u], [0.03, 0, -0.03]],
       ['coude', 0.17 * u, tall * 0.86, [x0 + 0.85 * u, y0, z0 + 0.2 * u], [0, 0, -0.08]],
       ['chapeau', 0.13 * u, tall * 1.24, [x0 + 0.72 * u, y0, z0 - 0.42 * u], [-0.03, 0, 0.04]],
       ['couronne', 0.2 * u, tall * 1.06, [x0 + 1.4 * u, y0, z0 - 0.2 * u], [0.05, 0, -0.12]],
-      ['droit', 0.12 * u, tall * 0.7, [x0 - 0.2 * u, y0, z0 - 0.5 * u], [-0.12, 0, 0.02]],
+      ['droit', 0.12 * u, tall * 0.7, [x0 + 0.35 * u, y0, z0 - 0.62 * u], [-0.12, 0, 0.02]],
       ['droit', 0.3 * u, tall * 0.8, [last.from * 0.7, last.y + last.r * 0.85, last.z], [0, 0, 0.05]],
       ['ballon', 0.2 * u, tall * 0.9, [last.to * 0.6, last.y + last.r * 0.85, last.z], [0, 0, -0.04]],
     ];
     yard.flues(b, list.slice(0, 3 + size));
-    b.box(2 * u, 0.12 * u, 1 * u, CASTING, [x0 + 0.6 * u, tall * 0.55, z0 - 0.05 * u], [0, 0, 0.05]);
+    // Leur palier passe au-dessus de la chenille, sur deux pieds pris dans le pont.
+    if (y0 > sole) b.box(2.1 * u, 0.12 * u, 1.35 * u, riveted(CASTING, -0.2 * u), [x0 + 0.72 * u, y0 - 0.05 * u, z0 - 0.1 * u]);
+    if (y0 > sole) for (const z of [-0.6, 0.4]) b.box(0.3 * u, y0, 0.16 * u, IRON, [w * 0.4, y0 / 2 - 0.05 * u, z0 + z * u]);
+    b.box(1.5 * u, 0.12 * u, 1 * u, CASTING, [x0 + 0.9 * u, tall * 0.55, z0 - 0.05 * u], [0, 0, 0.05]);
     // La cabane, perchée en porte-à-faux au bout de la première chaudière.
     const first = barrels[0];
     const huts: [V3, number][] = [[[first.to - 0.85 * m, first.y + first.r + 0.75 * m, first.z + 0.1 * u], 0.35], [[last.to - last.r * 0.6, last.y + last.r + 0.4 * m, last.z], -0.5], [[first.to - 2.5 * m, first.y + first.r + 0.35 * m, first.z - 0.3 * m], -0.2]];
@@ -462,13 +557,16 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
       for (const x of [-1, 1]) for (const z of [-1, 1]) b.beam([p[0] + x * 0.3 * m, p[1] - 1.1 * m, p[2] + z * 0.35 * m], [p[0] + x * 0.5 * m, p[1], p[2] + z * 0.5 * m], 0.07 * m, IRON);
       shack(b, rng, team, p, 0.92 * m, [0.02, yaw, i % 2 ? 0.06 : -0.05]);
     });
-    // Réservoir d'eau galvanisé, sanglé sur la chenille droite.
+    // Réservoir d'eau galvanisé, sanglé sur une tablette que la caisse porte au-dessus de la chenille droite.
     const tank = Math.min(0.42 * u * size ** 0.3, wheel * 0.7);
-    b.at(placed([-outer + tank * 0.6, shoes + tank + 0.12 * u, l * 0.36], [Math.PI / 2, 0, 0]), () => {
+    const shelf = Math.max(shoes + 0.32 * u, -h * 0.36);
+    const far = -outer + tank * 0.6;
+    b.at(placed([far, shelf + tank + 0.06 * u, l * 0.36], [Math.PI / 2, 0, 0]), () => {
       drum(b, tank, tank * 3.2, ZINC, ZINC, 3);
       for (const y of [-1, 0.2, 1]) b.band(tank * 1.05, tank * 1.05, 0.08 * u, IRON, [0, y * tank, 0], 'y', 20);
     });
-    b.box(tank * 1.6, 0.14 * u, tank * 3, IRON, [-outer + tank * 0.6, shoes + 0.06 * u, l * 0.36]);
+    b.box(tank * 1.6, 0.1 * u, tank * 3, IRON, [far, shelf, l * 0.36]);
+    for (const z of [-1, 1]) b.box(-w * 0.42 - far, 0.16 * u, 0.2 * u, CASTING, [(far - w * 0.42) / 2, shelf + 0.01 * u, l * 0.36 + z * tank]);
     for (let i = 0; i < 2 * size; i++) cable(b, rng, [wobble(rng) * w * 0.4, first.y + first.r * 0.8, first.z + first.r * 0.5], [wobble(rng) * w * 0.45, h * 0.4, front - maw * 0.6], 0.5 * u, 0.04 * u);
   });
   if (size > 2) yard.part([0, 9 * u, 0], (b) => {
@@ -486,14 +584,31 @@ function roues(yard: Yard, plan: Plan, team: string) {
   const { rng } = yard;
   const m = human(u);
   const tall = forms.includes('B');
-  const c: Slice = { beam: w * 0.52, depth: h * 1.08, length: l * 1.02, front: l * 0.43, keel: -h * 0.62 };
+  // La coque est plus étroite que la voie : roues, glissières et volant passent dehors.
+  const c: Slice = { beam: w * 0.46, depth: h * 1.08, length: l * 1.02, front: l * 0.43, keel: -h * 0.62 };
   const plateH = THREE.MathUtils.clamp(h * 0.24, 0.42, 1.9);
   const deckAt = 0.86;
   const strakes: [number, number, typeof TAR][] = [[0, 0.46, MINIUM], [0.46, 0.53, CREAM], [0.53, 1, TAR]];
+  // Le bordé est découpé là où la trémie déborde : la tôle ne traverse pas la cuve, et ses rouleaux tournent dans le vide.
+  const [bow, stern] = [1, -1].map((k) => (c.front - intake.at[2] - k * intake.w * 0.5) / c.length);
+  const ramp = THREE.MathUtils.smoothstep;
+  const brim = (t: number) => 1 - 0.33 * ramp(t, bow - 0.1, bow) * (1 - ramp(t, stern - 0.05, stern + 0.05));
+  // Avec un train derrière, le pied de l'étrave est coupé : le timon tourne dessous sans la toucher.
+  const [car] = plan.trailers;
+  const hook = car ? car.mount.ride - car.h * 0.42 - plan.mount.ride + 0.5 * u : -Infinity;
+  const heel = (t: number) => Math.max(0, (hook - c.keel) / (c.depth * (1 + 0.3 * t * t))) * ramp(t, 0.76, 0.84);
   for (const s of [-1, 1]) yard.part([s * 7 * u, 0, 0], (b) => {
-    hullPlating(b, c, s, plateH, strakes);
+    const cols = 25;
+    for (const [from, to, mat] of strakes) {
+      const rows = Math.max(2, Math.round((to - from) * 9) + 1);
+      b.shell(Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => {
+        const t = (s > 0 ? j : cols - 1 - j) / (cols - 1);
+        const [low, high] = [Math.min(to, Math.max(from, heel(t))), Math.min(to, brim(t))];
+        return onHull(c, s, t, low + ((high - low) * i) / (rows - 1));
+      })), riveted(mat, to - from < 0.1 ? 0 : plateH), true);
+    }
     // Plat-bord, hublots, écubier, coulures.
-    b.tube(Array.from({ length: 11 }, (_, i) => onHull(c, s, i / 10, 1)), [0.085 * u], CASTING, 22, 8);
+    b.tube(Array.from({ length: 25 }, (_, i) => onHull(c, s, i / 24, brim(i / 24))), [0.085 * u], CASTING, 30, 8);
     const n = Math.round((l * 0.5) / (0.85 * m));
     for (let row = 0; row < (size > 1 ? 2 : 1); row++) {
       for (let i = 0; i < n; i++) {
@@ -503,25 +618,30 @@ function roues(yard: Yard, plan: Plan, team: string) {
       }
     }
     // Pneus de défense pendus au plat-bord.
-    for (const t of s > 0 ? [0.34, 0.66] : [0.12]) {
+    for (const t of s > 0 ? [0.36] : [0.24]) {
       const [p, q] = [onHull(c, s, t, 1), onHull(c, s, t, 0.62)];
       b.beam(p, [q[0] + s * 0.16 * m, q[1] + 0.3 * m, q[2]], 0.03 * m, RUBBER, true);
       tyre(b, 0.3 * m, [q[0] + s * 0.16 * m, q[1], q[2]], [0, Math.PI / 2, 0.1]);
     }
-    if (size > 1) b.decal(TAGS[s > 0 ? 0 : 2], h * 0.42, h * 0.42, [s * (w * 0.535 + 0.03), h * 0.02, l * 0.2], [0, (s * Math.PI) / 2, s * 0.05]);
+    if (size > 1) b.decal(TAGS[s > 0 ? 0 : 2], h * 0.42, h * 0.42, [s * (c.beam * 1.02 + 0.04), h * 0.02, l * (s > 0 ? -0.02 : 0.2)], [0, (s * Math.PI) / 2, s * 0.05]);
     const hole = onHull(c, s, 0.86, 0.74);
     b.add(new THREE.TorusGeometry(0.2 * u, 0.07 * u, 7, 14), CASTING, hole, [0, s * 1.1, 0]);
   });
   yard.part([0, 0, -7 * u], (b) => {
     // Quille, étrave et ancre qui traîne.
-    const stem = Array.from({ length: 6 }, (_, i) => onHull(c, 0, 1, i / 5));
+    const stem = Array.from({ length: 6 }, (_, i) => onHull(c, 0, 1, heel(1) + ((1 - heel(1)) * i) / 5));
     b.tube(stem, [0.1 * u, 0.13 * u], CASTING, 10, 8);
-    b.box(0.2 * u, 0.2 * u, l * 0.98, CASTING, [0, c.keel - 0.04 * u, c.front - l * 0.5]);
+    const spine = l * (car ? 0.8 : 0.98);
+    b.box(0.2 * u, 0.2 * u, spine, CASTING, [0, c.keel - 0.04 * u, c.front - l * 0.01 - spine / 2]);
+    // Le talon : une varangue ferme la coque là où l'étrave est coupée.
+    if (car) for (const t of [0.85, 0.92]) b.beam(onHull(c, -1, t, heel(t) + 0.02), onHull(c, 1, t, heel(t) + 0.02), 0.16 * u, CASTING);
+    // Pas d'ancre qui pend là où passe un timon.
+    if (car) return;
     const hawse = onHull(c, -1, 0.86, 0.74);
     anchor(b, 0.85 * u, [hawse[0] - 0.16 * u, hawse[1] - 0.5 * u, hawse[2]], [0, -1.1, 0.1]);
     links(b, [hawse[0], hawse[1], hawse[2]], [hawse[0] - 0.16 * u, hawse[1] - 0.4 * u, hawse[2]], 0, 0.13 * u);
     const other = onHull(c, 1, 0.86, 0.74);
-    links(b, other, [other[0] + 0.5 * u, other[1] - h * 0.62, other[2] + 0.8 * u], 0.4 * u, 0.17 * u);
+    links(b, other, [other[0] + 0.1 * u, other[1] - h * 0.55, other[2] - 0.1 * u], 0, 0.17 * u);
   });
   // La coupe, à l'avant : on voit dans le navire comme dans un gâteau.
   yard.part([0, 0, 8 * u], (b) => {
@@ -531,7 +651,8 @@ function roues(yard: Yard, plan: Plan, team: string) {
     const upper = onHull(c, 1, 0.05, 0.7);
     b.box(mid[0] * 1.9, 0.08 * u, l * 0.26, riveted(IRON, -0.18 * u), [0, mid[1], c.front - l * 0.13]);
     b.box(upper[0] * 1.9, 0.08 * u, l * 0.22, riveted(IRON, -0.18 * u), [0, upper[1], c.front - l * 0.12]);
-    b.box(w * 0.92, h * 0.9, 0.1 * u, metal('#1b1a1b', 0.7), [0, c.keel + c.depth * 0.46, c.front - l * 0.24]);
+    // La cloison suit les flancs, bande par bande.
+    for (let i = 0; i < 6; i++) b.box(onHull(c, 1, 0.2, (i + 0.35) / 7)[0] * 1.96, (c.depth * 0.86) / 6, 0.1 * u, metal('#1b1a1b', 0.7), [0, c.keel + (c.depth * 0.86 * (i + 0.5)) / 6, c.front - l * 0.24]);
     const k = 0.24 * u;
     const levels: [number, number][] = [[c.keel + 0.1 * u, mid[1]], [mid[1], upper[1]], [upper[1], c.keel + c.depth * deckAt]];
     levels.forEach(([lo, hi], j) => {
@@ -542,7 +663,7 @@ function roues(yard: Yard, plan: Plan, team: string) {
     b.light(0.16 * u, 0.1 * u, 0.1 * u, '#ff5a18', 4, [-w * 0.2, levels[1][1] - 0.1 * u, c.front - 0.2 * u]);
     for (let i = 0; i < 5; i++) b.tube([[(i - 2) * w * 0.15, levels[1][1] - 0.12 * u, c.front - l * 0.2], [(i - 2) * w * 0.15, levels[1][1] - 0.12 * u, c.front + 0.1 * u], [(i - 2) * w * 0.17, levels[1][1] - (0.3 + rng() * 0.4) * u, c.front + 0.32 * u]], [0.05 * u], pick(rng, [BRASS, BURNT, RUBBER]), 7, 6);
     // La traverse qui porte le tambour.
-    b.box(w * 1.06, 0.26 * u, 0.3 * u, riveted(CASTING, -0.17 * u), [0, -h * 0.36, l * 0.42]);
+    b.box(w * 0.94, 0.26 * u, 0.3 * u, riveted(CASTING, -0.17 * u), [0, -h * 0.36, l * 0.42]);
     lamp(b, 0.17 * u, [-w * 0.44, upper[1] + 0.24 * u, c.front + 0.08 * u]);
   });
   // Pont, percé d'une écoutille pour la trémie.
@@ -560,8 +681,11 @@ function roues(yard: Yard, plan: Plan, team: string) {
     };
     const [a, e] = [Array.from({ length: cols + 1 }, (_, i) => i).filter((i) => deck(i / cols)[2] >= near).length - 1, Array.from({ length: cols + 1 }, (_, i) => i).filter((i) => deck(i / cols)[2] > far).length];
     strip(0, a, (q) => -q[0], (q) => q[0]);
-    strip(Math.min(e, cols - 1), cols, (q) => -q[0], (q) => q[0]);
-    for (const s of [-1, 1]) strip(a, Math.min(e, cols - 1), (q) => (s < 0 ? -q[0] : Math.min(q[0], intake.w * 0.5)), (q) => (s < 0 ? -Math.min(q[0], intake.w * 0.5) : q[0]));
+    if (e < cols) strip(e, cols, (q) => -q[0], (q) => q[0]);
+    // Le pont ne borde la trémie que tant que la coque est plus large qu'elle.
+    const slim = Array.from({ length: cols + 1 }, (_, i) => i).filter((i) => deck(i / cols)[0] > intake.w * 0.5).length;
+    const side = Math.min(e, cols, slim);
+    if (side > a) for (const s of [-1, 1]) strip(a, side, (q) => (s < 0 ? -q[0] : Math.min(q[0], intake.w * 0.5)), (q) => (s < 0 ? -Math.min(q[0], intake.w * 0.5) : q[0]));
     // Treuil d'ancre et bittes sur la plage.
     const [bx, by, bz] = deck(0.93);
     b.cyl(0.16 * u, 0.2 * u, 0.4 * u, CASTING, [0, by + 0.2 * u, bz], 'y', 12);
@@ -570,60 +694,91 @@ function roues(yard: Yard, plan: Plan, team: string) {
 
   // La machine de marine, debout sur le pont : trois cylindres, un volant trop grand.
   const floor = c.keel + c.depth * deckAt;
-  const wheel = Math.min(0.78 * u * 1.3 ** (size - 1), h * 0.62);
-  const axle: V3 = [0, floor + wheel * 0.62, l * 0.2];
+  // Il s'arrête avant le vérin de direction de la roue droite.
+  const huge = Math.min(0.7 * u * 1.3 ** (size - 1), h * 0.55);
+  const edge = l * 0.34 - 3.5 * plan.mount.k - 0.06 * u;
+  const aftwards = THREE.MathUtils.clamp(edge - huge, l * 0.115, l * 0.16);
+  const wheel = Math.min(huge, edge - aftwards);
   const throwing = wheel * 0.34;
   const rod = throwing * 3.2;
-  const bore = Math.min(w * 0.13, wheel * 0.4);
-  const pins = [-0.26, 0.02, 0.3].map((x) => x * w);
+  const bore = Math.min(w * 0.13, wheel * 0.42);
+  const shaft = bore * 0.24;
+  // L'arbre passe par-dessus le plat-bord : le volant tourne dehors, dans le vide.
+  const rail = onHull(c, 1, 0.27, 1);
+  const axle: V3 = [0, Math.max(floor + wheel * 0.62, rail[1] + 0.2 * u + shaft * 2), aftwards];
+  const pins = [-0.27, -0.01, 0.25].map((x) => x * w);
+  const outer = rail[0] + 0.085 * u + 0.12 * u + wheel * 0.18;
+  const stride = wheel * 0.6;
   yard.part([0, 8 * u, 0], (b) => {
     const high = axle[1] + rod + throwing * 1.4;
     const sizes = [1.25, 1, 0.74];
+    const bearings = [-0.4, -0.14, 0.12, 0.36].map((x) => x * w);
+    const thick = 0.045 * w;
+    // Un socle, et entre les manivelles des chevalets : chacun tient un palier, et tous tiennent la table des cylindres.
+    for (const z of [-1, 1]) b.box(w * 0.84, 0.12 * u, 0.2 * u, riveted(CASTING, -0.1 * u), [-w * 0.02, floor + 0.05 * u, axle[2] + z * stride]);
+    for (const x of bearings) {
+      for (const z of [-1, 1]) b.beam([x, floor, axle[2] + z * stride], [x, high, axle[2] + z * bore * 0.6], thick, CASTING);
+      b.box(thick, shaft * 2, stride * 2, CASTING, [x, axle[1] - shaft * 2, axle[2]]);
+      b.box(thick * 1.1, shaft * 3.6, shaft * 4.4, IRON, [x, axle[1] - shaft * 0.4, axle[2]]);
+      b.cyl(shaft * 1.75, shaft * 1.75, thick * 1.3, BRASS, [x, axle[1], axle[2]], 'x', 16);
+    }
+    // Le dernier palier est posé sur le plat-bord.
+    b.box(0.2 * u, axle[1] - shaft - rail[1], shaft * 4.6, CASTING, [rail[0], (axle[1] - shaft + rail[1]) / 2, axle[2]]);
+    b.cyl(shaft * 2, shaft * 2, 0.17 * u, BRASS, [rail[0], axle[1], axle[2]], 'x', 16);
+    // Les glissières des crosses, pendues sous la table, et la lisse qui les tient par le bas.
+    const low = axle[1] + rod - throwing * 1.25;
+    const lean = THREE.MathUtils.lerp(stride, bore * 0.6, (low - floor) / (high - floor));
+    b.box(w * 0.8, 0.07 * u, 0.07 * u, STEEL, [-w * 0.02, low, axle[2] - lean]);
     pins.forEach((x, i) => {
-      const br = bore * sizes[i];
-      for (const s of [-1, 1]) b.beam([x, floor, axle[2] + s * wheel * 0.72], [x, high, axle[2] + s * br * 0.8], bore * 0.36, CASTING);
-      b.at(placed([x, high, axle[2]]), () => cylinder(b, br, bore * 2.5, [LAGGING, CREAM, OXIDE][i]));
+      for (const s of [-1, 1]) {
+        b.box(shaft * 0.6, high - low, shaft * 2, STEEL, [x + s * shaft * 1.7, (high + low) / 2, axle[2]]);
+        b.box(shaft * 0.6, 0.06 * u, lean, STEEL, [x + s * shaft * 1.7, low, axle[2] - lean / 2]);
+      }
+      b.cyl(shaft * 1.1, shaft * 1.5, bore * 0.5, BRASS, [x, high - bore * 0.35, axle[2]], 'y', 12);
+      b.at(placed([x, high, axle[2]]), () => cylinder(b, bore * sizes[i], bore * 2.5, [LAGGING, CREAM, OXIDE][i]));
     });
-    b.box(w * 0.86, bore * 0.4, bore * 1.7, CASTING, [w * 0.02, high, axle[2]]);
+    b.box(w * 0.84, bore * 0.4, bore * 1.7, CASTING, [-w * 0.02, high, axle[2]]);
     b.tube([[pins[0], high + bore * 3.2, axle[2]], [0, high + bore * 4.4, axle[2]], [pins[2], high + bore * 3, axle[2]]], [bore * 0.26], BRASS, 12, 8);
-    for (const s of [-1, 1]) b.box(0.22 * u, axle[1] - floor + 0.08 * u, 0.36 * u, CASTING, [s * w * 0.4, (axle[1] + floor) / 2, axle[2]]);
-    // Trop de cheminées pour une si petite épave.
+    // Trop de cheminées pour une si petite épave. Elles se serrent derrière la machine, la dernière devant.
     const base = floor - 0.1 * u;
     const top = (tall ? 1.15 : 1.5) * h ** 0.6 * u ** 0.4 * 1.1;
+    const behind = (r: number) => axle[2] - stride - thick - r * 1.9;
     const list: [Flue, number, number, V3, V3?][] = [
-      ['coude', 0.2 * u, top * 1.15, [-w * 0.36, base, l * 0.11], [-0.04, 0, 0.1]],
-      ['ballon', 0.15 * u, top * 0.9, [w * 0.35, base, l * 0.09], [-0.08, 0, -0.12]],
-      ['droit', 0.1 * u, top * 1.4, [-w * 0.2, base, l * 0.1], [-0.03, 0, 0.04]],
-      ['chapeau', 0.12 * u, top * 1.25, [w * 0.2, base, l * 0.1], [-0.02, 0, -0.05]],
-      ['couronne', 0.2 * u, top * 0.8, [w * 0.4, base, l * 0.27], [0.1, 0, -0.1]],
+      ['coude', 0.2 * u, top * 1.15, [-w * 0.21, base, axle[2] + stride + thick + 0.38 * u], [-0.04, 0, 0]],
+      ['ballon', 0.15 * u, top * 0.9, [w * 0.32, base, behind(0.15 * u)], [-0.08, 0, -0.05]],
+      ['droit', 0.1 * u, top * 1.4, [-w * 0.13, base, behind(0.1 * u)], [-0.03, 0, 0.04]],
+      ['chapeau', 0.12 * u, top * 1.25, [w * 0.12, base, behind(0.12 * u)], [-0.02, 0, -0.05]],
+      ['couronne', 0.2 * u, top * 0.8, [w * 0.32, base, axle[2] + stride + thick + 0.38 * u], [0.1, 0, -0.1]],
     ];
     yard.flues(b, list.slice(0, 2 + size));
     // La timonerie : une cabane au bout d'un mât coudé, au-dessus du vide.
-    const perch: V3 = [w * 0.42, floor + (tall ? 0.9 : 1.15) * h ** 0.5 * u ** 0.5 + 0.5 * u, l * 0.36];
+    const perch: V3 = [w * 0.36, floor + (tall ? 0.9 : 1.15) * h ** 0.5 * u ** 0.5 + 0.5 * u, l * 0.36];
     b.tube([[w * 0.2, floor, l * 0.3], [w * 0.22, (floor + perch[1]) / 2, l * 0.3], [perch[0] - 0.1 * u, perch[1], perch[2]]], [0.13 * u, 0.09 * u], CASTING, 8, 9);
-    b.beam([w * 0.44, floor, l * 0.28], [perch[0] + 0.2 * u, perch[1], perch[2]], 0.06 * u, STEEL, true);
+    b.beam([w * 0.38, floor, l * 0.29], [perch[0] + 0.2 * u, perch[1], perch[2]], 0.06 * u, STEEL, true);
     ladder(b, perch[1] - floor, u, [w * 0.2, floor, l * 0.33], [0.08, 0, -0.1]);
     shack(b, rng, team, perch, 0.85 * m, [-0.03, 0.2, -0.08]);
     // En grandissant, le pont se peuple : d'autres cabanes, coincées où il reste de la place.
     const aft = deck(0.9);
     if (size > 1) shack(b, rng, team, [-aft[0] * 0.1, aft[1], aft[2] + 0.5 * m], 0.85 * m, [0, 2.9, 0.03]);
-    // Et des nids accrochés dehors, au-dessus du vide.
-    if (size > 2) for (const [s, z] of [[1, -0.04], [-1, 0.2]]) {
-      const p: V3 = [s * (w * 0.52 + 0.4 * m), floor - h * 0.16, z * l];
-      for (const k of [-0.4, 0.4]) b.beam([p[0] + s * 0.4 * m, p[1], p[2] + k * m], [s * w * 0.5, p[1] - 0.9 * m, p[2] + k * m], 0.09 * m, IRON);
+    // Et un nid accroché dehors, au-dessus du vide.
+    if (size > 2) for (const [s, z] of [[-1, 0.14]]) {
+      const flank = (y: number) => onHull(c, s, (c.front - z * l) / c.length - 0.03, y)[0];
+      const p: V3 = [flank(0.8) + s * 0.4 * m, floor - h * 0.16, z * l];
+      for (const k of [-0.4, 0.4]) b.beam([p[0] + s * 0.4 * m, p[1], p[2] + k * m], [flank(0.5), p[1] - 0.9 * m, p[2] + k * m], 0.09 * m, IRON);
       shack(b, rng, team, p, 0.95 * m, [0, (s * Math.PI) / 2, 0.02]);
     }
   });
-  yard.engine(axle, { length: w * 0.96, r: bore * 0.24, throwing, rod, toward: 0, pins }, (b) => {
-    b.at(placed([w * 0.5 + 0.1 * u, 0, 0]), () => flywheel(b, wheel, wheel * 0.2, OXIDE, 5));
+  yard.engine(axle, { length: w * 0.84, r: shaft, throwing, rod, toward: 0, pins }, (b) => {
+    b.cyl(shaft, shaft, outer - w * 0.3, STEEL, [(outer + w * 0.3) / 2, 0, 0], 'x', 12);
+    b.at(placed([outer, 0, 0]), () => flywheel(b, wheel, wheel * 0.2, OXIDE, 5));
   });
   if (size > 2) yard.part([0, 9 * u, 0], (b) => {
     // Mât de charge penché, haubans et guenille.
-    const foot: V3 = [-w * 0.1, floor, -l * 0.06];
-    const head: V3 = [-w * 0.24, floor + h * 0.95, -l * 0.16];
+    const foot: V3 = [w * 0.1, floor, -l * 0.06];
+    const head: V3 = [w * 0.24, floor + h * 0.95, -l * 0.16];
     b.beam(foot, head, 0.16 * u, CASTING, true);
-    for (const [x, z] of [[-0.45, 0.1], [0.45, 0.02], [0, -0.44]]) b.beam(head, [x * w, floor, z * l], 0.03 * u, IRON, true);
-    b.cloth(w * 0.3, h * 0.36, matte(team), [head[0] - w * 0.12, head[1] - 0.2 * u, head[2]], [0, 0.5, 0]);
+    for (const [x, z] of [[0.3, 0.2], [0.45, 0.02], [0, -0.44]]) b.beam(head, [x * w, floor, z * l], 0.03 * u, IRON, true);
+    b.cloth(w * 0.3, h * 0.36, matte(team), [head[0] + w * 0.12, head[1] - 0.2 * u, head[2]], [0, 0.5, 0]);
   }, false);
 }
 
@@ -635,38 +790,41 @@ function pattes(yard: Yard, plan: Plan, team: string) {
   const wide = forms.includes('A');
   const floors = 1 + forms.filter((f) => f === 'B').length;
   const zc = intake.at[2];
-  const r = Math.min(w, l * (wide ? 0.62 : 1)) * 0.5;
+  // Cote d'une jambe (legs.ts) ; la cuve reste en dedans des fourches de hanche, qui tournent.
+  const k = gait!.segment / 13;
+  const hipX = gait!.hip[0];
+  const r = Math.min(w * 0.5, l * (wide ? 0.31 : 0.5), ...legs.map((leg) => (Math.hypot(hipX, leg.z - zc) - 2.2 * k) / 1.05));
   const y = (s: number) => -h / 2 + h * s;
-  const hipY = gait?.hip[1] ?? -h * 0.4;
+  const hipY = gait!.hip[1];
   const plateH = THREE.MathUtils.clamp(h * 0.16, 0.4, 1.8);
+  /** Derrière la cuve : le pot à poussière et la soufflante. */
+  const tail = zc - Math.min(w, l * (wide ? 0.62 : 1)) * 0.6;
 
+  /** Hauteur de la ceinture de vent : au-dessus des paliers de hanche, les cuisses passent dessous et dehors. */
+  const belt = Math.max(y(0.46), hipY + 4.6 * k + 0.24 * u);
   // La couronne qui porte les hanches.
   yard.part([0, -5 * u, 0], (b) => {
     const p = pitchOf(r);
-    for (const [k, hh] of [[1.02, 0.5], [1.1, 0.12]]) b.cyl(r * k, r * k, hh * u, riveted(CASTING, -p), [0, hipY, zc], 'y', 28);
+    for (const [wider, hh] of [[1.02, 0.5], [1.06, 0.12]]) b.cyl(r * wider, r * wider, hh * u, riveted(CASTING, -p), [0, hipY, zc], 'y', 28);
     for (const leg of legs) {
+      // Un bras de la couronne jusqu'à la colonne de chaque hanche, et sa jambe de force.
       const { side, z } = leg;
-      const reach = w * 0.5;
-      // Potence du vérin de levée.
-      const top = hoist(gait!, leg);
-      const inner: V3 = [top[0] * 0.3, top[1] - 0.1 * u, zc + (top[2] - zc) * 0.3];
-      b.beam([top[0], hipY, top[2]], [top[0], top[1] + 0.12 * u, top[2]], 0.24 * u, riveted(CASTING, -p));
-      b.beam(inner, top, 0.2 * u, CASTING);
-      b.cyl(0.22 * u, 0.22 * u, 0.4 * u, BRASS, top, 'z', 12);
-      b.beam([side * reach * 0.2, hipY, zc + (z - zc) * 0.3], [side * reach * 0.98, hipY, z], 0.5 * u, riveted(CASTING, -p));
-      b.cyl(0.42 * u, 0.42 * u, 0.5 * u, IRON, [side * reach * 0.94, hipY, z], 'z', 14);
+      const end = side * (hipX - 3 * k);
+      b.beam([side * hipX * 0.2, hipY, zc + (z - zc) * 0.3], [end, hipY, z], Math.min(0.5 * u, 2.6 * k), riveted(CASTING, -p));
+      b.beam([side * hipX * 0.2, hipY - 0.6 * u, zc + (z - zc) * 0.3], [end, hipY - 4.6 * k, z], 0.22 * u, CASTING);
     }
-    if (wide) for (const s of [-1, 1]) b.box(0.34 * u, 0.5 * u, l * 0.98, riveted(CASTING, -p), [s * w * 0.36, hipY, 0]);
-    if (wide) b.box(w * 0.86, 0.1 * u, l * 0.96, metal('#4a4640', 0.8, 'painted', 0.5 * u), [0, hipY + 0.28 * u, 0]);
+    if (wide) for (const s of [-1, 1]) b.box(0.34 * u, 0.5 * u, l * 0.98, riveted(CASTING, -p), [s * w * 0.34, hipY, 0]);
+    if (wide) b.box(w * 0.78, 0.1 * u, l * 0.96, metal('#4a4640', 0.8, 'painted', 0.5 * u), [0, hipY + 0.28 * u, 0]);
     // Creuset sous la couronne, avec son trou de coulée.
     b.lathe([[0, 0], [r * 0.5, 0.04 * u], [r * 0.66, 0.24 * u], [r * 0.72, 0.8 * u]], riveted(BURNT, -p), [0, hipY - 0.95 * u, zc], [0, 0, 0], 24);
     b.light(r * 0.4, 0.05, r * 0.4, '#ff5a14', 2, [0, hipY - 0.97 * u, zc]);
-    b.box(w * 0.98, 0.24 * u, 0.3 * u, riveted(CASTING, -0.17 * u), [0, -h * 0.36, l * 0.42]);
+    // La traverse du tambour s'arrête avant les fourches des pattes avant.
+    b.box((hipX - 2.4 * k) * 2, 0.24 * u, 0.3 * u, riveted(CASTING, -0.17 * u), [0, -h * 0.36, l * 0.42]);
     b.beam([0, -h * 0.36, l * 0.42], [0, hipY, zc], 0.4 * u, CASTING);
   });
 
   // La cuve : ventre large, col étroit, cerclée comme un tonneau.
-  const profile: [number, number, typeof BURNT][] = [[0.76, 0.06, BURNT], [1, 0.32, BURNT], [1.03, 0.42, CASTING], [0.8, 0.8, OXIDE], [0.7, 0.93, TAR]];
+  const profile: [number, number, typeof BURNT][] = [[0.76, 0.06, BURNT], [1, 0.32, BURNT], [1.03, 0.42, CASTING], [0.8, 0.8, OXIDE], [0.7, 0.9, TAR]];
   const radius = (s: number) => {
     let i = 1;
     while (i < profile.length - 1 && profile[i][1] < s) i++;
@@ -684,21 +842,24 @@ function pattes(yard: Yard, plan: Plan, team: string) {
       const s = 0.45 + ((i + 0.5) / hoops) * 0.46;
       b.cyl(radius(s) * 1.02, radius(s) * 1.03, 0.055 * u, i % 3 ? IRON : STEEL, [0, y(s), zc], 'y', 30);
     }
-    b.cyl(r * 0.72, r * 0.72, 0.1 * u, DARK, [0, y(0.93), zc], 'y', 24);
+    // Sous la trémie : un collet, et un fond assez bas pour ses rouleaux.
+    b.band(r * 0.73, r * 0.73, 0.3 * u, CASTING, [0, y(0.9) + 0.1 * u, zc], 'y', 24);
+    b.cyl(r * 0.72, r * 0.72, 0.1 * u, DARK, [0, y(0.88), zc], 'y', 24);
   });
   // Ceinture de vent : le gros anneau et ses tuyères, qui rougeoient tout autour.
   yard.part([0, -8 * u, 0], (b) => {
-    const belt = y(0.36);
-    const ring = r * 1.24;
+    const ring = r * 1.12;
     b.add(new THREE.TorusGeometry(ring, 0.2 * u, 12, 40), riveted(ZINC, 0), [0, belt, zc], [Math.PI / 2, 0, 0]);
     const n = 8 + size * 2;
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI * 2;
       const [sx, sz] = [Math.sin(a), Math.cos(a)];
+      // Pas de tuyère là où tourne une hanche.
+      if (legs.some((leg) => Math.hypot(sx * ring - leg.side * hipX, zc + sz * ring - leg.z) < 3.6 * k + 0.1 * u)) continue;
       b.tube([[sx * ring, belt - 0.1 * u, zc + sz * ring], [sx * ring, y(0.16), zc + sz * ring], [sx * r * 0.82, y(0.12), zc + sz * r * 0.82]], [0.1 * u, 0.07 * u], i % 3 ? BURNT : BRASS, 7, 7);
       b.at(placed([sx * r * 0.86, y(0.16), zc + sz * r * 0.86], [0, a, 0]), () => b.light(0.13 * u, 0.13 * u, 0.12 * u, '#ff6a1c', 3.4, [0, 0, 0]));
       b.cyl(0.09 * u, 0.09 * u, 0.16 * u, CASTING, [sx * ring, belt + 0.02 * u, zc + sz * ring], 'y', 8);
-      if (i % 2) b.beam([sx * ring, belt + 0.16 * u, zc + sz * ring], [sx * r, y(0.5), zc + sz * r], 0.035 * u, STEEL, true);
+      if (i % 2) b.beam([sx * ring, belt + 0.16 * u, zc + sz * ring], [sx * r * 0.9, belt + 0.7 * u, zc + sz * r * 0.9], 0.035 * u, STEEL, true);
     }
   });
   // Galeries et échelles : c'est là que vivent les mécanos.
@@ -717,7 +878,7 @@ function pattes(yard: Yard, plan: Plan, team: string) {
       }
       for (const [k, thick] of [[0.6, 0.022], [0.34, 0.016]]) b.add(new THREE.TorusGeometry(outer * 0.98, thick * m, 4, 30), k > 0.5 ? CREAM : IRON, [0, y(s) + k * m, zc], [Math.PI / 2, 0, 0]);
     }
-    ladder(b, h * 0.44, m, [-r * 0.88, y(0.43), zc - r * 0.52], [-0.12, -2.1, 0]);
+    ladder(b, h * 0.44, m, [-r * 0.8, y(0.5), zc - r * 0.52], [-0.12, -2.1, 0]);
     // Portes de visite et regards tout autour de la cuve.
     for (let i = 0; i < 6 + size * 3; i++) {
       const a = i * 2.4;
@@ -735,7 +896,8 @@ function pattes(yard: Yard, plan: Plan, team: string) {
   yard.part([0, 0, -9 * u], (b) => {
     const pipe = 0.3 * u * (1 + (floors - 1) * 0.12);
     const potR = 0.62 * u * (1 + (size - 1) * 0.08);
-    const pot: V3 = [r * 0.5, y(0.44), zc - r * 1.2 - potR * 1.2];
+    // Toujours derrière la fourche de la dernière patte, qui tourne.
+    const pot: V3 = [Math.max(r * 0.62, potR + 0.2 * u), y(0.44), Math.min(tail - potR * 1.2, Math.min(...plan.legs.map((s) => s.z)) - potR * 1.06 - 2.5 * k)];
     const crown: V3 = [r * 0.1, y(1) + 1.7 * u, zc - r * 0.95];
     for (const a of [2.3, 3.9]) {
       const [sx, sz] = [Math.sin(a) * r * 0.74, Math.cos(a) * r * 0.74];
@@ -751,15 +913,15 @@ function pattes(yard: Yard, plan: Plan, team: string) {
     for (const s of [-0.4, 0.5]) b.beam([pot[0], pot[1] + potR * s, pot[2]], [r * 0.4, y(0.44) + potR * s, zc - r * 0.75], 0.13 * u, CASTING);
     const tall = (1.5 + size * 0.5) * u;
     yard.flues(b, ([
-      ['couronne', 0.15 * u, tall, [-r * 0.92, y(0.4), zc - r * 0.75], [-0.05, 0, 0.1]],
-      ['ballon', 0.12 * u, tall * 1.25, [-r * 0.55, y(0.4), zc - r * 1.12], [-0.09, 0, 0.06]],
-      ['coude', 0.13 * u, tall * 0.8, [-r * 1.2, y(0.4), zc - r * 0.2], [0, 0, 0.14]],
+      ['couronne', 0.15 * u, tall, [-r * 0.8, y(0.58), zc - r * 0.7], [-0.05, 0, 0.1]],
+      ['ballon', 0.12 * u, tall * 1.25, [-r * 0.95, y(0.58), zc - r * 0.4], [-0.09, 0, 0.06]],
+      ['coude', 0.13 * u, tall * 0.8, [-r * 1.02, y(0.58), zc - r * 0.08], [0, 0, 0.14]],
     ] as [Flue, number, number, V3, V3?][]).slice(0, size));
   });
   // Cowpers : quand la machine s'allonge, des tours à dôme lui poussent devant et derrière.
   if (wide) yard.part([0, 9 * u, 0], (b) => {
     const n = forms.filter((f) => f === 'A').length;
-    const spots: [number, number, number][] = [[w * 0.2, l * 0.4, 0.9], [-w * 0.26, l * 0.36, 0.7], [w * 0.22, -l * 0.42, 1], [-w * 0.12, -l * 0.44, 0.8]];
+    const spots: [number, number, number][] = [[w * 0.2, l * 0.4, 0.9], [-w * 0.26, l * 0.36, 0.7], [w * 0.22, -l * 0.42, 1], [-w * 0.2, l * 0.2, 0.8]];
     spots.slice(0, 2 + n).forEach(([x, z, k], i) => {
       const cr = Math.min(w * 0.17, l * 0.09) * (i % 2 ? 0.85 : 1);
       const ch = h * k;
@@ -767,7 +929,7 @@ function pattes(yard: Yard, plan: Plan, team: string) {
       b.band(cr, cr, ch, riveted(mat, plateH), [x, hipY + 0.3 * u + ch / 2, z], 'y', 20);
       b.lathe([[cr * 1.06, 0], [cr * 0.98, cr * 0.42], [cr * 0.62, cr * 0.82], [0, cr]], riveted(mat, 0), [x, hipY + 0.3 * u + ch, z], [0, 0, 0], 20);
       for (const s of [0.05, 0.5, 0.96]) b.cyl(cr * 1.05, cr * 1.05, 0.09 * u, CASTING, [x, hipY + 0.3 * u + ch * s, z], 'y', 20);
-      b.tube([[x, hipY + 0.3 * u + ch * 0.8, z], [x * 0.7, hipY + 0.3 * u + ch * 0.85, z + (zc - z) * 0.3], [x * 0.4, y(0.36), z + (zc - z) * 0.45], [0, y(0.36), zc + Math.sign(z - zc) * r * 1.2]], [0.16 * u], i % 2 ? BRASS : BURNT, 14, 9);
+      b.tube([[x, hipY + 0.3 * u + ch * 0.8, z], [x * 0.7, hipY + 0.3 * u + ch * 0.85, z + (zc - z) * 0.3], [x * 0.4, belt, z + (zc - z) * 0.45], [0, belt, zc + Math.sign(z - zc) * r * 1.12]], [0.16 * u], i % 2 ? BRASS : BURNT, 14, 9);
     });
   });
   yard.part([0, 0, 7 * u], (b) => {
@@ -784,7 +946,9 @@ function pattes(yard: Yard, plan: Plan, team: string) {
     });
     // Cabanes collées à la cuve comme des nids, une de plus à chaque taille.
     const huts: [number, number][] = [[0.5, 0.56], [2.7, 0.62], [-1.1, 0.5], [1.4, 0.7]];
-    huts.slice(0, size === 1 ? 1 : size + 1).forEach(([a, s], i) => {
+    huts.slice(0, size === 1 ? 1 : size + 1).forEach(([a, low], i) => {
+      // Jamais plus bas que le dessus des hanches.
+      const s = Math.max(low, (hipY + 5.6 * k) / h + 0.5);
       const out = radius(s) + 0.42 * m;
       const p: V3 = [Math.sin(a) * out, y(s), zc + Math.cos(a) * out];
       for (const x of [-0.4, 0.4]) b.beam([p[0] + Math.cos(a) * x * m + Math.sin(a) * 0.4 * m, p[1], p[2] - Math.sin(a) * x * m + Math.cos(a) * 0.4 * m], [Math.sin(a) * r * 0.8, y(s) - 1.1 * m, zc + Math.cos(a) * r * 0.8], 0.08 * m, IRON);
@@ -794,18 +958,30 @@ function pattes(yard: Yard, plan: Plan, team: string) {
     for (let i = 0; i < 3 + size; i++) cable(b, rng, [wobble(rng) * r, y(0.4), zc + r * 0.9], [wobble(rng) * w * 0.4, hipY - 0.4 * u, l * 0.3], 0.4 * u, 0.04 * u);
   });
 
-  // La soufflante : un piston et son volant, accrochés au flanc droit.
+  // La soufflante : un piston et son volant, sur une console derrière la cuve, loin des jambes.
   const wheel = 0.72 * u;
   const throwing = wheel * 0.36;
-  const axle: V3 = [r * 1.02, y(0.42) + wheel * 0.4, zc - r * 0.55];
+  const axle: V3 = [-0.35 * u, hipY + 0.45 * u + wheel, Math.min(tail - 0.2 * u, zc - r * 1.12 - 0.3 * u) - wheel];
   const rod = throwing * 3.1;
-  yard.engine(axle, { length: 0.9 * u, r: 0.08 * u, throwing, rod, toward: 0, pins: [0] }, (b) => b.at(placed([0.46 * u, 0, 0]), () => flywheel(b, wheel, 0.18 * u, OXIDE)));
-  yard.part([7 * u, 0, 0], (b) => {
+  yard.engine(axle, { length: 0.9 * u, r: 0.08 * u, throwing, rod, toward: 0, pins: [0] }, (b) => b.at(placed([-0.46 * u, 0, 0]), () => flywheel(b, wheel, 0.18 * u, OXIDE)));
+  yard.part([0, 0, -9 * u], (b) => {
+    // Un bâti : la semelle sous le vilebrequin, un montant à palier de chaque côté, le cylindre en haut, et la crosse guidée entre deux règles.
     const high = axle[1] + rod + throwing * 1.4;
-    for (const s of [-1, 1]) b.beam([axle[0], axle[1] - 0.3 * u, axle[2] + s * 0.4 * u], [axle[0], high, axle[2] + s * 0.24 * u], 0.1 * u, CASTING);
+    const floor = axle[1] - throwing * 1.3 - 0.12 * u;
+    b.box(0.72 * u, 0.12 * u, 0.62 * u, CASTING, [axle[0], floor, axle[2]]);
+    for (const s of [-1, 1]) {
+      const x = axle[0] + s * 0.28 * u;
+      b.box(0.1 * u, high - floor, 0.2 * u, CASTING, [x, (high + floor) / 2, axle[2]]);
+      b.cyl(0.16 * u, 0.16 * u, 0.12 * u, BRASS, [x, axle[1], axle[2]], 'x', 14);
+      b.box(0.16 * u, throwing * 2.6, 0.16 * u, STEEL, [axle[0] + s * 0.2 * u, high - throwing * 1.3, axle[2]]);
+    }
     b.at(placed([axle[0], high, axle[2]]), () => cylinder(b, 0.26 * u, 0.7 * u, CREAM));
-    b.box(0.7 * u, 0.2 * u, 1.1 * u, CASTING, [axle[0] - 0.2 * u, axle[1] - 0.28 * u, axle[2]]);
-    b.beam([axle[0] - 0.4 * u, axle[1] - 0.3 * u, axle[2]], [0, y(0.4), zc], 0.24 * u, CASTING);
+    // Deux consoles jusqu'à la couronne.
+    for (const s of [-0.2, 0.2]) {
+      const x = axle[0] + s * u;
+      b.beam([x, floor - 0.1 * u, axle[2] - 0.3 * u], [x, floor - 0.1 * u, zc - r * 0.8], 0.16 * u, CASTING);
+      b.beam([x, floor - 0.14 * u, axle[2]], [x, hipY - 0.1 * u, zc - r * 0.95], 0.12 * u, IRON);
+    }
     if (size > 1) b.decal(TAGS[0], r * 0.7, r * 0.7, [r * 0.93, y(0.68), zc + r * 0.1], [0, 1.45, 0.05]);
   });
 }
@@ -817,17 +993,18 @@ export function* createHull(plan: Plan, team: string, seed: number): Generator<u
     hinge: shapes.includes('soufflet') ? seam(stock) + 0.2 * stock.u : -stock.l * 0.42,
     seam: shapes.includes('soufflet') ? seam(stock) : undefined,
     gap: plan.gap,
-    deck: plan.deck,
+    deck: plan.cut ?? plan.deck,
     deckPlan: { ...stock, shapes },
   });
   const { deck } = plan;
-  plan = stock;
+  // Entre deux roues géantes, plus de chenilles à enjamber : rien ne déborde sur les côtés.
+  plan = shapes.includes('geantes') ? { ...stock, specs: stock.specs.map((s) => ({ ...s, x: Math.sign(s.x) * (stock.w - s.width) * 0.5 })) } : stock;
   if (plan.base === 'chenilles') chenilles(yard, plan, team);
   else {
     if (plan.base === 'roues') roues(yard, plan, team);
     else pattes(yard, plan, team);
     const [x, y, z] = stock.intake.at;
-    const put = () => hopper(yard, { ...stock, intake: { ...stock.intake, at: [x, deck === undefined ? y : deck + 0.5 * stock.u, z] } }, team);
+    const put = () => hopper(yard, { ...stock, intake: { ...stock.intake, w: stock.intake.w * (plan.base === 'roues' ? 0.92 : 1), at: [x, deck === undefined ? y : deck + 0.5 * stock.u, z] } }, team);
     // La trémie survit au rabotage : elle descend sur le pont.
     if (shapes.includes('foreuse')) yard.late = undefined;
     else if (deck === undefined) put();
@@ -842,25 +1019,34 @@ export function createTrailer(plan: TrailerPlan, u: number, team: string, seed: 
   const yard = new Yard(seed);
   const { w, h, l } = plan;
   const { rng } = yard;
-  const c: Slice = { beam: w * 0.52, depth: h * 0.98, length: l * 0.94, front: l * 0.47, keel: -h * 0.55, open: true };
+  const c: Slice = { beam: w * 0.46, depth: h * 0.98, length: l * 0.94, front: l * 0.47, keel: -h * 0.55, open: true };
   const plateH = THREE.MathUtils.clamp(h * 0.24, 0.42, 1.9);
   const cols = 9;
   for (const s of [-1, 1]) yard.part([s * 7 * u, 0, 0], (b) => {
     hullPlating(b, c, s, plateH, [[0, 0.46, MINIUM], [0.46, 0.53, CREAM], [0.53, 1, TAR]], cols);
     b.beam(onHull(c, s, 0, 1), onHull(c, s, 1, 1), 0.12 * u, CASTING, true);
-    for (let i = 0; i < 4; i++) porthole(b, 0.13 * u ** 0.8, [s * w * 0.525, c.keel + c.depth * 0.68, c.front - l * (0.14 + i * 0.22)], [0, (s * Math.PI) / 2, 0], (i + index) % 3 === 0);
-    b.decal(TAGS[(index + (s > 0 ? 1 : 0)) % 3], h * 0.46, h * 0.46, [s * (w * 0.525 + 0.03), h * 0.02, -l * 0.02], [0, (s * Math.PI) / 2, 0]);
+    for (let i = 0; i < 4; i++) porthole(b, 0.13 * u ** 0.8, [s * (c.beam + 0.01 * u), c.keel + c.depth * 0.68, c.front - l * (0.14 + i * 0.22)], [0, (s * Math.PI) / 2, 0], (i + index) % 3 === 0);
+    b.decal(TAGS[(index + (s > 0 ? 1 : 0)) % 3], h * 0.46, h * 0.46, [s * (c.beam * 0.99 + 0.04), h * 0.02, -l * 0.02], [0, (s * Math.PI) / 2, 0]);
   });
   yard.part([0, 0, -8 * u], (b) => {
     for (const t of [0.01, 0.5, 0.99]) rib(b, c, t, 0.13 * u, CASTING);
-    torn(b, rng, c, 0, 0.36 * u, 1, [MINIUM, TAR]);
+    // Devant, les tôles sont courtes : elles passent derrière les roues du tracteur dans les virages.
+    torn(b, rng, c, 0, 0.12 * u, 1, [MINIUM, TAR]);
     torn(b, rng, c, 1, 0.36 * u, -1, [MINIUM, TAR]);
     const level = c.keel + c.depth * 0.42;
-    b.box(w * 0.98, 0.08 * u, l * 0.92, riveted(IRON, -0.2 * u), [0, level, 0]);
+    b.box(c.beam * 1.8, 0.08 * u, l * 0.92, riveted(IRON, -0.2 * u), [0, level, 0]);
     b.box(0.24 * u, 0.24 * u, l * 1.02, CASTING, [0, c.keel - 0.04 * u, 0]);
-    // Barre d'attelage : une flèche de treillis et ses flexibles.
-    truss(b, [0, -h * 0.42, l * 0.46], [0, -h * 0.42, l * 0.5 + plan.drawbar - l * 0.68], 0.4 * u, CASTING, 3);
-    for (let i = 0; i < 3; i++) b.tube([[(i - 1) * 0.2 * u, 0, l * 0.46], [(i - 1) * 0.24 * u, -h * 0.6, l * 0.6], [(i - 1) * 0.1 * u, -h * 0.2, l * 0.74]], [0.05 * u], RUBBER, 8, 5);
+    // La flèche : un treillis boulonné à la quille, qui finit en manchon. L'anneau d'attelage en sort (shapes/mounts.ts).
+    // Un wagon tiré par un câble (l'attelage en V) n'en a pas.
+    if (plan.drawbar) {
+      const [y, tip] = [-h * 0.42, plan.drawbar - plan.axle - 0.56 * u];
+      truss(b, [0, y, l * 0.4], [0, y, tip], 0.4 * u, CASTING, 3);
+      b.box(0.46 * u, 0.44 * u, 0.3 * u, riveted(TAR, -0.15 * u), [0, y, tip]);
+      b.box(0.5 * u, y - c.keel, 0.3 * u, CASTING, [0, (y + c.keel) / 2, l * 0.42]);
+      // Les flexibles descendent le long de la flèche jusqu'à leur boîte.
+      for (const x of [-0.12, 0.12]) b.tube([[x * u, -h * 0.02, l * 0.45], [x * 1.4 * u, -h * 0.12, l * 0.52], [x * u, y + 0.32 * u, tip - 0.2 * u]], [0.045 * u], RUBBER, 8, 5);
+      b.box(0.36 * u, 0.2 * u, 0.24 * u, BRASS, [0, y + 0.3 * u, tip]);
+    }
     for (const s of [-1, 1]) b.at(at([wobble(rng) * w * 0.1, c.keel + c.depth * 0.2, s * l * 0.42], [0, (-s * Math.PI) / 2, 0], 0.26 * u), () => machinery(b, rng, 2.4, (h * 0.34) / (0.26 * u), (w * 0.6) / (0.26 * u)));
   });
   yard.part([0, 8 * u, 0], (b) => {
@@ -877,7 +1063,7 @@ export function createTrailer(plan: TrailerPlan, u: number, team: string, seed: 
     } else {
       // Le pont, et une chaudière debout qui dépasse à l'arrière.
       const top = c.keel + c.depth * 0.88;
-      b.box(w * 0.98, 0.1 * u, l * 0.9, metal('#57524a', 0.8, 'painted', 0.4 * u), [0, top, 0]);
+      b.box(c.beam * 1.98, 0.1 * u, l * 0.9, metal('#57524a', 0.8, 'painted', 0.4 * u), [0, top, 0]);
       const r = Math.min(w * 0.26, l * 0.14);
       b.at(placed([-w * 0.2, top + r * 1.3, -l * 0.14], [0.05, 0, 0.04]), () => drum(b, r, r * 2.6, LAGGING, CASTING, 3));
       yard.exhaust(flue(b, rng, 'ballon', r * 0.24, r * 2, [-w * 0.2, top + r * 2.7, -l * 0.14], [0, 0, 0.04]));

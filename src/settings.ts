@@ -1,3 +1,5 @@
+export type Layout = 'qwertz' | 'azerty' | 'qwerty';
+
 /** Ce que le joueur règle une fois pour toutes. Gardé dans ce navigateur. */
 export interface Options {
   /** `auto` : le jeu baisse la netteté tout seul si le PC ne suit pas. */
@@ -6,8 +8,10 @@ export interface Options {
   shake: number;
   /** Vitesse de la souris, 1 au départ. */
   mouse: number;
-  /** Les lettres écrites à l'écran. On lit la place des touches : les deux claviers marchent toujours. */
-  keys: 'azerty' | 'qwerty';
+  /** Les lettres écrites à l'écran. On lit la place des touches : tous les claviers marchent toujours. */
+  keys: Layout;
+  /** Le joueur a choisi son clavier lui-même : on ne devine plus. */
+  mine?: boolean;
 }
 
 const KEY = 'colosses.options';
@@ -17,9 +21,12 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 export const touch = () => matchMedia('(hover: none)').matches;
 
 function load(): Options {
-  const base: Options = { quality: 'auto', shake: calm() ? 0 : 1, mouse: 1, keys: /^(fr|br|wo)/i.test(navigator.language) ? 'azerty' : 'qwerty' };
+  const base: Options = { quality: 'auto', shake: calm() ? 0 : 1, mouse: 1, keys: 'qwertz' };
   try {
-    return { ...base, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Options>) };
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Options>;
+    // Un clavier deviné, surtout par une vieille version, ne vaut rien : seul le choix du joueur se garde.
+    if (!kept.mine) delete kept.keys;
+    return { ...base, ...kept };
   } catch {
     return base;
   }
@@ -32,26 +39,36 @@ export function onOptions(f: (o: Options) => void) {
   watchers.push(f);
   f(options);
 }
-export function setOptions(some: Partial<Options>) {
-  Object.assign(options, some);
+function keep() {
   try {
     localStorage.setItem(KEY, JSON.stringify(options));
   } catch { /* navigation privée : le réglage tient jusqu'à la fermeture */ }
+}
+export function setOptions(some: Partial<Options>) {
+  Object.assign(options, some);
+  if (some.keys) options.mine = true;
+  keep();
   for (const f of watchers) f(options);
 }
-// Le navigateur connaît parfois le vrai clavier : il décide, tant que le joueur n'a rien choisi.
+/** On se croit en Suisse romande tant que rien ne dit le contraire. Une lettre tapée, ou le navigateur, tranche. */
+export function spot(code: string, key: string) {
+  if (options.mine) return;
+  const k = key.toLowerCase();
+  const now = options.keys;
+  let next: Layout = now;
+  if ((code === 'KeyQ' && k === 'a') || (code === 'KeyW' && k === 'z') || (code === 'KeyA' && k === 'q') || (code === 'KeyZ' && k === 'w')) next = 'azerty';
+  else if ((code === 'KeyY' && k === 'z') || (code === 'KeyZ' && k === 'y')) next = 'qwertz';
+  else if (code === 'KeyZ' && k === 'z') next = 'qwerty';
+  // Un Y à la place du Y : ce n'est pas un clavier suisse.
+  else if (code === 'KeyY' && k === 'y' && now === 'qwertz') next = 'qwerty';
+  // Un Q, un W ou un A à leur place : ce n'est pas un clavier français.
+  else if (now === 'azerty' && ['KeyQ', 'KeyW', 'KeyA'].includes(code) && code === `Key${k.toUpperCase()}`) next = 'qwertz';
+  if (next === now) return;
+  options.keys = next;
+  keep();
+  for (const f of watchers) f(options);
+}
 const board = (navigator as { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard;
 void board?.getLayoutMap?.().then((map) => {
-  let kept = false;
-  try {
-    kept = !!localStorage.getItem(KEY);
-  } catch { /* tant pis */ }
-  if (kept || !map.get('KeyW')) return;
-  options.keys = map.get('KeyW') === 'z' ? 'azerty' : 'qwerty';
-  for (const f of watchers) f(options);
+  for (const code of ['KeyW', 'KeyY', 'KeyZ']) spot(code, map.get(code) ?? '');
 }).catch(() => {});
-
-/** Les quatre touches pour conduire, dans l'ordre avant, gauche, arrière, droite. */
-/** La touche de la bordée : la même place sur les deux claviers. */
-export const broad = () => (options.keys === 'azerty' ? 'A' : 'Q');
-export const driving = () => (options.keys === 'azerty' ? 'ZQSD' : 'WASD');

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { aim } from '../drives';
-import { CHROME } from '../machinery';
+import { BRASS, CHROME } from '../machinery';
 import { IRON, riveted, type V3 } from '../parts';
 import type { Plan } from '../plans';
-import { CASTING, TAR } from '../relics';
+import { CASTING, STEEL, TAR } from '../relics';
 import { LOOSE, type Skin } from '../skin';
 import { seam } from './kinds';
 import { forged } from './shape';
@@ -188,49 +188,32 @@ export function* consoles(anchors: { at: THREE.Vector3; side?: number }[], skin:
   }
 }
 
-/** L'attache entre deux voitures : une barre à rotules et deux chaînes, tendues à chaque image entre la croupe et le timon. */
+/** L'attache entre deux voitures : une mâchoire boulonnée à l'arrière de la première, un axe, et l'anneau du timon passé dedans. */
 export class Coupling {
   readonly group = new THREE.Group();
-  private bar: THREE.Group;
-  private chains: THREE.Group[];
-  private a = new THREE.Vector3();
-  private b = new THREE.Vector3();
-  private ahead = new THREE.Vector3();
-  private readonly u: number;
+  private jaw: THREE.Group;
+  private eye: THREE.Group;
 
   constructor(u: number) {
-    this.u = u;
-    this.bar = forged(71, (b) => {
-      b.box(0.34 * u, 1, 0.3 * u, CASTING, [0, -0.5, 0]);
-      b.box(0.5 * u, 0.9, 0.1 * u, riveted(TAR, -0.7), [0, -0.5, 0]);
+    this.jaw = forged(71, (b) => {
+      // Deux semelles, et le vide entre elles pour que l'anneau tourne et tangue.
+      for (const s of [-1, 1]) b.box(0.44 * u, 0.07 * u, 0.62 * u, CASTING, [0, s * 0.21 * u, 0.12 * u]);
+      b.box(0.52 * u, 0.6 * u, 0.2 * u, riveted(TAR, -0.14 * u), [0, -0.04 * u, 0.42 * u]);
+      b.cyl(0.075 * u, 0.075 * u, 0.58 * u, CHROME, [0, 0, 0], 'y', 14);
+      for (const s of [-1, 1]) b.cyl(0.13 * u, 0.13 * u, 0.09 * u, BRASS, [0, s * 0.29 * u, 0], 'y', 6);
     });
-    this.chains = [-1, 1].map((s) => forged(72 + s, (b) => {
-      const links = 9;
-      for (let i = 0; i < links; i++) b.box((i % 2 ? 0.17 : 0.06) * u, 1.25 / links, (i % 2 ? 0.06 : 0.17) * u, IRON, [0, -(i + 0.5) / links, 0]);
-    }));
-    const knuckle = (seed: number) => forged(seed, (b) => {
-      b.cyl(0.36 * u, 0.36 * u, 0.7 * u, CASTING, [0, 0, 0], 'y', 14);
-      b.cyl(0.15 * u, 0.15 * u, 1.05 * u, CHROME, [0, 0, 0], 'y', 10);
+    this.eye = forged(74, (b) => {
+      b.cyl(0.15 * u, 0.15 * u, 0.15 * u, STEEL, [0, 0, 0], 'y', 18);
+      b.box(0.15 * u, 0.13 * u, 0.62 * u, STEEL, [0, 0, -0.39 * u]);
     });
-    this.group.add(this.bar, ...this.chains, knuckle(74), knuckle(75));
+    this.group.add(this.jaw, this.eye);
   }
 
-  /** `lead` et `tail` : les deux bouts dans le monde ; `side` : la droite de la voiture de devant. */
-  stretch(lead: THREE.Vector3, tail: THREE.Vector3, side: THREE.Vector3) {
-    const [, , , front, back] = this.group.children;
-    front.position.copy(lead);
-    back.position.copy(tail);
-    const long = lead.distanceTo(tail);
-    // Presque bout à bout, la barre garde le cap de la voiture de devant : sinon elle tournoie entre les deux rotules.
-    this.ahead.set(-side.z, 0, side.x).multiplyScalar(Math.max(0, 0.4 * this.u - long));
-    aim(this.bar, lead, this.a.copy(tail).sub(this.ahead), side);
-    this.bar.scale.y = Math.max(0.05, long);
-    this.chains.forEach((c, i) => {
-      const s = i ? 1 : -1;
-      this.a.copy(lead).addScaledVector(side, s * 0.8 * this.u).y += 0.25 * this.u;
-      this.b.copy(tail).addScaledVector(side, s * 0.3 * this.u);
-      aim(c, this.a, this.b, this.ahead.set(0, 1, 0));
-      c.scale.y = this.a.distanceTo(this.b);
-    });
+  /** `pin` : l'axe, dans le monde ; `lead` et `tail` : l'assiette des deux voitures. */
+  hold(pin: THREE.Vector3, lead: THREE.Quaternion, tail: THREE.Quaternion) {
+    this.jaw.position.copy(pin);
+    this.jaw.quaternion.copy(lead);
+    this.eye.position.copy(pin);
+    this.eye.quaternion.copy(tail);
   }
 }

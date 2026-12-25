@@ -343,10 +343,17 @@ export class Lens {
   /** Glisse de ce qu'on voit vers la vue suivante, au lieu de couper. */
   glide(camera: THREE.PerspectiveCamera, seconds: number) {
     if (calm()) return;
-    this.from.copy(camera.position);
-    this.turned.copy(camera.quaternion);
-    this.lens = camera.fov;
+    // Demi-tour au milieu d'une glissade : on repart de ce qu'on voyait vraiment.
+    const t = this.left > 0 ? 1 - this.left / this.span : 1;
+    const k = t * t * (3 - 2 * t);
+    this.from.lerp(camera.position, k);
+    this.turned.slerp(camera.quaternion, k);
+    this.lens += (camera.fov - this.lens) * k;
     this.left = this.span = seconds;
+  }
+  /** On est pressé : la glissade en cours finit tout de suite. */
+  hurry() {
+    this.left = Math.min(this.left, 0.08);
   }
   /** Coupe franche. */
   still() {

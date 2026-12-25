@@ -15,7 +15,7 @@ const GRAVITY = 26;
 const DIVE = 5.5;
 
 /** À quelle profondeur la caisse disparaît ; seul le siège dépasse, comme un périscope. */
-export const depthOf = ({ plan }: Machine) => plan.mount.ride + (plan.deck ?? plan.h * 0.5) + (plan.stock ? drillRadius(plan.stock) * 1.9 : 0) + 0.3 * plan.u;
+export const depthOf = ({ plan }: Machine) => plan.mount.ride + (plan.deck ?? plan.h * 0.5) + (plan.stock ? drillRadius(plan.stock) * 2.2 : 0) + 0.3 * plan.u;
 
 /** Mot à écrire sur la jauge, si la touche Espace fait autre chose que sprinter. Avec des ciseaux, il dit quoi faire maintenant. */
 export function spaceKey(who: Machine) {

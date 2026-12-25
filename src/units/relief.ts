@@ -123,6 +123,12 @@ export class Relief {
     }
   }
 
+  /** Dessine le relevé à la main, sans rien lire. */
+  protected fill(height: (x: number, z: number) => number) {
+    const { nx, nz, grain, high } = this;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) high[j * nx + i] = height((i + 0.5 - nx / 2) * grain, (j + 0.5 - nz / 2) * grain);
+  }
+
   private index(x: number, z: number) {
     const [i, j] = [Math.floor(x / this.grain + this.nx / 2), Math.floor(z / this.grain + this.nz / 2)];
     return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? -1 : j * this.nx + i;
