@@ -9,6 +9,7 @@
 #menu-acts { display: grid; gap: 8px; }
 #menu-options { display: grid; gap: 14px; }
 #menu-options h3 { margin: 0; }
+#menu-options label + h3 { margin-top: 6px; }
 #menu-options fieldset { flex-wrap: wrap; }
 #menu-options legend { float: none; width: 100%; margin-bottom: 5px; color: var(--ink); font-size: 15px; }
 #menu-options fieldset button { flex: 1; padding: 0 6px; }

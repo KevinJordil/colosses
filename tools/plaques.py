@@ -1,4 +1,5 @@
 # Les plaques de l'interface : un cadre de métal aux coins mordus, une fonte noire dedans, quatre rivets. Découpées en neuf par border-image.
+# Firefox les reçoit en images de 288 px sans perte (src/assets/ui/*.webp), à refaire si un cadre change.
 import sys
 def notch(e, s=96, r=11):  # coins creusés, comme une plaque de constructeur
     a, b = e, s - e

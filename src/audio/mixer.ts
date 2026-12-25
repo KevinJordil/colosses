@@ -128,6 +128,8 @@ export class Mixer {
   private master: GainNode;
   /** Le réglage « Musique » du joueur. */
   private tunes: GainNode;
+  /** Le réglage « Bruitages » : tout sauf la musique. */
+  private noises: GainNode;
   private veil: BiquadFilterNode;
   private veiled: Knob;
   private last = new Map<ShotId, number>();
@@ -143,13 +145,14 @@ export class Mixer {
     // Le limiteur retient les pics ; l'arrondi derrière lui garantit que rien ne dépasse, quoi qu'il arrive.
     const limit = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 8, ratio: 14, attack: 0.003, release: 0.18 });
     const round = new WaveShaperNode(ctx, { curve: ceiling() });
-    this.veil.connect(this.master).connect(limit).connect(round).connect(ctx.destination);
+    this.noises = new GainNode(ctx, { gain: 0 });
+    this.veil.connect(this.noises).connect(this.master).connect(limit).connect(round).connect(ctx.destination);
     this.tunes = new GainNode(ctx, { gain: 0 });
     this.tunes.connect(this.master);
     for (const name of BUSES) {
       const node = new GainNode(ctx, { gain: gainOf(FADERS[name]) });
       // Sous le sable, le monde s'étouffe ; l'écran et les alertes restent nets.
-      node.connect(name === 'musique' ? this.tunes : name === 'ecran' || name === 'alerte' ? this.master : this.veil);
+      node.connect(name === 'musique' ? this.tunes : name === 'ecran' || name === 'alerte' ? this.noises : this.veil);
       this.buses.set(name, node);
     }
   }
@@ -164,12 +167,17 @@ export class Mixer {
 
   /** Volume général, de 0 à 1. Au carré : c'est comme ça que l'oreille compte. */
   level(v: number) {
-    this.master.gain.setTargetAtTime(v * v * 1.5, this.now, 0.03);
+    this.master.gain.setTargetAtTime(v * v * 0.75, this.now, 0.03);
   }
 
   /** Le volume de la musique, à part, de 0 à 1. */
   tune(v: number) {
     this.tunes.gain.setTargetAtTime(v * v * 2, this.now, 0.05);
+  }
+
+  /** Les bruitages, à part, de 0 à 1. */
+  sounds(v: number) {
+    this.noises.gain.setTargetAtTime(v * v * 2, this.now, 0.05);
   }
 
   /** En pause, tout se tait sauf l'écran et un fond de musique : on entend encore ses deux réglages. */

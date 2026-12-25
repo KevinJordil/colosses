@@ -114,9 +114,11 @@ export class Menu {
       return show;
     };
     // Le son garde son réglage lui-même ; B le coupe, et la glissière le montre.
-    volume.watch(slide('Volume', 'volume', [0, 100], () => (volume.muted ? 0 : volume.get()), (v) => volume.set(v)));
+    volume.watch(slide('Volume général', 'volume', [0, 100], () => (volume.muted ? 0 : volume.get()), (v) => volume.set(v)));
     // La musique a le sien : à zéro, il ne reste que les machines.
     volume.watch(slide('Musique', 'music', [0, 100], volume.music, (v) => volume.setMusic(v)));
+    volume.watch(slide('Bruitages', 'noise', [0, 100], volume.noise, (v) => volume.setNoise(v)));
+    place.append(Object.assign(document.createElement('h3'), { textContent: 'Image et commandes' }));
     pick('Image', 'quality', [['Auto', 'auto'], ['Haute', 'haute'], ['Moyenne', 'moyenne'], ['Basse', 'basse']]);
     slide('Secousses de caméra', 'shaking', [0, 100], () => options.shake, (shake) => setOptions({ shake }));
     slide('Vitesse de la souris', 'mousing', [30, 250], () => options.mouse, (mouse) => setOptions({ mouse }));

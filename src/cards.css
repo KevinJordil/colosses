@@ -17,7 +17,7 @@
   gap: 0;
   padding: 0;
   border: 18px solid transparent;
-  border-image: var(--frame) 24 fill / 22px;
+  border-image: var(--frame) 25% fill / 22px;
   background: none;
   box-shadow: none;
   color: var(--ink);
@@ -29,6 +29,13 @@
 .card.epique { --frame: url('./assets/ui/epique.svg'); --heat: 58%; }
 .card.legendaire { --frame: url('./assets/ui/legendaire.svg'); --heat: 92%; }
 .card.form { --frame: url('./assets/ui/laiton.svg'); --heat: 62%; }
+@supports (-moz-appearance: none) {
+  .card { --frame: url('./assets/ui/commun.webp'); }
+  .card.rare { --frame: url('./assets/ui/rare.webp'); }
+  .card.epique { --frame: url('./assets/ui/epique.webp'); }
+  .card.legendaire { --frame: url('./assets/ui/legendaire.webp'); }
+  .card.form { --frame: url('./assets/ui/laiton.webp'); }
+}
 .card:hover:not(:disabled) { background: none; translate: 0 -6px; filter: drop-shadow(0 8px 10px #000a) brightness(1.13); }
 .card:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 1px; }
 /* La fenêtre : la lueur monte du bas, comme d'un four. */

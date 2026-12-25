@@ -144,10 +144,11 @@ export class Sound implements Part {
     this.levels();
   }
 
-  /** Les deux réglages du joueur. */
+  /** Les trois réglages du joueur. */
   private levels() {
     this.mixer?.level(volume.muted ? 0 : volume.get());
     this.mixer?.tune(volume.music());
+    this.mixer?.sounds(volume.noise());
   }
 
   /** Le contexte tourne-t-il ? Sinon on laisse passer, pour que rien ne s'empile. */
