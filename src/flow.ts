@@ -1,0 +1,172 @@
+import * as THREE from 'three';
+import { BRASS } from './machinery';
+import { OVERLAY, grit, weathered } from './materials';
+import { Batch, IRON, matte, metal, RUSTY, type V3 } from './parts';
+import { seeded } from './random';
+
+const wrap = (v: number) => v - Math.floor(v);
+
+/** Le sable qui coule d'une machine : débit, chute et défilement lui sont propres. */
+function pouring() {
+  const flow = { uFall: { value: 0 }, uRoll: { value: 0 }, uPour: { value: 0 } };
+  const material = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1 });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, flow);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aFlow; attribute float aDense; varying vec4 vFlow; varying float vDense;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = aFlow; vDense = aDense;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('uniform vec3 diffuse;', 'uniform vec3 diffuse;\nuniform float uFall; uniform float uRoll; uniform float uPour; varying vec4 vFlow; varying float vDense;')
+      // Un voile de grains n'a pas d'envers.
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        // Filets étirés dans le sens de la chute, paquets plus gros, grain fin.
+        float down = vFlow.y - uFall * vFlow.z - uRoll * vFlow.w;
+        float threads = texture2D(uDetail, vec2(vFlow.x * 0.29, down * 0.045)).g;
+        float lumps = texture2D(uDetail, vec2(vFlow.x * 0.17 + 0.3, down * 0.11)).r;
+        float grains = texture2D(uDetail, vec2(vFlow.x * 0.9, down * 0.42)).g;
+        float body = threads * 0.5 + lumps * 0.32 + grains * 0.18;
+        float hole = mix(0.86, 0.26, vDense * uPour);
+        diffuseColor.a = smoothstep(hole - 0.07, hole + 0.1, body);
+        if (diffuseColor.a < 0.01) discard;
+        // Plus clair que le désert : c'est du sable propre.
+        diffuseColor.rgb = mix(vec3(0.25, 0.155, 0.085), vec3(0.58, 0.385, 0.215), smoothstep(0.25, 0.75, threads * 0.45 + grains * 0.55));`,
+      );
+  };
+  return { flow, material: weathered(material, 'flow') };
+}
+
+/** Nappes de sable en mouvement, fondues en un seul maillage. */
+export class Sheets {
+  readonly flow: { uFall: { value: number }; uRoll: { value: number }; uPour: { value: number } };
+  private material: THREE.Material;
+  private p: number[] = [];
+  private n: number[] = [];
+  private f: number[] = [];
+  private d: number[] = [];
+
+  /** `r` : rayon du tambour, qui donne la taille du grain. */
+  constructor(private r: number) {
+    const { flow, material } = pouring();
+    [this.flow, this.material] = [flow, material];
+  }
+
+  /**
+   * Une nappe : des rangées de points, d'amont en aval, avec la densité de chacune.
+   * `fall` et `roll` : part de chute libre et de défilement du tapis.
+   */
+  add(rows: V3[][], dense: number[], fall: number, roll: number, up: V3 = [0, 1, -0.25]) {
+    const k = (this.r / 0.7) ** 0.6;
+    const p = rows.map((row) => row.map((q) => new THREE.Vector3(...q)));
+    const cols = p[0].length;
+    const mid = Math.floor(cols / 2);
+    const [along, down] = [[0], [0]];
+    for (let j = 1; j < cols; j++) along.push(along[j - 1] + p[0][j].distanceTo(p[0][j - 1]) / k);
+    for (let i = 1; i < p.length; i++) down.push(down[i - 1] + p[i][mid].distanceTo(p[i - 1][mid]) / k);
+    const shift = this.p.length * 0.0137;
+    const normal = new THREE.Vector3(...up).normalize();
+    for (let i = 0; i < p.length - 1; i++) for (let j = 0; j < cols - 1; j++) {
+      for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]) {
+        this.p.push(...p[a][b].toArray());
+        this.n.push(...normal.toArray());
+        this.f.push(along[b] + shift, down[a], fall / k, roll / k);
+        // Les bords s'effilochent.
+        this.d.push(dense[a] * (cols > 2 && (b === 0 || b === cols - 1) ? 0.55 : 1));
+      }
+    }
+  }
+
+  /** Rideau qui tombe d'une ligne brisée jusqu'à `floor`, en s'écartant un peu. */
+  curtain(top: V3[], floor: number, dense: number, drift: V3 = [0, 0, 0], end = 0.75) {
+    const steps = 4;
+    this.add(
+      Array.from({ length: steps + 1 }, (_, i) => {
+        const t = i / steps;
+        return top.map(([x, y, z]): V3 => [x + drift[0] * t, y + (floor - y) * t, z + drift[2] * t]);
+      }),
+      Array.from({ length: steps + 1 }, (_, i) => dense * (1 - (1 - end) * (i / steps))),
+      1,
+      0,
+    );
+  }
+
+  build() {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(this.f, 4));
+    geo.setAttribute('aDense', new THREE.Float32BufferAttribute(this.d, 1));
+    geo.addEventListener('dispose', () => this.material.dispose());
+    const mesh = new THREE.Mesh(geo, this.material);
+    mesh.layers.set(OVERLAY);
+    mesh.renderOrder = 1;
+    return mesh;
+  }
+
+  update(dt: number, roll: number, pour: number) {
+    this.flow.uFall.value += dt * 5.2 * Math.sqrt(this.r / 0.7);
+    this.flow.uRoll.value += roll;
+    this.flow.uPour.value = pour;
+  }
+}
+
+/** Mottes de sable, d'une unité de large. */
+export function clod() {
+  const b = new Batch(seeded(81));
+  const mat = matte('#b98f60');
+  b.add(new THREE.IcosahedronGeometry(0.42, 0).scale(1.1, 0.72, 1), mat, [0, 0, 0], [0.3, 0.4, 0]);
+  b.add(new THREE.IcosahedronGeometry(0.24, 0), mat, [0.34, 0.1, 0.2], [1, 0.2, 0.6]);
+  b.add(new THREE.IcosahedronGeometry(0.2, 0), mat, [-0.3, 0.12, -0.24], [0.2, 1.3, 0.6]);
+  return b.geometry();
+}
+
+/** Bouts de ferraille, d'une unité de large : une tôle pliée, un tuyau, un écrou de laiton. */
+export function scrap() {
+  const b = new Batch(seeded(82));
+  b.box(0.75, 0.09, 0.42, metal('#a9afb3', 0.25, 'bare'), [0.1, 0, 0], [0.1, 0.3, 0.25]);
+  b.box(0.42, 0.09, 0.42, metal('#a9afb3', 0.3, 'bare'), [-0.38, 0.12, 0.05], [0.1, 0.3, -0.8]);
+  b.cyl(0.08, 0.08, 1, RUSTY, [0, 0.14, -0.18], [0.3, 0.5, 1.2], 6);
+  b.cyl(0.2, 0.2, 0.16, BRASS, [0.2, 0.2, 0.16], [0.5, 0, 0.4], 6);
+  b.box(0.1, 0.7, 0.16, IRON, [-0.1, 0.1, 0.25], [0.8, 0, 0.7]);
+  return b.geometry();
+}
+
+/** Une foule de petites choses qui bougent chacune à son rythme, en un seul appel de dessin. */
+export class Swarm {
+  readonly mesh: THREE.InstancedMesh;
+  private dummy = new THREE.Object3D();
+  private next = 0;
+
+  constructor(geo: THREE.BufferGeometry, most: number, reach: number) {
+    this.mesh = new THREE.InstancedMesh(geo, grit, most);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach);
+  }
+
+  begin() {
+    this.next = 0;
+  }
+
+  /** `frame` : repère où sont donnés la position et l'angle. */
+  put(x: number, y: number, z: number, rx: number, ry: number, rz: number, size: number, frame?: THREE.Matrix4) {
+    if (size < 0.01 || this.next >= this.mesh.instanceMatrix.count) return;
+    const { dummy } = this;
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(rx, ry, rz);
+    dummy.scale.setScalar(size);
+    dummy.updateMatrix();
+    if (frame) dummy.matrix.premultiply(frame);
+    this.mesh.setMatrixAt(this.next++, dummy.matrix);
+  }
+
+  end() {
+    this.mesh.count = this.next;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** Phase d'un élément parmi d'autres, bien étalée et reproductible. */
+export const spread = (i: number, run: number) => wrap(i * 0.61803 + run);

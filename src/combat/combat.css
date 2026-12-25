@@ -1,0 +1,117 @@
+/* Le combat : ma coque en grand, celle des autres en petit, et le reste seulement quand il le faut. */
+#hull { display: grid; grid-template-columns: 58px 1fr 42px; align-items: center; width: min(380px, 100%); padding: 9px 12px 7px; border: 1px solid var(--hair); border-bottom: 0; background: var(--pane); font-size: 14px; }
+#hull > span { color: var(--bone); font-family: var(--plaque); font-size: 17px; line-height: 14px; letter-spacing: 0.04em; }
+#hull > div { position: relative; height: 13px; background: #ffffff1c; overflow: hidden; }
+/* Les graduations du manomètre. */
+#hull > div::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #0f0c0a calc(25% - 1px) 25%); }
+#hull i { position: absolute; inset: 0 auto 0 0; background: var(--bone); }
+#hull i.lost { background: #c24a28; }
+#hull b { text-align: right; font-family: var(--plaque); font-size: 20px; font-weight: 400; line-height: 14px; font-variant-numeric: tabular-nums; }
+#hull div span { position: absolute; z-index: 1; left: 0; top: 0; padding: 0 7px; background: #0f0c0ae6; color: var(--gold); font-size: 12px; font-weight: 700; line-height: 13px; }
+#hull div span:empty { display: none; }
+#hull.low i:not(.lost) { background: #e0341a; }
+#hull.low { border-color: #ff5a3c; }
+#hull.low > b { color: #ff6a4a; }
+#hull.safe i:not(.lost, .crack) { background: repeating-linear-gradient(-45deg, #9d927f 0 6px, #756c5c 6px 12px); }
+
+.foe { position: absolute; top: 0; left: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; min-width: 118px; padding: 3px 9px 6px; background: var(--pane); border-left: 3px solid var(--team); font-size: 13px; white-space: nowrap; }
+.foe b { font-family: var(--plaque); font-size: 17px; font-weight: 400; letter-spacing: 0.04em; }
+.foe div { grid-column: 1 / -1; height: 5px; background: #ffffff1c; }
+.foe i { display: block; height: 100%; background: var(--bone); }
+.foe b i { display: inline; margin-left: 9px; background: none; color: var(--hot); font-style: normal; }
+.foe em { color: var(--gold); font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.foe > span { grid-column: 1 / -1; color: #ff8a6a; font-size: 12.5px; }
+.foe > span:empty, .foe em:empty { display: none; }
+.foe.angry { box-shadow: 0 0 0 1px #ff4a2c; }
+.foe.fresh div i:not(.crack) { background: #fff; }
+/* Sa tête est mise à prix. */
+.foe.wanted { border-top: 1px solid var(--hot); }
+
+#feed { position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 48px); display: grid; justify-items: end; gap: 2px; pointer-events: none; }
+#feed li { padding: 3px 10px 4px 40px; border-right: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 45%); font-size: 14px; text-shadow: 0 1px 2px #000; animation: told 6s linear forwards; }
+@keyframes told { 88% { opacity: 1; } to { opacity: 0; } }
+
+#hooked { display: grid; gap: 5px; width: min(380px, 100%); margin-top: 8px; padding: 9px 14px 10px; border: 1px solid var(--alarm); background: var(--alert); color: #ffeedd; text-align: center; }
+#hooked b { font-family: var(--plaque); font-size: 23px; font-weight: 400; line-height: 1.1; letter-spacing: 0.03em; text-wrap: balance; }
+#hooked span { font-size: 15px; }
+#hooked div { height: 4px; background: #230703; }
+#hooked i { display: block; height: 100%; background: #ffd08a; }
+/* Quand on me tient ou qu'on m'aborde, le reste attend. */
+#hooked:not([hidden]) ~ #note:not(.urgent), #top:has(#hooked:not([hidden]), #raid.danger:not([hidden])) ~ #bottom #hint { display: none; }
+/* En plein combat : ni géants, ni épaves. On ne lit que l'adversaire. */
+.brawl .label:not(.ready, .goal) { display: none; }
+
+#fallen { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); padding: 0; }
+#fallen h2 { padding: 8px 60px 10px; border: 0; border-block: 1px solid var(--alarm); background: linear-gradient(90deg, transparent, var(--alert) 20% 80%, transparent); color: #ffe9d0; font-size: 42px; line-height: 1; letter-spacing: 0.05em; }
+#fallen > strong { padding: 5px 16px 6px; border: 1px solid var(--hair); background: var(--pane); font-size: 16px; font-weight: 400; }
+.saved { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; }
+.saved p { flex-basis: 100%; text-align: center; }
+.saved p span { font-size: 24px; line-height: 1; }
+.saved .card { width: 212px; }
+/* Celle qu'on garde ; les autres restent dans l'épave. */
+.saved .card:not(.picked) { filter: brightness(0.55) saturate(0.6); }
+.saved .picked { outline: 2px solid #ffe2a8; outline-offset: 2px; }
+.fallen #bottom, .fallen #seat, .fallen #hint, .fallen #hull, .fallen #level, .fallen #note, .fallen .foe, .fallen .label { display: none; }
+.choosing #hull, .choosing #feed, .choosing #hooked, .choosing #fallen { display: none; }
+
+/* Le siège : la chauffe à droite du viseur, la zone visée au-dessus. */
+#heat { position: absolute; left: calc(50% + 40px); top: calc(50% - 30px); display: flex; align-items: flex-end; width: 4px; height: 60px; background: #000a; transition: opacity 0.3s; }
+#heat.cold { opacity: 0; }
+#heat i { display: block; width: 100%; background: var(--hot); }
+#heat.jammed i { background: #ff3b1f; }
+#zone { position: absolute; left: 50%; top: calc(50% - 66px); transform: translateX(-50%); padding: 2px 11px; background: var(--pane); font-size: 15px; white-space: nowrap; }
+#zone.jammed { background: var(--red); color: #fff; }
+.spot { position: absolute; top: 0; left: 0; width: 12px; height: 12px; border: 2px solid #ff6a4a; box-shadow: 0 0 0 1px #000a; }
+.spot.on { background: #ff6a4a; border-color: #fff; }
+/* Sur une machine, les pièces à voler restent discrètes tant qu'on ne les vise pas. */
+.pin.small:not(.aimed) { width: 25px; height: 25px; padding: 3px; opacity: 0.8; }
+/* Doigt sur la détente : la fiche de la pièce s'efface, on veut voir où ça tape. */
+#seat.shooting #prey { display: none; }
+#reticle.biting { border-color: #fff; transform: scale(0.86); }
+@media (max-width: 700px) {
+  #feed { top: 212px; }
+  #feed li { font-size: 13px; }
+  .saved { gap: 6px; }
+  .saved .card { width: 114px; }
+  .saved p span { font-size: 18px; }
+  #fallen h2 { padding-inline: 26px; font-size: 27px; }
+  .fallen #ranks { width: calc(100% - 52px); margin-right: auto; margin-top: 0; }
+  #hooked b { font-size: 20px; }
+  #hooked span { font-size: 14px; }
+}
+
+
+/* Le blindage : un filet clair sous la coque, qui avance vers la rupture. */
+.foe div, #hull > div { position: relative; }
+.foe i.crack, #hull i.crack { position: absolute; left: 0; bottom: 0; top: auto; width: 0; height: 2px; background: var(--hot); }
+#hull i.crack { height: 3px; }
+.foe.split { box-shadow: 0 0 0 2px var(--hot); }
+.foe.split > span { color: var(--gold); font-size: 14px; font-weight: 700; }
+#hull.split { border-color: var(--hot); }
+
+#gauges { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 8px; }
+#salvo, #devour { min-height: 34px; padding: 3px 14px; pointer-events: auto; touch-action: none; user-select: none; }
+#salvo { position: relative; min-width: 190px; border: 1px solid var(--hair); background: linear-gradient(#6b3418cc, #6b3418cc) 0 0 / var(--full, 0%) 100% no-repeat, var(--pane); box-shadow: none; color: var(--dim); }
+#salvo b { font-family: var(--plaque); font-size: 23px; font-weight: 400; line-height: 1; }
+#salvo.full { border-color: var(--hot); background-image: linear-gradient(#d0641ae6, #b04c10e6); color: #fff4e0; }
+#salvo.aiming { background-image: linear-gradient(#f0a03c, #d8621a); color: #fff4e0; }
+#devour { padding: 3px 18px; border: 1px solid var(--alarm); background: var(--alert); box-shadow: none; color: #ffeedd; font-family: var(--plaque); font-size: 25px; line-height: 1; letter-spacing: 0.04em; animation: bite 0.45s ease-in-out infinite alternate; }
+#devour kbd { border-color: #ffb79c; color: #ffeedd; }
+@keyframes bite { to { background: #b32a12f2; } }
+
+/* D'où vient le coup. */
+#struck { position: fixed; left: 50%; top: 50%; pointer-events: none; }
+#struck i { position: absolute; width: min(58vmin, 480px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 5px solid transparent; border-top-color: #ff4a2c; opacity: 0; clip-path: polygon(50% 50%, 32% 0, 68% 0); }
+#danger { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 56%, #a8140099 100%); }
+#danger.dying { animation: dying 1.1s ease-in-out infinite alternate; }
+@keyframes dying { from { opacity: 0.25; } to { opacity: 0.8; } }
+
+/* Un moment fort, frappé dans la tôle. */
+#stamp { position: fixed; left: 50%; top: 21%; translate: -50% 0; display: grid; justify-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); padding: 10px 90px 12px; background: linear-gradient(90deg, transparent, #0f0c0ad9 26% 74%, transparent); border-block: 1px solid; border-image: linear-gradient(90deg, transparent, var(--tone) 26% 74%, transparent) 1; pointer-events: none; text-align: center; }
+#stamp[hidden] { display: none; }
+#top:has(#hooked:not([hidden])) ~ #stamp { top: 30%; }
+#stamp b { color: color-mix(in srgb, var(--tone) 45%, #f4ead8); font-family: var(--plaque); font-size: clamp(40px, 5.4vw, 66px); font-weight: 400; line-height: 0.95; letter-spacing: 0.06em; }
+#stamp span { color: var(--bone); font-size: 16px; }
+.fallen #stamp, .fallen #gauges, .choosing #stamp, .choosing #danger, .choosing #struck, .fallen #danger, .mapping #stamp, .seated #salvo { display: none; }
+@media (max-width: 700px) { #salvo { min-width: 150px; } #salvo, #devour { min-height: 46px; } #stamp { padding-inline: 40px; } }
+@media (prefers-reduced-motion: reduce) { #danger.dying { animation: none; opacity: 0.6; } #devour { animation: none; } }

@@ -1,0 +1,8 @@
+# Seul ce qui sert à construire et à servir le jeu entre dans l'image.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!index.html
+!src
+!server

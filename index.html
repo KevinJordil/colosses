@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#17120e" />
+    <title>Colosses</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!-- Le titre : huit lettres découpées au chalumeau dans de la tôle. Un O est une roue dentée, un S ne tient plus que par un boulon. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="tole" x1="0" y1="0" x2="0.15" y2="1">
+          <stop offset="0" stop-color="#5a4436" />
+          <stop offset="0.35" stop-color="#3a2a20" />
+          <stop offset="0.72" stop-color="#6b3517" />
+          <stop offset="1" stop-color="#2a1a12" />
+        </linearGradient>
+        <filter id="rouille" x="-4%" y="-8%" width="108%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.05 0.07" numOctaves="5" seed="7" result="n" />
+          <feColorMatrix in="n" values="0 0 0 0 0.46  0 0 0 0 0.2  0 0 0 0 0.08  0 0 0 2.6 -1.25" result="taches" />
+          <feComposite in="taches" in2="SourceAlpha" operator="in" result="rouille" />
+          <feMerge result="tole"><feMergeNode in="SourceGraphic" /><feMergeNode in="rouille" /></feMerge>
+          <feGaussianBlur in="SourceAlpha" stdDeviation="1.4" result="relief" />
+          <feSpecularLighting in="relief" surfaceScale="4" specularConstant="0.7" specularExponent="22" lighting-color="#ffd9a0" result="lueur">
+            <feDistantLight azimuth="235" elevation="38" />
+          </feSpecularLighting>
+          <feComposite in="lueur" in2="SourceAlpha" operator="in" result="arete" />
+          <feComposite in="tole" in2="arete" operator="arithmetic" k2="1" k3="0.7" />
+        </filter>
+        <symbol id="colosses" viewBox="0 0 806 150">
+          <g filter="url(#rouille)" fill="url(#tole)" fill-rule="evenodd">
+            <path d="M14 10h72v31H42l-6 6v24H20v8h16v26l6 6h44v31H14L0 128V24z" />
+            <path transform="translate(100 -2)" d="M42 0h20l3 13 14 6 12-7 13 13-7 12 6 13 13 4v20l-13 4-6 13 7 12-13 13-12-7-14 6-3 13H42l-3-13-14-6-12 7L0 113l7-12-6-13-13-4V64l13-4 6-13-7-12L13 22l12 7 14-6zM52 40a34 34 0 1 0 .1 0zm-7 12h14v17h17v13H59v18H45V82H28V69h17z" />
+            <path transform="translate(232 8) rotate(-1.5)" d="M0 0h33v101h47v31H0z" />
+            <path transform="translate(322 6)" d="M16 0h28v8h8V0h28l16 16v104l-16 16H52v-8h-8v8H16L0 120V16zm20 32-4 4v64l4 4h24l4-4V36l-4-4z" />
+            <path transform="translate(430 12) rotate(1)" d="M14 0h72v30H40l-6 5v9l6 5h34l16 15v50l-16 16H0v-30h50l6-5V84l-6-5H16L0 65V15z" />
+            <path transform="translate(530 2)" d="M14 4h72v31H40l-6 5v9l6 5h34l16 15v52l-16 16H0v-31h50l6-5V90l-6-5H16L0 70V19z" />
+            <path transform="translate(630 8)" d="M0 0h78v30H33v21h20v-6h9v6h8v28h-8v6h-9v-6H33v23h47v30H0z" />
+            <path transform="translate(728 6) rotate(9)" d="M12 0h66v29H38l-6 5v9l6 5h30l14 14v49l-14 15H0V97h45l6-5V82l-6-5H14L0 63V14z" />
+          </g>
+          <g fill="#1a110c" stroke="#a8764a" stroke-width="1.6">
+            <circle cx="18" cy="122" r="4.5" /><circle cx="250" cy="22" r="4.5" /><circle cx="250" cy="126" r="4.5" /><circle cx="338" cy="72" r="4.5" /><circle cx="402" cy="72" r="4.5" /><circle cx="504" cy="24" r="4.5" /><circle cx="545" cy="122" r="4.5" /><circle cx="645" cy="22" r="4.5" /><circle cx="645" cy="126" r="4.5" /><circle cx="742" cy="22" r="5.5" />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+
+    <div id="scene"></div>
+    <div id="loading"><svg class="wordmark" role="img" aria-label="Colosses"><use href="#colosses" /></svg><p>La chaudière monte en pression…</p></div>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="top">
+      <div id="level">
+        <b id="rank">Niv. 1</b>
+        <div id="bar" role="progressbar" aria-label="Vers le prochain niveau" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      </div>
+      <p id="note" role="status"></p>
+    </div>
+    <div id="stamp" role="status" hidden><b></b><span></span></div>
+    <button id="pause" aria-label="Menu" title="Menu (Échap)"><i></i><i></i><i></i></button>
+    <div id="bottom">
+      <p id="hint" role="status" hidden></p>
+      <section id="offers" aria-label="Choix d’une carte" hidden></section>
+      <div id="gauges">
+        <button id="devour" hidden>Dévorer <kbd>E</kbd></button>
+        <button id="salvo" hidden><b>Bordée</b> <kbd>A</kbd></button>
+        <button id="sprint" hidden><span>Sprint <kbd>Espace</kbd></span><div><i></i></div></button>
+      </div>
+      <div id="controls">
+        <button id="harpoon">Harponneur <kbd>F</kbd></button>
+      </div>
+    </div>
+    <div id="seat" hidden>
+      <div id="pins"></div>
+      <div id="reticle"></div>
+      <div id="prey"></div>
+      <div id="strain" hidden>
+        <p id="order"></p>
+        <div class="gauge" id="torn"><span>Arrachage</span><div><i></i></div></div>
+        <div class="gauge" id="tension"><span>Câble</span><div><i></i></div></div>
+      </div>
+      <button id="fire">Feu</button>
+      <button id="hook">Harpon</button>
+    </div>
+    <p id="line" role="alert" hidden>Connexion perdue. On te raccroche…</p>
+
+    <section id="chooser" aria-labelledby="title">
+      <header id="marquee">
+        <h1 id="title"><svg class="wordmark" role="img" aria-label="Colosses"><use href="#colosses" /></svg></h1>
+        <p>Gratte le désert. Grossis. Dévore les autres.</p>
+      </header>
+      <div id="lounge" class="fonte">
+        <h2>Salon <b id="room-code"></b></h2>
+        <button id="copy" class="main">Copier le lien d’invitation</button>
+        <label for="nick">Ton pseudo</label>
+        <input id="nick" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Joueur" />
+        <ul id="seats" aria-label="Joueurs"></ul>
+      </div>
+      <div id="dock">
+        <div id="yard">
+          <h2 id="chooser-title">Choisis ta machine</h2>
+          <div id="bases" role="group" aria-labelledby="chooser-title"></div>
+          <div id="versus"></div>
+          <div id="rules"></div>
+        </div>
+        <div id="ways">
+          <button id="go" class="main">Jouer seul</button>
+          <button id="friends">Jouer avec des amis</button>
+          <p id="why" role="alert"></p>
+          <button id="options" class="quiet">Options et touches</button>
+        </div>
+        <div id="launch">
+          <p id="todo" role="status"></p>
+          <button id="start" class="main">Je suis prêt</button>
+          <div id="robots"><span>Robots</span><button id="less" aria-label="Un robot de moins">−</button><b id="bots">0</b><button id="more" aria-label="Un robot de plus">+</button></div>
+          <button id="leave" class="quiet">Quitter le salon</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause et options : le même panneau, en jeu et sur l'accueil. -->
+    <dialog id="menu" class="fonte" aria-labelledby="menu-title">
+      <h2 id="menu-title">Pause</h2>
+      <p id="menu-said"></p>
+      <div id="menu-acts">
+        <button id="resume" class="main">Reprendre</button>
+        <button id="invite">Inviter : copier le lien</button>
+        <button id="again">Tous au salon</button>
+        <button id="restart">Abandonner la partie</button>
+        <button id="quit">Quitter le salon</button>
+        <div id="trials" hidden><span>Essais</span><button id="next">Niveau suivant</button><button id="storm">Tempête</button></div>
+      </div>
+      <div id="menu-options"><h3>Options</h3></div>
+      <div id="menu-keys">
+        <h3>Touches</h3>
+        <dl></dl>
+        <button id="view" class="quiet">Vue au sol</button>
+        <button id="relearn" class="quiet">Revoir les conseils</button>
+      </div>
+      <div id="menu-pieces">
+        <h3>Ta machine <span id="tally"></span></h3>
+        <ul id="pieces" tabindex="0"></ul>
+      </div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

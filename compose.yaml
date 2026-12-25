@@ -1,0 +1,38 @@
+# Le jeu seul, derrière un proxy que tu as déjà :   docker compose up -d --build
+# Le jeu et son https, tout compris :               docker compose --profile https up -d --build
+# Les réglages sont dans .env (copie .env.example).
+services:
+  jeu:
+    build: .
+    image: colosses
+    restart: unless-stopped
+    ports:
+      - "${ADRESSE:-127.0.0.1}:${PORT:-8080}:8080"
+    environment:
+      # 1 derrière un proxy : chaque joueur garde sa propre adresse. 0 si on arrive directement sur le jeu.
+      PROXY: "${PROXY:-1}"
+    # Le jeu n'écrit rien : on lui retire tout ce dont il n'a pas besoin.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 600m
+    pids_limit: 100
+
+  https:
+    profiles: [https]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      jeu:
+        condition: service_healthy
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAINE:-localhost}", "--to", "jeu:8080"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # Les certificats : à garder d'un redémarrage à l'autre.
+      - certificats:/data
+
+volumes:
+  certificats:

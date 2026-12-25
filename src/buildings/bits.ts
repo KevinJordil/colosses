@@ -1,0 +1,157 @@
+import { pick, wobble, type Rng } from '../random';
+import type { V3 } from '../parts';
+import { place, type Mason } from './mason';
+import { stuff, type Stuff } from './matter';
+
+/** Couleurs passées au soleil. Rien de vif : c'est le désert qui commande. */
+export const CONCRETE = [stuff('beton', '#a3967f', 0.5), stuff('beton', '#948a77', 0.55), stuff('beton', '#ab9f8b', 0.45), stuff('beton', '#867d6d', 0.6)];
+export const PAINTS = ['#c4ae84', '#b58355', '#94a08a', '#b48a78', '#8197a0', '#bfb5a2', '#a8794a'];
+export const PAPERS = ['#8f6a4a', '#7c8a6c', '#9c7f86', '#b39a62', '#6d8288', '#a35c46', '#b7a78e', '#5f7a76'];
+export const BRICKS = ['#8a4630', '#7a3f2c', '#96543a'];
+export const REBAR = stuff('acier', '#5a3a26', 0.95);
+export const STEEL = stuff('acier', '#5d5148', 0.62);
+export const ZINC = stuff('tole', '#8d8c86', 0.45);
+export const GLASS = stuff('verre', '#1c2426', 0.5);
+export const TAR = stuff('goudron', '#3a3733', 0.5);
+export const WOOD = stuff('tissu', '#6d5238', 0.5);
+export const BLACK = stuff('tissu', '#191715', 0.3);
+
+/** Des fers qui dépassent d'une cassure, le long d'une ligne. */
+export function rebars(b: Mason, a: V3, c: V3, way: V3, count: number, long = 1.1) {
+  const { rng } = b;
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.3 + rng() * 0.4) / count;
+    const l = Math.hypot(...way);
+    b.bar([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t], [way[0] / l + wobble(rng) * 0.25, way[1] / l + wobble(rng) * 0.2, way[2] / l + wobble(rng) * 0.25], long * (0.4 + rng() * 0.9), REBAR, 0.024);
+  }
+}
+
+/** Une fenêtre morte dans son trou : coin bas gauche en 0, plan z = 0. Cadre, éclats, planches ou store. */
+export function pane(b: Mason, w: number, h: number, frame: Stuff, fate = b.rng()) {
+  const { rng } = b;
+  if (fate < 0.24) return;
+  const t = 0.07;
+  if (fate > 0.9) {
+    // Condamnée avec des planches.
+    for (let i = 0; i < 3; i++) b.box(w * 1.15, 0.2, 0.05, WOOD, [w / 2, h * (0.2 + i * 0.3), 0.14], [0, 0, wobble(rng) * 0.16], 'z');
+    return;
+  }
+  if (fate > 0.76) {
+    // Store à demi baissé, de travers.
+    const down = h * (0.25 + rng() * 0.6);
+    b.box(w - 0.04, down, 0.05, stuff('tole', pick(rng, ['#9a917e', '#7d8478', '#a08a68']), 0.55, 1), [w / 2, h - down / 2, 0.02], [0, 0, rng() < 0.4 ? wobble(rng) * 0.08 : 0], 'Y');
+    return;
+  }
+  for (const x of [t / 2, w - t / 2]) b.box(t, h, t, frame, [x, h / 2, 0], undefined, 'yY');
+  for (const y of [t / 2, h - t / 2]) b.box(w, t, t, frame, [w / 2, y, 0], undefined, 'xX');
+  if (w > 1.1) b.box(t, h, t * 0.8, frame, [w / 2, h / 2, 0], undefined, 'yY');
+  const half = w > 1.1 ? w / 2 : w;
+  for (let k = 0; k * half < w - 0.1; k++) {
+    const roll = rng();
+    const x = k * half;
+    if (roll < 0.28) b.quad([x + t, t, 0], [x + half - t / 2, t, 0], [x + half - t / 2, h - t, 0], [x + t, h - t, 0], GLASS, true);
+    else if (roll < 0.75) {
+      // Des dents de verre restées dans le mastic.
+      for (let i = 0; i < 3; i++) {
+        const top = rng() < 0.5;
+        const y = top ? h - t : t;
+        const s = x + t + rng() * half * 0.6;
+        const e = Math.min(x + half - t, s + 0.2 + rng() * half * 0.5);
+        b.tri([s, y, 0], [e, y, 0], [s + (e - s) * rng(), y + (top ? -1 : 1) * h * (0.15 + rng() * 0.4), 0], GLASS);
+      }
+    }
+  }
+  if (rng() < 0.16) {
+    // Un reste de rideau.
+    const x = rng() < 0.5 ? 0.05 : w * 0.6;
+    const c = stuff('tissu', pick(rng, ['#8d6a56', '#94876d', '#6b7672']), 0.6);
+    b.quad([x, h * (0.1 + rng() * 0.3), -0.12], [x + w * 0.3, h * (0.05 + rng() * 0.3), -0.2], [x + w * 0.36, h, -0.12], [x, h, -0.12], c, true);
+  }
+}
+
+/** Garde-corps en fer : une lisse et des barreaux, avec des manques. */
+export function railing(b: Mason, w: number, at: V3, m: Stuff, h = 1, step = 0.42) {
+  const { rng } = b;
+  b.at(place(...at), () => {
+    b.box(w, 0.06, 0.06, m, [0, h, 0], [0, 0, wobble(rng) * 0.02]);
+    b.box(w, 0.04, 0.04, m, [0, 0.12, 0]);
+    for (let x = -w / 2; x <= w / 2 + 0.01; x += step) if (rng() < 0.86) b.beam([x, 0, 0], [x + wobble(rng) * 0.05, h, wobble(rng) * 0.04], 0.03, m, 3);
+  });
+}
+
+/** Un tas de décombres posé au sol : blocs, dalles couchées, fers. */
+export function pile(b: Mason, rx: number, rz: number, h: number, count: number, m: Stuff[]) {
+  const { rng } = b;
+  for (let i = 0; i < count; i++) {
+    const a = rng() * 6.283;
+    const r = Math.sqrt(rng());
+    const y = h * (1 - r) * (0.4 + rng() * 0.6);
+    const s = (0.35 + rng() ** 2 * 1.5) * (0.6 + h * 0.22);
+    b.box(s * (0.8 + rng()), s * (0.16 + rng() * 0.4), s * (0.6 + rng() * 0.6), pick(rng, m), [Math.sin(a) * r * rx, y, Math.cos(a) * r * rz], [wobble(rng) * 0.7, rng() * 6.28, wobble(rng) * 0.7]);
+    if (i % 5 === 0) b.bar([Math.sin(a) * r * rx, y, Math.cos(a) * r * rz], [wobble(rng), 0.8, wobble(rng)], 1 + rng(), REBAR);
+  }
+}
+
+/** Une voiture morte, sur ses jantes. */
+export function wreck(b: Mason, at: V3, yaw: number, lean = 0) {
+  const { rng } = b;
+  const paint = stuff('acier', pick(rng, ['#7a4b32', '#5d6a6c', '#8a7a55', '#6b3428', '#777a72']), 0.72);
+  b.at(place(at[0], at[1], at[2], yaw, wobble(rng) * 0.05, lean), () => {
+    b.box(1.75, 0.5, 4.1, paint, [0, 0.52, 0]);
+    b.box(1.66, 0.12, 1.15, paint, [0, 0.82, 1.42], [0.09, 0, 0]);
+    // Montants et toit : on voit au travers.
+    for (const x of [-0.72, 0.72]) {
+      b.beam([x * 1.08, 0.76, 0.95], [x, 1.36, 0.3], 0.07, paint, 4);
+      b.beam([x * 1.08, 0.76, -0.4], [x, 1.36, -0.35], 0.08, paint, 4);
+      b.beam([x * 1.08, 0.78, -1.75], [x, 1.36, -1.15], 0.08, paint, 4);
+    }
+    b.box(1.5, 0.06, 1.5, paint, [0, 1.38, -0.42], [wobble(rng) * 0.06, 0, wobble(rng) * 0.05]);
+    b.box(1.5, 0.3, 1.9, BLACK, [0, 0.72, -0.4], undefined, 'y');
+    if (rng() < 0.5) b.box(1.6, 0.06, 0.9, paint, [0, 0.95, -1.75], [-0.5, 0, 0]);
+    for (const x of [-0.78, 0.78]) for (const z of [-1.3, 1.3]) if (rng() < 0.75) b.tube(0.3, 0.3, 0.2, BLACK, [x, 0.3, z], [0, 0, Math.PI / 2], 9);
+    b.box(1.5, 0.14, 0.05, STEEL, [0, 0.5, 2.06]);
+  });
+}
+
+/** Un profilé en I, d'un point à un autre, l'âme dans le plan vertical. */
+export function girder(b: Mason, a: V3, c: V3, h: number, w: number, m: Stuff) {
+  const d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const long = Math.hypot(d[0], d[1], d[2]);
+  b.at(place((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2, Math.atan2(d[0], d[2]), -Math.asin(d[1] / long)), () => {
+    const t = Math.max(0.05, w * 0.12);
+    b.box(t, h, long, m, [0, 0, 0], undefined, 'yYzZ');
+    for (const s of [-1, 1]) b.box(w, t, long, m, [0, (s * h) / 2, 0]);
+  });
+}
+
+/** Poteau en I vertical. */
+export function post(b: Mason, x: number, z: number, y0: number, y1: number, w: number, m: Stuff, lean = 0) {
+  b.at(place(x, y0, z, 0, 0, lean), () => {
+    const h = y1 - y0;
+    b.box(w * 0.14, h, w, m, [0, h / 2, 0], undefined, 'yYzZ');
+    for (const s of [-1, 1]) b.box(w, h, w * 0.12, m, [0, h / 2, (s * w) / 2], undefined, 'y');
+    b.box(w * 1.6, 0.1, w * 1.6, m, [0, 0.05, 0]);
+  });
+}
+
+const GLYPHS: Record<string, [number, number, number, number][]> = {
+  A: [[0, 0, 0.5, 2], [0.5, 2, 1, 0], [0.2, 0.8, 0.8, 0.8]], C: [[1, 2, 0, 2], [0, 2, 0, 0], [0, 0, 1, 0]], D: [[0, 0, 0, 2], [0, 2, 0.7, 2], [0.7, 2, 1, 1], [1, 1, 0.7, 0], [0.7, 0, 0, 0]],
+  E: [[1, 2, 0, 2], [0, 2, 0, 0], [0, 0, 1, 0], [0, 1, 0.8, 1]], F: [[1, 2, 0, 2], [0, 2, 0, 0], [0, 1, 0.8, 1]], I: [[0.5, 0, 0.5, 2]], N: [[0, 0, 0, 2], [0, 2, 1, 0], [1, 0, 1, 2]],
+  O: [[0, 0, 0, 2], [0, 2, 1, 2], [1, 2, 1, 0], [1, 0, 0, 0]], P: [[0, 0, 0, 2], [0, 2, 1, 2], [1, 2, 1, 1], [1, 1, 0, 1]], R: [[0, 0, 0, 2], [0, 2, 1, 2], [1, 2, 1, 1], [1, 1, 0, 1], [0.4, 1, 1, 0]],
+  S: [[1, 2, 0, 2], [0, 2, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], T: [[0, 2, 1, 2], [0.5, 2, 0.5, 0]], U: [[0, 2, 0, 0], [0, 0, 1, 0], [1, 0, 1, 2]], '7': [[0, 2, 1, 2], [1, 2, 0.3, 0]],
+};
+/** De grosses lettres en tôle, dont certaines pendent ou manquent. Centré, posé à y = 0, face vers +z. */
+export function letters(b: Mason, text: string, h: number, m: Stuff, deep = 0.16) {
+  const { rng } = b;
+  const w = h * 0.5;
+  const pitch = w * 1.5;
+  [...text].forEach((ch, i) => {
+    const fate = rng();
+    if (fate < 0.14 || !GLYPHS[ch]) return;
+    b.at(place((i - (text.length - 1) / 2) * pitch - w / 2, fate > 0.86 ? -h * 0.15 : 0, 0, 0, 0, fate > 0.86 ? -0.35 : wobble(rng) * 0.02), () => {
+      for (const [x0, y0, x1, y1] of GLYPHS[ch]) b.beam([x0 * w, (y0 * h) / 2, 0], [x1 * w, (y1 * h) / 2, 0], deep, m, 4, h * 0.13);
+    });
+  });
+}
+
+export const jag = (rng: Rng, amount: number) => (rng() - 0.5) * 2 * amount;

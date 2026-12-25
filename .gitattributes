@@ -1,0 +1,4 @@
+# Les fins de ligne restent celles de Linux dans le dépôt.
+* text=auto
+*.webp binary
+*.woff binary

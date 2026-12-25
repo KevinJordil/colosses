@@ -1,0 +1,343 @@
+/*
+ * Le poste de commande d'une machine de cinquante ans. Quatre matières, chacune son rôle :
+ * la fonte noire (tout ce qui porte), le laiton terni (ce qu'on touche), l'émail rouge (le danger, et rien d'autre),
+ * la braise (ce qui est en marche). Les lettres sont celles des plaques de constructeur.
+ * Les cadres sont de vraies plaques découpées en neuf : voir tools/plaques.py.
+ */
+@font-face { font-family: 'Plaque Colosses'; src: url('./assets/plaque.woff') format('woff'); font-display: block; }
+:root {
+  --plaque: 'Plaque Colosses', 'Bahnschrift', 'Arial Narrow', sans-serif;
+  --ink: #ece0c8;
+  --dim: #ab9d86;
+  --soot: #14110e;
+  --on-ink: #1a120a;
+  --brass: #c9a566;
+  --rim: #64533a;
+  --key: #2c2621;
+  --edge: #0c0907;
+  --team: #17b8ad;
+  --hot: #f08c2e;
+  --red: #8c1f12;
+  --good: #8aa84f;
+  --gold: #ecc987;
+  --plate: linear-gradient(#25201bf2, #16120ff5);
+  /* Le tableau de bord : une vitre fumée et un filet de laiton. Une encre, l'os ; la braise pour ce que je peux faire ; le rouge pour le danger. */
+  --bone: #d6cab2;
+  --pane: #0f0c0acc;
+  --hair: #c9a5663d;
+  --alert: #741a0eeb;
+  --alarm: #ff5a3c;
+  /* Du grain, pour que la fonte ne soit pas du plastique. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .66 0 0 0 0 .5 0 0 0 .8 -.38'/%3E%3C/filter%3E%3Cfilter id='r'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018' numOctaves='4' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .2 0 0 0 0 .09 0 0 0 2.2 -1.15'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23r)' opacity='.2'/%3E%3Crect width='260' height='260' filter='url(%23g)' opacity='.22'/%3E%3C/svg%3E");
+  --tole: var(--grain), linear-gradient(#26211cf2, #15110ef5);
+  --brassy: linear-gradient(#d6b26f, #a98246 48%, #8c6a34);
+  --fonte: url('./assets/ui/fonte.svg');
+  --laiton: url('./assets/ui/laiton.svg');
+  --bouton: url('./assets/ui/bouton.svg');
+  --danger: url('./assets/ui/danger.svg');
+  font-family: 'Bahnschrift', 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  color: var(--ink);
+}
+/* Les grandes plaques, et les petites enseignes vissées dessus. */
+.fonte { border: 22px solid transparent; border-image: var(--laiton) 24 fill / 22px; background: none; color: var(--ink); scrollbar-color: #6b573a transparent; }
+.enseigne { display: inline-block; border: 11px solid transparent; border-image: var(--laiton) 24 fill / 13px; padding: 0 8px; color: var(--gold); font-family: var(--plaque); font-weight: 400; letter-spacing: 0.03em; text-shadow: 0 2px 0 #000; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body, #scene { height: 100%; margin: 0; }
+body { overflow: hidden; background: #2a2019; }
+#scene canvas { display: block; touch-action: none; }
+p, h1, h2, h3 { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+
+button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: linear-gradient(#3b342c, #26201b);
+  box-shadow: inset 0 1px 0 #ffe9c022, 0 1px 0 #ffe9c011;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover:not(:disabled, [aria-pressed='true'], .main) { background: linear-gradient(#4d4236, #332b24); }
+button:active:not(:disabled) { translate: 0 1px; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 2px; }
+button[aria-pressed='true'] { background: var(--brassy); color: var(--on-ink); font-weight: 700; box-shadow: inset 0 1px 0 #ffeebc88, inset 0 -2px 3px #0004; }
+button:disabled { opacity: 0.45; cursor: default; }
+/* Une seule grosse plaque de laiton par écran : c'est par là qu'on avance. */
+button.main { min-height: 56px; padding: 0 12px; border: 14px solid transparent; border-block-width: 10px; border-image: var(--bouton) 24 fill / 16px; background: none; box-shadow: none; color: #1d1307; font-family: var(--plaque); font-size: 28px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 1px 0 #f7dfa67a; transition: filter 0.12s; }
+button.main:hover:not(:disabled) { filter: brightness(1.16); }
+button.main:focus-visible { outline-offset: 0; }
+button.quiet { border-color: transparent; background: none; box-shadow: none; color: var(--dim); }
+button.quiet:hover:not(:disabled) { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border: 1px solid #c9a56699;
+  border-radius: 2px;
+  background: #0c0907b3;
+  color: var(--gold);
+  font: 700 12px/18px inherit;
+  font-family: inherit;
+  text-align: center;
+  text-shadow: none;
+}
+.main kbd { border-color: #1a120a88; background: none; color: inherit; }
+fieldset { display: flex; align-items: center; min-width: 0; margin: 0; padding: 0; border: 0; }
+/* Une rangée de choix : des touches de laiton côte à côte, celle qui est enfoncée brille. */
+fieldset button { min-height: 36px; margin-left: -1px; padding: 0 12px; border-radius: 0; font-size: 14px; }
+legend { float: left; margin-right: 10px; padding: 0; color: var(--dim); font-size: 14px; }
+.wordmark { display: block; width: 100%; height: auto; aspect-ratio: 806 / 150; overflow: visible; filter: brightness(1.18) drop-shadow(0 0 1px #160c06) drop-shadow(0 3px 9px #160c0699); }
+
+#loading { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 26px; background: var(--grain), radial-gradient(circle at 50% 46%, #4a2c17, #17110d 58%); color: var(--brass); font-family: var(--plaque); font-size: 24px; letter-spacing: 0.05em; }
+#loading .wordmark { width: min(620px, 86vw); }
+
+/* --- En jeu, en haut : ma coque et mon niveau dans une seule plaque, et une seule phrase dessous. */
+#top {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+#level { display: grid; grid-template-columns: 58px 1fr 42px; align-items: center; width: min(380px, 100%); padding: 0 12px 9px; border: 1px solid var(--hair); border-top: 0; background: var(--pane); }
+#level b { color: var(--dim); font-family: var(--plaque); font-size: 15px; font-weight: 400; line-height: 12px; letter-spacing: 0.04em; white-space: nowrap; }
+#bar { height: 3px; background: #ffffff1c; }
+#bar i { display: block; height: 100%; width: 0; background: var(--hot); transition: width 0.3s; }
+#note, #hint { max-width: min(620px, 100%); padding: 8px 14px; font-size: 17px; line-height: 1.3; text-align: center; text-wrap: balance; }
+#note { display: none; margin-top: 8px; border: 0; border-block: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); padding-inline: 44px; font-size: 16px; text-shadow: 0 1px 2px #000; }
+#note.shown { display: block; }
+#note.urgent { border-color: var(--alarm); background: linear-gradient(90deg, transparent, var(--alert) 14% 86%, transparent); color: #ffeedd; font-weight: 700; }
+/* Un conseil : une plaque vissée juste au-dessus des commandes. */
+#hint { padding: 9px 46px; border-block: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); color: var(--ink); font-size: 17px; line-height: 1.55; text-shadow: 0 1px 2px #000; }
+#hint kbd { white-space: nowrap; }
+
+#pause { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; align-content: center; gap: 5px; width: 40px; height: 38px; min-height: 0; padding: 0 10px; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }
+#pause i { height: 2px; background: var(--bone); }
+
+/* --- En jeu, en bas. */
+#bottom {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#sprint { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; font-size: 14px; pointer-events: auto; touch-action: none; user-select: none; }
+#sprint div { width: 150px; height: 4px; background: #ffffff1c; }
+#sprint i { display: block; height: 100%; background: var(--hot); }
+#controls { pointer-events: auto; }
+#controls button { min-height: 40px; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }
+
+/* Les cartes : elles montent d'en bas sans couvrir la machine. */
+#offers {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 222px));
+  gap: 14px;
+  animation: rise 0.22s ease-out;
+}
+#offers.growing { grid-template-columns: repeat(2, minmax(0, 300px)); }
+#offers.four { grid-template-columns: repeat(4, minmax(0, 200px)); }
+@keyframes rise { from { transform: translateY(30px); opacity: 0; } }
+
+/* --- Les noms posés sur le monde. */
+#labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+/* Un nom sur une bande d'ombre, souligné d'un filet, et un trait qui descend jusqu'à la chose. La couleur ne dit que deux choses : à moi de jouer, ou danger. */
+.label { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 7px; min-height: 0; padding: 3px 10px 3px 8px; border: 0; border-radius: 0; background: #0f0c0ab8; box-shadow: 0 1px 0 #e9e1d280; color: var(--bone); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.label::after { content: ''; position: absolute; left: calc(50% + var(--lean, 0px)); top: calc(100% + 1px); width: 1px; height: var(--stem, 0); background: #f4ead8; box-shadow: 0 0 0 1px #0f0c0a8c; }
+.label .sign { flex: none; width: 12px; height: 12px; color: color-mix(in srgb, var(--family, var(--bone)) 32%, var(--bone)); }
+.sign svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.label b { font-family: var(--plaque); font-size: 17px; font-weight: 400; letter-spacing: 0.05em; }
+.label b:empty, .label span:empty { display: none; }
+.label span { color: #b9ad98; font-variant-numeric: tabular-nums; }
+.label.mark { pointer-events: auto; }
+button.label.mark:hover:not(:disabled) { background: #0f0c0aee; }
+.label.wreck:not(.prize, .ready) { padding: 1px 7px; }
+.label.goal { background: #0f0c0ae0; box-shadow: 0 2px 0 var(--hot); }
+.label.goal b, .label.goal .sign { color: var(--gold); }
+.label.goal::after { width: 2px; background: var(--hot); }
+.label.ready { padding: 6px 13px 6px 8px; background: #17100af2; box-shadow: 0 0 0 1px var(--hot); pointer-events: auto; cursor: pointer; }
+.label.ready:hover { background: #2a1a0cf5; }
+.label.ready b { color: var(--gold); }
+.label.ready kbd { margin: 0; border-color: var(--hot); }
+.label.rival { --family: #ff5a3c; box-shadow: 0 1px 0 #ff5a3c; }
+.label.mate { box-shadow: 0 1px 0 var(--family); }
+.label.mate.away { opacity: 0.6; }
+/* Les gains à droite, les pertes à gauche : un chiffre par côté, qui monte tant que ça tombe. */
+.pop { position: absolute; left: 50%; top: 47%; color: var(--gold); font-family: var(--plaque); font-size: 25px; letter-spacing: 0.03em; text-shadow: 0 0 2px #0f0c0a, 0 0 3px #0f0c0a, 0 1px 4px #0f0c0a, 0 0 12px #0f0c0a; white-space: nowrap; }
+.pop.gain { margin-left: 84px; }
+.pop.loss { right: 50%; left: auto; margin-right: 84px; color: #ff6a4a; }
+.pop.hold { margin-top: 30px; font-size: 18px; }
+.pop.big { font-size: 34px; }
+.pop.gone { animation: fly 0.8s ease-in forwards; }
+@keyframes fly { to { transform: translateY(-28px); opacity: 0; } }
+
+/* --- Le siège du harponneur : le regard au centre, tout le reste se fait oublier. */
+#seat { position: fixed; inset: 0; pointer-events: none; }
+#reticle { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 1px solid #f2e9d8; border-radius: 50%; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; opacity: 0.85; }
+#reticle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #f2e9d8; box-shadow: 0 0 0 1px #0009; }
+#reticle.on { border: 2px solid var(--hot); opacity: 1; transform: scale(1.2); }
+#reticle.far { border-style: dashed; }
+#reticle.hidden { display: none; }
+.pin { position: absolute; top: 0; left: 0; width: 34px; height: 34px; padding: 5px; background: var(--pane); border: 1px solid color-mix(in srgb, var(--rarity) 70%, transparent); }
+.pin::after { content: ''; position: absolute; left: 0; bottom: -5px; height: 2px; width: var(--worn); background: var(--hot); }
+.pin svg, #prey svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--rarity); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pin.aimed { opacity: 0; }
+#prey { position: absolute; left: 50%; top: calc(50% + 56px); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 8px 16px; background: var(--pane); border-top: 2px solid var(--rarity); white-space: nowrap; }
+#prey strong { display: flex; align-items: center; gap: 9px; font-size: 18px; }
+#prey b { font-family: var(--plaque); font-size: 25px; font-weight: 400; }
+#prey svg { width: 30px; height: 30px; }
+#prey small { color: color-mix(in srgb, var(--rarity) 78%, #fff); font-size: 14px; }
+#prey em { font-style: normal; font-weight: 700; color: var(--hot); }
+#prey em.far { color: var(--dim); }
+#strain { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); display: grid; gap: 8px; width: min(400px, calc(100% - 24px)); padding: 10px 14px; background: var(--pane); border-top: 2px solid var(--rarity); }
+#order { font-family: var(--plaque); font-size: 26px; line-height: 1.15; text-align: center; }
+#order.danger { background: var(--red); color: #fff; }
+.gauge { display: grid; grid-template-columns: 84px 1fr; align-items: center; color: var(--dim); font-size: 14px; }
+.gauge div { height: 6px; background: #ffffff1c; }
+.gauge i { display: block; height: 100%; background: var(--bone); }
+#tension i { background: var(--hot); }
+#tension.danger i { background: #ff3b1f; }
+#fire, #hook { position: absolute; bottom: 120px; border-radius: 50%; font-weight: 700; pointer-events: auto; touch-action: none; user-select: none; }
+#fire { right: max(18px, env(safe-area-inset-right)); width: 96px; height: 96px; background: var(--hot); color: #241503; font-size: 18px; }
+#hook { right: max(126px, calc(env(safe-area-inset-right) + 108px)); width: 84px; height: 84px; background: var(--key); font-size: 16px; }
+.locked #fire, .locked #hook { display: none; }
+@media (hover: hover) and (pointer: fine) { #fire, #hook { display: none; } }
+.seated #level, .seated #sprint, .seated #ranks { display: none; }
+.seated #scene { cursor: crosshair; }
+
+#line { position: fixed; top: 38%; left: 50%; z-index: 5; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 10px 22px; border: 1px solid var(--alarm); background: var(--alert); color: #ffeedd; font-size: 18px; }
+
+/* --- L'accueil : le désert, la machine, et le pupitre en fonte tout en bas. */
+#chooser { display: none; }
+.choosing #top, .choosing #bottom, .choosing #labels, .choosing #seat, .choosing #pause { display: none; }
+.choosing #chooser { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; pointer-events: none; }
+#chooser > * { pointer-events: auto; }
+#marquee { justify-self: start; margin: max(26px, env(safe-area-inset-top)) 0 0 32px; width: min(620px, 47vw); color: #2a1a12; pointer-events: none !important; }
+#marquee p { width: max-content; max-width: 100%; margin: 12px 0 0 2px; padding: 5px 12px 6px; border-left: 4px solid var(--brass); background: linear-gradient(90deg, #15110eeb 70%, #15110e00); color: var(--ink); font-size: 19px; line-height: 1.2; }
+#dock { position: relative; grid-row: 3; display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px 34px; align-items: end; padding: 26px 32px max(16px, env(safe-area-inset-bottom)); border-top: 3px solid #a98246; background: var(--grain), linear-gradient(#2b251ff7, #13100dfa); box-shadow: 0 -1px 0 #0a0705, 0 -10px 30px #0008, inset 0 2px 0 #0a0705; }
+/* La rangée de rivets du bord. */
+#dock::before { content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 9px; background: radial-gradient(circle at 50% 40%, #a08a68 0 1.5px, #54483a 1.7px 3px, #080504 3.2px 4.2px, transparent 4.4px) center / 34px 9px repeat-x; }
+#yard { display: grid; gap: 10px; }
+#yard h2 { justify-self: start; color: var(--gold); font-family: var(--plaque); font-size: 24px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; }
+#bases { display: grid; grid-template-columns: repeat(3, minmax(0, 250px)); gap: 14px; }
+/* Trois plaques ; celle qu'on prend passe au laiton et la forge s'allume derrière. */
+#bases button { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr; align-content: end; gap: 3px; min-height: 0; padding: 0; border: 16px solid transparent; border-image: var(--fonte) 24 fill / 18px; background: none; box-shadow: none; color: var(--ink); text-align: left; filter: brightness(0.8); transition: filter 0.14s; }
+#bases button::before { content: ''; position: absolute; inset: -10px; z-index: -1; background: radial-gradient(ellipse at 72% 55%, #6b4a2c66, transparent 62%); }
+#bases .photo { width: calc(100% + 14px); height: 112px; margin: -14px -14px -34px 0; object-fit: contain; object-position: right; }
+#bases strong { font-family: var(--plaque); font-size: 32px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
+#bases span { color: var(--dim); font-size: 14px; line-height: 1.2; text-shadow: 0 1px 2px #000; }
+#bases button:hover:not(:disabled) { background: none; filter: none; }
+#bases button[aria-pressed='true'] { border-image-source: var(--laiton); filter: none; font-weight: 400; }
+#bases button[aria-pressed='true']::before { background: radial-gradient(ellipse at 72% 60%, #e8781ccc, #a03c0a66 38%, transparent 70%); }
+#bases button[aria-pressed='true'] strong { color: #ffdc9a; }
+#bases button[aria-pressed='true'] span { color: var(--ink); }
+#bases button:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 1px; }
+#ways { display: grid; gap: 8px; }
+#ways button:not(.quiet) { width: 100%; }
+#friends { min-height: 46px; font-size: 16px; }
+#why { color: #ff9c80; font-size: 15px; }
+#why:empty { display: none; }
+
+/* Le salon : le lien, les places, sa machine, et on part. */
+#lounge, #launch, .inroom #ways, .inroom #marquee p { display: none; }
+.inroom #marquee { width: min(300px, 40vw); margin-top: max(18px, env(safe-area-inset-top)); }
+.inroom #lounge { grid-row: 2; align-self: start; justify-self: start; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 9px 16px; width: 470px; margin: 14px 0 0 32px; padding: 0; }
+#lounge h2 { color: var(--gold); font-family: var(--plaque); font-size: 28px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; }
+#room-code { font-weight: 400; letter-spacing: 0.06em; }
+#copy { min-height: 50px; font-size: 21px; white-space: nowrap; }
+#lounge label { color: var(--dim); font-size: 14px; }
+#nick { min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--rim); background: #0b0806; box-shadow: inset 0 2px 5px #000; color: inherit; font: inherit; font-size: 17px; }
+#nick::placeholder { color: #7d705d; }
+#seats { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 2px; }
+#seats li { position: relative; display: grid; align-content: center; min-width: 0; min-height: 44px; padding: 2px 62px 2px 10px; border-left: 6px solid var(--family); background: linear-gradient(90deg, #453a2e99, #2a231c99); }
+#seats .photo { position: absolute; right: 0; bottom: -3px; width: 64px; height: 50px; object-fit: contain; }
+#seats b, #seats span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#seats b { font-size: 16px; line-height: 1.15; }
+#seats span { color: var(--dim); font-size: 13px; }
+#seats .ok span { color: #b4cf7a; font-weight: 700; }
+#seats .me { outline: 1px solid var(--family); }
+#seats .free { border-left-color: color-mix(in srgb, var(--family) 45%, transparent); background: none; }
+#seats .free b { color: var(--dim); font-size: 14px; font-weight: 400; }
+.inroom #launch { display: grid; gap: 8px; }
+#launch p { font-size: 15px; line-height: 1.3; }
+#start[aria-pressed='true'] { filter: hue-rotate(35deg) brightness(0.95); }
+#robots { display: none; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; }
+.hosting #robots { display: flex; }
+#robots span { flex: 1; }
+#robots b { min-width: 20px; font-size: 19px; text-align: center; }
+#robots button { width: 44px; padding: 0; font-size: 20px; }
+
+/* Au salon, la liste des joueurs ne pousse pas la bande du bas hors de l'écran. */
+@media (min-width: 701px) { .inroom #dock { position: absolute; left: 0; right: 0; bottom: 0; } }
+@media (max-width: 1080px) {
+  #marquee { width: min(520px, 60vw); margin-left: 20px; }
+  #dock { grid-template-columns: minmax(0, 1fr) 236px; gap: 12px 20px; padding: 28px 20px max(18px, env(safe-area-inset-bottom)); }
+  #bases .photo { height: 112px; }
+  .inroom #lounge { margin-left: 20px; }
+}
+@media (max-width: 700px) {
+  /* La place du bouton Pause, à droite. */
+  #top #hull, #top #level { justify-self: start; width: calc(100% - 52px); }
+  #marquee { width: auto; margin: max(18px, env(safe-area-inset-top)) 16px 0; }
+  #marquee p { font-size: 15px; }
+  #dock { grid-template-columns: minmax(0, 1fr); padding: 26px 12px max(12px, env(safe-area-inset-bottom)); }
+  #bases { gap: 6px; }
+  #bases button { justify-items: center; border-width: 11px; border-image-width: 13px; text-align: center; }
+  #bases .photo { width: calc(100% + 12px); height: 78px; margin: -8px -6px -10px; object-position: center; }
+  #bases span { font-size: 12px; }
+  #bases strong { font-size: 23px; }
+  #yard h2 { font-size: 19px; }
+  .choosing.inroom #chooser { overflow-y: auto; align-content: start; grid-template-rows: none; background: #17120e99; }
+  .inroom #marquee { width: 190px; }
+  #copy { padding: 0 2px; font-size: 18px; white-space: normal; }
+  .inroom #lounge { width: auto; justify-self: stretch; margin: 10px 12px 0; }
+  #seats li, #seats .free { min-height: 38px; }
+  .inroom #dock { margin-top: 12px; }
+  .inroom #bases span { display: none; }
+  #offers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; width: 100%; }
+  #offers.growing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #offers.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .odds { font-size: 12px; }
+  #prey { max-width: calc(100% - 24px); white-space: normal; text-align: center; }
+  #prey b { font-size: 21px; }
+  #prey strong { font-size: 15px; }
+  #order { font-size: 19px; }
+  .pop { font-size: 28px; }
+  .pop.gain { margin-left: 54px; }
+  .pop.loss { margin-right: 54px; }
+  #note, #hint { font-size: 15px; }
+}
+/* Écran large et bas : la bande se tasse. */
+@media (max-height: 640px) and (min-width: 701px) {
+  #dock { padding-top: 24px; }
+  #marquee { width: min(420px, 40vw); }
+}
+@media (min-width: 1900px) {
+  /* Un grand écran se regarde de plus loin. */
+  #top, #chart, #ranks, #pause, #bottom, #feed, #finish, #fallen { zoom: 1.2; }
+  #yard, #ways, #launch, #lounge, #count, #alarm { zoom: 1.25; }
+  #marquee { width: 780px; margin: 44px 0 0 56px; }
+  #marquee p { font-size: 26px; }
+  #dock { padding: 40px 56px 40px; grid-template-columns: minmax(0, 1fr) 380px; }
+  .inroom #lounge { margin-left: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; }
+  #offers { animation: none; }
+  .pop.gone { animation-name: fade; }
+}
+@keyframes fade { to { opacity: 0; } }
+

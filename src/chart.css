@@ -1,0 +1,24 @@
+/* La carte d'état-major, gravée sur une plaque. Petite dans le coin, grande avec M. */
+#chart { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 124px; height: 124px; min-height: 0; padding: 0; border: 0; outline: 1px solid var(--hair); background: none; box-shadow: none; }
+#chart:hover:not(:disabled) { background: none; }
+#chart canvas, #atlas canvas { display: block; width: 100%; height: 100%; }
+#chart kbd { position: absolute; right: 2px; bottom: 2px; margin: 0; }
+#atlas { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 0; bottom: 0; margin: auto 0; width: min(100vw - 24px, 100dvh - 24px, max(560px, 62vw)); aspect-ratio: 1; outline: 1px solid #c9a56680; box-shadow: 0 0 0 6px #0f0c0ae6, 0 10px 40px #000c; cursor: pointer; touch-action: manipulation; animation: unfold 0.16s ease-out; }
+@keyframes unfold { from { transform: scale(0.94); } }
+#atlas button { position: absolute; top: 2%; right: 2%; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }
+#atlas p { position: absolute; left: 2.2%; bottom: 2%; width: 24%; color: var(--dim); font-size: 13px; line-height: 1.35; text-align: left; text-wrap: balance; pointer-events: none; }
+#atlas ul { position: absolute; right: 2.2%; bottom: 2%; display: grid; gap: 3px; color: var(--dim); font-size: 13px; pointer-events: none; }
+#atlas li { display: flex; align-items: center; gap: 7px; }
+#atlas .sign { width: 11px; height: 11px; color: var(--bone); }
+/* Carte ouverte, on ne regarde qu'elle. */
+.mapping #top, .mapping #bottom, .mapping #labels, .mapping #feed, .mapping #pause { visibility: hidden; }
+.choosing #chart, .choosing #atlas, .seated #chart, .seated #atlas, .fallen #atlas { display: none; }
+@media (max-width: 900px) {
+  #chart { top: calc(max(12px, env(safe-area-inset-top)) + 92px); width: 88px; height: 88px; }
+  #chart kbd { display: none; }
+}
+@media (max-width: 900px) { #atlas { right: 12px; margin: auto; } }
+/* Sur un écran étroit, les légendes passent sous la plaque. */
+@media (max-width: 700px) { #atlas p { left: 0; bottom: auto; top: calc(100% + 14px); width: 62%; } #atlas ul { right: 0; bottom: auto; top: calc(100% + 14px); } #atlas p, #atlas ul { color: var(--ink); text-shadow: 0 1px 3px #000; } }
+@media (prefers-reduced-motion: reduce) { #atlas { animation: none; } }
+

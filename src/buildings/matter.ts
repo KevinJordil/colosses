@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import { weathered, WIND } from '../materials';
+import { soilMaps } from '../soil';
+
+/** Ce que le shader sait distinguer. */
+export const FINISH = { beton: 1, enduit: 2, brique: 3, acier: 4, tole: 5, verre: 6, papier: 7, gravats: 8, tissu: 9, goudron: 10, carreaux: 11, sable: 12, bronze: 13, brule: 14, lueur: 15 } as const;
+
+/** Couleur, matière, usure de 0 à 1, et un réglage propre à la matière. */
+export interface Stuff {
+  c: string;
+  f: keyof typeof FINISH;
+  wear: number;
+  k?: number;
+}
+export const stuff = (f: Stuff['f'], c: string, wear = 0.5, k = 0): Stuff => ({ c, f, wear, k });
+
+const NOISE = /* glsl */ `
+varying vec3 vRest; varying vec3 vRestN; varying vec4 vStuff; varying vec4 vFace; varying vec3 vTint; varying vec2 vHurt; varying float vFade; varying vec4 vLie; varying float vSpark;
+uniform highp sampler3D uHollow; uniform vec3 uHollowMin; uniform vec3 uHollowSize; uniform vec2 uWindward;
+vec4 tri(vec3 p, vec3 w) { return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z; }
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
+/** Le sable d'ici : mêmes couleurs que le sol (soil.ts), selon la zone. at : position dans le monde. */
+vec3 sandAt(vec2 at, vec4 lie) {
+  vec4 broad = texture2D(uDetail, at * 0.013 + 0.3); vec4 fine = texture2D(uDetail, at * 0.083);
+  vec4 zone = smoothstep(0.32, 0.68, lie + ((broad.r - 0.5) * 0.9 + (fine.r - 0.5) * 0.35) * lie * (1.0 - lie) * 4.0);
+  float patches = smoothstep(0.3, 0.75, texture2D(uDetail, at * 0.0027).r * 0.5 + broad.r * 0.5);
+  vec3 earth = mix(vec3(0.255, 0.158, 0.088), vec3(0.4, 0.262, 0.15), patches);
+  earth = mix(earth, mix(vec3(0.33, 0.135, 0.052), vec3(0.5, 0.235, 0.095), patches), zone.g);
+  vec3 grime = mix(vec3(0.022, 0.019, 0.019), vec3(0.085, 0.043, 0.027), smoothstep(0.35, 0.7, broad.g * 0.35 + fine.a * 0.4 + broad.r * 0.35));
+  earth = mix(earth, grime, zone.b * (0.78 + 0.22 * smoothstep(0.3, 0.6, broad.r + fine.g * 0.3)));
+  earth = mix(earth, mix(vec3(0.24, 0.105, 0.06), vec3(0.34, 0.165, 0.09), fine.g), zone.a * 0.75);
+  float split = smoothstep(0.72, 0.9, texture2D(uDetail, at * 0.031 + 0.17).a) * 0.7 + smoothstep(0.7, 0.92, fine.a) * 0.35;
+  return mix(earth, mix(vec3(0.66, 0.6, 0.51), vec3(0.88, 0.83, 0.74), smoothstep(0.3, 0.7, broad.r)) * (1.0 - 0.5 * split), zone.r);
+}
+vec3 relief(vec3 pos, vec3 n, float h, float amount) {
+  vec3 sx = dFdx(pos); vec3 sy = dFdy(pos);
+  vec3 r1 = cross(sy, n); vec3 r2 = cross(n, sx);
+  float det = dot(sx, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - amount * g);
+}`;
+
+/**
+ * Béton, enduit, brique, tôle, verre… tout le bâti dans une seule matière, donc un seul appel de dessin par bâtiment.
+ * aStuff = (matière, usure, hasard, réglage) ; aFace = position sur la face puis taille de la face, en mètres.
+ * Les fissures et l'état « tombé » arrivent par la quatrième ligne des matrices de morceaux, que la géométrie n'utilise pas.
+ */
+const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+      attribute vec4 aStuff; attribute vec4 aFace; attribute vec4 aTint; uniform sampler2D uZones; uniform vec3 uGround; uniform float uOnGround;
+      varying vec3 vRest; varying vec3 vRestN; varying vec4 vStuff; varying vec4 vFace; varying vec3 vTint; varying vec2 vHurt; varying float vFade; varying vec4 vLie; varying float vSpark;`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vStuff = vec4(aStuff.x * 255.0, aStuff.yzw); vFace = aFace; vTint = aTint.rgb * aTint.rgb;
+      vRest = position; vRestN = normal; vHurt = vec2(0.0); vFade = aTint.w; vSpark = 1.0;
+      vec3 stands = (modelMatrix * vec4(position, 1.0)).xyz;
+      #ifdef USE_INSTANCING
+        float real = length(instanceMatrix[0].xyz);
+        vRest = position * real + float(gl_InstanceID % 29) * vec3(0.71, 1.37, 0.43); vFace *= real; vHurt.y = 1.0;
+        #ifdef USE_INSTANCING_COLOR
+          vTint *= instanceColor;
+        #endif
+      #endif
+      #ifdef USE_SKINNING
+        vHurt = vec2(boneMatX[0][3], boneMatX[1][3]); vSpark = 1.0 - boneMatX[2][3];
+      #endif
+      #ifdef USE_INSTANCING
+        stands = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+      #endif
+      vLie = texture2D(uZones, stands.xz / (2.0 * uGround.x) + 0.5);
+      // Une congère se dessine à sa place dans le monde : ses taches continuent celles du sol.
+      if (uOnGround > 0.5) vRest = stands;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('uniform vec3 diffuse;', `uniform vec3 diffuse;\n${NOISE}`)
+    .replace('#include <color_fragment>', /* glsl */ `
+      int kind = int(vStuff.x + 0.5);
+      float wear = vStuff.y; float luck = vStuff.z; float knob = vStuff.w;
+      vec3 up3 = normalize(vRestN);
+      vec3 gw = pow(abs(up3), vec3(6.0)); gw /= gw.x + gw.y + gw.z;
+      vec3 shifted = vRest + luck * vec3(3.1, 0.0, 5.7);
+      vec4 broad = tri(vRest * 0.037, gw);
+      vec4 mid = tri(vRest * 0.23 + 0.37, gw);
+      vec4 fine = tri(shifted * 1.25 + 0.11, gw);
+      float wall = 1.0 - smoothstep(0.55, 0.85, abs(up3.y));
+      bool turned = vFace.z < 0.0;
+      // Le long du mur, et la hauteur ; à plat, simplement x et z.
+      vec2 on = mix(vRest.xz, vec2(turned ? vFace.x : dot(vRest.xz, normalize(vec2(-up3.z, up3.x) + 1e-5)), vRest.y), step(0.5, wall));
+      float far = max(length(dFdx(vRest)), length(dFdy(vRest)));
+      vec2 span = abs(vFace.zw);
+      float edge = turned ? min(vFace.y, span.y - vFace.y) : min(min(vFace.x, span.x - vFace.x), min(vFace.y, span.y - vFace.y));
+      float below = span.y - vFace.y;
+      vec2 run = texture2D(uDetail, vec2(on.x * 0.31, on.y * 0.013)).rg * 0.6 + texture2D(uDetail, vec2(on.x * 0.93 + 0.4, on.y * 0.03)).rg * 0.4;
+      float drip = smoothstep(0.42, 0.72, run.x) * wall;
+      float hollow = texture(uHollow, (vRest + up3 * 0.75 - uHollowMin) / uHollowSize).r;
+      hollow = mix(hollow, 0.9, vHurt.y);
+      float open = clamp(hollow, 0.0, 1.0);
+      // Le sable posé dessus vient d'ici : blanc sur le sel, roux dans les hautes dunes, noir à la Casse.
+      vec3 loose = mix(mix(mix(vec3(0.32, 0.208, 0.12), vec3(0.42, 0.185, 0.075), vLie.g), vec3(0.105, 0.068, 0.045), vLie.b * 0.8), vec3(0.66, 0.6, 0.5), vLie.r);
+
+      vec3 base = vTint * (0.9 + 0.2 * luck);
+      vec3 coat = base; float rough = 0.92; float metal = 0.0; float high = 0.0;
+      vec3 rustDark = vec3(0.045, 0.02, 0.012); vec3 rustWarm = vec3(0.2, 0.078, 0.03);
+      vec3 rust = mix(rustDark, rustWarm, smoothstep(0.25, 0.8, fine.a * 0.45 + fine.g * 0.35 + mid.a * 0.2));
+      vec3 raw = vec3(0.285, 0.262, 0.232) * (0.72 + 0.35 * fine.g + 0.25 * mid.r);
+
+      if (kind <= 2) {
+        // --- Béton coffré : panneaux de 2,5 m sur 1,25, joints, trous de banche ; l'enduit peint s'écaille par-dessus.
+        vec2 cell = vec2(2.5, 1.25);
+        vec2 panel = on;
+        vec2 id = floor(panel / cell);
+        vec2 q = panel - id * cell;
+        float tone = hash(id + 7.0);
+        vec2 off = min(q, cell - q);
+        float seen = 1.0 - smoothstep(0.05, 0.4, far);
+        float joint = (1.0 - smoothstep(0.012, 0.03 + far, min(off.x, off.y))) * seen * wall;
+        vec2 t = abs(abs(q - cell * 0.5) - cell * 0.29);
+        float hole = (1.0 - smoothstep(0.028, 0.045 + far * 0.7, length(t))) * (1.0 - smoothstep(0.02, 0.12, far)) * wall;
+        float grainy = 0.78 + 0.3 * fine.g + 0.22 * (mid.r - 0.5) + 0.3 * (broad.r - 0.5);
+        coat = base * grainy * (0.9 + 0.2 * tone * wall);
+        high = fine.g * 0.004 + fine.a * 0.003 - joint * 0.012 - hole * 0.02;
+        coat *= 1.0 - 0.35 * joint - 0.6 * hole;
+        float field = mid.r * 0.5 + fine.r * 0.24 + broad.g * 0.26;
+        if (kind == 2) {
+          // Peinture passée, cloques, plaques tombées : le béton gris dessous.
+          float peel = field + (wear - 0.5) * 0.34 + drip * 0.05 + (1.0 - smoothstep(0.0, 0.35, edge)) * 0.07;
+          float soft = 0.008 + fwidth(peel) * 0.7;
+          float gone = smoothstep(0.585 - soft, 0.585 + soft, peel);
+          float lip = smoothstep(0.55, 0.585, peel) * (1.0 - gone);
+          vec3 paint = mix(base, vec3(dot(base, vec3(0.33))), 0.18 + 0.25 * broad.a) * (0.8 + 0.3 * mid.g + 0.12 * fine.g);
+          paint *= 1.0 - 0.3 * lip;
+          coat = mix(paint, raw * (0.82 + 0.3 * tone), gone);
+          high = mix(0.012 + fine.g * 0.002, fine.g * 0.006, gone);
+          rough = mix(0.8, 0.95, gone);
+        }
+        // Éclats : l'enrobage a sauté, les aciers dessous rouillent.
+        float spall = field + (wear - 0.5) * 0.3 + (1.0 - smoothstep(0.0, 0.3, edge)) * 0.12;
+        float bare = smoothstep(0.69, 0.71 + fwidth(spall), spall) * (1.0 - 0.6 * smoothstep(0.5, 0.95, up3.y));
+        vec3 stone = mix(vec3(0.36, 0.31, 0.25), vec3(0.17, 0.15, 0.13), smoothstep(0.35, 0.65, fine.a)) * (0.8 + 0.5 * fine.g);
+        vec2 mesh2 = abs(fract(on / vec2(0.3, 0.3)) - 0.5) * 0.3;
+        float bar = (1.0 - smoothstep(0.012, 0.02 + far, 0.15 - max(mesh2.x, mesh2.y))) * (1.0 - smoothstep(0.02, 0.1, far));
+        coat = mix(coat, mix(stone, rust * 1.2, bar * 0.9), bare);
+        high -= bare * 0.03 * (1.0 - bar * 0.6);
+        // Coulures noires sous les arêtes, rouille qui pleure par endroits.
+        float weep = drip * exp(-below / 2.6);
+        coat *= 1.0 - 0.46 * smoothstep(0.05, 0.85, weep + drip * 0.22) * wall;
+        float tear = smoothstep(0.66, 0.8, texture2D(uDetail, vec2(on.x * 0.21 + 0.7, on.y * 0.008 + floor(on.y / 3.1) * 0.37)).g) * smoothstep(0.35, 0.6, run.y) * wall;
+        coat = mix(coat, vec3(0.19, 0.078, 0.03), tear * 0.62 * smoothstep(0.2, 0.6, wear));
+        // Arête ébréchée, plus claire.
+        float nick = (1.0 - smoothstep(0.0, 0.05 + 0.1 * mid.g, edge)) * smoothstep(0.45, 0.6, fine.r * 0.6 + mid.r * 0.4);
+        coat = mix(coat, vec3(0.42, 0.37, 0.31), nick * 0.55);
+      } else if (kind == 3) {
+        // --- Brique : 22 cm sur 7, joints creux ; de loin, il n'en reste que la teinte.
+        vec2 brick = vec2(0.235, 0.078);
+        float row = floor(on.y / brick.y);
+        vec2 p = vec2(on.x + mod(row, 2.0) * brick.x * 0.5, on.y);
+        vec2 id = floor(p / brick);
+        vec2 q = p - id * brick;
+        float close = 1.0 - smoothstep(0.012, 0.05, far);
+        float tone = mix(0.5, hash(id), 1.0 - smoothstep(0.03, 0.1, far));
+        vec2 off = min(q, brick - q);
+        float mortar = 1.0 - smoothstep(0.004, 0.011 + far * 0.5, min(off.x, off.y));
+        vec3 clay = base * (0.62 + 0.62 * tone) * (0.8 + 0.4 * fine.g);
+        clay = mix(clay, vec3(0.075, 0.05, 0.042), step(0.93, tone) * 0.7);
+        float lost = smoothstep(0.62, 0.66, mid.r * 0.6 + broad.g * 0.4 + (wear - 0.5) * 0.3);
+        coat = mix(clay, vec3(0.3, 0.255, 0.205) * (0.8 + 0.3 * fine.g), mix(0.17, mortar, close) * (1.0 - 0.4 * lost));
+        // Salpêtre blanc, suie noire, briques parties.
+        coat = mix(coat, vec3(0.44, 0.4, 0.35), smoothstep(0.6, 0.78, broad.r * 0.5 + mid.g * 0.5) * 0.35 * wall);
+        coat *= 1.0 - 0.4 * lost;
+        coat *= 1.0 - 0.55 * smoothstep(0.35, 0.9, drip * exp(-below / 3.5) + knob * smoothstep(0.35, 0.7, run.x));
+        high = -mortar * 0.007 * close + tone * 0.004 * close + fine.g * 0.002 - lost * 0.02;
+      } else if (kind == 4 || kind == 5) {
+        // --- Acier et tôle : peinture partie par plaques, rouille franche ; la tôle est ondulée.
+        float field = mid.r * 0.5 + fine.r * 0.28 + broad.r * 0.22 + (wear - 0.5) * 0.5 + drip * 0.06 + (1.0 - smoothstep(0.0, 0.12, edge)) * 0.06;
+        float soft = 0.012 + fwidth(field) * 0.7;
+        float gone = smoothstep(0.52 - soft, 0.52 + soft, field);
+        coat = base * (0.74 + 0.4 * broad.g + 0.2 * (mid.r - 0.5));
+        coat = mix(coat, rust, gone);
+        coat = mix(coat, vec3(0.15, 0.058, 0.024), drip * 0.4 * smoothstep(0.3, 0.7, wear));
+        rough = mix(0.5 + 0.2 * mid.g, 0.93, gone);
+        metal = mix(0.35, 0.12, gone);
+        high = -gone * 0.004 + fine.a * gone * 0.006;
+        if (kind == 5) {
+          float wave = fract((wall > 0.5 || knob < 0.5 ? on.x : on.y) / 0.24);
+          float seen = 1.0 - smoothstep(0.05, 0.16, far);
+          float ridge = smoothstep(0.0, 0.25, wave) - smoothstep(0.5, 0.75, wave);
+          high += ridge * 0.05 * seen;
+          coat *= mix(0.86, 0.72 + 0.3 * ridge, seen);
+          float lap = 1.0 - smoothstep(0.02, 0.05 + far, abs(fract((wall > 0.5 ? on.y : on.x + on.y) / 2.2) - 0.5) * 2.2);
+          coat *= 1.0 - 0.3 * lap * (1.0 - smoothstep(0.1, 0.5, far));
+        }
+      } else if (kind == 6) {
+        // --- Verre sale : noir, brillant, poudré de sable.
+        float dirt = smoothstep(0.35, 0.75, mid.r * 0.6 + broad.g * 0.4 + 0.15 * drip);
+        coat = mix(vec3(0.012, 0.018, 0.02), vec3(0.2, 0.15, 0.1), dirt * 0.72);
+        rough = mix(0.12, 0.8, dirt); metal = 0.0;
+      } else if (kind == 7) {
+        // --- Papier peint ou peinture de chambre : rayures, lés décollés, traces de meubles.
+        float strip = floor(on.x / 0.53);
+        float line = knob > 0.5 ? smoothstep(0.35, 0.4, abs(fract(on.x / 0.177) - 0.5)) : 0.0;
+        coat = base * (1.0 - 0.22 * line * (1.0 - smoothstep(0.05, 0.2, far)));
+        coat *= 0.75 + 0.35 * mid.g;
+        float torn = smoothstep(0.56, 0.58, mid.r * 0.5 + fine.r * 0.15 + hash(vec2(strip, luck * 9.0)) * 0.22 + (wear - 0.5) * 0.3 + 0.08 * drip);
+        coat = mix(coat, vec3(0.34, 0.3, 0.25) * (0.75 + 0.4 * fine.g), torn);
+        coat *= 1.0 - 0.45 * smoothstep(0.5, 0.9, broad.a * 0.5 + drip * 0.6);
+        high = -torn * 0.006;
+      } else if (kind == 8) {
+        // --- Gravats : béton pilé, plâtre, brique, sable entre les cailloux.
+        vec4 lumps = tri(vRest * 0.55, gw);
+        float stone = smoothstep(0.42, 0.62, lumps.a * 0.6 + fine.a * 0.5);
+        coat = mix(base * 1.05, loose * 0.95, smoothstep(0.35, 0.7, broad.r * 0.5 + mid.r * 0.5));
+        coat *= 0.6 + 0.35 * fine.g + 0.45 * stone;
+        coat = mix(coat, vec3(0.23, 0.085, 0.05), smoothstep(0.7, 0.74, lumps.g) * knob);
+        high = lumps.a * 0.22 + fine.a * 0.07 + fine.g * 0.02;
+      } else if (kind == 9) {
+        coat = base * (0.65 + 0.5 * fine.g + 0.2 * (mid.r - 0.5));
+        coat = mix(coat, vec3(0.2, 0.15, 0.1), smoothstep(0.45, 0.8, mid.g * 0.6 + broad.a * 0.4) * wear);
+        high = fine.g * 0.004;
+      } else if (kind == 10) {
+        // --- Bitume craquelé, bandes blanches passées.
+        coat = base * (0.7 + 0.5 * fine.g + 0.25 * (mid.r - 0.5));
+        float veins = smoothstep(0.7, 0.76, mid.a);
+        coat = mix(coat, vec3(0.03), veins * 0.7);
+        high = fine.g * 0.006 - veins * 0.02;
+      } else if (kind == 12) {
+        // --- Congère : le même sable que la dune, plus sombre au ras des murs.
+        vec4 wide = texture2D(uDetail, vRest.xz * 0.013 + 0.3);
+        vec4 near2 = texture2D(uDetail, vRest.xz * 0.083);
+        vec4 grain2 = texture2D(uDetail, vRest.zx * 0.61);
+        coat = sandAt(vRest.xz, vLie);
+        coat *= (0.8 + 0.2 * near2.g + 0.18 * grain2.g) * (1.0 - 0.5 * knob);
+        float ripple = (sin(dot(vRest.xz, -uWindward) * 2.6 + wide.r * 26.0 + near2.r * 3.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.12, 0.5, far));
+        ripple *= 1.0 - vLie.r * 0.94;
+        coat *= 0.93 + 0.12 * ripple;
+        high = ripple * 0.07 + near2.g * 0.08 + grain2.g * 0.03;
+        rough = 0.96;
+      } else if (kind == 13) {
+        // --- Bronze et cuivre : brun sombre, mangé de vert-de-gris qui coule, doré sur les arêtes. La teinte donnée est celle du vert.
+        float green = smoothstep(0.36, 0.6, mid.r * 0.42 + fine.r * 0.2 + broad.g * 0.22 + drip * 0.2 + (wear - 0.5) * 0.55);
+        coat = mix(vec3(0.115, 0.062, 0.028) * (0.65 + 0.7 * fine.g), base * (0.62 + 0.5 * fine.g + 0.25 * (broad.r - 0.5)), green);
+        coat = mix(coat, base * 1.35 + 0.05, smoothstep(0.5, 0.85, run.y) * drip * 0.5);
+        coat = mix(coat, vec3(0.05, 0.04, 0.03), smoothstep(0.62, 0.85, run.x * 0.6 + fine.a * 0.4) * wall * 0.5);
+        float worn = (1.0 - smoothstep(0.0, 0.05 + 0.1 * mid.g, edge)) * smoothstep(0.35, 0.6, fine.r * 0.5 + mid.r * 0.5);
+        coat = mix(coat, vec3(0.46, 0.245, 0.09), worn * 0.7);
+        rough = mix(mix(0.4, 0.86, green), 0.34, worn * 0.7); metal = mix(mix(0.85, 0.1, green), 0.9, worn * 0.7);
+        high = green * 0.003 + fine.a * 0.004;
+      } else if (kind == 14) {
+        // --- Acier passé au feu : paille, violet, bleu, puis la suie ; knob dit jusqu'où.
+        float heat = clamp(knob + (mid.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.2, 0.0, 1.0);
+        vec3 hue = mix(base, vec3(0.3, 0.175, 0.07), smoothstep(0.08, 0.32, heat));
+        hue = mix(hue, vec3(0.16, 0.07, 0.085), smoothstep(0.34, 0.5, heat));
+        hue = mix(hue, vec3(0.08, 0.092, 0.15), smoothstep(0.5, 0.68, heat));
+        hue = mix(hue, vec3(0.03, 0.028, 0.028), smoothstep(0.74, 0.95, heat));
+        coat = hue * (0.65 + 0.6 * fine.g + 0.2 * (broad.g - 0.5));
+        float gone = smoothstep(0.55, 0.6, mid.r * 0.5 + fine.r * 0.3 + broad.a * 0.2 + (wear - 0.5) * 0.5 + drip * 0.08);
+        coat = mix(coat, rust * 1.1, gone);
+        rough = mix(0.42 + 0.25 * mid.g, 0.92, gone); metal = mix(0.7, 0.1, gone);
+        high = fine.a * gone * 0.006;
+      } else if (kind == 15) {
+        // --- Ce qui luit encore au fond : ça respire lentement, et ça s'éteint quand le cœur s'en va.
+        float breath = 0.82 + 0.18 * sin(uTime * 1.4 + luck * 6.3) * sin(uTime * 0.53 + vRest.x * 0.2);
+        coat = vec3(0.01);
+        totalEmissiveRadiance += vTint * (0.6 + 4.4 * knob) * breath * vSpark * (0.55 + 0.75 * mid.r);
+        rough = 0.6;
+      } else {
+        // --- Carrelage : carreaux de 15 cm, beaucoup de manquants.
+        vec2 p = on / 0.15; vec2 id = floor(p); vec2 q = abs(fract(p) - 0.5);
+        float gap = smoothstep(0.44, 0.48, max(q.x, q.y)) * (1.0 - smoothstep(0.02, 0.08, far));
+        float gone = step(0.62, mid.r * 0.6 + hash(id) * 0.3 + (wear - 0.5) * 0.3);
+        coat = mix(base * (0.82 + 0.2 * hash(id + 3.0)), vec3(0.3, 0.27, 0.23), max(gap * 0.6, gone));
+        rough = mix(0.3, 0.9, gone); high = -max(gap, gone) * 0.006;
+      }
+
+      // --- Fissures : le même réseau partout, qui s'ouvre quand le bâtiment souffre.
+      if (vHurt.x > 0.01 && kind != 6 && kind != 8 && kind != 12 && kind != 15) {
+        float net = tri(vRest * 0.085 + 0.21, gw).a * 0.72 + mid.a * 0.28;
+        // Des éclats partent d'abord : la cassure est fraîche, donc plus claire que la peau du mur.
+        if (kind <= 3 || kind == 11) {
+          float chipped = broad.a * 0.45 + mid.r * 0.35 + fine.g * 0.2;
+          float bared = smoothstep(0.0, 0.05, chipped - 0.86 + 0.24 * vHurt.x);
+          coat = mix(coat, kind == 3 ? base * 1.35 + 0.02 : raw * 1.25, bared * 0.85);
+          high -= bared * 0.03;
+        }
+        float reach = 0.9 - 0.11 * vHurt.x;
+        float w = 0.02 + fwidth(net) * 0.6;
+        float crack = smoothstep(reach, reach + w, net) * smoothstep(0.02, 0.3, vHurt.x);
+        coat = mix(coat, coat * 0.16, crack * 0.9);
+        high -= crack * 0.05;
+      }
+
+      // --- Le sable : sur les plats, au pied des murs, et poussé du côté du vent.
+      float lie = smoothstep(0.5, 0.95, up3.y);
+      float settled = lie * smoothstep(0.36, 0.62, mid.r * 0.4 + mid.g * 0.3 + broad.r * 0.2 + (1.0 - open) * 0.12 + 0.12 * fine.g);
+      float gritty = smoothstep(3.6, 0.0, vRest.y + (mid.r - 0.5) * 3.2) * (0.35 + 0.55 * max(0.0, dot(up3.xz, uWindward)));
+      float film = smoothstep(0.4, 0.8, mid.r * 0.55 + fine.g * 0.25 + broad.g * 0.2) * 0.2;
+      float sandy = kind == 12 || kind == 15 ? 0.0 : kind == 6 ? gritty * 0.4 : max(settled * 0.88, max(gritty * 0.85, film));
+      coat = mix(coat, loose * (0.74 + 0.5 * fine.g), sandy);
+      rough = mix(rough, 0.97, sandy); metal *= 1.0 - sandy;
+      high = mix(high, fine.g * 0.004, settled * 0.8);
+      diffuseColor.rgb = coat; diffuseColor.a = vFade;`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.08, 1.0);')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(metal, 0.0, 1.0);')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(-vViewPosition, normal, high, 1.0 - smoothstep(0.04, 0.5, far));')
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      float dim = mix(0.07, 1.0, open * open);
+      reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim;
+      float reachable = smoothstep(0.1, 0.42, open);
+      reflectedLight.directDiffuse *= reachable; reflectedLight.directSpecular *= reachable;`);
+};
+
+/** Un volume uniforme : tout est à l'air libre. */
+export function openAir() {
+  const t = new THREE.Data3DTexture(new Uint8Array([255]), 1, 1, 1);
+  t.format = THREE.RedFormat;
+  t.needsUpdate = true;
+  return t;
+}
+
+export interface Matter extends THREE.MeshStandardMaterial {
+  hollow: { uHollow: { value: THREE.Data3DTexture }; uHollowMin: { value: THREE.Vector3 }; uHollowSize: { value: THREE.Vector3 }; uWindward: { value: THREE.Vector2 }; /** 1 : dessiné à même le sol, comme une congère. */ uOnGround: { value: number } };
+}
+
+/** Une matière par bâtiment : même programme, mais chacun sa carte des recoins sombres. */
+export function matter(): Matter {
+  const material = new THREE.MeshStandardMaterial() as Matter;
+  material.hollow = { uHollow: { value: openAir() }, uHollowMin: { value: new THREE.Vector3() }, uHollowSize: { value: new THREE.Vector3(1, 1, 1) }, uWindward: { value: WIND.clone().negate() }, uOnGround: { value: 0 } };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, material.hollow, { uZones: soilMaps.uZones, uGround: soilMaps.uGround });
+    shade(shader);
+  };
+  return weathered(material, 'bati');
+}

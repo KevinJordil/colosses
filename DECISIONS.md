@@ -1,0 +1,262 @@
+# Journal des choix
+
+Une note par choix, numérotée, dans l'ordre. On n'efface jamais une note : si un choix change, l'ancienne passe en « remplacée » et une nouvelle est ajoutée.
+
+**Règle :** ce fichier est relu avant chaque grosse étape. Si une idée contredit un choix en vigueur, on le dit clairement : « Je refais un choix ».
+
+`Qui` : **toi** = demandé ou validé par toi. **Claude** = réglage décidé en construisant, à contester librement.
+
+## En vigueur
+
+### Le jeu
+- **C1. Multijoueur de 2 à 6, dans le navigateur, un lien suffit.** Pourquoi : facile à lancer entre amis. *(toi)*
+- **C2. Chaque joueur commande une machine-forteresse mobile**, qui pille, aborde et dévore celles des autres. *(toi)*
+- **C3. Deux vues prévues : commandant et tourelle FPS.** La vue FPS est devenue le siège du harponneur (C58). *(toi)*
+- **C4. Les épaves sont d'anciens joueurs**, à avaler pour des pièces, parfois rares. *(toi)*
+
+### Le style
+- **C5. Des machines brutes, esprit Mortal Engines, punk moderne.** Pas d'animaux, pas de ville de luxe. *(toi, remplace R1)*
+- **C7. Peu de mécanos, plutôt humains**, dans l'esprit des réparateurs de Star Wars mais originaux. *(toi)*
+
+### L'évolution (24 décembre 2026)
+- **C8. On commence petit et on devient énorme.** Au début c'est vif, la taille se gagne. *(toi, remplace R2)*
+- **C9. Trois bases totalement différentes : chenilles, roues, pattes.** La base décide du corps, de la façon de grandir et de manger. Une base à réacteurs viendra plus tard. *(toi, remplace R3)*
+- **C10. Cinq tailles à terme ; on construit d'abord les trois premières.** *(toi)*
+- **C11. Guidé : à chaque niveau, 3 propositions, on en choisit une et elle se monte seule au bon endroit.** Pas de construction libre. *(toi, remplace R4)*
+- **C12. Ce qu'on trouve oriente les propositions.** Quatre familles : acier, moteurs, cuivre (l'ancienne électronique, voir C46), chimie. Réparties autrement à chaque partie. *(toi)*
+- **C15. Les gros se voient de loin et rapportent beaucoup.** Pourquoi : éviter que le premier à grossir gagne d'office. À faire avec les combats. *(proposé par Claude, validé)*
+
+### Réglages de la première version évolutive (24 décembre 2026)
+- **C17. Une seule jauge : la ferraille fait monter de niveau.** Pourquoi : deux monnaies, c'est trop pour un jeu guidé. *(Claude, remplace R6)*
+- **C20. Conduite au clavier (ZQSD, flèches) en plus du clic.** Pourquoi : un petit engin rapide se conduit mal au clic. *(Claude)*
+- **C22. Choisir une carte ne met pas le jeu en pause.** Pourquoi : indispensable à plusieurs. *(Claude)*
+
+### Gratter le désert (24 décembre 2026, après ton premier vrai essai)
+- **C23. Peu de choses, bien espacées, et un rythme lent.** Pourquoi : « trop de choses, trop rapide », on allait d'un objet à l'autre à quelques mètres. *(toi, remplace C21)*
+- **C24. Le cœur du jeu : on filtre le sable en permanence.** Toute machine traîne un tambour à dents qui ne s'arrête jamais ; la ferraille vient du sable, pas de voitures à écraser. *(toi, remplace C16)*
+- **C27. Les petits vont toujours plus vite que les gros.** La plus lente des petites bat la plus rapide des grosses, même moteur gonflé à fond. Exceptions : le sprint, une grosse machine bien abritée en pleine tempête (C47), et depuis C66 les voiles dans la tempête, le saut et la plongée. *(toi, remplace C18)*
+- **C28. Un vrai désert.** Quatre ruines isolées, quelques silhouettes au loin, une tempête qui va et vient. Plus de ville ensevelie. *(toi, remplace C6)* Le nombre de ruines a changé : voir C102.
+- **C31. La partie commence par temps clair**, pour apprendre à lire le sable. *(Claude, remplace C19)*
+
+### Des buts à l'horizon (24 décembre 2026, après le deuxième essai)
+- **C33. Dix géants morts, visibles de très loin, sont les buts de la partie.** Leur silhouette dit ce qu'ils contiennent : roue-pelle pour l'acier, tuyères pour les moteurs, cloche colossale pour le cuivre, colonnes et cuves pour la chimie. On en choisit un et on y va, ça prend du temps. *(buts visibles de loin : toi ; géants : Claude, remplace C29)* Le nombre a changé avec la grande carte : voir C100.
+- **C34. Le métal est fini : rien ne revient, jamais.** Ce qui est gratté reste gratté, une épave avalée est perdue, un géant vidé s'enfonce dans le sable. *(toi, remplace C25)*
+- **C35. Les filons sont les traînées de débris des géants.** Fines et pauvres au loin, larges et riches au pied. Sable noirci, éclats brillants ; la trace s'efface là où on passe. Un filon a donc une raison d'être là, et il mène quelque part. *(mieux les représenter : toi ; traînées : Claude)*
+- **C36. Un clic sur un géant met le cap** : la machine y va seule en suivant sa traînée, donc elle récolte en avançant. Reprendre le volant coupe le pilote, pas le but. *(récolte automatique : toi ; cap : Claude)*
+- **C37. Le grappin est automatique sur plus petit que soi, manuel sur une épave de sa taille.** Au bout d'un cap, le cœur du géant s'accroche tout seul. *(Claude, remplace C26)*
+- **C38. Le cœur d'un géant offre un choix de pièce de sa famille**, en plus des niveaux. *(Claude)*
+- **C39. Vider tous les géants de sa taille fait grandir**, même sans assez de ferraille. Pourquoi : le métal étant fini, on pouvait rester coincé (vu en test avec les roues). *(Claude)*
+- **C40. Les grosses machines bougent plus.** Environ 6 m/s au lieu de 4, elles démarrent et tournent mieux, grattent plus large et freinent moins dans le métal. C27 tient toujours. *(toi)*
+- **C41. Caméra plus basse, derrière la machine, avec l'horizon dans l'image.** Pourquoi : en plongée, on ne voyait aucun but. *(voir plus loin : toi, remplace C32)*
+- **C42. Les machines doivent être plus absurdes et plus réalistes.** On ne doit plus reconnaître un buggy ou un bulldozer au premier regard. *(toi)*
+
+### Des pièces uniques et anarchiques (24 décembre 2026, après le troisième essai)
+- **C43. Fini les rangs : chaque pièce est unique et n'existe qu'une fois par machine.** Pas de « radar 2, 3, 4 ». 55 pièces, chacune avec son dessin et son effet : creuser plus profond, gratter plus large, tirer plus loin, mieux résister, manger plus gros. *(toi, remplace C13)* Trois pièces de combat s'y ajoutent (C81).
+- **C44. Plus on en a, plus c'est anarchique.** Une pièce se soude là où elle trouve de la place, au besoin sur une autre, de travers, avec ses étais et ses câbles. Une pièce trouvée petite reste plus petite que les suivantes. *(anarchie : toi ; principe : Claude)*
+- **C46. Rien de trop technologique : pas de drones, pas d'antennes, pas de radar.** La famille électronique devient le cuivre : cloches, longue-vue, lanterne de phare, machine à sous. La parabole géante devient une cloche. *(toi ; le cuivre : Claude)*
+- **C47. La tempête freine jusqu'à 30 %, et les protections servent à ça.** Sans combats, il fallait qu'un blindage serve déjà à quelque chose. *(Claude)*
+- **C48. Les tourelles tirent toutes seules sur la ferraille qui dépasse du sable.** Plus de tourelles, plus vite, plus loin : ça se sent sans attendre les combats. Depuis C61, elles visent aussi le rival. *(Claude)* Une machine ennemie passe avant la ferraille (C79).
+- **C50. Les trois bases ont changé de corps** : chaudière de travers sur chenilles, morceau de paquebot sur roues dépareillées, haut-fourneau qui marche. C'est la réponse à C42. *(demande : toi ; dessin : Claude)*
+
+### Des cartes claires et des petits compagnons (24 décembre 2026, après le quatrième essai)
+- **C51. Une carte se lit en une seconde : un dessin, un chiffre, quelques mots.** Le nom passe en petit, et une pièce ne fait qu'une seule chose. Pourquoi : « des fois j'ai besoin de lire, on comprend pas ». *(toi ; mise en page : Claude)* Une ligne « Au combat : … » dit ce que la pièce change en bagarre.
+- **C52. Quatre raretés : commun (blanc), rare (bleu), épique (violet), légendaire (jaune-orangé), avec les pourcentages affichés.** Pour chaque carte : 62, 29 et 9 %. Pour un cœur de géant : 72 % de rare, 28 % d'épique. *(toi ; chiffres : Claude, remplace C45)*
+- **C53. Au plus une légendaire par tirage, et vraiment rare.** 2 % de chances par tirage (5 % sur un cœur), aucune avant la première croissance, cinq fois moins dès qu'on en a une. On en croise environ une toutes les deux parties. *(toi ; chiffres : Claude)*
+- **C54. Une légendaire, c'est un effet énorme et évident** : tout fois deux, sprint sans fin, trois forteresses qui te suivent. *(toi ; effets : Claude)*
+- **C55. Une combinaison ajoute une troisième pièce, épique, et garde les deux autres.** Pourquoi : légendaire, elle faisait tomber deux légendaires d'un coup. *(Claude, remplace C49)*
+- **C56. La machine a de la compagnie et ça bouge partout** : petites forteresses qui grattent à côté, robots ferrailleurs, araignées rafistoleuses, trieurs, bras fous. Tout marche ou roule, en tôle : C46 tient toujours, pas de drones. *(toi ; dessin : Claude)*
+- **C57. Chaque base a son propre filtre à sable, à la place du rouleau.** Chenilles : deux grandes cages qui tournent. Roues : une échelle à godets et une grille qui secoue. Pattes : des roues à palettes et une benne sur rails. On doit voir le sable monter, retomber propre, et la ferraille partir au four. *(voir le filtrage : toi ; dessin : Claude)*
+
+### Le harponneur (24 décembre 2026)
+- **C58. La vue FPS est un siège de harponneur, tout en haut de la machine.** On vise une pièce précise sur l'autre, on l'accroche, on tire, elle s'arrache et se soude chez soi avec son effet. *(toi, remplace C14)* Clic gauche : la mitrailleuse. Clic droit : le harpon (C79).
+- **C59. Pendant qu'on vise, plus personne ne conduit.** La machine continue tout droit si elle roulait. C'est le prix du siège. *(proposé par Claude, validé)*
+- **C60. Tirer, c'est tenir et lâcher.** Tenir arrache mais tend le câble ; quand l'autre fait un écart, il faut lâcher, sinon ça casse. Après quelques secondes, un mécano vient scier le câble. Plus la pièce est rare, plus c'est long. *(écart et câble coupé : toi ; réglages : Claude)*
+- **C61. Les tourelles usent les pièces du rival, sans jamais les prendre.** Une pièce mal boulonnée s'arrache jusqu'à deux fois plus vite. *(proposé par Claude, validé)*
+- **C62. Le rival porte six pièces à voler : une légendaire, deux épiques, deux rares, une commune.** Tirées au sort à chaque partie, et ce qu'on lui prend ne revient jamais. *(Claude)*
+- **C63. Après chaque vol, le rival s'enfuit et devient plus nerveux.** Pourquoi : aux essais, on lui prenait cinq pièces en 40 secondes. Même en fuite, il reste plus lent que toi (C27 tient). *(Claude)*
+
+### Les transformations (24 décembre 2026)
+- **C65. Certains modules changent la forme complète de la machine et donnent une vraie nouvelle capacité.** Pourquoi : les pièces s'ajoutaient sans changer la silhouette, tout le monde finissait pareil. *(toi)*
+- **C66. Huit transformations, une seule par zone de la machine.** Dessous : deux roues géantes ou ciseaux. Corps : soufflet. Haut : voiles ou grue. Avant : foreuse ou mâchoires. Arrière : attelage. Une zone transformée l'est pour toute la partie. *(dessin et liste : Claude)*
+- **C67. Elles arrivent aux niveaux 3, 6 et 10, et parfois dans un cœur de géant (20 %).** Trois cartes, trois zones différentes. Elles n'ont pas de rareté : elles ont leur propre couleur, le rouge vermillon. *(Claude)*
+- **C68. Elles font des exceptions voulues aux règles.** Les voiles sont poussées par la tempête au lieu d'être freinées (C47). Les roues géantes écrasent les épaves (ce que C24 avait retiré), la grue et les mâchoires les prennent sans grappin (C37). C'est ce qui les rend différentes. *(Claude, à contester)*
+
+### Jouer à plusieurs et se battre (25 décembre 2026)
+- **C69. On joue par internet, dans un salon privé, avec un lien à envoyer.** Le jeu tournera sur ton serveur, avec ton domaine. *(toi)*
+- **C70. Chacun simule ce qui lui appartient et prévient les autres.** Le serveur transmet et tranche quand deux joueurs prennent la même chose. Pourquoi : simple, léger, et suffisant entre amis. *(Claude)*
+- **C71. Jouer seul, c'est la même partie contre des machines conduites par l'ordinateur.** Elles servent aussi à compléter un salon. *(Claude)*
+- **C72. Détruit, tu repars petit, avec une de tes pièces.** Ta carcasse reste à piller. *(toi)* **Je refais un choix** : le concept disait que l'éliminé devenait tireur chez un survivant.
+- **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Le poids, c'est toute la ferraille gagnée. À la fin, la tempête se referme sur le centre. *(Claude, à contester)* **Je refais un choix** : comme on renaît, « le dernier debout gagne » ne marche plus. La définition du poids est remplacée par C122.
+- **C74. L'équipage s'achète avec la ferraille, par des boutons en bas de l'écran**, comme dans Age of War. *(toi, précisé par C111)*
+- **C75. La ferraille gagnée compte deux fois : pour le niveau, et dans la soute qui paie l'équipage.** Acheter ne fait jamais perdre de niveau. C'est toujours une seule ressource, C17 tient. *(Claude)*
+
+- **C76. Le saut se charge : on tient Espace, on lâche, et on retombe en écrasant tout autour.** Une cible au sol montre où. Le choc sort le métal du sable, renverse les ruines et desserre les pièces du rival. Pourquoi : « sauter, ça sert pas à grand-chose ». *(demande : toi ; idée : Claude)*
+- **C77. Un saut coûte du souffle, d'un quart à trois quarts de la jauge**, et il faut quelques secondes au sol pour le reprendre. *(Claude)*
+
+### Se battre (25 décembre 2026)
+- **C78. Le Titan se défend pour de vrai : il te tire dessus et t'accroche.** L'ancien « rival » s'appelle le Titan, parce que tes rivaux sont maintenant les autres joueurs. *(Claude, remplace C64)* **Je refais un choix** : on avait dit qu'il n'attaquerait pas encore.
+- **C79. Chaque machine a une coque et une mitrailleuse dès le départ, et les tourelles tirent toutes seules sur les ennemis proches.** À l'arrière on fait 50 % de dégâts en plus. *(mitraillettes : toi ; chiffres : Claude)*
+- **C80. La coque se répare seule quand on n'a plus été touché depuis 8 secondes.** Pourquoi : fuir doit servir à quelque chose. *(Claude)*
+- **C81. Trois pièces de combat en plus : canon de siège, pots fumigènes, scie à câbles.** *(Claude)*
+- **C82. On revient 7 secondes après une destruction, avec 7 secondes à l'abri.** (La durée de l'abri est remplacée par C123.) La pièce volée ou gardée est unique, et on ne peut jamais te voler ta dernière arme. *(Claude)*
+- **C83. Ta soute crève quand tu prends cher** : tous les 20 % de coque perdus, des sacs de ferraille tombent dans le sable et sont au premier qui passe. Pourquoi : une bagarre doit coûter et rapporter, même sans destruction. *(sens et risque : toi ; idée : Claude)*
+- **C84. Une prime sur les têtes dangereuses** : celui qui enchaîne les destructions, et celui qui mène la partie. Elle s'ajoute à sa carcasse. Pourquoi : que les autres aient une raison de se liguer contre le premier. *(Claude)*
+- **C85. Sous 25 % de coque, la chaudière s'emballe 8 secondes** : plus vite, tir plus rapide. Une seule fois par vie. *(Claude)*
+- **C86. Une machine détruite explose** et blesse celles qui la touchent. *(Claude)*
+- **C87. Une carcasse rend exactement ce qu'elle contient, sans bonus** (précisé par C124)**.** Pourquoi : aux essais, la ferraille se multipliait en passant de main en main. *(Claude)*
+- **C88. En combat, la caméra se met de côté et l'écran se vide.** *(Claude)*
+
+### L'équipage (25 décembre 2026)
+- **C89. Quatre métiers : tireur, abordeur, pillard, mécano.** Touches R, T, Y, U ; G pour lancer l'abordage ou rappeler tout le monde. Quatre, huit puis quatorze places selon la taille. *(personnages : toi ; métiers : Claude)*
+- **C90. Les abordeurs sautent chez l'autre quand on est assez près, ou passent sur le câble du harpon.** Les pillards ramènent la ferraille de sa soute. *(Claude)*
+- **C91. Machine détruite, équipage perdu.** *(Claude)*
+
+### Jouer en ligne (25 décembre 2026)
+- **C92. Un salon porte un code de cinq lettres, dans le lien.** Celui qui le crée choisit la durée, le nombre de robots et leur force. *(Claude)*
+- **C93. Si quelqu'un décroche, sa machine l'attend 30 secondes, puis un robot la conduit.** Il la reprend en revenant. *(Claude)*
+- **C94. On peut entrer dans une partie déjà commencée**, et rejouer avec la même tablée sans repasser par le salon. *(Claude)*
+
+### La partie et les robots (25 décembre 2026)
+- **C95. Partie de 10 ou 20 minutes.** Les cinq dernières (quatre pour une courte), un mur de tempête se referme sur le centre ; dehors on ralentit et la coque s'use. Le premier du classement porte un étendard que tout le monde voit. *(Claude, précise C73)*
+- **C96. Trois forces de robots : Tranquilles, Coriaces, Féroces.** Elles changent leur attention et leur audace, jamais les règles ni la vitesse. *(Claude)*
+
+### La grande carte (25 décembre 2026)
+- **C97. Le désert passe de 500 à 900 mètres de rayon**, plus de trois fois la surface, bordé d'une vraie falaise. *(grande carte : toi ; taille : Claude)*
+- **C98. Cinq zones reconnaissables** : le Miroir (sel, on roule plus vite mais on est vu de loin), les Hautes Dunes (se cacher), la Casse (ferraille), la Balafre (canyon), les Cheminées (abris). *(Claude)*
+- **C99. Quatre vieilles routes, 35 % plus rapides.** Pourquoi : c'est là qu'on se croise. *(Claude)*
+- **C100. De 26 à 84 géants selon le nombre de joueurs, une partie dort sous le sable et les tempêtes la découvrent.** **Je refais un choix** : C33 disait dix. C34 tient toujours : ils sont là depuis le début et ne servent qu'une fois. *(Claude)*
+
+### Les bâtiments
+- **C102. Dix-sept vrais bâtiments morts, dispersés dans le désert.** Immeuble, usine, château d'eau, silos, pont, parking… avec des étages, des pièces et des façades ouvertes. **Je refais un choix** : C28 disait quatre ruines. Ça reste un grand vide, la carte est bien plus grande. *(toi : « plus réaliste »)*
+- **C103. Démolir prend du temps, une demi-minute à une bonne minute, et paie au fur et à mesure.** Les murs fissurent, des dalles tombent, un étage pend puis lâche, tout penche, puis s'écroule. À deux, ça va deux fois plus vite. *(toi)*
+- **C104. Il faut reculer à temps.** On est prévenu 3 à 4 secondes avant. Rester dessous coûte environ la moitié de la coque, mais ne tue jamais une machine intacte. *(Claude)*
+- **C105. Un chantier se voit de loin.** Le nuage de poussière s'affiche sur la carte de tout le monde : manger un immeuble, c'est donner sa position. *(Claude)*
+- **C106. Une partie du butin tombe en blocs que n'importe qui peut prendre.** Pourquoi : ça donne une raison de venir se battre au pied du chantier. *(Claude)*
+- **C107. Les murs arrêtent les balles et les obus.** On peut s'abriter derrière, jusqu'à ce que l'abri tombe. *(Claude)*
+- **C108. Il faut la bonne taille.** Une taille en dessous, on ronge lentement ; deux tailles en dessous, le bâtiment ne bouge pas. *(Claude)*
+
+### Rendre le jeu agréable et soigné (25 décembre 2026)
+Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par toi)*. Les choix qui en sortent :
+
+**Interface**
+- **C109. Un vrai écran titre, et une seule barre en haut.** Un seul message à la fois, le danger d'abord. Pourquoi : cinq textes se marchaient dessus. *(Claude)*
+- **C110. Les conseils arrivent un par un, au moment où ils servent, et une seule fois.** On peut les revoir depuis le menu. *(Claude)*
+- **C111. La rangée d'achat de l'équipage se range pendant qu'on choisit une carte, sauf en plein combat.** Les touches marchent toujours. *(Claude, précise C74)* **Je refais un choix** : tu voulais des boutons en bas comme dans Age of War. Ils y sont, mais plus tout à fait en permanence.
+- **C112. Un menu avec pause, volume, qualité d'image, secousses, souris et clavier AZERTY ou QWERTY.** En ligne, la partie continue pendant le menu. *(Claude)*
+- **C113. On dit « robots » partout** pour les machines sans joueur, et « poids » pour le score. *(Claude)*
+
+**Son**
+
+**Caméra et conduite**
+- **C115. La caméra contourne les grandes ruines, cadre les deux machines en combat et tourne autour du vainqueur à la fin.** *(Claude, précise C41)*
+- **C116. Les machines ont du poids : elles penchent, freinent et tanguent.** Les secousses se règlent dans les options. *(Claude)*
+
+**Géants**
+- **C117. Deux silhouettes par famille de géant, et une vraie mort.** Le cœur arraché, le géant tremble, penche, perd des morceaux et s'enfonce en 10 à 19 secondes selon sa taille. *(Claude, précise C34)*
+
+**Règles**
+- **C118. Les morceaux qui tombent d'un bâtiment blessent l'équipage sur le pont**, celui du démolisseur compris. *(Claude)*
+- **C119. Si la tempête ou un bâtiment achève une machine, la destruction revient à celui qui l'a touchée dans les 12 dernières secondes.** *(Claude)*
+- **C120. Jamais deux cartes dont l'une fait la même chose en moins bien.** Il arrive donc, environ une fois sur cent, qu'on n'en propose que deux. *(Claude, précise C11)*
+
+**Équilibre**
+- **C121. On commence plus près les uns des autres, avec un troisième géant à se disputer entre voisins.** Pourquoi : aux essais, la première bagarre arrivait après 7 minutes. *(Claude, précise C95 ; sens et risque : toi)*
+- **C122. Le poids, c'est la ferraille gagnée, moins ce qu'on se fait prendre** : 10, 20 ou 30 % selon la taille quand on est détruit, un peu quand la soute crève, et ce que les pillards emportent. *(Claude, remplace la définition du poids de C73)* **Je refais un choix** : avant, on gardait presque tout.
+- **C123. À l'abri au retour, personne ne te touche et tu ne touches personne.** 7 secondes, 10 quand le mur est levé, 20 dans les 90 dernières. Plus de retour quand il reste moins de 10 secondes. *(Claude, remplace la durée de C82)* **Je refais un choix.**
+- **C124. Une carcasse rend le poids perdu, plus 20 de ferraille et la prime.** *(Claude, précise C87)*
+- **C125. « À l'abordage ! » rapproche la machine toute seule, jusqu'à 320 m.** Reprendre le volant l'arrête. *(Claude)*
+- **C126. Le mur de tempête prévient avant de tuer** : 4 secondes sans dégâts, puis l'usure monte. *(Claude, précise C95)*
+- **C127. Le sable paie moins pour les gros, et les robots chassent celui qui mène.** Il y a aussi un peu moins de métal dans le sable ordinaire. *(Claude)*
+- **C128. Les roues ont une coque plus mince, les pattes une plus épaisse.** Pourquoi : les roues gagnaient trois fois trop. *(Claude)*
+
+**En ligne**
+- **C129. Le compte à rebours attend que tout le monde ait chargé**, dix secondes au plus. *(Claude)*
+- **C130. Une erreur dans un coin du jeu n'arrête plus le reste.** *(Claude)*
+- **C131. Vingt salons au plus par adresse internet**, et le serveur coupe les connexions qui abusent. *(Claude)*
+
+**Fluidité**
+- **C132. Trois qualités d'image, et une automatique qui s'adapte à l'ordinateur.** *(Claude)*
+- **C133. Une machine qui grandit est préparée à côté, puis échangée.** Pourquoi : l'image se figeait une demi-seconde. *(Claude)*
+
+**Le poste de commande**
+- **C140. L'interface est le poste de commande d'une vieille machine, dans l'esprit de Mortal Engines.** Pourquoi : la version précédente « paraît très enfantine ». **Je refais un choix** : Cric, le carton et le marqueur disparaissent. On garde l'esprit du film, sans recopier ses logos ni ses décors. *(toi ; dessin : Claude, remplace C134)*
+- **C141. Quatre matières, chacune son rôle.** Fonte noire : ce qui porte. Laiton terni : ce qu'on touche. Émail rouge : le danger, et rien d'autre. Braise : ce qui est en marche ou choisi. *(Claude, remplace C135)*
+- **C142. Les titres et les chiffres sont en lettres de plaque de locomotive**, fabriquées pour le jeu. Les petits textes restent en lettres simples. *(Claude, remplace C136)*
+- **C143. Chaque carte montre la vraie pièce éclairée par la forge, devant la gravure de ta machine.** Le cadre est en acier recuit : gris commun, bleu rare, violet épique, or en fusion légendaire. On lit toujours un chiffre et quelques mots (C51). *(Claude, remplace C137)*
+- **C138. La carte choisie s'envole vers la machine, et la caméra se lève pendant le choix** pour que les cartes ne cachent plus la machine. *(Claude, précise C41)*
+- **C139. L'équipage, le salon, la pause et le podium utilisent les mêmes photos.** Les silhouettes dessinées disparaissent. *(Claude)*
+- **C144. À l'accueil, la caméra passe par-dessus les dunes** qui cachaient parfois la machine. *(Claude)*
+
+**Le combat, plus prenant**
+- **C145. La bordée : on garde le doigt sur Q (A en AZERTY), on relâche, tout part d'un coup.** Pourquoi : les tourelles tiraient seules, on regardait. *(toi : « un combat vraiment prenant » ; idée : Claude)*
+- **C146. Les tourelles automatiques font moins mal.** Elles usent, la bordée et le choc tranchent. **Je refais un choix** : elles restent automatiques (C48, C79), mais ne décident plus du combat. *(Claude)*
+- **C147. Le blindage s'use, puis la machine s'éventre quelques secondes.** Elle ralentit, elle prend plus cher, et tout le monde le voit. *(Claude)*
+- **C148. Une machine éventrée et presque morte se dévore, touche E.** Elle passe au broyeur et répare celle qui la mange. Pourquoi : c'est l'idée de départ (C2). *(toi pour l'idée, Claude pour la règle)*
+
+**Les cartes et le montage**
+- **C149. Sur la carte, la vraie pièce tourne et marche, en 3D.** *(toi, précise C143)*
+- **C150. La pièce choisie est montée sous tes yeux** : elle descend au bout d'une chaîne, se pose, se soude encore rouge. Le jeu ne s'arrête pas. *(toi, précise C138)*
+
+**Le tableau de bord**
+- **C151. Une seule encre, couleur d'os.** Braise pour ce que je peux faire, rouge pour le danger. Les couleurs des joueurs ne sont plus que de petits traits. Pourquoi : « très simple, très enfantin ». *(toi ; dessin : Claude, précise C141)*
+- **C152. Un repère est une petite plaque reliée par un trait à ce qu'elle montre** : un signe, une distance. Les épaves ordinaires n'ont plus de nom, seuls les géants et les carcasses en ont un. *(Claude)*
+- **C153. La carte est une plaque gravée, avec le vrai relief.** **Je refais un choix** : le papier dessiné de C101 disparaît, il ne va plus avec la fonte et le laiton. *(Claude, remplace C101 pour l'allure)*
+
+**Le désert et ce qui y traîne**
+- **C154. Les débris d'une traînée sont des morceaux du géant qui l'a laissée** : patins et dents d'excavatrice, jantes et nacelles de grande roue, peau et tuyères de fusée, éclats de cloche, fûts et vannes de raffinerie. Couchés, tordus, à moitié ensablés. Pourquoi : « plus réaliste et pas ressembler à des jouets ». *(toi ; dessin : Claude, précise C35)*
+- **C155. Une épave est toujours cassée** : moteur ouvert, citerne éclatée, camion écrasé, bout de coque avec sa chaudière. Plus de bloc orange ni de bande fluo. *(toi ; dessin : Claude)*
+- **C156. Le cœur d'un géant est sa chaudière arrachée, encore chaude**, et non plus une cage de griffes autour d'une lumière. **Je refais un choix** : la boule lumineuse se voyait de loin, mais elle faisait jeu vidéo et trop technologique ; le repère à l'écran suffit pour la trouver. *(Claude, précise C35)*
+- **C157. Le sable riche est semé de bouts de tôle ternes**, rouillés, un sur six brille. Il se reconnaît d'abord à sa couleur noire et rouille. *(Claude, précise C35)*
+
+**Ce que les simulations ont appris** (environ 2 200 parties et duels joués par des robots)
+- **C158. Les coques sont réglées base par base et taille par taille.** Les chenilles sont les plus épaisses au départ, les roues les plus minces. Résultat sur 110 parties : chaque base gagne à peu près sa part (chenilles 1,07, pattes 1,01, roues 0,93). Pourquoi : les pattes gagnaient 60 % des duels, et les petites chenilles 27 %. Les 999 premières parties l'avaient caché : le banc d'essai empêchait un des deux joueurs de tirer sa bordée. *(Claude, d'après les simulations)*
+- **C159. Empiler les canons rapporte moins, et le canon de siège fait un tiers de dégâts en moins.** Pourquoi : le canon gagnait 74 % des duels, les affûts et le donjon les deux tiers. *(Claude, d'après les simulations)*
+- **C160. On perd 10, 18 ou 24 % de son poids selon sa taille**, au lieu de 10, 20 ou 30 %. **Je refais un choix** (C122). Une machine détruite dans les deux dernières minutes ne gagne quand même que 5 % du temps : la fin décide presque tout. *(Claude, à contester)*
+- **C161. La tempête d'une partie de 10 minutes se referme sur la seconde moitié**, au lieu des quatre dernières minutes. Pourquoi : les premières rencontres arrivent quand il reste le temps de s'en remettre. *(Claude, précise C95)*
+- **C162. Les robots chassent davantage et dépensent plus leur soute.** *(Claude)*
+
+**Les pièces bien fixées** (toi ; corrections : Claude)
+- **C163. La machine bascule autour du sol, pas de son milieu.** Avant, son train et son tambour glissaient sous elle dans les pentes. Une butée empêche les chenilles de rentrer dans les chaudières.
+- **C164. Une remorque pend entre son crochet et ses roues**, et son angle est limité en marche arrière. Avant, elle se décrochait dans les pentes et mordait les roues du tracteur.
+- **C165. Aucune pièce ne se soude dans ce qui bouge** : roues, échelle, crible, cages du tambour, cuisses. S'il n'y a plus de place ailleurs, elle peut encore frôler l'échelle.
+- **C166. Les pattes marchent plus vite au lieu de faire des pas plus longs**, et les pieds avant se posent plus au large. Pourquoi : les genoux se traversaient dans les virages.
+- **C167. La porte ronde du four disparaît sous un pont ou entre des mâchoires.** Pourquoi : elle finissait sciée en deux.
+
+**La musique et les bruits**
+- **C168. Il y a une musique, fabriquée par le jeu**, sombre et lente : cordes graves, orgue à vapeur, enclume, chaînes. Elle suit le moment : exploration, danger, combat, tempête, mort, victoire. Elle a son propre réglage. **Je refais un choix** (C114 : « sans musique ») : tu l'as demandée. *(toi ; écriture : Claude, jugée sur des mesures, à écouter)*
+- **C169. Chaque geste lourd a son bruit** : sol, roulage, tôle qui grince, épave broyée, bordée qui monte, blocs qui tombent, dunes qui chantent. La boucle de tambours du combat est partie, la musique la remplace. *(toi ; choix : Claude)*
+
+**Le dépôt et le serveur**
+- **C170. Le jeu se déploie avec Docker, en une commande.** L'image construit le jeu puis ne garde que la page et le serveur. Le https peut venir avec (Caddy). L'installation avec Node seul reste possible. *(Demandé)*
+- **C171. Derrière un proxy, le réglage `PROXY=1` garde l'adresse de chaque joueur.** Pourquoi : sinon, dans un conteneur, tous les joueurs passent pour une seule personne et la limite de connexions les bloque. *(Claude)*
+
+## Remplacées
+- **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
+- **R2. Le jeu est lent et lourd dès le départ.** Remplacée par C8 : trop gros et pénible au début. La lourdeur se mérite.
+- **R3. Même machine pour tous, seule la mobilité change.** Remplacée par C9 : on avait juste un changement de châssis.
+- **R4. Quatre emplacements fixes, on achète le module et on choisit où le poser.** Remplacée par C11.
+- **R5. Il faut s'arrêter devant l'épave pour la broyer.** Remplacée par C16.
+- **R6. Deux ressources : ferraille pour construire, noyaux d'énergie pour évoluer.** Remplacée par C17.
+- **R7. Tout ce qu'on installe ralentit la machine.** Remplacée par C18.
+- **R8. La partie commence dans la tempête, qui se lève et révèle les ennemis.** Remplacée par C19.
+- **C6. Un désert de dunes sur une ville morte.** Remplacée par C28 : ça faisait trop « ville ensevelie ».
+- **C13. On fabrique des modules communs, pas des machines toutes faites.** Remplacée par C43. L'idée reste : l'unicité vient des combinaisons.
+- **C16. On mange en roulant, sans s'arrêter ni rien faire.** Remplacée par C24 et C26 : rien à faire, et trop de choses à avaler.
+- **C18. Grandir coûte de l'agilité, très peu de vitesse.** Remplacée par C27.
+- **C19. Temps clair au début, pour voir les fumées de couleur.** Remplacée par C31 : il n'y a plus de fumées de couleur.
+- **C21. Première carte en moins de 30 secondes, taille 2 vers une minute, taille 3 vers trois minutes.** Remplacée par C23.
+- **C25. Le métal est caché en filons, qui se rechargent en 5 minutes.** Remplacée par C34 et C35 : « ça part, ça revient », ce n'était pas logique.
+- **C26. Le grappin se lance toujours à la main.** Remplacée par C37.
+- **C29. Un détecteur au lieu de repères sur la carte.** Remplacée par C33 : on cherchait sans avoir d'objectif.
+- **C30. Une dizaine d'épaves, qui ne se voient que de près.** Remplacée par C33 et C35 : elles bordent les traînées, et chaque géant garde la plus belle.
+- **C32. La caméra suit de trois quarts et regarde devant.** Remplacée par C41.
+- **C45. Raretés à 61, 27, 10 et 1,5 cartes sur 100, tirées carte par carte.** Remplacée par C52 et C53 : deux légendaires pouvaient tomber ensemble.
+- **C49. Les combinaisons sont légendaires.** Remplacée par C55.
+- **C14. Pas de combat dans cette étape.** Remplacée par C58 : on vole maintenant des pièces au rival.
+- **C64. Le rival se défend mais n'attaque pas encore.** Il ne te harponne pas, il ne te prend rien. Remplacée par C78.
+- **C134. L'interface a un thème : l'atelier de Cric**, le petit mécano du bord. Remplacée par C140 : trop enfantin.
+- **C135. Trois matières : carton, tôle sombre, peinture orange.** Remplacée par C141.
+- **C136. Une écriture au marqueur, fabriquée pour le jeu.** Remplacée par C142.
+- **C137. Chaque carte montre la photo de la pièce, collée sur un croquis de ta machine.** Remplacée par C143. L'idée reste : la vraie pièce en image.
+- **C101. Une carte dessinée sur du papier, touche M.** Remplacée par C153. Ce qu'elle montre ne change pas : les lieux, ce qu'on voit vraiment, et celui qui mène.
+- **C114. Tous les bruits sont fabriqués par le jeu, sans fichier et sans musique.** Remplacée par C168 et C169. La touche B coupe toujours tout, et il n'y a toujours aucun fichier son.

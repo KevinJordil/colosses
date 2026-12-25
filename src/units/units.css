@@ -1,0 +1,94 @@
+/* La rangée du bas : au milieu l'équipage, à droite le harponneur. */
+#bottom { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; }
+#hint, #offers, #gauges { grid-column: 1 / -1; }
+#crew { grid-column: 2; grid-row: 4; }
+#controls { grid-column: 3; grid-row: 4; justify-self: end; }
+/* Le temps de choisir une carte, elle prend la place : on ne cache pas la machine. En plein combat, l'équipage reste. */
+.dealing:not(.brawl) #crew, .dealing #controls, .no-crew #crew, .no-seat #controls { display: none; }
+
+#crew { position: relative; display: flex; align-items: stretch; gap: 0; padding: 0; border: 1px solid var(--hair); background: var(--pane); pointer-events: auto; }
+#crew svg { flex: none; fill: currentColor; }
+#crew svg .cut { fill: #17120e; }
+#hold { display: flex; align-items: center; gap: 9px; min-width: 128px; padding: 0 12px; color: var(--bone); }
+#hold svg { width: 22px; height: 20px; opacity: 0.8; }
+#hold svg .cut { fill: #17120e; }
+#hold span { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: 0 5px; line-height: 1.05; }
+#hold i { color: var(--dim); font-size: 13px; font-style: normal; white-space: nowrap; }
+#hold b { font-family: var(--plaque); font-size: 27px; font-weight: 400; line-height: 0.9; }
+#hold small { grid-column: 1 / -1; color: var(--dim); font-size: 13px; white-space: nowrap; }
+#crew.full #hold small { color: var(--hot); font-weight: 700; }
+#hire { display: flex; gap: 0; }
+.hire { position: relative; display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 0 6px; width: 122px; min-height: 48px; padding: 2px 6px 2px 4px; overflow: hidden; border: 0; border-left: 1px solid var(--hair); border-radius: 0; background: none; box-shadow: none; text-align: left; }
+.hire .photo { width: 42px; height: 44px; margin: -1px 0; object-fit: contain; }
+.hire > kbd { position: absolute; bottom: 6px; right: 7px; margin: 0; padding: 0 4px; min-width: 17px; font-size: 11px; line-height: 16px; }
+/* Combien j'en ai : une pastille sur le personnage. */
+.hire em { position: absolute; left: 4px; bottom: 4px; padding: 0 4px; background: #0f0c0ae6; box-shadow: 0 0 0 1px var(--hair); color: var(--gold); font-size: 12px; font-style: normal; font-weight: 700; line-height: 1.3; }
+.hire em:empty { display: none; }
+.hire span { display: grid; color: var(--dim); font-size: 13px; line-height: 1.15; }
+.hire span b { font-weight: 400; }
+.hire strong { color: var(--gold); font-family: var(--plaque); font-size: 20px; font-weight: 400; line-height: 1; }
+.hire small { display: none; }
+.hire.poor .photo { filter: grayscale(0.6) brightness(0.85); }
+.hire.poor span { opacity: 0.72; }
+.hire .wait { position: absolute; left: 0; bottom: 0; width: 0; height: 2px; background: var(--hot); }
+.hire.no { animation: refuse 0.25s; }
+@keyframes refuse { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+/* Le rôle se lit au survol, au-dessus de la rangée. */
+@media (hover: hover) {
+  .hire:hover, .hire:focus-visible { overflow: visible; }
+  .hire:hover small, .hire:focus-visible small { display: block; position: absolute; left: 50%; bottom: calc(100% + 9px); z-index: 2; width: max-content; max-width: 250px; padding: 6px 10px; background: var(--soot); font-size: 14px; transform: translateX(-50%); }
+  .still .hire:hover { overflow: hidden; }
+  .still .hire:hover small { display: none; }
+}
+/* L'ordre d'aborder n'apparaît que quand il sert, et alors il se voit. */
+#board { position: absolute; right: calc(100% + 8px); top: 0; bottom: 0; display: grid; align-content: center; gap: 1px; width: max-content; min-width: 176px; max-width: 230px; padding: 0 12px; border: 1px solid var(--alarm); background: var(--alert) !important; box-shadow: none; color: #ffeedd; text-align: left; }
+#board b { font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; white-space: nowrap; }
+#board kbd { margin: 0 8px 0 0; }
+#board small { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+#board:hover { filter: brightness(1.2); }
+#board:not(.ready, .back) { border-color: var(--hair); background: var(--pane) !important; color: var(--dim); }
+#board.back { border-color: var(--hot); background: var(--pane) !important; color: var(--gold); }
+
+#raid { margin-top: 8px; padding: 5px 14px; border: 1px solid var(--hair); border-left: 3px solid var(--foe); background: var(--pane); font-size: 15px; }
+#raid.danger { border: 0; border-left: 4px solid var(--foe); background: #7a1a0ee6; color: #ffeedd; font-size: 16px; animation: alarm 0.7s infinite alternate; }
+@keyframes alarm { to { background: #a5230fe6; } }
+@media (prefers-reduced-motion: reduce) { #raid.danger, .hire.no { animation: none; } }
+.seated #crew { display: none; }
+
+@media (max-width: 1180px) {
+  #bottom { grid-template-columns: minmax(0, 1fr) auto; }
+  #crew { grid-column: 1; justify-self: start; }
+  #controls { grid-column: 2; }
+  #board { left: calc(100% + 8px); right: auto; }
+}
+@media (max-width: 900px) {
+  .hire { grid-template-columns: 32px 1fr; gap: 0 5px; width: 100px; }
+  .hire .photo { width: 35px; height: 44px; }
+  .hire > kbd { display: none; }
+  #hold { min-width: 86px; }
+  #board { min-width: 0; max-width: 112px; }
+  #board b { font-size: 14px; }
+  #board kbd, #board small { display: none; }
+}
+@media (max-width: 700px) {
+  #bottom { grid-template-columns: minmax(0, 1fr); gap: 6px; left: 6px; right: 6px; }
+  #crew { grid-column: 1; grid-row: auto; display: grid; grid-template-columns: 80px minmax(0, 1fr); justify-self: stretch; }
+  #controls { grid-column: 1; grid-row: auto; }
+  #controls button { min-height: 46px; }
+  #controls kbd, #board kbd, #gauges kbd { display: none; }
+  #hold { min-width: 0; padding: 0 2px 0 9px; }
+  #hold span { grid-template-columns: 1fr; }
+  #hold svg { display: none; }
+  #hold b { font-size: 20px; }
+  #hold small { font-size: 12px; }
+  #hire { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hire { display: block; width: auto; min-height: 58px; text-align: center; }
+  .hire .photo { width: 40px; height: 32px; }
+  .hire span { font-size: 12px; }
+  .hire strong { font-size: 18px; }
+  .hire em { left: 3px; top: 3px; bottom: auto; font-size: 12px; }
+  #board { left: 0; top: auto; bottom: calc(100% + 8px); min-height: 46px; max-width: 200px; }
+  #board b { font-size: 17px; }
+  #board small { display: block; }
+}
+

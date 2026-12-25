@@ -1,0 +1,112 @@
+/* La partie : tableau, compte à rebours, alerte, fin. */
+#ranks { position: fixed; top: max(150px, calc(env(safe-area-inset-top) + 138px)); left: max(12px, env(safe-area-inset-left)); width: 204px; padding: 7px 0 6px; border: 1px solid var(--hair); background: var(--pane); font-size: 14px; }
+#ranks .clock { display: flex; justify-content: space-between; align-items: baseline; margin: 0 10px 5px; padding-bottom: 5px; border-bottom: 1px solid var(--hair); font-size: 13px; font-variant-numeric: tabular-nums; }
+#ranks .clock b { color: var(--bone); font-family: var(--plaque); font-size: 26px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
+#ranks .clock span { color: var(--dim); }
+#ranks .clock .hot { color: var(--hot); font-weight: 700; }
+#ranks li .lost { color: #ff9c80; font-weight: 700; }
+#ranks li { display: grid; grid-template-columns: 1fr 22px 54px; align-items: center; gap: 6px; margin-left: 10px; padding: 1px 10px 1px 7px; border-left: 3px solid var(--mine); color: #c4b8a3; }
+#ranks li b { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+#ranks li span { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#ranks li.me { color: var(--gold); }
+#ranks li.me b, #ranks li.me span { font-weight: 700; }
+#ranks li.down { opacity: 0.6; }
+.flag { display: none; }
+/* La taille : I, II, III, comme sur une plaque de constructeur. */
+.size { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; font-style: normal; line-height: 1; text-align: center; opacity: 0.75; }
+.size u { display: none; }
+.size::after { content: 'I'; }
+.size[data-size='2']::after { content: 'II'; }
+.size[data-size='3']::after { content: 'III'; }
+
+/* Le compte à rebours : le désert, un chiffre de laiton, une règle. */
+#count { position: fixed; left: 50%; top: 27%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 12px; width: min(620px, calc(100% - 24px)); pointer-events: none; text-align: center; }
+#count strong { color: var(--ink); font-family: var(--plaque); font-size: 210px; font-weight: 400; line-height: 0.85; text-shadow: 0 0 30px #0f0c0a99, 0 2px 6px #0f0c0a; }
+#count strong.go { font-size: 150px; }
+#count p { padding: 9px 60px; border-block: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); color: var(--ink); font-size: 20px; line-height: 1.35; text-wrap: balance; }
+.counting #top, .counting #bottom, .counting #chart, .counting #labels, .counting #pause, .counting #feed { display: none; }
+
+#alarm { position: fixed; left: 50%; top: 27%; transform: translate(-50%, -50%); display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 14px; padding: 9px 20px 10px; border: 1px solid var(--alarm); background: var(--alert); color: #ffeedd; pointer-events: none; }
+#alarm i { grid-row: span 2; font-size: 34px; font-style: normal; line-height: 1; }
+#alarm b { font-family: var(--plaque); font-size: 25px; font-weight: 400; line-height: 1.1; letter-spacing: 0.03em; }
+#alarm span { font-size: 15px; }
+
+.finished #top, .finished #bottom, .finished #labels, .finished #seat, .finished #pause { display: none; }
+#finish { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 16px; width: min(760px, calc(100% - 24px)); max-height: calc(100% - 28px); overflow-y: auto; padding: 4px 8px 6px; animation: raise 0.3s ease-out; }
+@keyframes raise { from { translate: 0 30px; opacity: 0; } }
+#finish h1 { color: var(--ink); font-family: var(--plaque); font-size: 48px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; text-align: center; text-shadow: 0 3px 0 #000; text-wrap: balance; }
+#finish.won h1 { color: #ffd68a; text-shadow: 0 3px 0 #000, 0 0 26px #f0791c; }
+.podium { display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 6px; }
+.podium li { display: grid; justify-items: center; min-width: 0; }
+.podium .photo { width: min(100%, 176px); height: 112px; margin: 2px 0 -9px; object-fit: contain; filter: drop-shadow(0 0 18px #c8641c66); }
+.podium .step1 .photo { width: min(100%, 214px); height: 142px; }
+.podium b { max-width: 100%; overflow: hidden; color: var(--ink); font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.podium span { font-weight: 700; font-variant-numeric: tabular-nums; }
+.podium .step1 b { font-size: 21px; }
+.podium small { color: var(--dim); font-size: 13px; }
+/* Des caisses de fonte, avec une bande d'émail à la couleur du joueur. */
+.podium div { display: grid; place-items: center; width: 100%; border: 1px solid #0a0705; border-top: 7px solid var(--mine); background: var(--grain), linear-gradient(#4a4036, #221c17); box-shadow: inset 0 1px 0 #ffe9c02e; color: var(--gold); font-family: var(--plaque); font-size: 42px; line-height: 1; }
+.step1 { order: 2; }
+.step2 { order: 1; }
+.step3 { order: 3; }
+.step1 div { height: 82px; }
+.step2 div { height: 60px; }
+.step3 div { height: 50px; }
+.podium .me b { text-decoration: underline; text-underline-offset: 4px; }
+.rest { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 14px; }
+.rest li { display: flex; gap: 7px; padding-left: 7px; border-left: 4px solid var(--mine); }
+.rest i { color: var(--dim); font-style: normal; }
+.rest .me b { text-decoration: underline; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.facts:empty { display: none; }
+.facts li { padding: 8px 12px; border-left: 5px solid var(--mine); background: linear-gradient(90deg, #453a2e99, #2a231c99); }
+.facts strong { display: block; color: var(--gold); font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1.1; letter-spacing: 0.03em; }
+.facts p { font-size: 14px; line-height: 1.3; }
+.doors { display: flex; justify-content: center; gap: 8px; }
+.doors .again { min-width: 220px; }
+.doors button:not(.main) { min-height: 54px; }
+
+/* Le choix des adversaires, sous les trois machines. */
+#versus, #rules { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.inroom #versus, #rules { display: none; }
+.inroom #rules { display: flex; }
+#rules fieldset:disabled button { opacity: 1; cursor: default; }
+#rules fieldset:disabled button[aria-pressed='false'] { opacity: 0.45; }
+.finished #fallen, .finished #chart, .finished #crew, .finished #feed, .finished #alarm { display: none; }
+
+@media (max-width: 900px) {
+  /* Pas de coin libre : une ligne sous la jauge, avec l'horloge, celui qui mène, et moi. */
+  #ranks { position: static; display: flex; align-items: center; gap: 0 10px; width: min(420px, 100%); min-height: 26px; margin-top: 6px; padding: 2px 10px; font-size: 13px; }
+  #ranks .clock { gap: 7px; margin: 0; padding: 0; border: 0; }
+  #ranks .clock b { font-size: 16px; }
+  #ranks ol { display: flex; flex: 1; justify-content: flex-end; gap: 8px; min-width: 0; }
+  #ranks li { display: flex; gap: 5px; margin: 0; min-width: 0; padding: 0 7px 0 5px; }
+  #ranks li b { max-width: 96px; }
+  #ranks li .size, #ranks li:not(.first, .me), #ranks:has(.hot) li:not(.me) { display: none; }
+  #ranks li.me::before { content: attr(data-place); font-weight: 700; }
+  #ranks li.me:not(.first) b, #ranks .clock span:not(.hot) { display: none; }
+}
+@media (max-width: 700px) {
+  #count strong { font-size: 170px; }
+  #count strong.go { font-size: 96px; }
+  #count p { font-size: 17px; }
+  #alarm { width: max-content; max-width: calc(100% - 24px); }
+  #alarm b { font-size: 21px; }
+  #alarm span { font-size: 14px; }
+  #finish { gap: 10px; padding: 0; }
+  #finish h1 { font-size: 32px; }
+  .podium .photo { height: 70px; }
+  .podium .step1 .photo { height: 92px; }
+  .step1 div { height: 62px; }
+  .step2 div { height: 46px; }
+  .step3 div { height: 36px; }
+  .podium div { font-size: 27px; }
+  .podium b, .podium .step1 b { font-size: 14px; }
+  .facts { grid-template-columns: 1fr; gap: 5px; }
+  .doors .again { min-width: 0; flex: 1; font-size: 22px; }
+  #versus { gap: 8px; }
+  #versus fieldset, #rules fieldset { width: 100%; }
+  #versus fieldset button, #rules fieldset button { flex: 1; padding: 0 4px; }
+  #versus legend, #rules legend { width: 82px; margin: 0; }
+}
+
