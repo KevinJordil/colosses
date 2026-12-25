@@ -1,0 +1,66 @@
+# Retours de partie
+
+## Pour reprendre le travail ailleurs
+
+- **Prendre la branche `version-2`** : c'est la version en cours. `main` contient l'ancienne, celle du serveur. `npm install`, puis `npm run dev`.
+- **Lire dans l'ordre** : `CONCEPT.md`, `DECISIONS.md`, puis ce fichier.
+- **D'abord proposer des idées et choisir ensemble**, ensuite coder. C'est la demande la plus récente.
+- **Noter chaque choix** dans `DECISIONS.md`, avant la ligne « Remplacées ». Si un choix contredit un ancien, l'écrire : « Je refais un choix ».
+- **Style** : vieille machine de fonte et de laiton, esprit Mortal Engines. Jamais mignon, enfantin ni trop technologique. La machine peut être absurde, le jeu doit rester clair.
+- **Joueurs** : en français, mots simples, clavier suisse QWERTZ. Surtout des parties à 2, 3 ou 4.
+- **Équilibre** : `tools/simulations/README.md` (branche `version-2`) explique comment faire jouer les robots.
+
+## 26 décembre 2026, version 2, en 1 contre 1 avec un ami
+
+Verdict : c'est mieux, l'idée de l'abordage est bonne, les voies aussi. Il faut équilibrer.
+Rien n'est commencé. **Ensuite : d'abord proposer des idées et les choisir ensemble, ensuite seulement coder.**
+
+### 1. Quand on meurt, on ne revient plus (le plus important)
+- Détruit deux fois de suite, « impossible de revenir dans la game ». On perd trop d'un coup.
+- Il faut pouvoir rattraper l'autre plus vite. Même un petit vaisseau doit garder une chance.
+- Vérifié dans les parties simulées : la première machine détruite gagne quand même 10 fois sur 115 (2 sur 9 à deux joueurs). Les plus faibles meurent aussi en premier, donc tout ne vient pas de la mort.
+- Aujourd'hui, mourir coûte 12, 22 ou 30 % du poids selon la taille, la moitié de la soute, et on repart petit.
+
+- **Son idée, à creuser : les cartes aident celui qui est en retard.** Le premier tirage reste du vrai hasard. Ensuite, si un adversaire domine, le jeu penche un peu la chance pour proposer au retardataire des pièces contre lui, là où il est sensible. Celui qui mène n'a pas ce coup de pouce.
+- Le but : se marrer. Une fois l'un gagne le combat, une fois l'autre, une fois c'est un abordage. Mourir 12 fois de suite sans pouvoir revenir, ce n'est pas drôle.
+- À décider ensemble : est-ce que la carte dit pourquoi elle est proposée (« contre le Bolide de ton ami ») ? Et jusqu'où pencher la chance, pour que bien jouer au début serve encore ?
+
+### 2. Ogre énorme contre Bolide
+- L'Ogre était énorme, ne bougeait presque plus et ne tapait pas plus fort. Le Bolide le tuait à distance sans jamais être touché. « Je pouvais rien faire. »
+- Deuxième partie : Bolide un peu plus rapide, avec les pièces qui font des dégâts à l'impact, deux morts de suite.
+- Dans le code, les trois paliers de l'Ogre ne donnent que de la ferraille et de la portée de grappin, rien pour se battre. Le choix C193 (« l'Ogre le moins bon en duel ») est donc à revoir.
+- À vérifier : pourquoi le Bolide fait si mal de loin, alors qu'il doit être fort de près et dans le dos.
+- Le 1 contre 1 se finit trop vite. Les réglages ont surtout été mesurés à cinq joueurs.
+
+- **On jouera surtout à 2, 3 ou 4, rarement à 5.** Régler et simuler d'abord sur ces formats-là, et vérifier chaque voie contre chaque autre, Ogre contre Bolide en premier.
+
+### 3. L'abordage
+- Bon début, à rendre meilleur et plus équilibré.
+- Le gros garde un avantage, mais il doit y avoir un moyen de renverser la balance si on joue mieux.
+- Les petits doivent avoir une vraie chance de s'en sortir. Dans les parties simulées, celui qui aborde gagne 86 % du temps, et 91 % s'il a plus de monde.
+- Une animation pour ouvrir la vanne, que ce soit plus amusant.
+- Améliorer le graphisme des abordages.
+- À clarifier : « que les petits robots aient une chance » veut dire les petites machines, l'équipage, ou les adversaires robots ?
+
+- La vue à la première personne pendant l'abordage est à améliorer aussi, et le son compte beaucoup : une musique spéciale pour l'abordage.
+
+### 4. Comprendre ce qu'on prend
+- Les voies, c'est bien, mais il faut mieux expliquer les pièces.
+- Exemple : la grande roue. Est-ce qu'on va plus vite, moins vite ? La carte ne le dit pas.
+- Dire clairement ce qu'on gagne et ce qu'on perd.
+
+### 4 bis. Comprendre les dégâts en direct
+- Avant et pendant l'action, sentir ce qui va se passer : ce que je fais si je fonce dedans, si je tape contre ses parois, si je tire.
+- Les petits chiffres existent déjà, mais on ne sait pas ce qu'ils représentent par rapport à la vie de l'autre.
+- La vie : on ne sait pas vraiment où elle est, « tout en haut ». À rendre évidente.
+
+### 5. Le bruit et l'ambiance
+- Ajouter des bruitages quand on se fonce dedans : que le choc se sente, que ça explose, que ce soit fun et immersif.
+- À écouter d'abord : ce que le jeu joue déjà pour les chocs et les explosions, et pourquoi ça ne se remarque pas.
+- Lancer des agents exprès pour ça : musique, ambiance, bruits des machines, tirs, chocs. Prendre le temps de réfléchir avant de fabriquer. But : l'immersion.
+- Garder en tête : le son de base était « beaucoup trop fort ». Il faut du poids et du relief, pas juste plus de volume.
+
+### Reste technique
+- L'onglet qui a planté pendant la partie : sans doute le PC, trop chargé. **Ne pas chercher plus loin** (sa demande).
+- Le calcul de chemin des mécanos avait quand même un défaut, trouvé dans les simulations : quatre parties simulées ont planté par manque de mémoire. Corrigé dans la branche `version-2` (`src/crew/footing.ts`), sans preuve que c'était bien la cause.
+- Pas testé : Firefox, et une partie en ligne à plus de deux.
