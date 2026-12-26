@@ -1299,7 +1299,7 @@ function connect() {
     terrain.print(foot, yaw, width, length);
     const { size } = player.plan;
     if (stomps) dust(foot, 6 + size * 3, width * 0.32, 2 + width);
-    else particles.wake(foot, yaw, player.speed, width, 1.6 + 0.5 * size);
+    else particles.wake(foot, yaw, player.speed, width, 1.4 + 0.45 * size);
     if (stomps) shake = Math.max(shake, 0.05 * (size - 1));
   };
   player.onClang = (p, big) => {
@@ -1622,7 +1622,7 @@ function exhale(dt: number) {
   // Un fil, pas une file de boules : semée sur le chemin fait depuis l'image d'avant, inégale, et couchée par la course.
   const go = Math.min(1, Math.abs(player.speed) / 14);
   const [runX, runZ] = [Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt];
-  smoke += dt * (7 + Math.abs(player.speed) * 2.2);
+  smoke += dt * (7 + Math.abs(player.speed) * 1.6);
   while (smoke > 1) {
     smoke--;
     const vents = player.exhausts;
