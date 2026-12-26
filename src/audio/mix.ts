@@ -6,7 +6,7 @@ export const BUSES = ['machine', 'action', 'combat', 'monde', 'ecran', 'alerte',
 export type Bus = (typeof BUSES)[number];
 
 /** Force de chaque tranche, en décibels. C'est le premier endroit à régler à l'oreille. */
-export const FADERS: Record<Bus, number> = { machine: -8, action: 3, combat: 6, monde: 0, ecran: 0, alerte: 0, musique: 6, choc: 9, pont: 0 };
+export const FADERS: Record<Bus, number> = { machine: -8.5, action: 3, combat: 6, monde: 0, ecran: 0, alerte: 0, musique: 6, choc: 7.5, pont: 0 };
 
 export interface Channel {
   bus: Bus;
@@ -99,8 +99,8 @@ export const MIX = {
   coque: ch('choc', 2, 95, 7, 2, 0.05),
   fuite: ch('choc', -13, 35, 2, 2, 0.4),
   // Ce qui reste des gros coups quand ils sont loin, et le désert.
-  tonnerre: ch('monde', 6, 420, 4, 3, 0.2),
-  bat: ch('monde', -4, 45, 2, 2, 0.5),
+  tonnerre: ch('monde', 1, 420, 4, 3, 0.2),
+  bat: ch('monde', -7, 45, 2, 2, 0.5),
   geant_dort: ch('monde', -7, 60, 3, 1, 3),
   // Sur le pont, à hauteur d'homme.
   botte: ch('pont', -7, 9, 2, 6, 0.045),
@@ -130,14 +130,14 @@ export const HUM = {
   tension: 0,
   scie: -3,
   chauffe: -4,
-  vent: -10,
-  tempete: -2,
+  vent: -11,
+  tempete: -3,
   mur: 0,
   chant: -13,
   effort: -6,
-  elan: 2,
+  elan: -9,
   frotte: 0,
-  file: -28,
+  file: -31,
   pont: -6,
   vanne: -4,
   fuite: -7,
@@ -196,12 +196,12 @@ export const ORCHESTRA: Record<Instrument, { db: number; room: number }> = {
   bourdon: { db: -13, room: 0 },
   souffle: { db: -15, room: 1 },
   montee: { db: -8, room: 1 },
-  vielle: { db: -9, room: 0 },
-  chien: { db: -11, room: 0 },
-  choeur: { db: -8, room: 2 },
+  vielle: { db: -8, room: 0 },
+  chien: { db: -6, room: 0 },
+  choeur: { db: -9, room: 2 },
   ho: { db: -4, room: 1 },
   pieds: { db: -3, room: 0 },
-  bidon: { db: -6, room: 0 },
+  bidon: { db: -1, room: 0 },
 };
 /** Ce que chaque distance renvoie du hangar : contre l'ampli, au milieu, au fond. */
 export const ROOMS = [0.1, 0.3, 0.7];

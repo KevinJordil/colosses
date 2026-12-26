@@ -156,7 +156,7 @@
   /* Au téléphone, une carte est une ligne : la photo à gauche, les mots à droite. */
   #offers h2, #offers:has(.best) h2 { gap: 0; margin: 0; }
   #offers h2 .enseigne { font-size: 19px; }
-  #offers h2 .aside { padding: 3px 8px; font-size: 13px; }
+  #offers h2 .aside { display: none; }
   .card { border-width: 9px; border-image-width: 12px; }
   #offers .card { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: repeat(7, auto) 1fr; column-gap: 9px; }
   #offers .card > * { grid-column: 2; }
@@ -181,6 +181,7 @@
   .card .versus { margin: 0 0 4px; padding: 3px 6px; font-size: 13px; line-height: 1.2; }
   .card .foot { margin: 2px 0 0; padding: 4px 0 0; font-size: 12.5px; }
   .card .foot.opens { margin: 2px -5px -5px -9px; padding: 5px 6px 5px 9px; }
+  .card .then { display: none; }
   .best-why { position: static; grid-row: 2; order: -1; min-height: 0; margin: 0 -5px; padding: 3px 8px; font-size: 13px; }
   #offers .card .best-why { grid-column: 1 / -1; }
   #offers .card.best .view { grid-row: 3 / 11; }
@@ -207,7 +208,8 @@
   .card { border-width: 9px; border-image-width: 12px; }
   .card > small { margin: -5px -5px 0; padding: 2px 6px; }
   .card > small b { font-size: 18px; }
-  .view, .card.form .view { height: 44px; margin: 0 -5px; }
+  .view, .card.form .view { height: 32px; margin: 0 -5px; }
+  .card .then { display: none; }
   .card strong { font-size: 25px; }
   .card strong.long { font-size: 21px; }
   .card .head { margin-top: -8px; }

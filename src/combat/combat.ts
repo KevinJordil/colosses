@@ -34,7 +34,7 @@ export const POWER = [3, 5.4, 8.8];
 const CALM = 8;
 const MEND = 0.012;
 /** Part du poids qui reste dans la carcasse, selon la taille : un gros perd gros, un petit qui vient de renaître presque rien. */
-export const LOSS = { shed: [0.12, 0.22, 0.3], purse: 0.5 };
+export const LOSS = { shed: [0.1, 0.18, 0.24], purse: 0.5 };
 /** Le coup dans le dos d'un Bolide (`ambush`) : entier collé à l'autre, plus rien au-delà. En mètres, bord à bord. Le reste du monde garde le même bonus à toute distance. */
 export const AMBUSH = { near: 14, far: 34 };
 /** Secondes entre la destruction et le retour. */
@@ -807,7 +807,9 @@ export class Combat implements Piece {
     }
     if (s.state === 'gone' || age > 150) return;
     const k = Math.sqrt(s.half);
-    if (Math.random() < dt * 3.4) this.stage.particles.emit(this.p.copy(s.at).setY(s.at.y + s.tall * 0.8), [WIND.x * 5, 8 + 2 * k, WIND.y * 5], { color: Math.random() < 0.2 ? '#3a2d24' : '#0f0c0a', size: 0.9 * k, grow: 5.5 * k, opacity: 0.62, life: 7 });
+    // Par bouffées serrées, plus ou moins fournies : un fil continu, jamais une boule.
+    const puffs = Math.random() < dt * 9 * (0.65 + 0.35 * Math.sin(age * 1.7) * Math.sin(age * 0.61));
+    if (puffs) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half * 0.5, s.tall * 0.55, (Math.random() - 0.5) * s.half * 0.5)), [WIND.x * 2, 3 + (1 + Math.random()) * k, WIND.y * 2], { color: Math.random() < 0.3 ? '#3a2d24' : '#14100d', size: (0.4 + Math.random() * 0.35) * k, grow: (2.4 + Math.random() * 1.6) * k, opacity: 0.55, gravity: -1.6, life: 6 + Math.random() * 3 });
     if (age < 25 && Math.random() < dt * 9) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half, s.tall * 0.6, (Math.random() - 0.5) * s.half)), [0, 3, 0], { color: '#ff5a14', power: 3, size: 0.3 * k, grow: 0.6 * k, heat: 1, life: 0.5 });
   }
 

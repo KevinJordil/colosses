@@ -82,7 +82,7 @@ interface Works {
 
 /** Tout le fer de l'abordage : treuils, câbles, flancs rabattus, passerelles. */
 export class Ties {
-  readonly group = new THREE.Group();
+  readonly group = Object.assign(new THREE.Group(), { name: 'abordage' });
   private ropes = new Map<Tie, Rope>();
   private works = new Map<Bout, Works>();
   private time = 0;

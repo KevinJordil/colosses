@@ -2271,8 +2271,9 @@ function draw() {
   scene.updateMatrixWorld();
   camera.updateMatrixWorld();
   loom.view.eye.copy(camera.position);
-  loom.view.pixel = (quality.grade.fine * 2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
-  loom.view.shade = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
+  // Debout sur un pont, les deux machines emplissent l'écran : au loin, une forme d'un pixel n'y manque à personne.
+  loom.view.pixel = (quality.grade.fine * (view === 'deck' ? 2 : 1) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
+  loom.view.shade = ((view === 'deck' ? 2 : 1) * (sun.shadow.camera.right * 2)) / sun.shadow.mapSize.x;
   sun.shadow.updateMatrices(sun);
   loom.weave(woven(), camera, sun.shadow.camera);
   herd.gather([landmarks.group, sites.group, ore.group, wayside.group], camera, sun.shadow.camera);

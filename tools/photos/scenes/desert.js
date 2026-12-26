@@ -80,4 +80,12 @@
     return `${cars.length} voitures`;
   };
   for (const n of [1, 2, 3]) scenes[`auto${n}`] = auto(n);
+  /** Les cargos échoués de près : [x, z, hauteur visée], recul, direction depuis la cible, hauteur de l'œil, angle. */
+  const ship = (x, z, h, away, turn, up, fov = 50) => () => { party(['roues', 'pattes']); run(0.5); eye(V(x, z, h), away, turn, up, fov, 0); };
+  scenes.cargo_flanc = ship(-20, 998, 6, 34, sunAt() + 0.5, 1, 52);
+  scenes.cargo_casse = ship(-44, 1001, 7, 24, -1.2, 0, 62);
+  scenes.cargo_proue = ship(-172, 1004, 7, 34, -0.9, 1, 56);
+  scenes.cargo_chateau = ship(6, 996, 18, 44, 0.3, 3, 50);
+  scenes.cargo_loin = ship(-262, 1112, 8, 90, sunAt() + 0.3, 6, 46);
+  scenes.cargo_petit = ship(62, 1132, 3, 34, sunAt() + 0.2, 1, 50);
 })();

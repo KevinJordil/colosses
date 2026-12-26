@@ -162,7 +162,7 @@ export function screen(s: Sculpt, rng: Rng, w: number, h: number, l: number, pai
   for (let i = 0; i < parts; i++) {
     const z = (i - 1) * each, tall = h * (0.95 + rng() * 0.05);
     const skew = (rng() - 0.5) * 0.02;
-    s.box(0.026, tall, each * 1.05, i === 1 ? { ...paint, p: -0.085 } : { ...plate(i ? '#4a4540' : '#3f3b38', 0.62), p: -0.085 }, [front + (i % 2) * 0.024, tall / 2, z], [skew, 0, 0]);
+    s.box(0.026, tall, each * 1.05, i === 1 ? { ...paint, r: 0.86, p: -0.085 } : { ...plate(i ? '#4a4540' : '#3f3b38', 0.62), p: -0.085 }, [front + (i % 2) * 0.024, tall / 2, z], [skew, 0, 0]);
     // La trace des balles.
     for (let k = 0; k < 7; k++) dent(s, [front + (i % 2) * 0.024 + 0.013, h * (0.18 + rng() * 0.72), z + (rng() - 0.5) * each * 0.85], 0.011 + rng() * 0.012);
   }

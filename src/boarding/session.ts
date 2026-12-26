@@ -157,7 +157,7 @@ export class Boarding implements Part, Mooring {
         const u = units.find(unit);
         this.cry('capitaine', u ? u.p : f.machine.body.position, b);
       }
-      const calm = side ? 1 : RIXE.daring.loss[b.bold ? 1 : 0];
+      const calm = side ? 1 : RIXE.daring.loss[b.bold ? 1 : 0] * Math.min(1, RIXE.daring.crowd / Math.max(1, Math.min(...b.crew))) ** 0.8;
       if (b.who.local) this.lose(b, side, calm * (captain ? RIXE.captain + (b.crew[side] ? 0 : RIXE.alone) : (RIXE.crew / Math.max(RIXE.least, b.crew[side])) * (how === 'bord' ? RIXE.splash : 1)));
     });
     arena.on('tour', ({ by, of, side, much, good }) => {

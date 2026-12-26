@@ -35,8 +35,8 @@ def make(seed,duels,mode):
             seats=[dict(name=NAMES[j],base=bases[j],level=1 if forced else rng.choice([0,1,1,2]),**(dict(path=paths[j]) if forced else {})) for j in range(n)]
             jobs.append(dict(id=f'{seed}-p{n}-{minutes}-{kind}{i}',kind='party',n=n,minutes=minutes,random=False,**(dict(fell=dict(t=minutes*24,who=i%n)) if kind=='m' else {}),seed=rng.randrange(10**9),seats=seats))
     rng.shuffle(jobs); return jobs
-def kites(seed,count,by='bolide',far=50):
-    # Un joueur qui harcèle de loin, dans le dos : contre chaque voie, à armes égales puis une taille en dessous.
+def kites(seed,count,by='bolide',far=60):
+    # Un joueur qui harcèle de loin : contre chaque voie, à armes égales puis une taille en dessous.
     rng=random.Random(seed); jobs=[]
     for i in range(count):
         for foe in PATHS:

@@ -1,6 +1,6 @@
 import type { Family, Size } from '../evolution';
 import { pick, wobble, type Rng } from '../random';
-import { BLACK, BRICKS, CONCRETE, girder, GLASS, jag, letters, PAINTS, pane, PAPERS, pile, post, railing, REBAR, rebars, shorn, STEEL, TAR, WOOD, wreck, ZINC } from './bits';
+import { BLACK, BRICKS, CONCRETE, girder, glazing, jag, letters, PAINTS, pane, PAPERS, pile, post, railing, REBAR, rebars, shorn, STEEL, TAR, WOOD, wreck, ZINC } from './bits';
 import { place, type Mason } from './mason';
 import { stuff, type Stuff } from './matter';
 
@@ -286,15 +286,7 @@ function usine(b: Mason, rng: Rng): Blueprint {
           });
           // Verrière : la face raide, tout en petits bois et carreaux cassés.
           b.at(place(pitch, 0, dz / 2, Math.PI / 2), () => {
-            for (let k = 0; k <= 6; k++) b.box(0.07, rise, 0.09, iron, [(k * dz) / 6, rise / 2, 0], undefined, 'yY');
-            for (const y of [0.05, rise * 0.36, rise * 0.68, rise - 0.03]) b.box(dz, 0.07, 0.09, iron, [dz / 2, y, 0], undefined, 'xX');
-            for (let k = 0; k < 6; k++) for (let r = 0; r < 3; r++) {
-              const fate = rng();
-              if (fate < 0.5) continue;
-              const [x0, x1, y0, y1] = [(k * dz) / 6, ((k + 1) * dz) / 6, r * rise * 0.33, (r + 1) * rise * 0.33];
-              if (fate > 0.7) b.quad([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], GLASS, true);
-              else b.tri([x0, y0, 0], [x1, fate < 0.6 ? y0 : y1, 0], [fate < 0.6 ? x0 : x1, fate < 0.6 ? y1 : y0, 0], GLASS);
-            }
+            glazing(b, dz, rise, 14, 5, iron, gone ? 0.85 : 0.48);
           });
         }), posts[i]);
       }
@@ -322,9 +314,7 @@ function usine(b: Mason, rng: Rng): Blueprint {
         } else {
           const [hx, hy, hw, hh] = hole[0];
           b.at(place(hx, hy, 0), () => {
-            for (let k = 0; k <= 4; k++) b.box(0.05, hh, 0.06, iron, [(k * hw) / 4, hh / 2, 0], undefined, 'yY');
-            for (let r = 0; r <= 5; r++) b.box(hw, 0.05, 0.06, iron, [hw / 2, (r * hh) / 5, 0], undefined, 'xX');
-            for (let k = 0; k < 4; k++) for (let r = 0; r < 5; r++) if (rng() < 0.42) b.quad([(k * hw) / 4, (r * hh) / 5, 0], [((k + 1) * hw) / 4, (r * hh) / 5, 0], [((k + 1) * hw) / 4, ((r + 1) * hh) / 5, 0], [(k * hw) / 4, ((r + 1) * hh) / 5, 0], GLASS, true);
+            glazing(b, hw, hh, 5, 5, iron, 0.36 + rng() * 0.3);
           });
         }
       })), posts[i + part], [0, face]);
@@ -333,6 +323,7 @@ function usine(b: Mason, rng: Rng): Blueprint {
     for (const face of [1, -1]) for (let j = 0; j < bands; j++) b.piece('mur', () => b.at(place(face * (W / 2 + 0.05), -0.3, 0, (face * Math.PI) / 2), () => b.at(place(-D / 2 + j * dz, 0, 0), () => {
       const hole: [number, number, number, number][] = j === 1 ? [[1.6, 1.8, dz - 3.2, 2.6]] : rng() < 0.4 ? [[2, 0, 2.6, 3]] : [];
       b.wall(dz, h + 0.6, 0.34, hole, brick, inside);
+      if (j === 1) b.at(place(1.6, 1.8, 0), () => glazing(b, dz - 3.2, 2.6, 8, 4, iron, 0.5));
       b.box(dz, 0.22, 0.6, cap, [dz / 2, h + 0.7, 0]);
       b.box(0.6, h + 0.6, 0.6, brick, [0.3, h / 2 + 0.3, 0.06], undefined, 'y');
     })), posts[face > 0 ? sheds : 0], [face, 0]);

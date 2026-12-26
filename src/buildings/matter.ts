@@ -3,7 +3,7 @@ import { weathered, WIND } from '../materials';
 import { FLOOR, groundUniforms, SAND } from '../desert';
 
 /** Ce que le shader sait distinguer. */
-export const FINISH = { beton: 1, enduit: 2, brique: 3, acier: 4, tole: 5, verre: 6, papier: 7, gravats: 8, tissu: 9, goudron: 10, carreaux: 11, sable: 12, bronze: 13, brule: 14, lueur: 15 } as const;
+export const FINISH = { beton: 1, enduit: 2, brique: 3, acier: 4, tole: 5, verre: 6, papier: 7, gravats: 8, tissu: 9, goudron: 10, carreaux: 11, sable: 12, bronze: 13, brule: 14, lueur: 15, coque: 16 } as const;
 
 /** Couleur, matière, usure de 0 à 1, et un réglage propre à la matière. */
 export interface Stuff {
@@ -17,6 +17,7 @@ export const stuff = (f: Stuff['f'], c: string, wear = 0.5, k = 0): Stuff => ({ 
 const NOISE = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec4 vStuff; varying vec4 vFace; varying vec3 vTint; varying vec2 vHurt; varying float vFade; varying vec4 vLie; varying float vSpark; varying vec3 vStands;
 uniform highp sampler3D uHollow; uniform vec3 uHollowMin; uniform vec3 uHollowSize; uniform vec2 uWindward;
+float seenFar(float far) { return 1.0 - smoothstep(0.05, 0.4, far); }
 vec4 tri(vec3 p, vec3 w) { return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z; }
 ${SAND}
 ${FLOOR}
@@ -161,25 +162,56 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         float nick = (1.0 - smoothstep(0.0, 0.05 + 0.1 * mid.g, edge)) * smoothstep(0.45, 0.6, fine.r * 0.6 + mid.r * 0.4);
         coat = mix(coat, vec3(0.42, 0.37, 0.31), nick * 0.55);
       } else if (kind == 3) {
-        // --- Brique : 22 cm sur 7, joints creux ; de loin, il n'en reste que la teinte.
+        // --- Brique : 22 cm sur 7, joints creux ; de loin, il n'en reste que la teinte. Un rang sur six est posé en bout.
         vec2 brick = vec2(0.235, 0.078);
-        float row = floor(on.y / brick.y);
-        vec2 p = vec2(on.x + mod(row, 2.0) * brick.x * 0.5, on.y);
+        vec2 laid = on + (mid.rg - 0.5) * vec2(0.012, 0.016);
+        float row = floor(laid.y / brick.y);
+        if (mod(row, 6.0) < 0.5) brick.x *= 0.5;
+        vec2 p = vec2(laid.x + mod(row, 2.0) * brick.x * 0.5, laid.y);
         vec2 id = floor(p / brick);
         vec2 q = p - id * brick;
         float close = 1.0 - smoothstep(0.012, 0.05, far);
-        float tone = mix(0.5, hash(id), 1.0 - smoothstep(0.03, 0.1, far));
+        float apart = 1.0 - smoothstep(0.03, 0.1, far);
+        float tone = mix(0.5, hash(id), apart);
+        float hue = mix(0.5, hash(id + 41.0), apart);
+        float plenty = (wear - 0.5) * 0.3;
         vec2 off = min(q, brick - q);
-        float mortar = 1.0 - smoothstep(0.004, 0.011 + far * 0.5, min(off.x, off.y));
-        vec3 clay = base * (0.62 + 0.62 * tone) * (0.8 + 0.4 * fine.g);
-        clay = mix(clay, vec3(0.075, 0.05, 0.042), step(0.93, tone) * 0.7);
-        float lost = smoothstep(0.62, 0.66, mid.r * 0.6 + broad.g * 0.4 + (wear - 0.5) * 0.3);
-        coat = mix(clay, vec3(0.3, 0.255, 0.205) * (0.8 + 0.3 * fine.g), mix(0.17, mortar, close) * (1.0 - 0.4 * lost));
-        // Salpêtre blanc, suie noire, briques parties.
-        coat = mix(coat, vec3(0.44, 0.4, 0.35), smoothstep(0.6, 0.78, broad.r * 0.5 + mid.g * 0.5) * 0.35 * wall);
-        coat *= 1.0 - 0.4 * lost;
-        coat *= 1.0 - 0.55 * smoothstep(0.35, 0.9, drip * exp(-below / 3.5) + knob * smoothstep(0.35, 0.7, run.x));
-        high = -mortar * 0.007 * close + tone * 0.004 * close + fine.g * 0.002 - lost * 0.02;
+        // Coins mangés : le bord de chaque brique ondule, et le sable a creusé le joint.
+        float bitten = min(off.x, off.y) - (fine.r - 0.45) * 0.007;
+        float mortar = 1.0 - smoothstep(0.003, 0.0085 + far * 0.5, bitten);
+        float scoured = smoothstep(0.42, 0.66, mid.a * 0.5 + broad.r * 0.5);
+        // La terre n'est jamais deux fois la même : brun violet, rouge éteint, jaune sale, et des briques trop cuites, presque noires.
+        vec3 clay = mix(base * vec3(0.72, 0.68, 0.84), base * vec3(1.12, 1.22, 1.22), smoothstep(0.15, 0.85, hue));
+        clay = mix(clay, vec3(0.27, 0.2, 0.135), step(0.86, hue) * 0.6);
+        clay = mix(clay, vec3(0.062, 0.048, 0.046), step(0.9, tone) * 0.8);
+        clay = mix(clay, vec3(dot(clay, vec3(0.33))), 0.2);
+        clay *= (0.58 + 0.55 * fract(tone * 5.7)) * (0.74 + 0.5 * fine.g);
+        // Des briques parties : un trou noir, le sable au fond.
+        float out3 = step(0.986 - 0.05 * smoothstep(0.5, 0.75, broad.g) - 0.03 * wear, hash(id + 17.0)) * apart;
+        vec3 lime = mix(vec3(0.255, 0.22, 0.18), vec3(0.085, 0.07, 0.06), scoured * 0.75) * (0.8 + 0.3 * fine.g);
+        coat = mix(clay, lime, mix(0.17, mortar, close));
+        coat = mix(coat, vec3(0.022, 0.018, 0.016) + loose * 0.3 * (1.0 - smoothstep(0.0, 0.03, q.y)), out3 * (1.0 - mortar));
+        // Face éclatée par le gel et le sel : terre pâle, sans relief de joint.
+        float lost = smoothstep(0.61, 0.66, mid.r * 0.6 + broad.g * 0.4 + plenty);
+        coat = mix(coat, base * vec3(1.0, 1.08, 1.1) * (0.7 + 0.5 * fine.g), lost * 0.45);
+        // L'enduit : il en reste des plaques, avec leur bord épais et l'ombre dessous.
+        float coatLine = broad.r * 0.48 + mid.g * 0.34 + fine.r * 0.12;
+        float edgeSoft = 0.004 + fwidth(coatLine) * 0.7;
+        float plaster = smoothstep(0.575 - edgeSoft, 0.575 + edgeSoft, coatLine) * wall;
+        float lipShade = smoothstep(0.545, 0.575, coatLine) * (1.0 - plaster) * wall;
+        vec3 render = mix(vec3(0.22, 0.195, 0.16), vec3(0.315, 0.28, 0.23), broad.a) * (0.72 + 0.3 * fine.g + 0.25 * (mid.r - 0.5));
+        coat *= 1.0 - 0.4 * lipShade;
+        coat = mix(coat, render, plaster);
+        // Salpêtre blanc, suie noire, et la rouille des fers et des appuis qui pleure dessous.
+        coat = mix(coat, vec3(0.4, 0.37, 0.33), smoothstep(0.6, 0.78, broad.r * 0.5 + mid.g * 0.5) * 0.28 * wall * (1.0 - plaster));
+        float way = smoothstep(0.45, 0.68, texture2D(uDetail, vec2(on.x * 0.11 + luck, on.y * 0.004)).r);
+        float thin = smoothstep(0.46, 0.72, texture2D(uDetail, vec2(on.x * 0.9, on.y * 0.012 + luck)).g);
+        float weep = way * (0.3 + 0.7 * thin) * exp(-below / (0.5 + 2.6 * way * broad.g)) * wall;
+        coat = mix(coat, vec3(0.1, 0.05, 0.028), weep * 0.72);
+        coat *= 1.0 - 0.44 * smoothstep(0.35, 0.9, drip * exp(-below / 3.5) + knob * smoothstep(0.35, 0.7, run.x));
+        coat *= 0.84 + 0.26 * smoothstep(0.3, 0.7, broad.g * 0.6 + mid.g * 0.4);
+        high = (-mortar * (0.007 + 0.011 * scoured) + (tone - 0.5) * 0.006 - out3 * (1.0 - mortar) * 0.045) * close + fine.g * 0.003 - lost * 0.012;
+        high = mix(high, 0.02 + fine.g * 0.003, plaster);
       } else if (kind == 4 || kind == 5) {
         // --- Acier et tôle : peinture partie par plaques, rouille franche ; la tôle est ondulée.
         // Une grande face, c'est toujours plusieurs tôles : joints décalés, rivets de part et d'autre, chacune sa teinte.
@@ -230,11 +262,78 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
           coat *= mix(0.9, 0.78 + 0.22 * ridge, close);
         }
       } else if (kind == 6) {
-        // --- Verre sale : noir, brillant, poudré de sable.
-        float dirt = smoothstep(0.35, 0.75, mid.r * 0.6 + broad.g * 0.4 + 0.15 * drip);
-        dirt = clamp(dirt + 0.75 * exp(-vFace.y / 0.35) * smoothstep(0.3, 0.6, fine.g), 0.0, 1.0);
-        coat = mix(vec3(0.012, 0.018, 0.02), vec3(0.15, 0.118, 0.084) * (0.6 + 0.6 * fine.g), 0.06 + dirt * 0.62);
-        rough = mix(0.16, 0.85, dirt); metal = 0.0;
+        // --- Verre d'atelier, gris-vert et sale. On ne voit pas vraiment au travers (tout le bâti est opaque) : la matière peint ce qu'on
+        // devinerait derrière, l'ombre de la halle pour l'un, un bout de ciel ou de sable clair pour l'autre.
+        vec2 at = vFace.xy; vec2 size = max(span, vec2(0.05));
+        float behind = smoothstep(0.55, 1.0, luck + (mid.r - 0.5) * 0.5);
+        vec3 seen = mix(vec3(0.014, 0.019, 0.017), mix(loose * 0.5, vec3(0.2, 0.235, 0.24), at.y / size.y), behind * 0.55);
+        seen = mix(seen, base * 0.3, 0.45);
+        // La poussière : épaisse au bas de chaque carreau et dans ses coins, un voile ailleurs, lavée en rigoles par les rares pluies.
+        float heap = at.y / min(size.y, 0.9) + (fine.g - 0.5) * 0.55 + (mid.a - 0.5) * 0.4;
+        float dirt = exp(-max(heap, 0.0) * 6.5) * 0.95;
+        dirt = max(dirt, (1.0 - smoothstep(0.0, 0.05 + 0.07 * fine.r, edge)) * 0.5);
+        float streak = smoothstep(0.42, 0.7, texture2D(uDetail, vec2(at.x * 1.7 + luck * 3.0, at.y * 0.07 + luck)).g);
+        dirt = max(dirt, (0.02 + 0.16 * wear + 0.42 * luck * smoothstep(0.42, 0.7, mid.r * 0.6 + broad.g * 0.4)) * (0.5 + 0.8 * fine.g) * (1.0 - 0.5 * streak));
+        dirt = clamp(dirt, 0.0, 1.0);
+        coat = mix(seen, mix(loose, vec3(0.2, 0.19, 0.15), 0.45) * (0.4 + 0.3 * fine.g), dirt * 0.78);
+        rough = mix(0.07 + 0.08 * mid.g, 0.88, smoothstep(0.1, 0.75, dirt)); metal = 0.0;
+        // Étoilé : des rayons partis d'un choc, qui accrochent la lumière.
+        if (knob > 0.5 && far < 0.05) {
+          vec2 from = at - size * vec2(0.3 + 0.4 * fract(luck * 7.3), 0.3 + 0.4 * fract(luck * 13.7));
+          float ray = atan(from.y, from.x) * 1.4324 + (mid.g - 0.5) * 0.8 + luck * 9.0;
+          float split = abs(fract(ray) - 0.5) * length(from) / 1.4324;
+          float star = (1.0 - smoothstep(0.0006, 0.002 + far * 0.8, split)) * step(0.45, hash(vec2(floor(ray), luck * 31.0)));
+          coat = mix(coat, vec3(0.25, 0.27, 0.24), star * 0.55); rough = mix(rough, 0.5, star);
+        }
+      } else if (kind == 16) {
+        // --- Coque de cargo après trente ans d'échouage. vFace : mètres depuis la poupe, hauteur sur quille, puis longueur et creux.
+        float x = vFace.x; float y = vFace.y; float down = span.y - y;
+        // Tôles de bordé : des virures de 2,1 m, des joints décalés, un cordon de soudure.
+        float strake = floor(y / 2.1);
+        float along = x + mod(strake, 3.0) * 3.1;
+        vec2 id = vec2(floor(along / 8.6), strake);
+        vec2 q = vec2(along - id.x * 8.6, y - strake * 2.1);
+        vec2 off = min(q, vec2(8.6, 2.1) - q);
+        float tone = hash(id + 3.0);
+        float weld = 1.0 - smoothstep(0.02, 0.05 + far, min(off.x, off.y));
+        // La peau de cheval maigre : la tôle s'est creusée entre les membrures, plus ou moins selon la tôle.
+        float rib = 0.5 - 0.5 * cos(x / 0.87 * 6.2832);
+        float sag = rib * (0.45 + 0.55 * sin(min(1.0, q.y / 2.1) * 3.1416)) * (0.45 + 0.9 * tone) * (0.5 + 0.9 * mid.g);
+        // Peinture : bleue ou verte autrefois, farineuse ; sous la flottaison, l'antirouille rouge, pâle et cloqué.
+        float line = 0.34 * span.y + (mid.r - 0.5) * 0.25;
+        float under = 1.0 - smoothstep(-0.05 - far, 0.05 + far, y - line);
+        vec3 top = mix(base, vec3(dot(base, vec3(0.33))) * 1.15 + vec3(0.03, 0.026, 0.02), 0.25 + 0.45 * broad.a + 0.15 * tone) * (0.72 + 0.34 * mid.g + 0.16 * fine.g) * (0.84 + 0.3 * tone);
+        vec3 foul = mix(vec3(0.1, 0.034, 0.026), vec3(0.17, 0.078, 0.06), smoothstep(0.3, 0.75, broad.r * 0.5 + mid.g * 0.5)) * (0.7 + 0.5 * fine.g);
+        coat = mix(top, foul, under);
+        // La mer montait et descendait : trois lignes d'algues sèches et de sel, qui bavent.
+        float tide = y - line;
+        float bands = exp(-pow((tide - 0.35 + (mid.a - 0.5) * 0.5) / 0.34, 2.0)) + 0.6 * exp(-pow((tide + 0.8 + (mid.a - 0.5) * 0.4) / 0.2, 2.0)) + 0.45 * exp(-pow((tide + 1.7) / 0.16, 2.0));
+        coat = mix(coat, mix(vec3(0.255, 0.245, 0.2), vec3(0.1, 0.105, 0.075), step(0.0, tide) * 0.6), clamp(bands, 0.0, 1.0) * (0.3 + 0.55 * fine.g));
+        // Coulures : sous chaque dalot, tous les 6,5 m, une langue qui s'élargit ; d'autres au hasard, sous le plat-bord et les soudures.
+        float bay = floor(x / 6.5);
+        float mouth = (bay + 0.5) * 6.5;
+        float strength = hash(vec2(bay, 5.0 + floor(span.x)));
+        float from = max(0.0, down - 1.1);
+        float wander = (texture2D(uDetail, vec2(x * 0.09, y * 0.05)).r - 0.5) * 0.5 * min(1.0, from * 0.4);
+        float wide = 0.3 + 0.085 * from;
+        float tongue = exp(-pow((x - mouth + wander) / wide, 2.0)) * step(1.1, down) * exp(-from / (3.5 + 11.0 * strength)) * (0.75 + 0.6 * strength);
+        float threads = texture2D(uDetail, vec2(x * 0.75, y * 0.014)).g * 0.6 + texture2D(uDetail, vec2(x * 2.3, y * 0.03 + 0.4)).r * 0.4;
+        float spread = smoothstep(0.42, 0.7, texture2D(uDetail, vec2(x * 0.043, y * 0.006)).r);
+        float weep = spread * smoothstep(0.4, 0.66, threads) * exp(-down / (3.0 + 9.0 * broad.g));
+        float seamRun = smoothstep(0.52, 0.72, threads) * exp(-(2.1 - q.y) / 0.7) * smoothstep(0.35, 0.8, tone);
+        float runs = clamp(tongue * (0.55 + 1.0 * smoothstep(0.32, 0.6, threads)) + weep * 0.8 + seamRun * 0.6, 0.0, 1.0);
+        // La peinture part par plaques : aux soudures, sur les membrures saillantes, sous les coulures, à la flottaison.
+        float field = mid.r * 0.34 + fine.r * 0.2 + broad.r * 0.34 + fine.g * 0.12 + (wear - 0.5) * 0.3 + (tone - 0.5) * 0.12 + weld * 0.07 + (1.0 - rib) * 0.035 + runs * 0.16 + exp(-abs(tide) / 0.8) * 0.05 + 0.05 * smoothstep(0.6, 0.0, down);
+        float soft = 0.006 + fwidth(field) * 0.7;
+        float gone = smoothstep(0.605 - soft, 0.605 + soft, field);
+        float lip = smoothstep(0.565, 0.605, field) * (1.0 - gone);
+        vec3 fresh = mix(vec3(0.062, 0.03, 0.018), vec3(0.125, 0.062, 0.032), fine.g);
+        coat = mix(coat, coat * 0.6 + vec3(0.05, 0.022, 0.012), lip * 0.7);
+        coat = mix(coat, mix(rust * vec3(0.44, 0.5, 0.6), fresh * vec3(0.72, 0.8, 0.95), 0.2 * broad.g + 0.3 * runs), gone);
+        coat = mix(coat, fresh * vec3(0.8, 0.86, 1.0) * (0.5 + 0.6 * threads), runs * 0.88);
+        coat *= 1.0 - 0.3 * weld * seenFar(far) * (0.4 + 0.6 * hash(id + 9.0));
+        rough = mix(0.62 + 0.2 * mid.g, 0.95, max(gone, runs)); metal = 0.06;
+        high = (-sag * 0.085 + weld * 0.012 - gone * 0.004 + fine.a * gone * 0.006);
       } else if (kind == 7) {
         // --- Papier peint ou peinture de chambre : rayures, lés décollés, traces de meubles.
         float strip = floor(on.x / 0.53);
@@ -373,13 +472,17 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         high = mix(high, g2.g * 0.02 + g1.g * 0.02, drowned);
         coat *= mix(0.62 + 0.38 * up3.y * up3.y, 1.0, smoothstep(0.0, 0.55, above + 0.08));
       }
-      diffuseColor.rgb = coat; diffuseColor.a = vFade;`)
+      diffuseColor.rgb = coat; diffuseColor.a = vFade;
+      // Une petite butte (usure nulle) se fond d'après sa vraie hauteur sur la dune : en pente, son bord ne se découpe plus.
+      if (kind == 12 && wear < 0.1) diffuseColor.a *= smoothstep(0.0, 0.085, over + (texture2D(uDetail, vStands.xz * 0.7).g - 0.5) * 0.09);`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.08, 1.0);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(metal, 0.0, 1.0);')
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(-vViewPosition, normal, high, 1.0 - smoothstep(0.04, 0.5, far));\nnormal = normalize(normal - (viewMatrix * vec4(lean.x, 0.0, lean.y, 0.0)).xyz * max(up3.y, 0.0));')
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
       float dim = mix(0.07, 1.0, open * open);
-      reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim;
+      reflectedLight.indirectDiffuse *= dim;
+      // Un carreau renvoie le ciel, même devant une halle noire.
+      reflectedLight.indirectSpecular *= kind == 6 ? 0.6 + 1.6 * dim : dim;
       float reachable = smoothstep(0.1, 0.42, open) * sunAt(vStands.xz, over);
       reflectedLight.directDiffuse *= reachable; reflectedLight.directSpecular *= reachable;`);
 };

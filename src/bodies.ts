@@ -640,7 +640,7 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
             // Chaque jambe a sa semelle et ses écrous, et son gousset sous la table.
             b.at(placed([x + s * bore * 1.1, 0.07 * u - h * 0.01, axle[2] + z * e * 0.5]), () => {
               b.box(bore * 0.62, bore * 0.09, bore * 0.62, CASTING, [0, bore * 0.045, 0]);
-              for (const p of [-1, 1]) for (const q of [-1, 1]) b.stud(bore * 0.055, STEEL, [p * bore * 0.22, bore * 0.09, q * bore * 0.22]);
+              for (const p of [-1, 1]) b.stud(bore * 0.06, STEEL, [p * bore * 0.22, bore * 0.09, p * bore * 0.22]);
             });
             b.box(bore * 0.07, bore * 0.5, bore * 0.5, CASTING, [x + s * bore * 0.8, high - bore * 0.24, axle[2] + z * bore * 0.5], [z * 0.78, 0, 0]);
           }
@@ -1099,7 +1099,7 @@ function pattes(yard: Yard, plan: Plan, team: string) {
     const fall: V3[] = [crown, [(crown[0] + pot[0]) / 2, crown[1] + 0.35 * u, (crown[2] + pot[2]) / 2 - 0.2 * u], [pot[0], crown[1] - 0.8 * u, pot[2]], [pot[0], pot[1] + potR * 1.2, pot[2]]];
     b.ghost(() => b.tube(fall, [pipe * 1.25], OXIDE, 18, 14));
     b.trim((b) => {
-      b.tube(fall, [pipe * 1.25], OXIDE, 22, 18);
+      b.tube(fall, [pipe * 1.25], OXIDE, 18, 15);
       joints(b, fall, pipe * 1.25, [0.16, 0.34, 0.52, 0.72, 0.9], CASTING);
       // Une porte de ramonage au coude, et une échelle de fortune le long de la descente.
       b.at(placed([pot[0], pot[1] + potR * 1.9, pot[2] - pipe * 1.22], [0.05, Math.PI, 0]), () => {

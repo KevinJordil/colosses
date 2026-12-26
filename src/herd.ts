@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Woven } from './loom';
 import { gritSown as gritHerd } from './desert';
-import { glow, grit } from './materials';
+import { glow, grit, OVERLAY } from './materials';
 
 /**
  * Le troupeau : tout ce qui est semé dans le désert à des centaines d'exemplaires (ferraille qui dépasse, poteaux, tas, épaves, géants).
@@ -76,11 +76,13 @@ class Band {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = mesh.receiveShadow = solid;
     mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+    // Semé au loin, il ne cache presque rien : la passe de profondeur coûterait plus qu'elle n'épargne.
+    mesh.layers.set(OVERLAY);
     let count = 0;
     mesh.onBeforeRender = () => this.cut(this.near * this.breed.view.pixel * this.breed.coarse);
     mesh.onBeforeShadow = () => {
-      // Une forme de moins de deux pixels à l'écran n'y fait pas d'ombre qu'on voie.
-      this.cut(Math.max(this.breed.view.shade, this.near * this.breed.view.pixel * 2 * this.breed.coarse));
+      // Une forme de moins de trois pixels à l'écran n'y fait pas d'ombre qu'on voie.
+      this.cut(Math.max(this.breed.view.shade, this.near * this.breed.view.pixel * 4 * this.breed.coarse));
       count = mesh.count;
       mesh.count = this.front;
     };
@@ -276,8 +278,10 @@ export class Herd {
     const shade = breed.solid && this.shadow.intersectsSphere(sphere);
     if (!shade && !this.frustum.intersectsSphere(sphere)) return;
     const far = Math.max(0, sphere.center.distanceTo(this.view.eye) - sphere.radius);
-    if (sphere.radius * 2 < far * this.view.pixel * breed.coarse) return;
-    breed.bands[far < BANDS[0] ? 0 : far < BANDS[1] ? 1 : 2].add(m, at, shift, far, scale, shade);
+    const size = (sphere.radius * 2) / (far * this.view.pixel * breed.coarse);
+    if (size < 1) return;
+    // Grand de quelques pixels, il ne jette pas d'ombre qu'on remarque.
+    breed.bands[far < BANDS[0] ? 0 : far < BANDS[1] ? 1 : 2].add(m, at, shift, far, scale, shade && size > 8);
   }
 
   get stats() {

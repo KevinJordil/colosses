@@ -4,12 +4,12 @@ import { YELLOW } from './chassis';
 import type { DriveId } from './drives';
 import { BRASS, cable, CHROME, gear, RUBBER, TOOTH, truss } from './machinery';
 import { createModule } from './modules';
-import { Batch, DARK, IRON, metal, placed, RUSTY, SCRAP, type V3 } from './parts';
+import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type V3 } from './parts';
 import { PIECES, type PieceId } from './pieces';
 import { pick, seeded, wobble, type Rng } from './random';
 import { anchor, BRICK, BURNT, CASTING, fangs, hatch, ladder, links, MINIUM, shack, STEEL, ZINC } from './relics';
 import { SIGNS } from './signs';
-import { Smith } from './smith';
+import { Smith, outfit } from './smith';
 import type { Berth, Skin } from './skin';
 import { Struts, aim } from './struts';
 import { ACROSS, belt, lever, pulley, scan, settle, survey, swivel, trim, type Arc } from './works';
@@ -20,6 +20,8 @@ const PALE = ZINC;
 const COPPER = metal('#68432a', 0.6, 'brass');
 const GREEN = metal('#4d6a5c', 0.72);
 const LINT = metal('#5a6146', 0.6);
+const COAL = matte('#141210');
+const ASH = matte('#5c554c');
 /** La peinture mangée par l'acide. */
 const ETCHED = metal('#4d5a26', 0.9);
 const ACID = metal('#3f4a3a', 0.6);
@@ -822,9 +824,9 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         // Tout le haut pivote sur son pied, bras compris.
         const torso = k.move([0, 0, 0], (b) => {
           b.cyl(0.2, 0.22, 0.5, i === 1 ? metal(k.team, 0.5) : MINIUM, [0, 0.62, 0], 'y', 12);
-          b.cyl(0.17, 0.2, 0.22, ZINC, [0, 1, 0], 'y', 12);
+          b.cyl(0.115, 0.115, 0.34, ZINC, [0, 1, 0], 'x', 14);
           b.cyl(0.05, 0.05, 0.56, STEEL, [0, 0.8, 0], 'x', 8);
-          for (const s of [-1, 1]) b.shine(new THREE.SphereGeometry(0.05, 8, 6), '#ffc05a', 3, [s * 0.08, 1.02, 0.17]);
+          outfit(b, i === 1 ? -1 : 1);
         }, (o, { time }) => (o.rotation.y = Math.sin(time * 1.2 + i * 2) * 0.5), robot);
         for (const s of [-1, 1]) k.move([s * 0.26, 0.8, 0], (b) => {
           b.cyl(0.07, 0.07, 0.07, IRON, [0, 0, 0], 'x', 10);
@@ -929,7 +931,19 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         b.box(1.12, 0.08, 0.82, YELLOW, [0, 0.52, -0.1], [-0.6, 0, 0]);
         b.box(0.8, 0.3, 0.05, DARK, [0, 0.24, 0.4]);
         for (let i = 0; i < 5; i++) b.beam([-0.4 + i * 0.2, 0.5, 0.1], [-0.45 + i * 0.22, 0.95 + k.rng() * 0.2, 0.16], 0.05, i % 2 ? STEEL : BRASS, true);
-        for (const s of [-1, 1]) b.shine(new THREE.SphereGeometry(0.05, 8, 6), '#ffb03a', 3, [s * 0.16, 0.26, 0.43]);
+        b.trim((kit) => {
+          // Trois tiroirs, tirés chacun à leur guise : une boîte à outils, pas une bouche.
+          for (const [i, out] of [0.16, 0.03, 0.26].entries()) {
+            const y = 0.12 + i * 0.13;
+            kit.box(0.86, 0.11, out, RUSTY, [0.03 * i, y, 0.42 + out / 2]);
+            kit.box(0.92, 0.12, 0.025, i === 1 ? ZINC : MINIUM, [0.03 * i, y, 0.43 + out], [0, 0, i ? 0.02 : -0.03]);
+            kit.box(0.2, 0.025, 0.04, STEEL, [0.03 * i + 0.12, y, 0.46 + out]);
+          }
+          // Une baladeuse accrochée au coin.
+          kit.tube([[0.5, 0.56, 0.3], [0.66, 0.62, 0.4], [0.68, 0.44, 0.46]], [0.014], RUBBER, 10, 6);
+          for (const y of [0.34, 0.43]) kit.cyl(0.045, 0.045, 0.02, BRASS, [0.68, y, 0.46], 'y', 10);
+        });
+        b.shine(new THREE.SphereGeometry(0.032, 8, 6), '#ffb45a', 1.7, [0.68, 0.385, 0.46]);
       });
     },
   },
@@ -1459,7 +1473,14 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         for (const s of [-1, 1]) {
           b.cyl(0.1, 0.16, 0.9, DARK, [s * 0.55, 0, 0.45], 'z', 14);
           b.cyl(0.24, 0.12, 0.28, RUSTY, [s * 0.55, 0, 1], [Math.PI / 2, 0, 0], 14);
-          b.shine(new THREE.SphereGeometry(0.09, 10, 8), '#ff7a22', 5, [s * 0.55, 0, 1.08]);
+          // La veilleuse, au fond d'une gueule noire de suie.
+          b.shine(new THREE.SphereGeometry(0.035, 8, 6), '#ff8a32', 2.2, [s * 0.55, -0.07, 1.1]);
+          b.extra((kit) => {
+            kit.cyl(0.215, 0.215, 0.02, matte('#0c0b0a'), [s * 0.55, 0, 1.135], 'z', 16);
+            kit.add(new THREE.TorusGeometry(0.235, 0.024, 6, 20), CASTING, [s * 0.55, 0, 1.14]);
+            kit.add(new THREE.TorusGeometry(0.11, 0.014, 5, 16), RUSTY, [s * 0.55, 0, 1.15]);
+            for (let i = 0; i < 4; i++) kit.box(0.42, 0.016, 0.016, RUSTY, [s * 0.55, 0, 1.15], [0, 0, i * 0.785]);
+          });
           b.tube([[s * 0.55, 0.1, 0.2], [s * 0.4, 0.5, 0.3], [s * 0.15, 0.4, 0.2]], [0.05], RUBBER, 10, 6);
         }
         tank(b, 0.24, 0.9, [0, 0.42, 0.25], 'x', metal('#7d2318', 0.5));
@@ -1477,10 +1498,11 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         tank(b, r, 1.6, [0, 0.05, 0.55], 'x', ACID);
         // Des regards de verre épais, et ce qui a débordé.
         for (const x of [-0.45, 0.45]) {
-          b.shine(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 18), '#93c23a', 0.75, [x, 0.2, 0.55 + r * 0.98], [Math.PI / 2 - 0.28, 0, 0]);
+          b.shine(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 18), '#7fa03a', 0.6, [x, 0.215, 0.6 + r * 0.98], [Math.PI / 2 - 0.28, 0, 0]);
           b.extra((kit) => {
-            kit.add(new THREE.TorusGeometry(0.15, 0.03, 7, 20), CASTING, [x, 0.2, 0.55 + r * 0.98], [-0.28, 0, 0]);
-            for (let a = 0; a < 8; a++) kit.cyl(0.014, 0.014, 0.03, IRON, [x + Math.cos(a * 0.785) * 0.15, 0.2 + Math.sin(a * 0.785) * 0.15, 0.58 + r * 0.98 - Math.sin(a * 0.785) * 0.04], [Math.PI / 2 - 0.28, 0, 0], 6);
+            kit.cyl(0.19, 0.2, 0.09, CASTING, [x, 0.2, 0.55 + r * 0.98], [Math.PI / 2 - 0.28, 0, 0], 20);
+            kit.add(new THREE.TorusGeometry(0.15, 0.03, 7, 20), CASTING, [x, 0.215, 0.6 + r * 0.98], [-0.28, 0, 0]);
+            for (let a = 0; a < 8; a++) kit.cyl(0.014, 0.014, 0.03, IRON, [x + Math.cos(a * 0.785) * 0.15, 0.22 + Math.sin(a * 0.785) * 0.15, 0.63 + r * 0.98 - Math.sin(a * 0.785) * 0.04], [Math.PI / 2 - 0.28, 0, 0], 6);
             // Les coulures suivent le ventre de la cuve et la rongent.
             for (const [d, from, long] of [[-0.06, 0.02, 7], [0.02, -0.04, 11], [0.08, 0.04, 5]]) for (let n = 0; n < long; n++) {
               const a = from - n * 0.075;
@@ -1546,6 +1568,15 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
           const a = i * 0.698;
           b.beam([Math.cos(a) * 0.72, 0.36, Math.sin(a) * 0.72], [Math.cos(a) * 0.9, 1 + (i % 2) * 0.24, Math.sin(a) * 0.9], 0.09, i % 3 ? TOOTH : RUSTY);
         }
+        // Un lit de braises, et des charbons à moitié éteints par-dessus.
+        b.shine(new THREE.CylinderGeometry(0.7, 0.7, 0.04, 26), '#ff5a1a', 0.9, [0, 0.5, 0]);
+        b.extra((kit) => {
+          const own = seeded(4127);
+          for (let i = 0; i < 46; i++) {
+            const [a, q, s] = [own() * 6.28, Math.sqrt(own()) * 0.68, 0.05 + own() * 0.07];
+            kit.add(new THREE.IcosahedronGeometry(s, 0).scale(1, 0.7, 1.2), i % 4 ? COAL : ASH, [Math.cos(a) * q, 0.52, Math.sin(a) * q], [own() * 3, own() * 3, 0]);
+          }
+        });
         for (let i = 0; i < 9; i++) b.shine(new THREE.IcosahedronGeometry(0.14 + k.rng() * 0.1, 0), pick(k.rng, ['#ff6a1a', '#ff3a0a', '#ffb23a']), 3, [wobble(k.rng) * 0.5, 0.52, wobble(k.rng) * 0.5]);
       });
       k.nozzle([0, 0.6, 0]);
@@ -1732,7 +1763,12 @@ const DRUM: Partial<Record<PieceId, (k: Bench, d: Drum) => void>> = {
         // Les buses crachent devant.
         const x = ((i + 0.5) / n - 0.5) * w * 0.96;
         b.cyl(r * 0.05, r * 0.11, r * 0.36, IRON, [x, r * (y - 0.03), r * (z + 0.26)], [Math.PI / 2 + 0.2, 0, 0], 8);
-        b.shine(new THREE.SphereGeometry(r * 0.08, 8, 6), '#a8f03c', 4, [x, r * (y - 0.07), r * (z + 0.46)]);
+        // Une goutte qui pend et ce qui a déjà rongé la buse.
+        b.shine(new THREE.SphereGeometry(r * 0.035, 8, 6).scale(1, 1.7, 1), '#8fae35', 0.7, [x, r * (y - 0.13), r * (z + 0.45)]);
+        b.extra((kit) => {
+          kit.cyl(r * 0.075, r * 0.06, r * 0.07, BRASS, [x, r * (y - 0.065), r * (z + 0.43)], [Math.PI / 2 + 0.2, 0, 0], 10);
+          kit.cyl(r * 0.125, r * 0.1, r * 0.1, ETCHED, [x, r * (y - 0.02), r * (z + 0.2)], [Math.PI / 2 + 0.2, 0, 0], 10);
+        });
       }
       for (const s of [-1, 1]) {
         tank(b, r * 0.36, r * 0.9, [s * w * 0.36, r * (y + 0.46), r * z], 'x', ACID);

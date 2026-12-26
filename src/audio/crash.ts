@@ -62,7 +62,8 @@ export class Crashes {
   constructor(private mixer: Mixer, private combat: Combat, private buildings: Buildings, private shot: (id: ShotId, options: Parameters<Mixer['play']>[1]) => unknown) {
     this.spot = new Spot(mixer, 'choc');
     this.scrape = new Loop(mixer, this.spot.in, 0.05);
-    this.ahead = new Spot(mixer, 'machine');
+    // Sur la tranche des chocs : quand tout se tait, il ne reste que lui.
+    this.ahead = new Spot(mixer, 'choc');
     this.brace = new Loop(mixer, this.ahead.in, 0.06);
   }
 
@@ -192,7 +193,7 @@ export class Crashes {
     this.shot(`choc_${size}` as ShotId, { at, gain: (hollow ? 0.6 : 0.4) + 0.4 * force, rate: 1.05 * about(0.06) });
     this.shot(GEAR[base], { at, gain: 0.3 + 0.5 * force, rate: low * about(0.06), delay: 0.04 });
     // Creux et mort depuis longtemps : il répond plus bas que n'importe quelle machine.
-    this.shot('coque', { at, gain: hollow ? 0.6 + 0.6 * force : 0.25 + 0.4 * force, rate: hollow ? 0.66 * about(0.06) : [1.36, 1.05, 0.8][size - 1], delay: 0.03 });
+    this.shot('coque', { at, gain: hollow ? 0.42 + 0.45 * force : 0.25 + 0.4 * force, rate: hollow ? 0.66 * about(0.06) : [1.36, 1.05, 0.8][size - 1], delay: 0.03 });
     if (force > 0.35) this.shot('plie', { at, gain: 0.2 + 0.5 * force, rate: low * about(0.08), delay: 0.1 });
     if (force > 0.35) this.shot('debris', { at, gain: 0.25 + 0.5 * force, rate: low * about(0.08), delay: 0.35 });
   }

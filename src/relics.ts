@@ -27,9 +27,9 @@ export const pitchOf = (size: number) => THREE.MathUtils.clamp(size * 0.1, 0.075
 
 /** Un écrou sur sa rondelle, et le bout du filetage qui dépasse. Vers +Y, posé en 0. */
 export function nut(b: Batch, r: number, mat: Mat = IRON) {
-  b.cyl(r * 1.55, r * 1.6, r * 0.22, STEEL, [0, r * 0.11, 0], 'y', 12);
-  b.cyl(r * 1.02, r * 1.12, r * 0.85, mat, [0, r * 0.62, 0], 'y', 6);
-  b.cyl(r * 0.52, r * 0.58, r * 0.5, STEEL, [0, r * 1.2, 0], 'y', 8);
+  b.peg(r * 1.55, r * 1.6, r * 0.22, STEEL, 0, 8);
+  b.peg(r * 1.02, r * 1.12, r * 0.85, mat, r * 0.2);
+  b.peg(r * 0.52, r * 0.58, r * 0.5, STEEL, r * 0.95);
 }
 
 /** Un morceau de tôle courbe boulonné sur un corps rond d'axe Y : une réparation. Angles en radians, depuis +Z vers +X. */
@@ -65,7 +65,7 @@ export function drum(b: Batch, r: number, length: number, mat: Mat, ends: Mat = 
     // Un couvre-joint à chaque virole, une couture en long décalée d'une virole à l'autre, et des pièces rapportées là où ça a percé.
     for (let i = 0; i < courses; i++) {
       const y = -length / 2 + i * h;
-      if (i) b.lathe([[r * 0.97, -r * 0.07], [r + t, -r * 0.07], [r + t, r * 0.07], [r * 0.97, r * 0.07]], riveted(mat, -p), [0, y, 0], [0, 0, 0], 28);
+      if (i) b.lathe([[r * 0.97, -r * 0.07], [r + t, -r * 0.07], [r + t, r * 0.07], [r * 0.97, r * 0.07]], riveted(mat, -p), [0, y, 0], [0, 0, 0], 24);
       const a = rng() * 6.28;
       const k = r * (i % 2 ? 0.975 : 1);
       b.box(r * 0.13, h * 0.86, t * 2, riveted(mat, -p), [Math.sin(a) * k, y + h / 2, Math.cos(a) * k], [0, a, 0]);

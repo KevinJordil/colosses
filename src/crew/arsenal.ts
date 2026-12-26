@@ -49,8 +49,8 @@ export function hammer(s: Sculpt, fine = true) {
   });
   // Deux fers rivés : le manche a déjà cassé une fois.
   for (const e of [-1, 1]) {
-    s.box(0.0022, 0.0125, 0.1, DARK, [e * 0.0142, 0, 0.292], [0, e * 0.012, 0]);
-    if (fine) for (const z of [0.255, 0.3]) s.at([e * 0.0152, 0, z], [0, 0, (-e * Math.PI) / 2], () => s.loft([[0, 0.0042, 0.0042], [0.0016, 0.0036, 0.0036], [0.0026, 0.0018, 0.0018]], BRIGHT, 8));
+    s.box(0.0054, 0.0135, 0.1, DARK, [e * 0.0127, 0, 0.292], [0, e * 0.012, 0]);
+    if (fine) for (const z of [0.255, 0.3]) s.at([e * 0.0151, 0, z], [0, 0, (-e * Math.PI) / 2], () => s.loft([[0, 0.0042, 0.0042], [0.0016, 0.0036, 0.0036], [0.0026, 0.0018, 0.0018]], BRIGHT, 8));
   }
   // La prise : du cuir en bande, tenu par de la ficelle.
   if (fine) {
