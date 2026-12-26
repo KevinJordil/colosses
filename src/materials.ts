@@ -574,7 +574,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       float film = (0.045 + 0.22 * thrown + 0.17 * hollow + (turning ? 0.03 : 0.0)) * (0.3 + 1.4 * smoothstep(0.3, 0.7, mid.r * 0.45 + mid.g * 0.2 + fine.g * 0.2 + broad.g * 0.15)) * (1.0 - bright * 0.85);
       float sandy = 1.0 - (1.0 - settled) * (1.0 - clamp(film, 0.0, 0.8));
       // Un pneu garde le sable entre ses crampons ; dessus, il se nettoie en roulant.
-      if (!isMetal && turning) sandy = clamp(0.1 + 1.25 * smoothstep(0.18, 0.62, hollow) * (0.45 + 0.9 * mid.r) + 0.3 * (fine.g - 0.5), 0.04, 0.8);
+      if (!isMetal && turning) sandy = clamp(0.06 + 0.85 * smoothstep(0.34, 0.8, hollow) * (0.3 + 1.1 * mid.r) + 0.5 * (mid.g - 0.5) + 0.3 * (fine.g - 0.5), 0.03, 0.7);
       if (!isMetal && !turning) sandy = clamp(sandy * 1.15 + 0.05, 0.0, 0.85);
       coat = mix(coat, vec3(0.33, 0.238, 0.152) * (0.7 + 0.5 * fine.g), sandy);
       gritHeight = mix(gritHeight, gritHeight * 0.6 + fine.g * 0.003, settled);
@@ -682,7 +682,7 @@ function createDecals() {
     c.beginPath();
     c.rect(4, 4, 248, 248);
     c.clip();
-    c.fillStyle = c.strokeStyle = ['#d8cdb8', '#c9a227', '#b8381f'][i % 3];
+    c.fillStyle = c.strokeStyle = ['#b3a88f', '#a3822a', '#8f3524'][i % 3];
     if (kind === 'stripes') {
       c.fillStyle = '#c9a227';
       c.fillRect(0, 60, 256, 136);
@@ -710,7 +710,7 @@ function createDecals() {
         c.fill();
       }
     } else if (kind === 'crâne') {
-      c.fillStyle = '#d8cdb8';
+      c.fillStyle = '#b3a88f';
       c.beginPath();
       c.ellipse(128, 104, 84, 78, 0, 0, 7);
       c.fill();
@@ -725,7 +725,7 @@ function createDecals() {
       c.globalCompositeOperation = 'source-over';
     } else if (kind === 'FAIM' || kind === 'ON AVALE TOUT') {
       // À la bombe, avec les coulures.
-      c.fillStyle = c.strokeStyle = kind === 'FAIM' ? '#e8e0d0' : '#d9482a';
+      c.fillStyle = c.strokeStyle = kind === 'FAIM' ? '#b9b09b' : '#9c3a25';
       const lines = kind === 'FAIM' ? ['FAIM'] : ['ON', 'AVALE', 'TOUT'];
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -774,11 +774,32 @@ function createDecals() {
       while (c.measureText(kind).width > 230 && --size > 20);
       c.fillText(kind, 128, 132);
     }
-    // Peinture écaillée.
+    // Peinture écaillée : des éclats anguleux, serrés par endroits, puis ce que le sable a poncé en longues traînées.
     c.globalCompositeOperation = 'destination-out';
-    for (let k = 0; k < 260; k++) {
-      c.globalAlpha = 0.4 + rng() * 0.6;
-      c.fillRect(rng() * 256, rng() * 256, 1 + rng() ** 3 * 26, 1 + rng() ** 2 * 9);
+    const nests = Array.from({ length: 7 }, () => [rng() * 256, rng() * 256, 16 + rng() * 34]);
+    for (let k = 0; k < 420; k++) {
+      const [nx, ny, wide] = nests[k % 7];
+      const loose = k % 3 === 0;
+      const [x, y] = loose ? [rng() * 256, rng() * 256] : [nx + (rng() + rng() - 1) * wide * 1.6, ny + (rng() + rng() - 1) * wide];
+      const r = 1 + rng() ** 3 * (loose ? 6 : 13);
+      c.globalAlpha = 0.65 + rng() * 0.35;
+      c.beginPath();
+      for (let q = 0; q < 6; q++) c.lineTo(x + Math.cos(q * 1.05) * r * (0.45 + rng() * 0.9), y + Math.sin(q * 1.05) * r * (0.35 + rng() * 0.7));
+      c.fill();
+    }
+    for (let k = 0; k < 130; k++) {
+      c.globalAlpha = 0.12 + rng() * 0.4;
+      c.fillRect(rng() * 256, rng() * 256, 0.6 + rng() * 1.4, 10 + rng() ** 2 * 90);
+    }
+    // Elle a pâli par grandes plages, sans jamais partir partout pareil.
+    for (let k = 0; k < 9; k++) {
+      const [x, y, r] = [rng() * 256, rng() * 256, 30 + rng() * 60];
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(0,0,0,0.55)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.globalAlpha = 1;
+      c.fillStyle = g;
+      c.fillRect(x - r, y - r, r * 2, r * 2);
     }
     c.restore();
   });

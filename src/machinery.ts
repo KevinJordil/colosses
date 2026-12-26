@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pane } from './fittings';
 import { DECALS } from './materials';
 import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type Mat, type V3 } from './parts';
 import { pick, wobble, type Rng } from './random';
@@ -114,7 +115,11 @@ const cab: Block = (b, rng, d, h, w) => {
   b.box(d * 0.8, h * 0.4, w * 0.84, DARK, [0, h * 0.2, 0]);
   b.box(d * 0.95, 0.35, w * 0.92, mat, [0, h * 0.43, 0]);
   for (const s of [-1, 0.05, 1]) b.box(0.24, h * 0.42, 0.24, mat, [d * 0.42, h * 0.2, s * w * 0.42]);
-  if (rng() < 0.7) b.light(0.1, h * 0.26, w * 0.32, rng() < 0.7 ? '#ff9a3a' : '#38d6e0', 1.3, [d * 0.41, h * 0.22, -w * 0.2]);
+  if (rng() < 0.7) {
+    rng();
+    // Le pare-brise, sale, avec la lampe du plafonnier derrière.
+    b.at(placed([d * 0.41, h * 0.2, -w * 0.2], [0, Math.PI / 2, 0]), () => b.trim((b, rng) => pane(b, rng, w * 0.32, h * 0.26, 2, 1)));
+  }
   for (let i = 0; i < 6; i++) b.box(0.2, 0.14, w * 0.6, DARK, [d * 0.49, -h * 0.38 + i * 0.26, 0]);
   for (const s of [-1, 1]) b.cyl(0.32, 0.32, 0.2, metal('#b9bbbd', 0.3), [d * 0.5, -h * 0.1, s * w * 0.34], 'x', 10);
 };

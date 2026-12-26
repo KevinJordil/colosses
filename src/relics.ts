@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BRASS, CHROME, TOOTH } from './machinery';
 import { Batch, DARK, IRON, matte, metal, placed, riveted, RUSTY, type Mat, type V3 } from './parts';
-import { dished, guy, handy, pane, spokes } from './fittings';
+import { disc, dished, guy, handy, pane, spokes } from './fittings';
 import { pick, wobble, type Rng } from './random';
 
 // Les grosses récupérations dont on fait les machines. Chacune a son métal, pour qu'on les distingue de loin.
@@ -97,7 +97,7 @@ export function hatch(b: Batch, r: number, mat: Mat = CASTING, dogs = 10) {
   b.trim((b) => {
     const k = handy(r);
     // Des crapauds serrés tout autour, d'autant plus nombreux que la porte est grande : une bride, sa vis, son écrou.
-    const n = Math.round(THREE.MathUtils.clamp(dogs * r ** 0.5 * 1.7, 12, 30));
+    const n = Math.round(THREE.MathUtils.clamp(dogs * r ** 0.5 * 1.5, 10, 24));
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI * 2;
       b.at(placed([Math.sin(a) * r * 0.965, 0.115 * r, Math.cos(a) * r * 0.965], [0, a + Math.sin(i * 7.3) * 0.12, 0]), () => {
@@ -105,7 +105,7 @@ export function hatch(b: Batch, r: number, mat: Mat = CASTING, dogs = 10) {
         b.stud(0.036 * k, STEEL, [0, 0.055 * k, 0.01 * k]);
       });
     }
-    b.studs(Math.round(n * 1.6), r * 0.7, 0.017 * k, 0.178 * r, IRON);
+    b.studs(n, r * 0.7, 0.017 * k, 0.178 * r, IRON);
     // Deux pentures forgées, qui s'amincissent, et leur gond.
     for (const s of [-1, 1]) {
       b.at(placed([0, 0, s * 0.34 * r]), () => {
@@ -147,7 +147,7 @@ export function flue(b: Batch, rng: Rng, kind: Flue, r: number, h: number, p: V3
       for (let i = 1; i < joints; i++) {
         const y = (i * h) / joints + r * 0.1;
         b.lathe([[r * 0.98, -r * 0.08], [r * 1.24, -r * 0.08], [r * 1.24, r * 0.08], [r * 0.98, r * 0.08]], i % 3 ? CASTING : RUSTY, [0, y, 0], [0, 0, 0], 16);
-        b.studs(9, r * 1.13, r * 0.055, y + r * 0.08, STEEL);
+        b.studs(8, r * 1.13, r * 0.06, y + r * 0.08, STEEL);
       }
       for (let i = 0; i < joints; i++) {
         const y = ((i + 0.55) * h) / joints;
@@ -160,12 +160,10 @@ export function flue(b: Batch, rng: Rng, kind: Flue, r: number, h: number, p: V3
       // Des échelons soudés, et trois haubans qui descendent vers le pied.
       if (h > 1.6 && r > 0.2) b.at(placed([0, 0, 0], [0, side, 0]), () => {
         const step = Math.max(0.2, r * 0.62);
-        for (let y = r * 0.9; y < h - r * 0.6; y += step) {
-          const w = Math.min(0.16, r * 0.45);
-          const t = Math.max(0.016, r * 0.06);
-          for (const x of [-w, w]) b.box(t, t, r * 0.42, IRON, [x, y, flare(y) + r * 0.1]);
-          b.box(w * 2 + t, t, t, STEEL, [0, y, flare(y) + r * 0.31]);
-        }
+        const [w, t] = [Math.min(0.16, r * 0.45), Math.max(0.016, r * 0.06)];
+        for (const x of [-w, w]) b.beam([x, r * 0.6, flare(0) + r * 0.31], [x, h - r * 0.3, flare(h) + r * 0.31], t, IRON);
+        for (let y = r * 0.9; y < h - r * 0.6; y += step) b.box(w * 2, t * 0.8, t * 0.8, STEEL, [0, y, flare(y) + r * 0.31]);
+        for (const y of [0.12, 0.45, 0.8]) b.box(w * 2 + t, t * 1.6, r * 0.34, IRON, [0, h * y, flare(h * y) + r * 0.14]);
       });
       if (h > r * 7) for (let i = 0; i < 3; i++) {
         const a = side + 0.9 + i * 2.094;
@@ -258,6 +256,18 @@ export function flywheel(b: Batch, r: number, thick: number, mat: Mat = CASTING,
     for (const s of [-1, 1]) b.band(s > 0 ? inner : r, s > 0 ? r : inner, 1e-4, mat, [0, (s * thick) / 2, 0], 'y', 36);
     b.cyl(r * 0.17, r * 0.17, thick * 1.7, IRON, [0, 0, 0], 'y', 14);
     b.cyl(r * 0.09, r * 0.09, thick * 2.2, STEEL, [0, 0, 0], 'y', 10);
+    b.trim((b) => {
+      // Une jante coulée a une gorge, des trous de barre pour la lancer à la main, et une clavette dans le moyeu.
+      for (const s of [-1, 1] as const) {
+        b.lathe([[r * 0.875, 0], [r * 0.885, r * 0.018], [r * 0.955, r * 0.018], [r * 0.965, 0]], mat, [0, s * thick * 0.5, 0], s > 0 ? [0, 0, 0] : [Math.PI, 0, 0], 32);
+        b.studs(6, r * 0.135, r * 0.02, s * thick * 0.85, STEEL, s);
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        b.cyl(r * 0.035, r * 0.035, r * 0.01, matte('#0a0908'), [Math.sin(a) * r, 0, Math.cos(a) * r], [Math.PI / 2, 0, -a], 8);
+      }
+      b.box(r * 0.05, thick * 1.9, r * 0.05, STEEL, [r * 0.09, 0, 0]);
+    });
   });
   for (let i = 0; i < arms; i++) {
     b.at(placed([0, 0, 0], [(i / arms) * Math.PI * 2, 0, 0]), () => {
@@ -433,19 +443,10 @@ export function porthole(b: Batch, r: number, p: V3, rot: V3, lit: boolean) {
       });
       if (!lit) return;
       const [x, y, power] = [(rng() - 0.5) * 1.1, 0.1 + rng() * 0.4, 0.5 + rng() * 0.8];
-      const geo = new THREE.CircleGeometry(r, 16).toNonIndexed();
-      const at = geo.getAttribute('position');
-      // L'éventail n'a qu'un point au milieu : on le recoupe en deux couronnes pour que la lumière ait où tomber.
-      const points: number[] = [];
-      for (let i = 0; i < at.count; i += 3) {
-        const [o, p, q] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(at, i + k));
-        const [m, n] = [o.clone().lerp(p, 0.55), o.clone().lerp(q, 0.55)];
-        for (const v of [o, m, n, m, p, q, m, q, n]) points.push(v.x, v.y, v.z);
-      }
-      b.tinted(points, (px, py) => {
-        const g = power * (0.05 + 1.5 / (1 + 5 * ((px / r - x) ** 2 + (py / r - y) ** 2))) * (1 - 0.6 * Math.hypot(px, py) / r);
+      disc(b, r, (px, py) => {
+        const g = power * (0.05 + 1.5 / (1 + 5 * ((px - x) ** 2 + (py - y) ** 2))) * (1 - 0.6 * Math.hypot(px, py));
         return [g, g * 0.5, g * 0.17];
-      }, [0, 0, 0.02]);
+      }, 0.02);
       // Le contre-hublot à demi rabattu.
       if (rng() < 0.3) b.cyl(r * 0.96, r * 0.96, r * 0.12, RUSTY, [0, r * 1.5, r * 0.7], [0.5, 0, 0], 16);
       else if (rng() < 0.4) b.box(r * 2, r * 0.12, r * 0.1, IRON, [0, 0, r * 0.12], [0, 0, 0.8]);
