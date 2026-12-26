@@ -51,33 +51,13 @@ function size(p: number[]) {
   const [lo, hi] = span(p);
   return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
-/** Moitié moins de mémoire pour la même image ; une fois sur la carte graphique, le reste est oublié. */
-export function slim(geo: THREE.BufferGeometry) {
-  // Ses bornes d'abord : après, plus personne ne peut les calculer.
+/** Une forme finie : ses bornes, et pas une normale vide. Un triangle réduit à rien n'en a pas, et une seule suffit à brûler toute l'image. */
+export function sound(geo: THREE.BufferGeometry) {
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
-  // Un triangle réduit à rien n'a pas de normale : une seule suffit à brûler toute l'image.
-  const n = geo.attributes.normal.array as Float32Array;
+  const n = geo.attributes.normal.array;
   for (let i = 0; i < n.length; i += 3) if (!(n[i] ** 2 + n[i + 1] ** 2 + n[i + 2] ** 2 > 0.1)) n[i] = n[i + 2] = 0, n[i + 1] = 1;
-  for (const [name, at] of Object.entries(geo.attributes)) {
-    const a = at.array as Float32Array;
-    if (name === 'normal' || name === 'color') {
-      // Trois valeurs, rangées par quatre : une carte graphique n'aime pas les demi-mots.
-      const out = name === 'normal' ? new Int16Array((a.length / 3) * 4) : new Uint16Array((a.length / 3) * 4), k = name === 'normal' ? 32767 : 65535;
-      for (let i = 0, j = 0; i < a.length; i += 3, j += 4) for (let c = 0; c < 3; c++) out[j + c] = Math.round(Math.max(name === 'normal' ? -1 : 0, Math.min(1, a[i + c])) * k);
-      const held = new THREE.InterleavedBuffer(out, 4);
-      held.onUpload(forget);
-      geo.setAttribute(name, new THREE.InterleavedBufferAttribute(held, 3, 0, true));
-      continue;
-    }
-    const to = name === 'aSurf' || name === 'aEdge' ? new THREE.Float16BufferAttribute(Uint16Array.from(a, THREE.DataUtils.toHalfFloat), 4) : (at as THREE.BufferAttribute);
-    to.onUpload(forget);
-    geo.setAttribute(name, to);
-  }
   return geo;
-}
-function forget(this: { array: unknown }) {
-  this.array = null;
 }
 const hard = (m: Stuff) => (m.f ?? 0) > 0 || m.f === FAB.acier || m.f === FAB.laiton || m.f === FAB.verre;
 const isCloth = (m: Stuff) => m.f === FAB.toile || m.f === FAB.laine || m.f === FAB.cuir;
@@ -476,7 +456,7 @@ export class Sculpt {
       while (a < b) { const m = (a + b) >> 1; if (lumps[m].big >= least) a = m + 1; else b = m; }
       return a ? ends[a - 1] : 0;
     };
-    const geo = slim(this.done());
+    const geo = sound(this.done());
     const m = new THREE.Mesh(geo, material);
     const spot = new THREE.Vector3();
     const [inShadow, inDepth] = [upTo(0.3), upTo(0.4)];

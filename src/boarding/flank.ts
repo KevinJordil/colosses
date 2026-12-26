@@ -80,7 +80,7 @@ export class Flank {
     const [long, deep, gone] = [floor.long / u, floor.deep / u, out / u];
     const { blocks, door, valve, planks } = layout(long, deep, MAN);
     const back = -deep / 2;
-    const worn = faded(team, 0.2, 0.55);
+    const worn = faded(team, 0.4, 0.4);
     const paint = plate(worn, 0.62);
     // Deux caillebotis, loin des meubles : on voit le vide dessous.
     const holes: [number, number, number, number][] = [[0.45, -0.15 * long, 1.7, -0.035 * long], [back + 1.7, 0.2 * long, back + 2.85, 0.31 * long]];
@@ -98,7 +98,7 @@ export class Flank {
     const tilt = new THREE.Group();
     tilt.position.x = -back * u;
     this.leaf.add(tilt);
-    this.deck = plating(long, deep, u, new THREE.Color(faded(team, 0.25, 0.42)), 0.13 + seed * 0.37, blocks, [
+    this.deck = plating(long, deep, u, new THREE.Color(faded(team, 0.4, 0.36)), 0.13 + seed * 0.37, blocks, [
       ...planks.map((z): [number, number][] => [[door.x - 0.8, door.z], [door.x + 0.6, door.z * 0.9 + z * 0.1], [deep * 0.12, z * 0.75 + door.z * 0.12], [deep / 2, z]]),
       [[valve.x + 0.9, valve.z + 0.5], [deep * 0.1, planks[0] * 0.8], [deep / 2, planks[0]]],
       [[deep / 2 - 1.9, -0.26 * long], [deep / 2 - 1.8, 0.26 * long]],
