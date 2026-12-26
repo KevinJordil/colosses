@@ -373,7 +373,9 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         high = mix(high, g2.g * 0.02 + g1.g * 0.02, drowned);
         coat *= mix(0.62 + 0.38 * up3.y * up3.y, 1.0, smoothstep(0.0, 0.55, above + 0.08));
       }
-      diffuseColor.rgb = coat; diffuseColor.a = vFade;`)
+      diffuseColor.rgb = coat; diffuseColor.a = vFade;
+      // Une petite butte (usure nulle) se fond d'après sa vraie hauteur sur la dune : en pente, son bord ne se découpe plus.
+      if (kind == 12 && wear < 0.1) diffuseColor.a *= smoothstep(0.0, 0.085, over + (texture2D(uDetail, vStands.xz * 0.7).g - 0.5) * 0.09);`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.08, 1.0);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(metal, 0.0, 1.0);')
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(-vViewPosition, normal, high, 1.0 - smoothstep(0.04, 0.5, far));\nnormal = normalize(normal - (viewMatrix * vec4(lean.x, 0.0, lean.y, 0.0)).xyz * max(up3.y, 0.0));')
