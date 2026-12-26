@@ -19,7 +19,7 @@ export const dome = (d: number) => 0.27 * Math.max(0, 1 - d ** 2.6) ** 0.62;
 
 /** Fond de chaudière, vers +Y : deux brides serrées par une couronne de boulons, puis la calotte emboutie. */
 export function dished(b: Batch, r: number, mat: Mat, skin: Mat = mat) {
-  const n = THREE.MathUtils.clamp(Math.round(r * 20), 22, 44);
+  const n = THREE.MathUtils.clamp(Math.round(r * 20), 20, 36);
   const [lip, thick, head] = [r * 1.055, Math.max(0.02, r * 0.034), Math.min(r * 0.02, 0.05)];
   b.lathe([[r * 0.96, -thick * 1.12], [lip, -thick * 1.12], [lip, -thick * 0.1]], skin, [0, 0, 0], [0, 0, 0], 30);
   b.lathe([[lip, thick * 0.12], [lip, thick * 1.12], [r * 0.9, thick * 1.12]], mat, [0, 0, 0], [0, 0, 0], 30);
@@ -30,10 +30,10 @@ export function dished(b: Batch, r: number, mat: Mat, skin: Mat = mat) {
 
 /** Manomètre, cadran vers +Y : lunette de laiton, aiguille, graduations. */
 export function gauge(b: Batch, r: number, turn: number) {
-  b.lathe([[r * 0.8, -r * 0.3], [r, -r * 0.24], [r, r * 0.1], [r * 1.12, r * 0.14], [r * 1.08, r * 0.27], [r * 0.9, r * 0.24], [r * 0.88, r * 0.12]], BRASS, [0, 0, 0], [0, 0, 0], 14);
-  b.cyl(r * 0.9, r * 0.9, r * 0.02, DIAL, [0, r * 0.12, 0], 'y', 14);
-  for (let i = 0; i < 7; i++) {
-    const a = -2.3 + i * 0.767;
+  b.lathe([[r * 0.8, -r * 0.3], [r, -r * 0.24], [r, r * 0.1], [r * 1.12, r * 0.14], [r * 1.08, r * 0.27], [r * 0.9, r * 0.24], [r * 0.88, r * 0.12]], BRASS, [0, 0, 0], [0, 0, 0], 12);
+  b.peg(r * 0.9, r * 0.9, r * 0.02, DIAL, r * 0.11, 12);
+  for (let i = 0; i < 5; i++) {
+    const a = -2.3 + i * 1.15;
     b.box(r * 0.05, r * 0.012, r * (i % 2 ? 0.13 : 0.22), SOOT, [Math.sin(a) * r * 0.7, r * 0.135, Math.cos(a) * r * 0.7], [0, a, 0]);
   }
   b.box(r * 0.07, r * 0.015, r * 0.86, matte('#3a100c'), [Math.sin(turn) * r * 0.24, r * 0.16, Math.cos(turn) * r * 0.24], [0, turn, 0]);
@@ -51,8 +51,8 @@ export function valve(b: Batch, r: number, mat: Mat = CASTING) {
 
 /** Volant de manœuvre à plat, à la hauteur `y`. */
 export function spokes(b: Batch, r: number, y: number, mat: Mat, arms = 4) {
-  b.add(new THREE.TorusGeometry(r, r * 0.09, 4, 14), mat, [0, y, 0], [Math.PI / 2, 0, 0]);
-  b.cyl(r * 0.2, r * 0.22, r * 0.22, mat, [0, y, 0], 'y', 10);
+  b.add(new THREE.TorusGeometry(r, r * 0.09, 4, 12), mat, [0, y, 0], [Math.PI / 2, 0, 0]);
+  b.peg(r * 0.2, r * 0.22, r * 0.22, mat, y - r * 0.11, 8);
   for (let i = 0; i < arms; i++) {
     const a = (i / arms) * Math.PI * 2;
     b.beam([Math.sin(a) * r * 0.15, y - r * 0.04, Math.cos(a) * r * 0.15], [Math.sin(a) * r * 0.97, y, Math.cos(a) * r * 0.97], r * 0.1, mat);
@@ -62,9 +62,9 @@ export function spokes(b: Batch, r: number, y: number, mat: Mat, arms = 4) {
 /** Trou d'homme ovale, vers +Y : un cadre rivé, un tampon, deux ponts et leurs écrous. */
 export function manway(b: Batch, r: number, mat: Mat) {
   b.at(new THREE.Matrix4().makeScale(1.32, 1, 1), () => {
-    b.lathe([[r, -r * 0.2], [r, r * 0.12], [r * 0.74, r * 0.12], [r * 0.72, -r * 0.02]], mat, [0, 0, 0], [0, 0, 0], 22);
-    b.studs(14, r * 0.88, r * 0.06, r * 0.12, IRON);
-    b.lathe([[r * 0.7, r * 0.02], [r * 0.68, r * 0.1], [r * 0.4, r * 0.17], [0, r * 0.19]], RUSTY, [0, 0, 0], [0, 0, 0], 22);
+    b.lathe([[r, -r * 0.2], [r, r * 0.12], [r * 0.74, r * 0.12], [r * 0.72, -r * 0.02]], mat, [0, 0, 0], [0, 0, 0], 18);
+    b.studs(12, r * 0.88, r * 0.06, r * 0.12, IRON);
+    b.lathe([[r * 0.7, r * 0.02], [r * 0.68, r * 0.1], [r * 0.4, r * 0.17], [0, r * 0.19]], RUSTY, [0, 0, 0], [0, 0, 0], 16);
   });
   for (const x of [-0.42, 0.42]) {
     b.box(r * 0.2, r * 0.13, r * 1.72, CASTING, [x * r, r * 0.26, 0]);

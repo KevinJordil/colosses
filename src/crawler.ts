@@ -117,7 +117,7 @@ export function trackShoe(b: Batch, width: number, pitch: number) {
   b.wedge(width * 1.01, 0.5, 0.36, 0.985, 0.42, metal('#85827c', 0.66, 'bare'), [0, -0.33, 0], [Math.PI, 0, 0]);
   // Charnières de part et d'autre, et les quatre têtes qui tiennent la semelle.
   for (const s of [-1, 1]) {
-    b.cyl(0.15, 0.15, width * 0.2, IRON, [s * width * 0.3, 0.16, pitch * 0.45], 'x', 5);
+    b.wedge(width * 0.2, 0.28, 0.3, 1, 0.45, IRON, [s * width * 0.3, 0.17, pitch * 0.45]);
     b.wedge(0.44, DEEP - 0.16, pitch * 0.32, 0.8, 0.5, STEEL, [s * HORN * width, (DEEP + 0.16) / 2, 0]);
   }
 }

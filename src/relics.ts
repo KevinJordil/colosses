@@ -65,7 +65,7 @@ export function drum(b: Batch, r: number, length: number, mat: Mat, ends: Mat = 
     // Un couvre-joint à chaque virole, une couture en long décalée d'une virole à l'autre, et des pièces rapportées là où ça a percé.
     for (let i = 0; i < courses; i++) {
       const y = -length / 2 + i * h;
-      if (i) b.lathe([[r * 0.97, -r * 0.07], [r + t, -r * 0.07], [r + t, r * 0.07], [r * 0.97, r * 0.07]], riveted(mat, -p), [0, y, 0], [0, 0, 0], 28);
+      if (i) b.lathe([[r * 0.97, -r * 0.07], [r + t, -r * 0.07], [r + t, r * 0.07], [r * 0.97, r * 0.07]], riveted(mat, -p), [0, y, 0], [0, 0, 0], 24);
       const a = rng() * 6.28;
       const k = r * (i % 2 ? 0.975 : 1);
       b.box(r * 0.13, h * 0.86, t * 2, riveted(mat, -p), [Math.sin(a) * k, y + h / 2, Math.cos(a) * k], [0, a, 0]);

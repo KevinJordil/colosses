@@ -640,7 +640,7 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
             // Chaque jambe a sa semelle et ses écrous, et son gousset sous la table.
             b.at(placed([x + s * bore * 1.1, 0.07 * u - h * 0.01, axle[2] + z * e * 0.5]), () => {
               b.box(bore * 0.62, bore * 0.09, bore * 0.62, CASTING, [0, bore * 0.045, 0]);
-              for (const p of [-1, 1]) for (const q of [-1, 1]) b.stud(bore * 0.055, STEEL, [p * bore * 0.22, bore * 0.09, q * bore * 0.22]);
+              for (const p of [-1, 1]) b.stud(bore * 0.06, STEEL, [p * bore * 0.22, bore * 0.09, p * bore * 0.22]);
             });
             b.box(bore * 0.07, bore * 0.5, bore * 0.5, CASTING, [x + s * bore * 0.8, high - bore * 0.24, axle[2] + z * bore * 0.5], [z * 0.78, 0, 0]);
           }
