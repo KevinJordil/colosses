@@ -51,6 +51,8 @@
     const { mid, face } = pose(list, o);
     J.camera.position.set(mid.x + Math.sin(face) * away, mid.y, mid.z + Math.cos(face) * away);
     eye(mid.clone().setY(mid.y + (lookUp ?? 1)), away, face + (o.side ?? 0), up, fov);
+    // Les habits fins ne sortent que si l'œil est déjà à sa place.
+    J.units.look.update(1 / 600, J.units.time);
   };
   const FIVE = ['tireur', 'abordeur', 'pillard', 'mecano', 'capitaine'];
   scenes.gens_rang = shot(FIVE.map((k, i) => [k, 'idle', 1, (i - 2) * 1.35, 0, 0.25 - i * 0.12, { load: 20 }]), 7.2, 0.35, 34, 0.95);
