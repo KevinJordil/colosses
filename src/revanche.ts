@@ -9,13 +9,15 @@ import type { PieceId } from './pieces';
  */
 export const REVANCHE = {
   /** Après une destruction, la ferraille compte tant de fois pour grandir, jusqu'à cette part de ce qu'on avait. */
-  back: 4,
+  back: 8,
   whole: 0.9,
   /** Sous cette part du poids du premier, tout ce qu'on ramasse compte tant de fois. */
-  near: 0.7,
+  near: 0.85,
   gain: 2,
   /** On est dominé quand l'autre est plus grand, ou plus lourd de tant. */
   heavier: 1.35,
+  /** Une carte sur trois sert contre celui qui domine. */
+  against: true,
   /** Chances de légendaire multipliées par ça tant qu'on est dominé. */
   luck: 3,
 };
