@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { packed } from './half';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
@@ -244,7 +245,7 @@ function melt(shapes: Cast[]): Block {
   });
   const counts = from.map((g) => g.getAttribute('position').count);
   const total = counts.reduce((a, b) => a + b, 0);
-  const arrays = Object.fromEntries(Object.entries(SIZES).map(([name, size]) => [name, new Float32Array(total * size)])) as unknown as Pour;
+  const arrays = Object.fromEntries(Object.entries(SIZES).map(([name, size]) => [name, new (packed(name))(total * size)])) as unknown as Pour;
   let at = 0;
   shapes.forEach((shape, i) => {
     pour(shape, from[i], arrays, at);
