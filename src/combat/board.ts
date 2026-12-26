@@ -400,7 +400,7 @@ export class Board {
     const { worst, shells } = this.foresee;
     const ram = worst && worst.me > 0.004 ? worst : null;
     const n = notches(me);
-    this.gauge.update(dt, share, n, Math.max(6, Math.min(24, Math.floor(this.room() / n))), Math.max(ram?.me ?? 0, shells), armour.worn(me), armour.open(me) > 0);
+    this.gauge.update(dt, share, n, Math.max(6, Math.min(innerHeight < 500 ? 26 : 44, Math.floor(this.room() / n))), Math.max(ram?.me ?? 0, shells), armour.worn(me), armour.open(me) > 0);
     say(this.omen, shells > (ram?.me ?? 0) ? `Obus sur toi : −${percent(shells)}` : ram ? `${ram.mine ? 'Le choc te coûte' : `${ram.foe.name} te fonce dedans`} : −${percent(ram.me)}` : '');
     this.danger.classList.toggle('dying', me.alive && share < 0.3);
   }
@@ -417,7 +417,7 @@ export class Board {
     // Un seul a droit à la fiche complète : celui que visent mes tourelles, sinon le plus proche qui me vise.
     const main = me.alive ? turrets.aims.get(me) ?? this.nearest() : null;
     // Un cran a la même largeur sur toutes les fiches : la plus longue vie est la plus longue jauge.
-    const px = Math.max(5, Math.min(12, Math.floor(Math.min(250, w * (h < 500 ? 0.15 : 0.2)) / Math.max(...fighters.map(notches)))));
+    const px = Math.max(5, Math.min(w >= 1900 ? 16 : 12, Math.floor(Math.min(w >= 1900 ? 330 : 250, w * (h < 500 ? 0.15 : 0.2)) / Math.max(...fighters.map(notches)))));
     for (const f of fighters) {
       if (f === me) continue;
       const t = this.tag(f);

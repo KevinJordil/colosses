@@ -72,6 +72,18 @@
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
   /** Les trois états d'une machine abîmée. */
   for (const [n, k] of [[100, 1], [72, 0.72], [48, 0.48], [22, 0.22]]) ecrans[`etat${n}`] = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 300, 0, 0); share(me, k); J.combat.of(me).calm = -99; go(5); share(me, k); go(0.1); };
+  /** Les mêmes blessures vues sur l'autre, de flanc, de dos, par-dessus : `k` pour cent de vie. */
+  for (const base of ['chenilles', 'roues', 'pattes']) for (const n of [1, 2, 3]) for (const k of [100, 72, 48, 22]) ecrans[`plaie_${base}${n}_${k}`] = () => {
+    const [me, foe] = table(['roues1', base + n]);
+    facing(me, foe, 160, 0, Math.PI / 2); share(foe, k / 100); J.combat.of(foe).calm = -99; go(3); share(foe, k / 100); go(0.1);
+    const { position: o, plan, yaw } = foe.machine, r = Math.max(plan.l, plan.h) * 1.9;
+    const c = J.camera;
+    c.clearViewOffset(); c.fov = 42; c.updateProjectionMatrix();
+    c.position.set(o.x + Math.sin(yaw + 2.2) * r, foe.machine.body.position.y + plan.h * 0.9, o.z + Math.cos(yaw + 2.2) * r);
+    c.lookAt(foe.machine.body.position); c.updateMatrixWorld();
+    window.studio.bare = true;
+    return `${J.renderer.info.render.triangles} triangles`;
+  };
 
   // Le navigateur caché n'a pas de souris : on lui fait lire les règles d'un écran à souris, ou tactile.
   if (!window.studio.pointer) {
@@ -91,7 +103,11 @@
     window.studio.pointer();
     dispatchEvent(new Event('resize'));
     await wait(60);
+    window.studio.bare = false;
     const note = (await ecrans[name]()) ?? '';
+    // Pour regarder une machine : pas d'interface, et la caméra où la scène l'a mise.
+    document.querySelectorAll('body > :not(script, style)').forEach((e) => { if (!e.contains(J.renderer.domElement)) e.style.visibility = window.studio.bare ? 'hidden' : ''; });
+    if (window.studio.bare) { J.draw(); return note; }
     // Les noms cherchent leur place quelques fois par seconde, en vrai temps ; les plaques finissent d'entrer.
     for (let i = 0; i < 5; i++) { J.combat.board.update(1e-4); J.draw(); J.caption(); await wait(130); }
     J.draw(); J.caption();
