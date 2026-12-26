@@ -1,6 +1,6 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { grainMaps, WAVES } from './grain';
-import { gritHerd, oreMap, WIND } from './materials';
+import { createGrit, gritHerd, oreMap, WIND } from './materials';
 import { soilMaps } from './soil';
 
 /**
@@ -98,6 +98,9 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
         #ifdef USE_INSTANCING
           stand = instanceMatrix * stand;
         #endif
+        #ifdef USE_BATCHING
+          stand = batchingMatrix * stand;
+        #endif
         vStand = (modelMatrix * stand).xyz;
         vZone = texture2D(uZones, vStand.xz / (2.0 * uGround.x) + 0.5);`);
     shader.fragmentShader = shader.fragmentShader
@@ -157,5 +160,23 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
   material.customProgramCacheKey = () => key;
 }
 sink(gritHerd, 'grit-herd-sunk');
+
+/** Pour le lot (lot.ts) : le décalage du grain est rangé dans la matrice. */
+function inLot<T extends THREE.Material>(material: T, key: string): T {
+  const before = material.onBeforeCompile;
+  material.defines = { ...material.defines, LOT: '' };
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <batching_vertex>', `#include <batching_vertex>
+      float grainShift = batchingMatrix[0][3];
+      batchingMatrix[0][3] = 0.0;`);
+  };
+  material.customProgramCacheKey = () => key;
+  return material;
+}
+const lot = createGrit();
+sink(lot, 'grit-lot');
+export const gritLot = inLot(lot, 'grit-lot');
+export const lotShadow = inLot(new THREE.MeshDepthMaterial(), 'shadow-lot');
 /** Le métal semé dans le désert, pour ce qui se dessine sans passer par herd.ts. */
 export const gritSown = gritHerd;

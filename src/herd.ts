@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Woven } from './loom';
+import { Lot, type Piece } from './lot';
 import { gritSown as gritHerd } from './desert';
 import { glow, grit, OVERLAY } from './materials';
 
 /**
  * Le troupeau : tout ce qui est semé dans le désert à des centaines d'exemplaires (ferraille qui dépasse, poteaux, tas, épaves, géants).
  * À chaque image, on ne garde que ce qui est dans le champ ou fait une ombre à l'écran, et de loin on laisse tomber les petites formes.
+ * Le métal part en un seul ordre (lot.ts) ; ce qui brille, et tout le reste si la carte ne sait pas faire, sorte par sorte.
  * Les objets d'origine restent dans la scène et bougent comme avant ; ils ne se dessinent plus eux-mêmes.
  */
 
@@ -159,8 +161,10 @@ class Band {
 
 /** Une sorte d'objet : mêmes triangles, même matière. */
 class Breed {
+  /** Sa place dans le lot, sinon ses propres dessins. */
+  readonly piece: Piece | null;
   readonly bands: Band[];
-  readonly index: THREE.BufferAttribute;
+  index: THREE.BufferAttribute;
   readonly steps: { size: number; end: number }[];
   readonly centre: THREE.Vector3;
   readonly radius: number;
@@ -171,19 +175,23 @@ class Breed {
   gone = false;
   private leave = () => (this.gone = true);
 
-  constructor(readonly source: THREE.BufferGeometry, readonly solid: boolean, readonly view: View, group: THREE.Group) {
+  constructor(readonly source: THREE.BufferGeometry, readonly solid: boolean, readonly view: View, group: THREE.Group, private lot: Lot | null) {
     ({ index: this.index, steps: this.steps } = graded(source));
     if (!source.boundingSphere) source.computeBoundingSphere();
     this.centre = source.boundingSphere!.center;
     this.radius = source.boundingSphere!.radius;
     this.coarse = source.userData.coarse ?? 1;
-    this.bands = BANDS.map(() => new Band(this, group));
+    this.piece = lot && solid && lot.suits(source) ? lot.store(source, this.index.array as Uint32Array, this.steps) : null;
+    this.bands = this.piece ? [] : BANDS.map(() => new Band(this, group));
+    // Déjà sur la carte graphique.
+    if (this.piece) this.index = null!;
     source.addEventListener('dispose', this.leave);
   }
 
   free() {
     this.source.removeEventListener('dispose', this.leave);
     for (const b of this.bands) b.free();
+    if (this.piece) this.lot!.drop(this.piece);
   }
 }
 
@@ -198,8 +206,12 @@ export class Herd {
   private shadow = new THREE.Frustum();
   private m = new THREE.Matrix4();
 
-  constructor(private view: View) {
+  private lot: Lot | null;
+
+  constructor(private view: View, renderer: THREE.WebGLRenderer) {
     this.group.matrixWorldAutoUpdate = false;
+    this.lot = Lot.fits(renderer) ? new Lot(renderer) : null;
+    if (this.lot) this.group.add(this.lot.mesh);
   }
 
   /** Juste avant de dessiner, toutes les places à jour. `light` : le soleil, dont l'ombre est déjà cadrée. */
@@ -208,8 +220,10 @@ export class Herd {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.shadow.setFromProjectionMatrix(this.m.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse));
     this.seen.clear();
+    this.lot?.begin();
     for (const b of this.breeds.values()) for (const band of b.bands) band.clear();
     for (const root of roots) if (root.visible) this.visit(root);
+    this.lot?.close();
     for (const [geometry, b] of this.breeds) {
       for (const band of b.bands) band.close();
       if (!b.gone && this.stamp - b.used < FORGET) continue;
@@ -260,7 +274,7 @@ export class Herd {
     return null;
   }
   private found(geometry: THREE.BufferGeometry, solid: boolean) {
-    const breed = new Breed(geometry, solid, this.view, this.group);
+    const breed = new Breed(geometry, solid, this.view, this.group, this.lot);
     this.breeds.set(geometry, breed);
     return breed;
   }
@@ -281,10 +295,19 @@ export class Herd {
     const size = (sphere.radius * 2) / (far * this.view.pixel * breed.coarse);
     if (size < 1) return;
     // Grand de quelques pixels, il ne jette pas d'ombre qu'on remarque.
+    if (breed.piece) {
+      const dark = shade && size > 8;
+      const seen = this.frustum.intersectsSphere(sphere);
+      if (!dark && !seen) return;
+      const least = (far * this.view.pixel * breed.coarse) / scale;
+      // Une forme de moins de quatre pixels à l'écran n'y fait pas d'ombre qu'on voie.
+      this.lot!.add(breed.piece, m, at, shift, far, seen ? least : Infinity, dark ? Math.max(this.view.shade / scale, least * 4) : Infinity);
+      return;
+    }
     breed.bands[far < BANDS[0] ? 0 : far < BANDS[1] ? 1 : 2].add(m, at, shift, far, scale, shade && size > 8);
   }
 
   get stats() {
-    return { breeds: this.breeds.size, drawn: [...this.breeds.values()].reduce((n, b) => n + b.bands.reduce((s, k) => s + k.mesh.count, 0), 0) };
+    return { breeds: this.breeds.size, drawn: [...this.breeds.values()].reduce((n, b) => n + b.bands.reduce((s, k) => s + k.mesh.count, 0), this.lot?.drawn ?? 0) };
   }
 }

@@ -1,3 +1,4 @@
+import { glass } from '../say';
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { Gauge } from '../combat/gauge';
@@ -78,7 +79,7 @@ export class Lives {
       gauge.update(dt, Math.max(0, u.life / u.full), beats(u), px);
       box.className = u.owner === me ? 'mate' : u.life < u.full * 0.3 ? 'low' : '';
       box.style.setProperty('--team', u.owner.color);
-      box.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((0.5 - p.y * 0.5) * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
+      box.style.transform = `translate(${((p.x * 0.5 + 0.5) * glass.w).toFixed(1)}px, ${((0.5 - p.y * 0.5) * glass.h).toFixed(1)}px) translate(-50%, -100%)`;
       box.style.opacity = (1.25 - d / (FAR * tall)).toFixed(2);
     }
   }

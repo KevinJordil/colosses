@@ -9,20 +9,36 @@ import * as THREE from 'three';
 interface Placed extends THREE.Object3D {
   _placed?: Float64Array;
   _under?: THREE.Object3D | null;
+  /** Caché pendant que son parent bougeait : sa place est à refaire quand il se remontre. */
+  _late?: boolean;
 }
+const { updateMatrixWorld: PLAIN } = THREE.Object3D.prototype;
+const { updateMatrixWorld: SKINNED } = THREE.SkinnedMesh.prototype;
 
-/** Comme `scene.updateMatrixWorld()`, en sautant ce qui n'a pas bougé depuis l'image d'avant. */
-export function settle(o: Placed, moved = false) {
+/**
+ * Comme `o.updateMatrixWorld()`, en sautant ce qui n'a pas bougé depuis la dernière fois.
+ * `all` : aussi ce qui est caché, pour les règles, qui lisent des places. L'image s'en passe.
+ */
+export function settle(o: Placed, moved = false, all = false) {
+  if (!all && !o.visible) {
+    if (moved) o._late = true;
+    return;
+  }
+  if (o._late) {
+    moved = true;
+    o._late = false;
+  }
   const own = o.matrixAutoUpdate;
   let was = o._placed;
   const { x, y, z } = o.position;
   const q = o.quaternion;
   const s = o.scale;
   const w = o.matrixWorld.elements;
+  // Ses propres mesures ont changé.
+  const turned = !was || o.matrixWorldNeedsUpdate || was[0] !== x || was[1] !== y || was[2] !== z || was[3] !== q.x || was[4] !== q.y || was[5] !== q.z || was[6] !== q.w || was[7] !== s.x || was[8] !== s.y || was[9] !== s.z;
   // On vérifie aussi le résultat : du code a pu recalculer la place de l'objet entre-temps, puis l'avoir remis où il était.
-  if (moved || o.matrixWorldNeedsUpdate || !was || o._under !== o.parent || was[10] !== w[12] || was[11] !== w[13] || was[12] !== w[14] || was[13] !== w[0] || was[14] !== w[6] || was[15] !== w[8]
-    || (own && (was[0] !== x || was[1] !== y || was[2] !== z || was[3] !== q.x || was[4] !== q.y || was[5] !== q.z || was[6] !== q.w || was[7] !== s.x || was[8] !== s.y || was[9] !== s.z))) {
-    if (own) o.updateMatrix();
+  if (moved || (turned && (own || !was || o.matrixWorldNeedsUpdate)) || o._under !== o.parent || was![10] !== w[12] || was![11] !== w[13] || was![12] !== w[14] || was![13] !== w[0] || was![14] !== w[6] || was![15] !== w[8]) {
+    if (own && turned) o.updateMatrix();
     if (o.matrixWorldAutoUpdate) {
       if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
       else o.matrixWorld.copy(o.matrix);
@@ -35,13 +51,16 @@ export function settle(o: Placed, moved = false) {
     was[7] = s.x; was[8] = s.y; was[9] = s.z;
     was[10] = w[12]; was[11] = w[13]; was[12] = w[14]; was[13] = w[0]; was[14] = w[6]; was[15] = w[8];
     o._under = o.parent;
+    const skin = o as unknown as THREE.SkinnedMesh;
+    if (skin.isSkinnedMesh) skin.bindMatrixInverse.copy(skin.bindMode === THREE.AttachedBindMode ? skin.matrixWorld : skin.bindMatrix).invert();
   }
   const { children } = o;
   for (let i = 0, n = children.length; i < n; i++) {
     const c = children[i] as Placed;
-    // Lampes et caméras ont leurs propres habitudes.
-    if ((c as unknown as THREE.Camera).isCamera) c.updateMatrixWorld(moved);
-    else settle(c, moved);
+    const { updateMatrixWorld } = c;
+    // Caméras et bielles (relics.ts) ont leurs propres habitudes.
+    if (updateMatrixWorld === PLAIN || updateMatrixWorld === SKINNED) settle(c, moved, all);
+    else if (all || c.visible) c.updateMatrixWorld(moved);
   }
 }
 

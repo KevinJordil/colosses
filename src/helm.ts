@@ -1,3 +1,4 @@
+import { say } from './say';
 import type { Fighter } from './arena';
 import type { Machine } from './machine';
 import './helm.css';
@@ -74,6 +75,6 @@ export class Helm {
     for (; n < this.dots.length; n++) this.dots[n].style.display = 'none';
     const speed = Math.round(Math.abs(machine.speed) * 3.6);
     const said = speed < 2 ? 'À l’arrêt' : `${speed} km/h`;
-    if (this.pace.textContent !== said) this.pace.textContent = said;
+    say(this.pace, said);
   }
 }

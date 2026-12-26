@@ -1,3 +1,4 @@
+import { glass, say } from '../say';
 import * as THREE from 'three';
 import { Gauge } from '../combat/gauge';
 import { photo, piecePhoto } from '../photos';
@@ -19,9 +20,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   e.className = className;
   e.textContent = text;
   return e;
-};
-const say = (e: Element, text: string) => {
-  if (e.textContent !== text) e.textContent = text;
 };
 /** Mes gestes sur le pont. */
 const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'marteau'], [['F'], 'coup de botte'], [['E'], 'vanne'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
@@ -129,6 +127,14 @@ export class Panel {
       : held === 0 && far > 0 ? `Approche encore de ${far} m : tes treuils lancent tout seuls` : held < CAST.need ? `${held} câble${held > 1 ? 's' : ''} sur 3. Reste collé` : 'Les treuils se tendent');
   }
 
+  private measured = { w: 0, of: 0, when: 0 };
+  /** La largeur d'une barre de moral, relue quand la fenêtre change et de temps en temps : la lire oblige à finir la mise en page. */
+  private breadth(bar: HTMLElement) {
+    const m = this.measured;
+    if (m.of !== glass.w || this.last - m.when > 1000) this.measured = { w: bar.clientWidth, of: glass.w, when: this.last };
+    return this.measured.w;
+  }
+
   private fight(b: Bout, camera: THREE.PerspectiveCamera) {
     const { boarding, captain } = this;
     const { me } = boarding.combat.stage.arena;
@@ -144,7 +150,7 @@ export class Panel {
       for (const g of [...this.morals, this.heart]) g.reset();
     }
     const [left, clock, right] = this.bars.children as unknown as HTMLElement[];
-    const px = Math.max(8, Math.min(27, Math.floor((left.clientWidth - 30) / 10)));
+    const px = Math.max(8, Math.min(27, Math.floor((this.breadth(left) - 30) / 10)));
     for (const [box, f, i, g] of [[left, me, mine, 0], [right, foe, his, 1]] as const) {
       box.style.setProperty('--team', f.color);
       say(box.children[0], f === me ? 'Ton moral' : `Moral de ${f.name}`);
@@ -241,9 +247,9 @@ export class Panel {
     const edge = behind || Math.abs(x) > 0.92;
     if (edge) x = Math.sign(x || 1) * 0.92;
     // Jamais sous les plaques du haut : leur hauteur est en pixels, quelle que soit l'image.
-    y = THREE.MathUtils.clamp(y, -0.5, 1 - (2 * 184) / innerHeight);
+    y = THREE.MathUtils.clamp(y, -0.5, 1 - (2 * 184) / glass.h);
     pin.hidden = false;
-    pin.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    pin.style.transform = `translate(${((x + 1) / 2) * glass.w}px, ${((1 - y) / 2) * glass.h}px) translate(-50%, -100%)`;
     (pin.querySelector('u') as HTMLElement).style.width = `${grip * 100}%`;
     pin.classList.toggle('near', far < 5 * tall && !edge);
   }

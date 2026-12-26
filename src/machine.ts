@@ -31,6 +31,7 @@ import { Gang } from './shapes/tail';
 import { Town } from './shapes/town';
 import { Giants, Scissors } from './shapes/under';
 import { Flight } from './shapes/powers';
+import { settle } from './still';
 import { heightAt } from './terrain';
 
 /** Durée d'une croissance, le temps que les morceaux s'assemblent. */
@@ -162,14 +163,14 @@ class Rig {
       this.body.position.y -= (low * (this.drive.push ? 0.1 : 0.34) + dip * 0.05) * ride;
       this.body.rotation.set(pitch + rattle + low * 0.07 + dip * 0.02, m.yaw, roll - rattle + low * 0.06 + (ache * 0.05 + dip * 0.035) * this.lame, 'YXZ');
     }
-    this.body.updateMatrixWorld();
+    settle(this.body, false, true);
     if (this.cab !== this.body) {
       const { y, z, pitch } = this.rise;
       // Deux roues géantes ne se penchent pas : un essieu reste posé des deux côtés.
       const roll = this.rise.roll * (this.level ? 0.2 : 1);
       this.cab.position.set(0, this.lift + y, z).applyMatrix4(this.body.matrixWorld);
       this.cab.quaternion.copy(this.body.quaternion).multiply(this.q.setFromEuler(this.e.set(pitch, 0, roll)));
-      this.cab.updateMatrixWorld();
+      settle(this.cab, false, true);
     }
     this.drive.pose(dt, m);
   }

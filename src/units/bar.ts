@@ -1,3 +1,4 @@
+import { say } from '../say';
 import { COLORS } from '../arena';
 import { cap } from '../keys';
 import { photo } from '../photos';
@@ -180,7 +181,7 @@ export class Bar {
     for (const { kind, box, job } of this.buttons) {
       const got = units.trades.result(kind);
       const said = got || (queue.some((o) => o.kind === kind) ? 'Il arrive…' : JOBS[kind].job);
-      if (job.textContent !== said) job.textContent = said;
+      say(job, said);
       box.classList.toggle('did', !!got);
     }
     this.advise(lapse, n.free, purse);
@@ -198,14 +199,14 @@ export class Bar {
     if (state === this.shown) return;
     this.shown = state;
 
-    this.hold.textContent = String(purse);
-    this.room.textContent = `${n.total + n.queued}/${n.room} à bord`;
+    say(this.hold, String(purse));
+    say(this.room, `${n.total + n.queued}/${n.room} à bord`);
     this.root.classList.toggle('full', n.free === 0);
     for (const { kind, box, price, count } of this.buttons) {
       const cost = units.price(f, kind);
       const soon = queue.filter((o) => o.kind === kind).length;
-      price.textContent = String(cost);
-      count.textContent = n[kind] + soon ? String(n[kind] + soon) : '';
+      say(price, String(cost));
+      say(count, n[kind] + soon ? String(n[kind] + soon) : '');
       const can = f.alive && n.free > 0 && purse >= cost;
       box.classList.toggle('poor', !can);
       box.setAttribute('aria-disabled', String(!can));
@@ -219,7 +220,7 @@ export class Bar {
     this.order.classList.toggle('back', !!target);
     const call = target ? 'Repli' : 'À l’abordage !';
     if (this.order.children[0].lastChild?.textContent !== call) this.order.children[0].replaceChildren(cap('G'), call);
-    this.order.children[1].textContent = target ? (there ? `${there} chez ${target.name}` : `Approche de ${target.name}, ${far} m`) : foe ? `${foe.name}, à ${far} m` : '';
+    say(this.order.children[1], target ? (there ? `${there} chez ${target.name}` : `Approche de ${target.name}, ${far} m`) : foe ? `${foe.name}, à ${far} m` : '');
 
     const { alert } = this;
     alert.hidden = !raiders.length && !there;
@@ -227,12 +228,12 @@ export class Bar {
       const from = raiders[0].owner;
       alert.style.setProperty('--foe', from.color);
       alert.className = 'danger';
-      alert.textContent = `${from.name} t’aborde : ${raiders.length} à bord !`;
+      say(alert, `${from.name} t’aborde : ${raiders.length} à bord !`);
     } else if (there) {
       const at = target ?? foe;
       alert.style.setProperty('--foe', f.color);
       alert.className = '';
-      alert.textContent = `${there} des tiens chez ${at?.name ?? 'l’ennemi'}${taken >= 1 ? `, ${Math.round(taken)} de ferraille en sac` : ''}`;
+      say(alert, `${there} des tiens chez ${at?.name ?? 'l’ennemi'}${taken >= 1 ? `, ${Math.round(taken)} de ferraille en sac` : ''}`);
     }
   }
 }
