@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Abilities } from './abilities';
 import { Dial } from './dial';
 import { Adrift } from './adrift';
+import { baked } from './baker';
 import { Arena, COLORS, Fighter, sameBody, spawnOf, type Seat, type Setup } from './arena';
 import type { Building } from './buildings/building';
 import { Buildings } from './buildings/buildings';
@@ -103,8 +104,6 @@ const scene = new THREE.Scene();
 const sky = createSky();
 
 applyWeather(0, 0.35);
-// Le ciel sert aussi de reflet sur l'acier et les flaques.
-scene.environment = reflections(renderer, sky);
 scene.environmentIntensity = 0.9;
 sky.layers.set(OVERLAY);
 scene.add(sky);
@@ -1607,7 +1606,7 @@ const choice = new Choice(hud, {
 parts.push(choice);
 arena.on('hurt', ({ who, by, amount }) => who === arena.me.id && by !== who && choice.hurt(amount / arena.me.sturdy));
 /** Les cartes vivantes : la pièce proposée, posée sur ma vraie machine. */
-const showcase = new Showcase(renderer, loom, scene.environment, () => player);
+const showcase = new Showcase(renderer, loom, () => player);
 hud.onDeal = (offers, cards) => showcase.deal(quality.grade.plain ? [] : offers, cards);
 
 const bodyPoint = (p: THREE.Vector3) => at.copy(p).applyMatrix4(player.body.matrixWorld);
@@ -1620,7 +1619,7 @@ const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
   const { u } = player.plan;
-  const puffs = 7 + Math.abs(player.speed) * 3;
+  const puffs = 7 + Math.abs(player.speed) * 2.4;
   smoke += dt * puffs;
   while (smoke > 1) {
     smoke--;
@@ -1654,7 +1653,7 @@ function exhale(dt: number) {
     }
   }
   // Les géants fument de loin : c'est un cap, même derrière une dune. Le Titan, lui, fume par toutes ses cheminées.
-  columns.update([...landmarks.plumes(), ...rival.plumes()]);
+  columns.update([...match.banner.plumes(), ...landmarks.plumes(), ...rival.plumes()]);
   // La gueule crache des étincelles, les cheminées des flammes.
   if (feeding.grinding) {
     const [ix, iy, iz] = player.plan.intake.at;
@@ -2294,6 +2293,17 @@ function draw() {
 const clock = new THREE.Timer();
 const room = new RoomScreen(online, () => table);
 choose(true);
+await baked();
+{
+  // Le ciel sert aussi de reflet sur l'acier et les flaques : toujours celui d'un temps à peine voilé, matières complètes.
+  const { uTime, uStorm, uPlain } = air;
+  const [time, veil, plain] = [uTime.value, uStorm.value, uPlain.value];
+  applyWeather(0, 0.35);
+  uPlain.value = 0;
+  scene.environment = showcase.environment = reflections(renderer);
+  applyWeather(time, veil);
+  uPlain.value = plain;
+}
 // Tout ce qu'on verra pour la première fois en pleine partie se prépare derrière l'écran de chargement.
 loom.hurry = true;
 warm(renderer, scene, camera, composer.renderTarget1, player.position, () => {

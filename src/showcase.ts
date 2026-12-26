@@ -70,9 +70,13 @@ export class Showcase {
   private target = new THREE.Vector3();
   private readonly spark = () => {};
 
-  constructor(private renderer: THREE.WebGLRenderer, private loom: Loom, environment: THREE.Texture | null, private machine: () => Machine) {
+  /** Ce que reflète le métal. */
+  set environment(map: THREE.Texture) {
+    this.scene.environment = map;
+  }
+
+  constructor(private renderer: THREE.WebGLRenderer, private loom: Loom, private machine: () => Machine) {
     const { scene } = this;
-    scene.environment = environment;
     scene.environmentIntensity = 0.55;
     // Le fond : la gueule du four, plus chaude en bas.
     this.back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({

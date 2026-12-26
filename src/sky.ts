@@ -54,7 +54,8 @@ const fragmentShader = /* glsl */ `
     }
     col += vec3(26.0, 19.0, 12.0) * smoothstep(0.99955, 0.99975, toward) * (1.0 - 0.97 * uStorm);
     float bank = textureLod(uDetail, vec2(atan(n.x, n.z) * 0.477465 - uTime * 0.002, h * 0.8 + uTime * 0.0004), 0.0).r;
-    float veil = max(smoothstep(0.2 + 0.1 * bank, -0.02, n.y), uStorm * (0.82 + 0.18 * bank));
+    // Une tempête qui vient ou qui tombe remplit d'abord le bas du ciel : une tour au loin n'y est jamais plus claire que lui.
+    float veil = max(smoothstep(0.2 + 0.1 * bank, -0.02, n.y), min(1.0, uStorm * mix(4.0, 1.0, smoothstep(0.0, 0.65, n.y))) * mix(1.0, 0.82 + 0.18 * bank, smoothstep(0.0, 0.3, n.y)));
     col = mix(col, hazeToward(n, bank), veil * veil * (3.0 - 2.0 * veil));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -75,7 +76,9 @@ export function createSky(): THREE.Mesh {
 }
 
 /** Ce que reflète l'acier : le ciel, et le sable éclairé dessous, qui renvoie une lueur chaude dans les ombres. */
-export function reflections(renderer: THREE.WebGLRenderer, sky: THREE.Mesh): THREE.Texture {
+export function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
+  // Un ciel à lui : celui du décor suit la caméra, sur un calque que ce reflet ne voit pas.
+  const sky = createSky();
   const world = new THREE.Scene();
   world.add(sky);
   const sand = new THREE.Mesh(new THREE.SphereGeometry(2500, 24, 12, 0, Math.PI * 2, Math.PI * 0.515, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 0.205, 0.125), side: THREE.BackSide }));
@@ -84,6 +87,6 @@ export function reflections(renderer: THREE.WebGLRenderer, sky: THREE.Mesh): THR
   const { texture } = pmrem.fromScene(world, 0.012, 1, 3000);
   sand.geometry.dispose();
   sand.material.dispose();
-  sky.removeFromParent();
+  sky.geometry.dispose();
   return texture;
 }

@@ -531,7 +531,7 @@ export class Combat implements Piece {
     vital.ache += ([0, 0.3, 0.65, 1][hurt] - vital.ache) * Math.min(1, dt * 1.6);
     machine.limpBy(vital.ache, f.id % 2 ? 1 : -1);
     const go = Math.min(1, Math.abs(machine.speed) / 14);
-    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 1.2 * go);
+    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 0.8 * go);
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);

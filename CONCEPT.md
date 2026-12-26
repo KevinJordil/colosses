@@ -180,6 +180,8 @@ Contrepartie : pendant qu'on vise, personne ne conduit. La machine continue tout
 - **Une prime** pèse sur celui qui mène et sur celui qui enchaîne les destructions.
 - **Sprint et plongée sous le sable** pour fuir ou surprendre.
 
+**Le premier se repère de loin** : un étendard troué et un fumigène à sa couleur, passée, qu'on suit de l'autre bout du désert. Une machine lancée laisse derrière elle un ruban de sable et un panache de suie.
+
 **On ne construit pas pièce par pièce** : les armes viennent des cartes, comme le reste (canon de siège, pots fumigènes, scie à câbles…).
 
 **Comprendre le combat d'un coup d'œil.** La coque est une jauge d'émail graduée ; sa partie rouge, sous 30 %, veut dire « à genoux ». Quand tu fonces, la fiche de l'adversaire annonce le choc : « lui −6 %, toi −2 % ». Quand tu tiens une salve, elle annonce ce qu'elle peut enlever au plus. Après le coup, le chiffre affiché est la part de vie vraiment perdue. Les machines montrent leur état : tôles crevées à 75, 50 et 25 % de vie, fumée, puis feu, et elles boitent.
