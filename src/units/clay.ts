@@ -145,7 +145,7 @@ export function createCloth() {
         float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.15, 0.94, 0.7) * mix(1.0, 0.62, smoothstep(0.45, 0.7, spot)), close * (0.38 + 0.5 * smoothstep(0.38, 0.66, spot)));
       }
-      totalEmissiveRadiance += vColor.rgb * vHot.x + vec3(1.0, 0.75, 0.45) * vHot.y * 0.22;`);
+      totalEmissiveRadiance += vColor.rgb * vHot.x + vec3(1.0, 0.34, 0.14) * vHot.y * 0.09;`);
   };
   material.customProgramCacheKey = () => 'troupe';
   return material;

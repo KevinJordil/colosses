@@ -301,6 +301,8 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C237. Les paliers de l'Ogre servent aussi à se battre.** Appétit : coque +10 %. Grande gueule : salve +40 %. Insatiable : coque +20 %. Pourquoi : il était énorme et ne tapait pas plus fort. **Je refais un choix** (C193). En duel simulé, il reste pourtant parmi les plus faibles. *(toi / Claude)*
 - **C238. Chaque carte dit ce qu'on gagne et ce qu'on perd.** Une ligne « Tu perds : … », même quand c'est « rien, ta vitesse ne change pas ». Une carte de places dit pour qui elles sont, et combien coûte chaque recrue. Pourquoi : la grande roue ne disait pas à quoi elle servait. *(toi)*
 - **C239. Chaque géant fume : de la suie, où la couleur de sa famille se devine.** Pourquoi : c'est un cap qu'on voit de loin. **Je refais un choix** (C31, qui les avait enlevées avec C19). *(Claude)*
+- **C240. Un petit fil à plomb en laiton, cerclé de la couleur du joueur, dit à qui est chaque homme.** Pourquoi : les flèches turquoise faisaient jeu vidéo. *(Claude)*
+- **C241. Ce qui est lourd se taille d'avance, quelques millisecondes par image** (`src/ahead.ts`). Pourquoi : l'entrée sur le pont figeait l'image plusieurs secondes sur un ordinateur lent. *(Claude)*
 
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
