@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { BRASS, TOOTH } from '../machinery';
+import { faded } from '../crew/dye';
+import { FAB } from '../crew/fabric';
+import { Sculpt, stuff } from '../crew/sculpt';
+import { grit } from '../materials';
 import { Batch, DARK, IRON, metal, placed, RUSTY } from '../parts';
 import { Line } from '../perch';
 import { seeded } from '../random';
 import { CASTING, MINIUM, STEEL } from '../relics';
 import { Flank, rim, type Rim } from './flank';
+import { bare, cast, plate } from './props';
 import { reachOf } from './floor';
 import type { Person } from '../units/person';
 import { Act, Mode } from '../units/kinds';
@@ -43,26 +48,27 @@ function winch(team: string) {
   return { root, drum };
 }
 
-/** Une passerelle d'un mètre de long, à étirer : deux longerons, des lattes, des dents au bout. Charnière à l'origine, elle file vers +Z. */
+const PLANKS = ['#4a3726', '#3b2d21', '#54412f', '#33291f'].map((c) => stuff(c, FAB.bois, 0.45));
+/** Une passerelle : deux longerons, de vieilles planches grises de sable, des dents au bout. Charnière à l'origine, elle file vers +Z. */
 function gangway(team: string, long: number, wide: number) {
-  return build(303, (b) => {
-    const half = wide / 2;
-    // La charnière, sur le pont de celui qui l'a posée.
-    b.cyl(0.09 * wide, 0.09 * wide, wide * 1.25, BRASS, [0, 0, 0], 'x', 12);
-    for (const s of [-1, 1]) {
-      b.box(0.07 * wide, 0.12 * wide, long, metal(team, 0.6), [s * half, 0, long / 2]);
-      b.box(0.16 * wide, 0.2 * wide, 0.24 * wide, CASTING, [s * half * 1.1, 0, 0]);
-      // Des dents qui mordent la tôle d'en face.
-      b.beam([s * half, 0, long], [s * half, -0.3 * wide, long + 0.12 * wide], 0.09 * wide, TOOTH);
-      b.beam([s * half * 0.4, 0, long], [s * half * 0.4, -0.24 * wide, long + 0.1 * wide], 0.07 * wide, TOOTH);
-    }
-    const planks = Math.max(3, Math.round(long / (0.3 * wide)));
-    for (let i = 0; i < planks; i++) {
-      // Il en manque une ou deux : c'est de la récupération.
-      if (planks > 6 && i % 7 === 4) continue;
-      b.box(wide * 0.98, 0.05 * wide, (long / planks) * 0.8, i % 3 ? RUSTY : STEEL, [0, 0.05 * wide, ((i + 0.5) / planks) * long], [0, (i % 2 ? 1 : -1) * 0.02, 0]);
-    }
-  });
+  const s = new Sculpt(), half = wide / 2, rng = seeded(303), rail = plate(faded(team, 0.4, 0.4), 0.8), iron = cast('#3a3734', 0.6);
+  // La charnière, sur le pont de celui qui l'a posée.
+  s.bar([-wide * 0.62, 0, 0], [wide * 0.62, 0, 0], 0.07 * wide, iron, 0.07 * wide, 10);
+  for (const e of [-1, 1]) {
+    s.box(0.07 * wide, 0.12 * wide, long, rail, [e * half, 0, long / 2]);
+    s.box(0.16 * wide, 0.2 * wide, 0.24 * wide, iron, [e * half * 1.1, 0, 0]);
+    // Des dents qui mordent la tôle d'en face.
+    for (const [q, d] of [[1, 0.3], [0.4, 0.24]]) s.bar([e * half * q, 0, long], [e * half * q, -d * wide, long + 0.11 * wide], 0.045 * wide, bare('#6d6a66', 0.6), 0.02 * wide, 6);
+  }
+  const planks = Math.max(3, Math.round(long / (0.24 * wide)));
+  for (let i = 0; i < planks; i++) {
+    // Il en manque une ou deux : c'est de la récupération.
+    if (planks > 6 && i % 7 === 4) continue;
+    const z = ((i + 0.5) / planks) * long, skew = (rng() - 0.5) * 0.07;
+    s.box(wide * (0.96 + rng() * 0.12), 0.05 * wide, (long / planks) * (0.8 + rng() * 0.12), PLANKS[i % 4], [(rng() - 0.5) * 0.05 * wide, 0.05 * wide + rng() * 0.008 * wide, z], [0, skew, 0]);
+    for (const e of [-1, 1]) s.box(0.03 * wide, 0.012 * wide, 0.03 * wide, iron, [e * half * 0.93, 0.082 * wide, z]);
+  }
+  return s.mesh(grit);
 }
 
 const a = new THREE.Vector3();

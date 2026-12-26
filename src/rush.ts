@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { calm, shaking } from './chase';
 import type { Machine } from './machine';
-import { WIND } from './materials';
 import type { Part, Stage } from './stage';
 import { heightAt } from './terrain';
 
@@ -64,6 +63,8 @@ export class Rush implements Part {
     }
   }
 
+  private vent = 0;
+
   /** `share` : de loin, moins de bouffées, mais plus grosses. */
   private blow(dt: number, m: Machine, share: number) {
     let due = this.due.get(m);
@@ -75,14 +76,15 @@ export class Rush implements Part {
     const [sin, cos] = [Math.sin(m.yaw), Math.cos(m.yaw)];
     // Les cheminées ronflent : du noir qui monte droit, de la vapeur blanche, et des flammes à fond.
     if (m.steam > 0.12 && vents.length && !m.buried) {
-      due.jet += dt * (4 + 26 * m.steam) * share;
+      const jets = (4 + 26 * m.steam) * (1 + 0.5 * Math.min(1, Math.abs(m.speed) / 14)) * share;
+      due.jet += dt * jets;
       while (due.jet > 1) {
         due.jet--;
-        vents[Math.floor(Math.random() * vents.length)].getWorldPosition(at);
+        vents[++this.vent % vents.length].getWorldPosition(at);
         const k = (0.3 * u ** 0.8 * (0.6 + 0.6 * m.steam)) / Math.sqrt(share);
         const up = (5 + 9 * m.steam) * (0.7 + 0.3 * u ** 0.5);
         const white = Math.random() < 0.45;
-        particles.emit(at, [sin * m.speed * 0.25 + WIND.x * 2 + jitter(1.4), up * (0.8 + Math.random() * 0.4), cos * m.speed * 0.25 + WIND.y * 2 + jitter(1.4)], { color: white ? '#cdbfa9' : '#171210', size: k, grow: (white ? 5 : 8) * k, opacity: (white ? 0.3 : 0.55) * (0.5 + 0.5 * m.steam), life: white ? 1.1 : 2.2 + Math.random() });
+        particles.plume(at, m.yaw, m.speed, due.jet / jets, up, { color: white ? '#cdbfa9' : '#1f1814', size: k, grow: (white ? 5 : 7) * k, opacity: (white ? 0.3 : 0.5) * (0.5 + 0.5 * m.steam), life: white ? 1.1 : 2.6 });
         // Une langue de feu : quatre bouffées de plus en plus fines, l'une au-dessus de l'autre.
         if (m.steam > 0.75 && Math.random() < 0.6) for (let i = 0; i < 4; i++) {
           at.y += 0.42 * k;

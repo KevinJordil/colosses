@@ -15,11 +15,11 @@ export function stormAt(time: number): number {
 }
 
 const CALM = new THREE.Color('#a8957e');
-const STORM = new THREE.Color('#a37a4e');
+const STORM = new THREE.Color('#9d7c58');
 
 export function applyWeather(time: number, storm: number) {
   air.uTime.value = time;
   air.uStorm.value = storm;
-  air.uDensity.value = THREE.MathUtils.lerp(0.00055, 0.0105, storm);
+  air.uDensity.value = THREE.MathUtils.lerp(0.00055, 0.0122, storm);
   air.uHaze.value.lerpColors(CALM, STORM, storm);
 }

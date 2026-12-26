@@ -87,6 +87,15 @@
   scenes.mains_recharge = fists('load', 0.9);
   scenes.mains_botte = fists('kick', 0.2);
   /** Le pont, sous les pieds puis derrière soi. */
+  // Vu de dehors face au soleil : c'est là que la tôle brûlait.
+  const against = (aside, up) => () => {
+    const note = assault(8)(), [a, b] = J.arena.fighters, m = a.machine.position.clone().lerp(b.machine.position, 0.5);
+    const sun = J.scene.children.find((o) => o.isDirectionalLight && o.castShadow), way = sun.position.clone().sub(sun.target.position);
+    window.studio.eye(m.setY(a.machine.body.position.y + 2), 30, Math.atan2(-way.x, -way.z) + aside, up, 42);
+    return note;
+  };
+  scenes.pont_contre = against(0, 15);
+  scenes.pont_contre2 = against(0.8, 9);
   scenes.pont_sol = fists('', 0.1, 0.6, -0.55);
   scenes.pont_dos = fists('', 0.1, 2.75, -0.05);
   scenes.pont_cote = fists('', 0.1, 1.2, -0.12);
