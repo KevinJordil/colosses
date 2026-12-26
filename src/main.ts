@@ -18,7 +18,7 @@ import { School } from './school';
 import { Chase, Lens, shaking, type Block, type Scene } from './chase';
 import { Colossus } from './colossus';
 import { hidden } from './combat/body';
-import { Combat } from './combat/combat';
+import { Combat, LOSS, AMBUSH } from './combat/combat';
 import type { Target } from './combat/target';
 import type { DriveId } from './drives';
 import { BASES, Evolution, FAMILIES } from './evolution';
@@ -28,6 +28,9 @@ import { PATHS } from './paths';
 import { pieceColor } from './voies';
 import { Feeding } from './feeding';
 import { Graze } from './graze';
+import { FORCE } from './boarding/tuning';
+import { TAPER } from './combat/gunner';
+import { REVANCHE } from './revanche';
 import { TRAITS } from './figures';
 import { machinePhoto } from './photos';
 import { Guide } from './guide';
@@ -2323,5 +2326,5 @@ renderer.setAnimationLoop((now) => {
   }
 });
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 

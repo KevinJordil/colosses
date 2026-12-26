@@ -5,6 +5,7 @@ import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
 import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, wearAt, type Moment } from './rules';
 import { yardDesert } from '../school/yard';
+import { bullyOf } from '../revanche';
 import { PLAY_RADIUS } from '../terrain';
 import { Tally, type Result } from './tally';
 import { Banner, Wall } from './wall';
@@ -49,6 +50,7 @@ export class Match implements Part {
   leader: Fighter | null = null;
   result: Result | null = null;
   private crowned = 0;
+  private gauge = 0;
   private wear = 0;
   /** Secondes passées dans le mur, pour les machines d'ici. Elles s'oublient vite une fois dehors. */
   private lost = new Map<Fighter, number>();
@@ -250,6 +252,12 @@ export class Match implements Part {
 
   /** Le plus lourd porte l'étendard. Il faut une vraie avance pour le lui prendre, sinon il clignote. */
   private crown(dt: number) {
+    // Qui domine qui : une fois par seconde suffit, et chacun ne compte que pour ses machines.
+    if ((this.gauge -= dt) <= 0) {
+      this.gauge = 1;
+      const { fighters } = this.stage.arena;
+      for (const f of fighters) if (f.local) f.evolution.bully = bullyOf(f, fighters);
+    }
     const { arena, hud, time } = this.stage;
     const top = arena.fighters.reduce<Fighter | null>((a, b) => (b.weight > (a?.weight ?? 0) ? b : a), null);
     if (top && top !== this.leader && top.weight > 40) {
