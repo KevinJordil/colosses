@@ -113,4 +113,46 @@
     scenes.roues3(); const m = J.arena.me.machine; m.pack.muster(1, 3, m.lead); run(2);
     const q = m.pack.scouts[0].at; const y = J.heightAt(q.x, q.z); eye(new THREE.Vector3(q.x, y + 2.6, q.z), 8, m.pack.scouts[0].yaw + 0.5, 1, 42);
   };
+  /** Le vrai compte : en jeu les machines sont tissées (loom.ts), une photo prise tout de suite ne l'est pas. */
+  for (const name of ['jeu3', 'duel', 'titan', 'abordage1', 'chenilles3']) scenes['tisse_' + name] = () => {
+    scenes[name]();
+    const count = () => { const { calls, triangles } = J.renderer.info.render; return `${calls} d ${(triangles / 1e6).toFixed(2)} M`; };
+    J.draw(); const raw = count();
+    for (let k = 0; k < 90; k++) J.draw();
+    const groups = new Map();
+    J.scene.traverseVisible((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      let top = o; while (top.parent && top.parent !== J.scene) top = top.parent;
+      const g = o.geometry, n = Math.min(g.index ? g.index.count : g.getAttribute('position')?.count ?? 0, g.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1);
+      const key = J.scene.children.indexOf(top) + ':' + (top.name || top.type); const e = groups.get(key) ?? [0, 0]; e[0]++; e[1] += n; groups.set(key, e);
+    });
+    const list = [...groups].sort((a, b) => b[1][1] - a[1][1]).slice(0, 9).map(([k, [n, t]]) => `${k} ${n}m ${(t / 1e3).toFixed(0)}k`).join(', ');
+    return `brut ${raw}, tissé ${count()} [${list}]`;
+  };
+  /** De quoi est fait un poids : triangles par taille de forme (nombre de sommets), pour savoir quoi alléger. */
+  const weigh = (root) => {
+    const by = new Map(); let total = 0;
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh) return;
+      const g = o.geometry; const counts = g.userData.counts ?? [g.getAttribute('position')?.count ?? 0];
+      const trim = !g.hasAttribute('aSurf') ? 't' : 'p';
+      for (const c of counts) { const k = trim + c / 3; const e = by.get(k) ?? [0, 0]; e[0]++; e[1] += c / 3; by.set(k, e); total += c / 3; }
+    });
+    return `${(total / 1e3).toFixed(0)}k : ` + [...by].sort((a, b) => b[1][1] - a[1][1]).slice(0, 26).map(([k, [n, t]]) => `${k}x${n}=${(t / 1e3).toFixed(0)}k`).join(' ');
+  };
+  scenes.poids_titan = () => { party(['roues', 'pattes']); run(3); J.draw(); return 'corps ' + weigh(J.rival.model.body) + '\n roues ' + weigh(J.rival.drive.group) + '\n village ' + weigh(J.rival.village.group) + '\n modules ' + weigh(J.rival.mounts.group); };
+  scenes.poids_jeu3 = () => { scenes.jeu3(); J.draw(); const m = J.arena.me.machine; return weigh(m.root); };
+  /** Qui pèse, une fois tissé : les vingt plus gros maillages, et à qui ils sont. */
+  scenes.lourds = () => {
+    scenes.jeu3(); for (let k = 0; k < 90; k++) J.draw();
+    const all = [];
+    const owners = [['moi', J.arena.fighters[0].machine.root], ['foe1', J.arena.fighters[1].machine.root], ['foe2', J.arena.fighters[2].machine.root], ['titan', J.rival.body]];
+    J.scene.traverseVisible((o) => {
+      if (!o.isMesh) return; const g = o.geometry; const n = Math.min(g.index ? g.index.count : g.getAttribute('position')?.count ?? 0, g.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1);
+      let top = o; const path = []; while (top && top !== J.scene) { path.push(top.name || top.constructor.name + top.parent?.children.indexOf(top)); top = top.parent; }
+      let who = ''; for (const [w, r] of owners) { let q = o; while (q) { if (q === r) who = w; q = q.parent; } }
+      all.push([n, who, o.material.type ?? '', 'L' + o.layers.mask, o.castShadow ? 'ombre' : '', path.reverse().join('/').slice(0, 90)]);
+    });
+    return '\n' + all.sort((a, b) => b[0] - a[0]).slice(0, 34).map((x) => (x[0] / 1e3).toFixed(0) + 'k ' + x.slice(1).join(' ')).join('\n');
+  };
 })();
