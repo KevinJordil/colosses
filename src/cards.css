@@ -201,7 +201,8 @@
 @media (max-height: 640px) and (min-width: 701px) {
   .view { height: 74px; }
   .card.form .view { height: 92px; }
-  .card em { display: none; }
+  .card em, .card .then { display: none; }
+  #offers:has(.versus) .view { height: 58px; }
 }
 @media (max-height: 460px) and (min-width: 701px) {
   #offers { gap: 8px; }
@@ -225,6 +226,7 @@
   .card .foot.opens { margin: 2px -5px -5px; padding: 4px 5px; }
   .best-why { left: -9px; right: -9px; bottom: calc(100% + 9px); min-height: 22px; padding: 2px 7px; font-size: 12px; }
   .best-why b { font-size: 16px; }
+  #offers:has(.versus) .view { height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .card.legendaire { animation: none; filter: drop-shadow(0 5px 8px #000a) drop-shadow(0 0 12px #f0801c); }
