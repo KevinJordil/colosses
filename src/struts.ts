@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { BRASS, CHROME } from './machinery';
-import { Batch, IRON, riveted, type Mat } from './parts';
+import { Batch, IRON, matte, placed, riveted, type Mat } from './parts';
 import { pick, type Rng } from './random';
-import { CASTING, LAGGING, TAR } from './relics';
+import { CASTING, LAGGING, nut, STEEL, TAR } from './relics';
+
+const GREASE = matte('#0d0b09');
 
 // Bras, vérins et bielles : tout ce qui relie deux morceaux qui bougent l'un par rapport à l'autre.
 
@@ -88,9 +90,13 @@ export class Struts {
       b.box(3.7 * r, 0.42 * r, 3.1 * r, CASTING, [0, 0.1 * r, 0]);
       for (const s of [-1, 1]) {
         b.box(0.42 * r, tall + 0.7 * r, 1.7 * r, IRON, [s * 1.38 * r, (tall + 0.7 * r) / 2, 0]);
-        for (const k of [-1, 1]) b.cyl(0.24 * r, 0.24 * r, 0.3 * r, BRASS, [s * 1.38 * r, 0.4 * r, k * 1.2 * r], 'y', 6);
+        for (const k of [-1, 1]) b.at(placed([s * 1.38 * r, 0.3 * r, k * 1.2 * r]), () => nut(b, 0.2 * r));
       }
       b.cyl(0.42 * r, 0.42 * r, 3.7 * r, CHROME, [0, tall, 0], 'x', 12);
+      // L'axe tient par une clavette d'un côté, un écrou de l'autre ; les joues sont épaissies là où il porte.
+      for (const s of [-1, 1]) b.cyl(0.72 * r, 0.72 * r, 0.14 * r, CASTING, [s * 1.64 * r, tall, 0], 'x', 14);
+      b.at(placed([1.72 * r, tall, 0], [0, 0, -Math.PI / 2]), () => nut(b, 0.34 * r));
+      b.box(0.1 * r, 1.1 * r, 0.14 * r, STEEL, [-1.78 * r, tall, 0], [0.5, 0, 0]);
     });
     const object = b.build();
     this.group.add(object);
@@ -108,6 +114,22 @@ export class Struts {
     tube.cyl(0.62 * r, 0.9 * r, 0.9 * r, CASTING, [0, -1.1 * r, 0], 'y', 14);
     tube.cyl(r, r, long - 1.4 * r, mat, [0, -(long + 1.4 * r) / 2, 0], 'y', 18);
     for (const y of [1.7 * r, long - 0.3 * r]) tube.cyl(1.22 * r, 1.22 * r, 0.6 * r, CASTING, [0, -y, 0], 'y', 18);
+    tube.trim((b) => {
+      // Le presse-étoupe : une bague boulonnée, un joint racleur, et la graisse noire qu'il pousse devant lui.
+      const y = -long + 0.02 * r;
+      b.at(placed([0, y, 0], [Math.PI, 0, 0]), () => {
+        b.lathe([[1.24 * r, -0.62 * r], [1.24 * r, -0.02 * r], [0.94 * r, 0.05 * r], [0.9 * r, 0.24 * r], [0.6 * r, 0.27 * r]], CASTING, [0, 0, 0], [0, 0, 0], 20);
+        b.studs(8, 1.08 * r, 0.09 * r, 0, STEEL);
+        b.lathe([[0.74 * r, 0.25 * r], [0.68 * r, 0.38 * r], [0.57 * r, 0.42 * r]], GREASE, [0, 0, 0], [0, 0, 0], 16);
+      });
+      // Deux colliers, un raccord à chaque bout de tube, et une plaque de constructeur.
+      for (const s of [0.4, 0.7]) {
+        b.cyl(1.05 * r, 1.05 * r, 0.16 * r, IRON, [0, -long * s, 0], 'y', 18);
+        b.box(0.34 * r, 0.24 * r, 0.42 * r, IRON, [0, -long * s, 1.16 * r]);
+      }
+      for (const s of [1.9 * r, long - 0.7 * r]) b.cyl(0.26 * r, 0.26 * r, 0.34 * r, STEEL, [0, -s, 1.12 * r], 'z', 6);
+      b.box(0.5 * r, 0.3 * r, 0.03 * r, BRASS, [0.7 * r, -long * 0.55, 0.72 * r], [0, 0.78, 0]);
+    });
     // L'huile arrive par un tuyau couché le long du tube.
     tube.tube([[0, -1.9 * r, 1.1 * r], [0, -2.4 * r, 1.3 * r], [0, -long * 0.6, 1.3 * r], [0, -long + 0.7 * r, 1.1 * r]], [0.16 * r], BRASS, 9, 6);
     const [end, rod] = [new Batch(this.rng), new Batch(this.rng)];
