@@ -237,6 +237,12 @@ export class Sculpt {
     return this.grid(rows, mat, said, (mat.f ?? 0) > 0 || mat.f === FAB.corde ? [girth, Math.abs(rings[rings.length - 1][0] - rings[0][0])] : undefined);
   }
 
+  /** Une petite pièce tournée, sans rien ajouter à ses anneaux : boulon, douille, impact. Il y en a des centaines. */
+  turned(rings: [y: number, r: number][], mat: Stuff, sides = 6) {
+    const rows = [...rings, [rings[rings.length - 1][0], 1e-5] as [number, number]].map(([y, r]) => Array.from({ length: sides }, (_, i): V3 => [Math.cos((-i / sides) * Math.PI * 2) * r, y, Math.sin((-i / sides) * Math.PI * 2) * r]));
+    return this.grid(rows, mat);
+  }
+
   /** Barre ronde entre deux points. */
   bar(a: V3, b: V3, r: number, mat: Stuff, r2 = r, sides = 8, light = 1, open = false) {
     const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
@@ -246,14 +252,14 @@ export class Sculpt {
   }
 
   /** Un tuyau, un doigt, une corde : le tracé s'arrondit entre les points. `closed` : un maillon. */
-  run(points: V3[], r: number, mat: Stuff, sides = 7, light = 1, closed = false) {
+  run(points: V3[], r: number, mat: Stuff, sides = 7, light = 1, closed = false, most = 999) {
     if (Sculpt.rough && !closed) {
       for (let i = 1; i < points.length; i++) this.bar(points[i - 1], points[i], r, mat, r, sides, light, i > 1 && i < points.length - 1);
       return this;
     }
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'centripetal');
     const long = curve.getLength();
-    const steps = Math.max(points.length * 2, Math.min(points.length * (Sculpt.close ? 9 : 4), Math.round(long / (r * (Sculpt.close ? 0.9 : 1.8)))));
+    const steps = Math.min(most, Math.max(points.length * 2, Math.min(points.length * (Sculpt.close ? 9 : 4), Math.round(long / (r * (Sculpt.close ? 0.9 : 1.8))))));
     const { tangents, normals, binormals } = curve.computeFrenetFrames(steps, closed);
     const around = Math.max(sides, Math.round(sides * (Sculpt.close ? 1.8 : 1.15)));
     const put = this.pen(mat);
@@ -408,6 +414,33 @@ export class Sculpt {
     const k = Sculpt.rough ? 1 : 0.4;
     this.m.makeScale(1 + (x - 1) * k, 1 + (y - 1) * k, 1 + (z - 1) * k);
     return this;
+  }
+
+  /** Un objet du décor : ses grosses formes d'abord. De loin et dans les ombres, on s'arrête avant les boulons. */
+  mesh(material: THREE.Material) {
+    const lumps = this.lumps.map((l) => ({ l, big: size(l.p) })).sort((a, b) => b.big - a.big);
+    this.lumps = lumps.map(({ l }) => l);
+    const ends: number[] = [];
+    let total = 0;
+    for (const { l } of lumps) ends.push((total += l.p.length / 3));
+    /** Jusqu'où dessiner pour ne garder que ce qui dépasse `least` mètres. */
+    const upTo = (least: number) => {
+      let [a, b] = [0, lumps.length];
+      while (a < b) { const m = (a + b) >> 1; if (lumps[m].big >= least) a = m + 1; else b = m; }
+      return a ? ends[a - 1] : 0;
+    };
+    const m = new THREE.Mesh(this.done(), material);
+    const spot = new THREE.Vector3();
+    const inShadow = upTo(0.16);
+    m.castShadow = m.receiveShadow = true;
+    m.onBeforeShadow = () => m.geometry.setDrawRange(0, inShadow);
+    m.onAfterShadow = () => m.geometry.setDrawRange(0, total);
+    m.onBeforeRender = (_r, _s, camera) => {
+      const scale = m.matrixWorld.getMaxScaleOnAxis();
+      const far = Math.max(0, spot.setFromMatrixPosition(m.matrixWorld).distanceTo(camera.position) / scale - 14);
+      m.geometry.setDrawRange(0, far < 6 ? total : upTo(far * 0.0035));
+    };
+    return m;
   }
 
   done() {

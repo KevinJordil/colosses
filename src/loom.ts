@@ -129,9 +129,11 @@ export class Sheet {
     if (!fabric.deep) this.pre.layers.mask = 0;
     for (const m of [this.mesh, this.pre]) {
       m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
-      m.onBeforeRender = () => this.cut(this.finest());
+      // La pré-passe ne sert qu'aux creux et aux contacts : un boulon de trois pixels n'y change rien.
+      const spare = m === this.pre ? 3 : 1;
+      m.onBeforeRender = () => this.cut(this.finest() * spare);
     }
-    this.mesh.onBeforeShadow = () => this.cut(this.view.shade);
+    this.mesh.onBeforeShadow = () => this.cut(this.view.shade * 2);
     // Les originaux ne sont plus dessinés : la carte graphique peut les oublier.
     for (const p of parts) p.geometry.dispose();
   }
