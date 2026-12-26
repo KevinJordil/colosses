@@ -108,7 +108,7 @@ const terrain = createTerrain();
 scene.add(terrain.group);
 
 // Des ombres un peu bleues : le ciel les éclaire, et le sable renvoie du chaud par-dessous.
-scene.add(new THREE.HemisphereLight('#8fa3bd', '#7a5434', 0.3));
+scene.add(new THREE.HemisphereLight('#93a6be', '#a87a4e', 0.75));
 const SUNLIGHT = 11;
 const sun = new THREE.DirectionalLight('#ffcf98', SUNLIGHT);
 sun.castShadow = true;
@@ -120,7 +120,7 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.2;
 scene.add(sun, sun.target);
 // Contre-jour froid : détache la silhouette de la suie.
-const rim = new THREE.DirectionalLight('#8fb0cc', 0.7);
+const rim = new THREE.DirectionalLight('#a3bcd2', 1.3);
 rim.position.set(-0.8, 0.35, -0.6);
 scene.add(rim);
 

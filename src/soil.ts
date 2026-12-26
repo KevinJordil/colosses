@@ -53,7 +53,8 @@ soil.onBeforeCompile = (shader) => {
       vec2 xz = vLp.xz;
       float away = length(vViewPosition);
       // Le relief vu de près : sa pente, le plein soleil et les creux, lus dans une carte et non sur les triangles.
-      vec4 lay = texture2D(uLit, ((xz + uGround.x) / uGround.y + 0.5) / (uGround.z + 1.0));
+      // Au loin, le maillage est large : on lit la carte aussi floue que lui, sinon la crête des falaises fait des créneaux.
+      vec4 lay = textureLod(uLit, ((xz + uGround.x) / uGround.y + 0.5) / (uGround.z + 1.0), clamp(log2(max(away, 1.0) / 170.0), 0.0, 3.2));
       vec2 slope = lay.rg * 2.0 - 1.0;
       slope = slope * abs(slope) * 2.5;
       float sunny = smoothstep(0.02, 0.98, lay.b);
