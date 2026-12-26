@@ -117,6 +117,15 @@ export class Salvo {
     return { flight, wide: THREE.MathUtils.lerp(11 + 2.5 * u, 1.6 + 0.5 * u, k * (2 - k)) };
   }
 
+  /** Ce qui part : tant d'obus, de tant chacun. */
+  weight(f: Fighter) {
+    const { plan, evolution } = f.machine;
+    return {
+      n: (batteryOf(f) ? BROADSIDE.shells : SHELLS)[plan.size - 1],
+      amount: POWER[plan.size - 1] * [1.95, 1.75, 1.35][plan.size - 1] * Math.max(1, this.combat.turrets.count(f)) ** 0.22 * evolution.stats.fireRate ** 0.3 * evolution.stats.salvo,
+    };
+  }
+
   /** On lâche : tout part, tube après tube. */
   release(f: Fighter) {
     const b = this.of(f);
@@ -128,14 +137,13 @@ export class Salvo {
     if (!mark) return false;
     b.charge = 0;
     const { machine } = f;
-    const { plan, evolution } = machine;
+    const { plan } = machine;
     const { flight, wide } = this.spot(f, mark, held, this.p);
     const guns = [...turretsOf(machine)];
     // Un pont-batterie tire plus d'obus, de ses propres canons, le bord qui regarde la cible d'abord.
     const battery = batteryOf(f);
     const order = battery?.order(this.p);
-    const n = (battery ? BROADSIDE.shells : SHELLS)[plan.size - 1];
-    const amount = POWER[plan.size - 1] * [1.95, 1.75, 1.35][plan.size - 1] * Math.max(1, this.combat.turrets.count(f)) ** 0.22 * evolution.stats.fireRate ** 0.3 * evolution.stats.salvo;
+    const { n, amount } = this.weight(f);
     const turn = Math.random() * 6.28;
     for (let i = 0; i < n; i++) {
       const { gun } = guns.length ? guns[i % guns.length] : { gun: null };
