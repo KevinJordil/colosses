@@ -3,8 +3,9 @@ import { BORE, cock, DRUM, drum, hammer, MUZZLE, revolver } from '../crew/arsena
 import { faded } from '../crew/dye';
 import { FAB, handStuff } from '../crew/fabric';
 import { FIST, glove } from '../crew/glove';
-import { Sculpt, stuff, type Ring, type Stuff } from '../crew/sculpt';
+import { Sculpt, slim, stuff, type Ring, type Stuff } from '../crew/sculpt';
 import type { V3 } from '../parts';
+import { OVERLAY } from '../materials';
 import type { Rim } from './flank';
 
 /** Dessinés en vraies cotes, posés réduits tout près de l'œil : la même image, sans jamais traverser un mur. */
@@ -29,7 +30,7 @@ function near<T>(make: () => T) {
 }
 const made = new Map<string, THREE.BufferGeometry>();
 /** Une main demande un vingtième de seconde à tailler : on ne le fait qu'une fois par partie de jeu. */
-const once = (key: string, make: () => Sculpt) => made.get(key) ?? made.set(key, near(() => make().done())).get(key)!;
+const once = (key: string, make: () => Sculpt) => made.get(key) ?? made.set(key, near(() => slim(make().done()))).get(key)!;
 
 /** Un tour de cuir plat et sa boucle, autour du bras. */
 function buckled(s: Sculpt, y: number, r: number, wide: number, mat: Stuff, a: number) {
@@ -129,7 +130,7 @@ interface Mitt extends Side {
 
 /** Ce que je tiens : à droite le revolver, à gauche le marteau. L'axe +Z part devant, +X est à ma gauche. */
 export class Arms {
-  readonly group = new THREE.Group();
+  readonly group = Object.assign(new THREE.Group(), { name: 'mains' });
   private gun: Side;
   private club: Side;
   private wheel: THREE.Mesh;
@@ -168,6 +169,8 @@ export class Arms {
       m.castShadow = false;
       m.receiveShadow = true;
       m.frustumCulled = false;
+      // Tout près de l'œil : la passe de profondeur n'y gagne rien.
+      m.layers.set(OVERLAY);
       return m;
     };
     const rag = faded(team);

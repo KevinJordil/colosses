@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FAB } from '../crew/fabric';
 import { faded } from '../crew/dye';
 import { Sculpt, stuff, type Ring, type Stuff } from '../crew/sculpt';
@@ -45,10 +46,10 @@ export interface Rim {
 export const rim = (): Rim => ({ at: new THREE.Vector3(), out: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), r: 1, u: 1, turn: 0, speed: 0, stand: new THREE.Vector3(), eye: new THREE.Vector3() });
 
 /** Une forme taillée, prête à poser. */
-function solid(draw: (s: Sculpt) => void, scale: number) {
+function solid(draw: (s: Sculpt) => void, scale: number, cells = 1) {
   const s = new Sculpt();
   draw(s);
-  const m = s.mesh(grit);
+  const m = s.mesh(grit, cells);
   m.scale.setScalar(scale);
   return m;
 }
@@ -61,9 +62,9 @@ export class Flank {
   readonly root = new THREE.Group();
   private frame = new THREE.Group();
   private leaf = new THREE.Group();
-  private wheel: THREE.Mesh;
+  private wheel: THREE.Object3D;
   private helm = new THREE.Group();
-  private needle: THREE.Mesh;
+  private needle: THREE.Object3D;
   /** Le volant est lourd : il résiste, puis il cède. */
   private turn = { speed: 0, goal: 0, since: 9, at: 0 };
   private dial = { at: 0, speed: 0 };
@@ -85,19 +86,13 @@ export class Flank {
     const holes: [number, number, number, number][] = [[0.45, -0.15 * long, 1.7, -0.035 * long], [back + 1.7, 0.2 * long, back + 2.85, 0.31 * long]];
 
     // --- La cloison
-    this.frame.add(solid((s) => this.wall(s, seeded(311 + seed), long, back, gone, door, valve, paint), u));
-    const lamp = new THREE.Mesh(bulb(0.055, '#ffb45a', 2.6), glow);
-    lamp.position.set(back + 0.17, 3.34, door.z).multiplyScalar(u);
+    this.frame.add(solid((s) => this.wall(s, seeded(311 + seed), long, back, gone, door, valve, paint), u, 3));
+    // L'ampoule au-dessus de la porte ; au fond du couloir, la lueur du foyer derrière les fentes de sa porte. Un seul dessin.
+    const lights = [bulb(0.055, '#ffb45a', 2.6).translate(back + 0.17, 3.34, door.z)];
+    for (let i = 0; i < 4; i++) lights.push(bulb(0.05, '#ff5a1c', 1.1 - i * 0.15).scale(0.2, 0.2, 2.2).translate(back - 0.24 - Math.min(1.5, gone * 0.7) + 0.09, 0.62 + i * 0.075, door.z - 0.12));
+    const lamp = new THREE.Mesh(mergeGeometries(lights), glow);
     lamp.scale.setScalar(u);
     this.frame.add(lamp);
-
-    // La lueur du foyer, au fond du couloir, derrière les fentes de sa porte.
-    for (let i = 0; i < 4; i++) {
-      const slit = new THREE.Mesh(bulb(0.05, '#ff5a1c', 1.1 - i * 0.15), glow);
-      slit.position.set(back - 0.24 - Math.min(1.5, gone * 0.7) + 0.09, 0.62 + i * 0.075, door.z - 0.12).multiplyScalar(u);
-      slit.scale.set(u * 0.2, u * 0.2, u * 2.2);
-      this.frame.add(slit);
-    }
 
     // --- Le plancher. Tout est décalé : l'origine de ce morceau est sur la charnière.
     const tilt = new THREE.Group();
@@ -138,7 +133,7 @@ export class Flank {
         } else this.bottle(s);
       });
       this.mess(s, rng, long, deep, blocks);
-    }, u));
+    }, u, 3));
 
     this.nozzle.set(valve.x - back, 1.9 * MAN, valve.z - 0.62 * MAN).multiplyScalar(u);
     // Le volant penche vers celui qui l'empoigne, à hauteur de poitrine.
