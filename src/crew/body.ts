@@ -155,14 +155,17 @@ function torso(kind: number) {
 const dome = (y: number, k: number, front = 0): Ring[] => [[y, 0.077 * k, 0.096 * k, 0, 0.012 + front], [y + 0.03, 0.0785 * k, 0.098 * k, 0, 0.01], [y + 0.056, 0.07 * k, 0.088 * k, 0, 0.007], [y + 0.076, 0.048 * k, 0.062 * k, 0, 0.004], [y + 0.086, 0.018 * k, 0.024 * k, 0, 0.002]];
 
 export function goggles(s: Sculpt, y: number, z: number, tilt: number) {
+  const round = Sculpt.mid ? 13 : 10;
+  s.round = Sculpt.mid ? 11 : 4.6;
   s.at([0, y, z], [tilt, 0, 0], () => {
     for (const e of [-1, 1]) s.at([e * 0.034, 0, 0], [Math.PI / 2, 0, e * -0.22], () => {
-      s.loft([[-0.022, 0.026, 0.023], [0.006, 0.026, 0.023]], HIDE2, 10);
-      s.loft([[0.002, 0.0275, 0.0245], [0.012, 0.0275, 0.0245]], BRASS, 10);
-      s.loft([[0.011, 0.0225, 0.0195], [0.0145, 0.02, 0.017]], GLASS, 10);
+      s.loft([[-0.022, 0.026, 0.023], [0.006, 0.026, 0.023]], HIDE2, round);
+      s.loft([[0.002, 0.0275, 0.0245], [0.012, 0.0275, 0.0245]], BRASS, round);
+      s.loft([[0.011, 0.0225, 0.0195], [0.0145, 0.02, 0.017]], GLASS, round);
     });
     s.bar([-0.012, 0, 0.004], [0.012, 0, 0.004], 0.006, BRASS, 0.006, 6);
   });
+  s.round = 4.6;
 }
 
 /** Une vraie tête d'homme (garment.ts), et ce qu'il a dessus. */
@@ -191,7 +194,7 @@ function head(kind: number) {
     }
     return s.done();
   }
-  face(s, SKIN, HAIR, [0.5, 0, 0.3, 1][kind], true, [0.7, 0, 0.45, 0.6][kind]);
+  face(s, SKIN, HAIR, [0.5, 0, 0.3, 1][kind], true, [0.8, 0, 0.75, 0.7][kind]);
   if (kind === 0) {
     // Casquette de toile cirée, avachie, lunettes remontées dessus.
     s.loft([[0.188, 0.0785, 0.099, 0, 0.012], [0.192, 0.081, 0.1015, 0, 0.012], [0.212, 0.082, 0.1025, 0, 0.012], [0.216, 0.08, 0.1, 0, 0.012]], HIDE2, 16);
@@ -270,7 +273,7 @@ function shin() {
   const s = new Sculpt().stout(1.4, 0.905, 1.36);
   lowerLeg(s, TROUSERS, BOOT, HIDE2, BRASS);
   // Genouillère de cuir, bombée, tenue par une bride.
-  hang(s, -0.95, 0.95, [[0.052, 0.05, 0.064, 0, 0.004], [0.02, 0.066, 0.08, 0, 0.005], [-0.035, 0.069, 0.083, 0, 0.002], [-0.08, 0.063, 0.074, 0, 0.0]], HIDE, { edge: [0.2, 0.13], thick: 0.008, cols: Sculpt.rough ? 5 : Sculpt.mid ? 7 : 11, rag: 0, dust: 0.5 });
+  hang(s, -0.95, 0.95, [[0.052, 0.05, 0.064, 0, 0.004], [0.02, 0.066, 0.08, 0, 0.005], [-0.035, 0.069, 0.083, 0, 0.002], [-0.08, 0.063, 0.074, 0, 0.0]], HIDE, { edge: [0.2, 0.13], thick: 0.008, cols: Sculpt.rough || Sculpt.lean ? 5 : Sculpt.mid ? 7 : 11, rag: 0, dust: 0.5 });
   if (!Sculpt.rough) s.loft([[-0.02, 0.0665, 0.074, 0, -0.001], [-0.017, 0.069, 0.0765, 0, -0.001], [-0.004, 0.069, 0.0765, 0, 0], [-0.001, 0.0665, 0.074, 0, 0]], HIDE2, 13);
   return s.done();
 }
@@ -343,7 +346,7 @@ export const TIP: Record<Tool, V3> = { marteau: [0, -0.097, 0.35], cle: [0, 0, 0
 export const LOOKS = 4;
 const made = new Map<string, THREE.BufferGeometry>();
 const once = (name: string, make: () => THREE.BufferGeometry) => {
-  const key = Sculpt.rough ? `${name}~` : Sculpt.mid ? `${name}-` : name;
+  const key = Sculpt.rough ? `${name}~` : Sculpt.mid ? `${name}${Sculpt.lean ? '=' : '-'}` : name;
   const old = made.get(key);
   // Commandée d'avance, mais pas encore taillée : celui qui la veut tout de suite la refait.
   if (old && (Sculpt.tape || old.attributes.position)) return old;
