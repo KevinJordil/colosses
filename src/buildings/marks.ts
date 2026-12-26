@@ -3,7 +3,7 @@ import { OVERLAY } from '../materials';
 import { heightAt } from '../terrain';
 import type { Building, Danger } from './building';
 
-const paint = (opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1602').multiplyScalar(1.5), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+const paint = (opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1602').multiplyScalar(1.5), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 
 /** Le sol marqué là où ça va tomber : même rouge et même remplissage que les obus, donc rien de nouveau à apprendre. */
 export class Mark {

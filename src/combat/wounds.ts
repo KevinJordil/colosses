@@ -4,16 +4,18 @@ import type { Machine } from '../machine';
 import { glow, grit } from '../materials';
 import { Batch, DARK, matte, metal, RUSTY, type V3 } from '../parts';
 import { seeded } from '../random';
+import type { Skin } from '../skin';
 
 /** Parts de vie où la caisse s'ouvre : aux trois quarts, à la moitié, au quart. */
 export const BREACH = [0.75, 0.5, 0.25] as const;
 /** On ressoude une brèche une fois remonté un peu au-dessus : elle ne clignote pas au seuil. */
 const SEALED = 0.05;
-/** Deux trous par palier, sur deux faces qui ne se voient pas ensemble : de partout, on en voit un. En parts de la machine. */
+/** Trois trous par palier : un par flanc, un dessus ou derrière. D'où qu'on regarde, on en voit un. En parts de la machine. */
+const HOLES = 3;
 const SPOTS: readonly (readonly [face: 'left' | 'right' | 'top' | 'back', along: number, up: number])[] = [
-  ['left', 0.2, 0.12], ['right', -0.16, 0.12],
-  ['top', -0.2, 0.18], ['right', 0.26, 0.05],
-  ['left', -0.24, 0.08], ['back', 0.12, 0.14],
+  ['left', 0.2, 0.12], ['right', -0.16, 0.12], ['top', -0.2, 0.18],
+  ['right', 0.26, 0.05], ['left', -0.24, 0.08], ['top', 0.16, -0.16],
+  ['left', 0.02, 0.28], ['right', 0.05, 0.28], ['back', 0.12, 0.14],
 ];
 const OUT = { left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0], back: [0, 0, -1] } as const satisfies Record<string, V3>;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -87,8 +89,6 @@ interface Body {
   fire: THREE.InstancedMesh;
   /** Où sont les trous dans le repère du corps, et de combien chacun est ouvert, de 0 à 1. */
   at: { p: THREE.Vector3; q: THREE.Quaternion; out: THREE.Vector3; size: number; open: number }[];
-  /** Paliers déjà passés. */
-  stage: number;
 }
 
 /**
@@ -97,44 +97,65 @@ interface Body {
  */
 export class Wounds {
   private shapes = { torn: breach(), fire: embers() };
-  private bodies = new Map<Machine, Body>();
+  /** La caisse d'abord, puis ses remorques. */
+  private bodies = new Map<Machine, { stage: number; parts: Body[] }>();
   private d = new THREE.Object3D();
   private c = new THREE.Color();
 
-  /** Les places des trous sur cette caisse, ou rien tant que sa peau n'est pas relevée. */
-  private places({ relief, plan }: Machine): Body['at'] | null {
-    if (!relief) return null;
-    const at: Body['at'] = [];
-    for (const [face, along, up] of SPOTS) {
-      const [u, v] = face === 'top' ? [up * plan.w, along * plan.l] : [along * (face === 'back' ? plan.w : plan.l), up * plan.h];
-      const found = relief.near(face, u, v, Math.min(plan.l, plan.h) * 0.4, 0, true) ?? relief.near(face, u, v, plan.l * 0.5, 0);
+  /** Les places des trous sur cette caisse. */
+  private places(relief: Skin, plan: { w: number; h: number; l: number; u: number }, high: number, way = 1): Body['at'] {
+    return SPOTS.map(([face, spot, up]) => {
+      const along = spot * way;
+      const [u, v] = face === 'top' ? [up * plan.w, along * plan.l] : [along * (face === 'back' ? plan.w : plan.l), (up + high) * plan.h];
+      const found = this.spot(relief, plan, face, u, v);
       const out = new THREE.Vector3(...OUT[face]);
-      at.push({ p: found ? new THREE.Vector3(...found.at) : new THREE.Vector3(), q: new THREE.Quaternion().setFromUnitVectors(UP, out), out, size: found ? 0.7 * plan.u ** 0.85 : 0, open: 0 });
+      return { p: found ? new THREE.Vector3(...found.at) : new THREE.Vector3(), q: new THREE.Quaternion().setFromUnitVectors(UP, out), out, size: found ? 0.7 * plan.u ** 0.85 : 0, open: 0 };
+    });
+  }
+
+  /** Près de l'endroit voulu, la tôle la plus en dehors : un trou au fond d'un creux ne se voit pas. Mais sur la caisse, jamais au bout d'un mât ni sur une pièce qui dépasse. */
+  private spot(relief: Skin, plan: { w: number; h: number; l: number }, face: keyof typeof OUT, u: number, v: number) {
+    let best: ReturnType<Skin['near']> = null;
+    let most = -Infinity;
+    for (const flat of [true, false]) for (const r of [0, 0.08, 0.16, 0.24]) for (let k = 0; k < (r ? 8 : 1); k++) {
+      const turn = (k * Math.PI) / 4;
+      const du = Math.cos(turn) * r * (face === 'left' || face === 'right' ? plan.l : plan.w);
+      const dv = Math.sin(turn) * r * (face === 'top' ? plan.l : plan.h);
+      const found = relief.near(face, u + du, v + dv, plan.h * 0.12, 0, flat);
+      if (!found) continue;
+      const [x, y, z] = found.at;
+      if (face === 'top' ? y < plan.h * 0.2 : y < -plan.h * 0.1) continue;
+      const out = face === 'top' ? y / plan.h : face === 'back' ? -z / plan.l : Math.abs(x) / plan.w;
+      if (y > plan.h * 1.3 || out > (face === 'top' ? 1.3 : face === 'back' ? 0.62 : 0.8)) continue;
+      const worth = out * (face === 'top' ? 0.6 : 1.4) - r + (flat ? 0.12 : 0);
+      if (worth > most) [best, most] = [found, worth];
     }
-    return at;
+    return best;
   }
 
   /** Rend le palier qui vient de céder (1, 2 ou 3), sinon 0. */
   update(dt: number, m: Machine, share: number, time: number) {
     let w = this.bodies.get(m);
-    if (w && w.body !== m.body) {
+    if (w && (w.parts[0].body !== m.body || w.parts.length !== m.carts.length + 1)) {
       // Un corps tout neuf garde ses trous : elle a grandi, elle n'est pas réparée.
       const { stage } = w;
       this.drop(m);
       w = this.open(m, stage);
     }
-    const stage = BREACH.filter((at, i) => share <= at + (w && w.stage > i ? SEALED : 0)).length;
-    if (!w) {
-      if (!stage) return 0;
-      w = this.open(m, 0);
-    }
+    const was = w?.stage ?? 0;
+    const stage = BREACH.filter((at, i) => share <= at + (was > i ? SEALED : 0)).length;
+    if (!w && stage) w = this.open(m, 0);
     if (!w) return 0;
-    const news = stage > w.stage ? stage : 0;
     w.stage = stage;
+    for (const part of w.parts) this.pose(part, dt, stage, time);
+    return stage > was ? stage : 0;
+  }
+
+  private pose(w: Body, dt: number, stage: number, time: number) {
     let count = 0;
     let moved = false;
     w.at.forEach((o, i) => {
-      const want = o.size && i < stage * 2 ? 1 : 0;
+      const want = o.size && i < stage * HOLES ? 1 : 0;
       if (o.open !== want) {
         o.open = want ? Math.min(1, o.open + dt * 7) : Math.max(0, o.open - dt * 0.6);
         moved = true;
@@ -142,7 +163,7 @@ export class Wounds {
       if (o.open > 0) count = i + 1;
     });
     w.torn.visible = w.fire.visible = count > 0;
-    if (!count) return news;
+    if (!count) return;
     if (moved) {
       w.at.forEach((o, i) => {
         this.d.position.copy(o.p);
@@ -157,41 +178,49 @@ export class Wounds {
       w.torn.instanceMatrix.needsUpdate = w.fire.instanceMatrix.needsUpdate = true;
     }
     // Ça couve, puis ça ronfle.
-    const power = [0, 0.45, 0.8, 1.5][w.stage];
+    const power = [0.3, 0.45, 0.8, 1.5][stage];
     for (let i = 0; i < count; i++) w.fire.setColorAt(i, this.c.setScalar(power * (0.8 + 0.14 * Math.sin(time * 5.1 + i * 2) + 0.1 * Math.sin(time * 13.7 + i * 5))));
     if (w.fire.instanceColor) w.fire.instanceColor.needsUpdate = true;
-    return news;
   }
 
   /** Un trou ouvert, au hasard parmi ceux du palier `stage` (1 à 3), dans le monde. Faux s'il n'y en a pas. */
   leak(m: Machine, stage: number, to: THREE.Vector3) {
-    const w = this.bodies.get(m);
-    const o = w?.at[(stage - 1) * 2 + (Math.random() < 0.5 ? 0 : 1)];
+    const parts = this.bodies.get(m)?.parts;
+    const w = parts?.[Math.floor(Math.random() * parts.length)];
+    const o = w?.at[(stage - 1) * HOLES + Math.floor(Math.random() * HOLES)];
     if (!w || !o || o.open < 0.5) return false;
     w.body.localToWorld(to.copy(o.p).addScaledVector(o.out, 0.25 * o.size));
     return true;
   }
 
   private open(m: Machine, stage: number) {
-    const at = this.places(m);
-    if (!at) return;
-    const torn = new THREE.InstancedMesh(this.shapes.torn, grit, at.length);
-    const fire = new THREE.InstancedMesh(this.shapes.fire, glow, at.length);
-    torn.receiveShadow = true;
-    for (const mesh of [torn, fire]) {
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      m.body.add(mesh);
-    }
-    const w: Body = { body: m.body, torn, fire, at, stage };
+    // Tant que sa peau n'est pas relevée, on ne sait pas où percer.
+    if (!m.relief) return;
+    // Entre des pattes, le ventre ne se voit pas : on perce plus haut.
+    const parts = [this.fit(m.body, this.places(m.relief, m.plan, m.plan.base === 'pattes' ? 0.34 : 0))];
+    m.carts.forEach((cart, i) => {
+      const relief = m.cartRelief(i);
+      parts.push(this.fit(cart.body, relief ? this.places(relief, { ...cart.plan, u: m.plan.u }, 0, -1) : []));
+    });
+    const w = { stage, parts };
     this.bodies.set(m, w);
     return w;
   }
+  private fit(body: THREE.Object3D, at: Body['at']): Body {
+    const torn = new THREE.InstancedMesh(this.shapes.torn, grit, SPOTS.length);
+    const fire = new THREE.InstancedMesh(this.shapes.fire, glow, SPOTS.length);
+    torn.receiveShadow = true;
+    for (const mesh of [torn, fire]) {
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      body.add(mesh);
+    }
+    return { body, torn, fire, at };
+  }
 
   drop(m: Machine) {
-    const w = this.bodies.get(m);
-    if (!w) return;
-    for (const mesh of [w.torn, w.fire]) {
+    for (const { torn, fire } of this.bodies.get(m)?.parts ?? []) for (const mesh of [torn, fire]) {
       mesh.removeFromParent();
       mesh.dispose();
     }

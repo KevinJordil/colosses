@@ -3,19 +3,21 @@ import type { PathId } from './paths';
 import type { PieceId } from './pieces';
 
 /*
- * Ce qui aide celui qui est derrière. Trois idées, et rien pour celui qui mène :
- * il regrandit plus vite, une de ses cartes sert contre celui qui le domine, et il a un peu plus de chance aux légendaires.
- * Son poids, lui, ne reçoit aucun cadeau : au classement, une mort reste une mort.
+ * Ce qui aide celui qui est derrière. Rien de tout ça pour celui qui mène :
+ * loin derrière, on ramasse plus ; après une destruction, on regrandit plus vite ; et une carte sur trois sert contre celui qui domine.
+ * L'aide s'arrête avant de l'avoir rattrapé : la fin du chemin, il faut la gagner en se battant.
  */
 export const REVANCHE = {
   /** Après une destruction, la ferraille compte tant de fois pour grandir, jusqu'à cette part de ce qu'on avait. */
-  back: 4,
+  back: 8,
   whole: 0.9,
-  /** Loin derrière, même sans être mort : tant de fois, jusqu'à cette part du poids du premier. */
-  behind: 2,
-  near: 0.6,
+  /** Sous cette part du poids du premier, tout ce qu'on ramasse compte tant de fois. */
+  near: 0.85,
+  gain: 2,
   /** On est dominé quand l'autre est plus grand, ou plus lourd de tant. */
   heavier: 1.35,
+  /** Une carte sur trois sert contre celui qui domine. */
+  against: true,
   /** Chances de légendaire multipliées par ça tant qu'on est dominé. */
   luck: 3,
 };
@@ -25,6 +27,8 @@ export interface Bully {
   name: string;
   path: PathId | null;
   weight: number;
+  /** Il est loin devant : je ramasse plus. */
+  far: boolean;
 }
 
 /** Le plus lourd des autres, s'il me domine. Rien pour celui qui mène, ni au tout début, quand personne ne pèse. */
@@ -34,7 +38,7 @@ export function bullyOf(me: Fighter, all: readonly Fighter[]): Bully | null {
   if (!top || top.weight <= me.weight) return null;
   if (top.evolution.size <= me.evolution.size && top.weight < me.weight * REVANCHE.heavier) return null;
   const [main] = top.evolution.leaning;
-  return { name: top.name, path: top.evolution.tally[main] ? main : null, weight: top.weight };
+  return { name: top.name, path: top.evolution.tally[main] ? main : null, weight: top.weight, far: me.weight < top.weight * REVANCHE.near };
 }
 
 /** « Contre … de Bertille » : la voie, comme on la dit. */

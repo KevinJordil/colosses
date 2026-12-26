@@ -45,6 +45,21 @@ vec3 duneAt(vec2 at, vec4 lie, float steep, float away, out vec2 lean) {
   float bit = stones.b * smoothstep(0.0, 0.45, 0.22 + 0.4 * smoothstep(0.5, 0.7, broad.a) - stones.a * 0.55) * (1.0 - smoothstep(26.0, 75.0, away));
   earth = mix(earth, mix(vec3(0.15, 0.105, 0.075), vec3(0.45, 0.35, 0.25), stones.a), bit * 0.85);
   tilt = mix(tilt, (stones.rg * 2.0 - 1.0) * 1.3, bit);
+  // Les mêmes éclats que sur la traînée, un peu moins : le sable frais en a recouvert.
+  float ore = texture2D(uOre, at / uOreSpan + 0.5).r;
+  if (ore > 0.12 && away < 60.0) {
+    float plenty = ore * (0.2 + 0.95 * broad.r) * (1.0 - smoothstep(25.0, 60.0, away));
+    vec2 q = at * 1.8;
+    vec4 h = fract(sin(vec4(dot(floor(q), vec2(127.1, 311.7)), dot(floor(q), vec2(269.5, 183.3)), dot(floor(q), vec2(419.2, 371.9)), dot(floor(q), vec2(53.7, 97.3)))) * 43758.5453);
+    vec2 c = fract(q) - 0.5 - (h.xy - 0.5) * 0.36 + (texture2D(uDetail, q * 0.31).rg - 0.5) * 0.2;
+    float turn = h.z * 6.2832;
+    c = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * c;
+    float rim = max(abs(c.x + c.y * (h.w - 0.5)) / (0.1 + 0.2 * h.w), abs(c.y) / (0.045 + 0.13 * h.y * h.y));
+    float soft = 0.06 + fwidth(rim);
+    float one = (1.0 - smoothstep(1.0 - min(soft, 0.9), 1.0 + soft, rim)) * step(h.x * 0.75 + h.z * 0.3, plenty);
+    vec3 scrap = mix(mix(vec3(0.05, 0.038, 0.032), vec3(0.18, 0.092, 0.052), h.y), vec3(0.24, 0.22, 0.185), step(0.72, fract(h.x * 7.0)));
+    earth = mix(earth, scrap * (0.75 + 0.5 * fine.g), one * 0.9);
+  }
   float close = 1.0 - smoothstep(4.0, 22.0, away);
   vec4 dustGrain = texture2D(uPebbles, at * 1.7);
   earth *= 1.0 + (dustGrain.a - 0.5) * 0.34 * close + (grain.g - 0.5) * 0.16 + (fine.g - 0.5) * 0.12;
@@ -90,6 +105,7 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
       .replace('varying vec4 vSurf;', `${SAND}\n${FLOOR}\nvarying vec4 vSurf;`)
       .replace('diffuseColor.rgb = coat * mix(0.55, 1.0, vSurf.z);', /* glsl */ `
       float above = vStand.y - floorAt(vStand.xz);
+      float bed = 0.0;
       if (above < 2.2) {
         vec3 wn = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         vec2 wind = vec2(${WIND.x.toFixed(3)}, ${WIND.y.toFixed(3)});
@@ -107,19 +123,33 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
         // Le sable collé : un voile qui s'éclaircit vers le haut, plus haut face au vent.
         float cling = (1.0 - smoothstep(0.0, 0.5 + 0.9 * face, above + ragged * 0.6)) * (0.16 + 0.42 * face);
         // Le sable posé : tout ce qui regarde le ciel en garde, les creux près du sol sont pleins.
-        float flat3 = smoothstep(0.5, 0.86, wn.y) * (1.0 - smoothstep(0.35, 2.2, above + ragged * 1.2)) * 0.88;
+        float flat3 = smoothstep(0.7, 0.95, wn.y + (g2.r - 0.5) * 0.3) * (1.0 - smoothstep(0.35, 2.2, above + ragged * 1.2)) * 0.88;
         // Le pied noyé : bord franc mais rongé.
         float lip = 0.012 + 0.12 * face + 0.2 * max(0.0, ragged - 0.06);
         float drowned = 1.0 - smoothstep(lip * 0.55, lip + 0.02 + blur * 1.5, above);
         float loose = max(drowned, max(flat3 * smoothstep(0.5, 0.62, g1.r * 0.45 + g2.g * 0.35 + fine.r * 0.2 + 0.1 * smoothstep(0.1, 0.5, above)), cling * smoothstep(0.3, 0.7, g2.g * 0.6 + fine.g * 0.4)));
         coat = mix(coat, here, loose);
+        bed = drowned;
         gritRough = mix(gritRough, 0.97, loose);
         gritMetal *= 1.0 - loose;
         gritHeight = mix(gritHeight, g2.g * 0.012 + g1.g * 0.012, loose);
         // Au ras du sol, le ciel ne descend plus : le contact s'assombrit.
-        coat *= mix(0.6 + 0.4 * wn.y * wn.y, 1.0, smoothstep(0.0, 0.32, above + 0.05));
+        coat *= mix(mix(0.6 + 0.4 * wn.y * wn.y, 1.0, drowned), 1.0, smoothstep(0.0, 0.32, above + 0.05));
       }
-      diffuseColor.rgb = coat * mix(0.55, 1.0, vSurf.z);`)
+      float airy = max(vSurf.z, bed);
+      diffuseColor.rgb = coat * mix(0.55, 1.0, airy);`)
+      // Noyé, il prend la pente de la dune : sa forme ne se devine plus sous le sable.
+      .replace('#include <lights_physical_fragment>', `if (bed > 0.01) {
+        vec2 e = vec2(0.6, 0.0);
+        vec3 slope = normalize(vec3(floorAt(vStand.xz - e.xy) - floorAt(vStand.xz + e.xy), 1.2, floorAt(vStand.xz - e.yx) - floorAt(vStand.xz + e.yx)));
+        normal = normalize(mix(normal, (viewMatrix * vec4(slope, 0.0)).xyz, bed * 0.92));
+      }
+      #include <lights_physical_fragment>`)
+      // Sous le sable, plus de recoin : il reçoit le jour comme la dune autour.
+      .replace('indirectDiffuse *= vSurf.z * vSurf.z;', 'indirectDiffuse *= airy * airy;')
+      .replace('indirectSpecular *= vSurf.z * vSurf.z;', 'indirectSpecular *= airy * airy;')
+      .replace('mix(0.5, 1.0, vSurf.z)', 'mix(0.5, 1.0, airy)')
+      .replace('mix(0.35, 1.0, vSurf.z)', 'mix(0.35, 1.0, airy)')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         float lit = sunAt(vStand.xz, above);
         reflectedLight.directDiffuse *= lit; reflectedLight.directSpecular *= lit;`);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { packed } from './half';
+import { Half, packed } from './half';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
@@ -98,8 +98,11 @@ const edged = (out: Float64Array, a: number, b: number, c: number, d: number) =>
 function around(top: number, bottom: number, h: number, sides: number, soft: [boolean, boolean] = [false, false]): Edge {
   const side = sides * 3 * ((top > 0 ? 1 : 0) + (bottom > 0 ? 1 : 0));
   const girth = Math.PI * (top + bottom);
+  // La largeur se mesure le long de la pente : le milieu d'un fond bombé, presque plat, n'est pas un ruban d'un centimètre.
+  const wide = Math.hypot(h, top - bottom);
   return (i, u, v, out) => {
-    if (i < side) return edged(out, u * girth, v * h + (soft[0] ? FAR : 0), -girth, h + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
+    // Mesuré depuis le bord franc : sur deux octets, mille mètres plus deux centimètres font mille mètres, et l'arête grésille.
+    if (i < side) return edged(out, u * girth, soft[0] ? (soft[1] ? 4 + v * wide : (1 - v) * wide) : v * wide, -girth, soft[0] || soft[1] ? FAR : wide);
     const upper = top > 0 && i < side + sides * 3;
     const r = upper ? top : bottom;
     const k = i - side - (upper || top <= 0 ? 0 : sides * 3);
@@ -115,6 +118,20 @@ function flip(geo: THREE.BufferGeometry) {
   const n = geo.getAttribute('normal');
   for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
 }
+
+/** Tronc de pyramide sans fond, un éventail de triangles pour dessus : le plus léger qui fasse encore un boulon. */
+const peg = (sides: number, top: number, h: number) => mold(`${sides}|${top.toFixed(3)}|${h}|plot`, () => {
+  const side = new THREE.CylinderGeometry(top, 1, h, sides, 1, true).translate(0, h / 2, 0).toNonIndexed();
+  side.computeVertexNormals();
+  const at = side.getAttribute('position').array;
+  const rim = Array.from({ length: sides }, (_, i) => [Math.sin((i / sides) * Math.PI * 2) * top, h, Math.cos((i / sides) * Math.PI * 2) * top]);
+  const lid = Array.from({ length: sides - 2 }, (_, i) => [...rim[0], ...rim[i + 1], ...rim[i + 2]]).flat();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([...at, ...lid], 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute([...side.getAttribute('normal').array, ...lid.map((_, i) => (i % 3 === 1 ? 1 : 0))], 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(((at.length + lid.length) / 3) * 2), 2));
+  return geo;
+});
 
 /**
  * Accumule des formes puis les fusionne : une pièce rigide du colosse ne coûte
@@ -237,6 +254,8 @@ function uphill(ax: number, ay: number, bx: number, by: number, ha: number, hb: 
 interface Block {
   arrays: Pour;
   counts: number[];
+  /** Tirage propre à chaque forme. */
+  luck: number[];
 }
 function melt(shapes: Cast[]): Block {
   const from = shapes.map(({ source }) => {
@@ -251,7 +270,7 @@ function melt(shapes: Cast[]): Block {
     pour(shape, from[i], arrays, at);
     at += counts[i];
   });
-  return { arrays, counts };
+  return { arrays, counts, luck: shapes.map((s) => s.rust * 7 + s.shade) };
 }
 
 /**
@@ -289,6 +308,20 @@ class Casting extends THREE.BufferGeometry {
     kiln.forget(this);
     super.dispose();
   }
+}
+
+/**
+ * Deux pièces dont les faces affleurent se disputent les mêmes pixels et scintillent : à l'écran, chacune est posée un millimètre de travers.
+ * Les anneaux d'une même pièce tournée ont le même tirage, donc ils bougent ensemble. Les règles, elles, lisent les places exactes.
+ */
+function askew(from: Float32Array, counts: number[], luck: number[]) {
+  const to = from.slice();
+  let at = 0;
+  counts.forEach((n, i) => {
+    const off = [131.7, 337.3, 719.1].map((k) => (((luck[i] * k) % 1) - 0.5) * 0.004);
+    for (const end = at + n * 3; at < end; at++) to[at] += off[at % 3];
+  });
+  return to;
 }
 
 /** Ne se dessine jamais. */
@@ -410,11 +443,12 @@ export class Batch {
 
   /** Une tête de boulon, vers +Y : six pans et un dessus, rien dessous. */
   stud(size: number, mat: Mat, pos: V3, rot?: V3) {
-    this.push(mold('tete', () => {
-      const [side, top] = [new THREE.CylinderGeometry(0.8, 1, 0.9, 6, 1, true).translate(0, 0.45, 0).toNonIndexed(), new THREE.CircleGeometry(0.8, 6, Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 0.9, 0).toNonIndexed()];
-      side.computeVertexNormals();
-      return mergeGeometries([side, top]);
-    }), mat, placed(pos, rot), undefined, [size, size, size]);
+    this.push(peg(6, 0.8, 0.9), mat, placed(pos, rot), undefined, [size, size, size]);
+  }
+
+  /** Un plot à pans posé sur quelque chose, vers +Y, son pied en `y` : comme `cyl`, sans le dessous que personne ne verra. */
+  peg(top: number, bottom: number, h: number, mat: Mat, y: number, sides = 6) {
+    this.push(peg(sides, top / bottom, 1), mat, placed([0, y, 0]), undefined, [bottom, h, bottom]);
   }
 
   /** Une face qui brille, dont chaque point a sa couleur : `tint(u, v)` rend du rouge, du vert, du bleu. Face vers +Z. */
@@ -426,7 +460,7 @@ export class Batch {
   /** Des triangles qui brillent, point par point. */
   tinted(points: number[], tint: (x: number, y: number) => V3, pos: V3 = [0, 0, 0], rot?: V3) {
     const geo = new THREE.BufferGeometry();
-    const colors = new Float32Array(points.length);
+    const colors = new Half(points.length);
     for (let i = 0; i < points.length; i += 3) colors.set(tint(points[i], points[i + 1]), i);
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -438,7 +472,7 @@ export class Batch {
     // Six ou huit pans, c'est voulu ; au-delà c'est du rond, et un gros rond ne montre pas ses pans.
     if (sides > 8) {
       const r = Math.max(top, bottom) * Math.cbrt(Math.abs(this.frame.determinant()));
-      sides = Math.max(sides, r > 0.8 ? 30 : r > 0.4 ? 22 : r > 0.16 ? 16 : 0);
+      sides = Math.max(sides, r > 0.8 ? 26 : r > 0.4 ? 18 : r > 0.16 ? 14 : 0);
     }
     const plain = bottom > 0 && top >= 0 && h > 0;
     const slim = plain ? top / bottom : 0;
@@ -638,7 +672,7 @@ export class Batch {
     geo.deleteAttribute('uv');
     geo.deleteAttribute('normal');
     const c = new THREE.Color(color).multiplyScalar(power);
-    const colors = new Float32Array(geo.getAttribute('position').count * 3);
+    const colors = new Half(geo.getAttribute('position').count * 3);
     for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.applyMatrix4(this.frame.clone().multiply(placed(pos, rot)));
@@ -655,11 +689,12 @@ export class Batch {
   geometry(shade?: Occlusion): THREE.BufferGeometry {
     const block = this.sealed();
     return new Casting(() => {
-      const { arrays, counts } = block();
-      if (!shade) return { arrays, counts };
+      const { arrays, counts, luck } = block();
+      const position = askew(arrays.position, counts, luck);
+      if (!shade) return { arrays: { ...arrays, position }, counts };
       const aSurf = arrays.aSurf.slice();
       shade.bake(arrays, aSurf);
-      return { arrays: { ...arrays, aSurf }, counts };
+      return { arrays: { ...arrays, position, aSurf }, counts };
     });
   }
 

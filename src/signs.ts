@@ -5,6 +5,7 @@ import { BRASS, CHROME, gear, RUBBER } from './machinery';
 import { DARK, IRON, matte, metal, placed, RUSTY, type Batch, type V3 } from './parts';
 import type { PieceId } from './pieces';
 import { wobble } from './random';
+import { outfit } from './smith';
 import { anchor, CASTING, CREAM, links, MINIUM, STEEL, ZINC } from './relics';
 
 // Les pièces dont la forme ne disait pas ce qu'elles font, redessinées. Elles remplacent celles du même nom dans forge.ts.
@@ -20,13 +21,13 @@ const shell = (b: Batch, r: number, long: number, at: V3, tip = MINIUM) => b.at(
   b.lathe([[r, long * 0.12], [r * 0.92, long * 0.26], [r * 0.6, long * 0.42], [0.001, long * 0.52]], tip, [0, 0, 0], [0, 0, 0], 14);
 });
 
-/** Un petit ouvrier de tôle, face vers +Z. */
+/** Un petit ouvrier de tôle, face vers +Z : un moteur sur un tronc, pas une tête. */
 const worker = (b: Batch, team: string, plain: boolean) => {
   b.cyl(0.2, 0.25, 0.5, plain ? MINIUM : metal(team, 0.5), [0, 0.62, 0], 'y', 12);
   for (const s of [-1, 1]) b.beam([s * 0.1, 0.4, 0], [s * 0.12, 0, 0.02], 0.09, IRON);
-  b.cyl(0.17, 0.2, 0.22, ZINC, [0, 1, 0], 'y', 12);
-  b.cyl(0.1, 0.24, 0.08, YELLOW, [0, 1.14, 0], 'y', 12);
-  for (const s of [-1, 1]) b.shine(new THREE.SphereGeometry(0.05, 8, 6), '#ffc05a', 3, [s * 0.08, 1.02, 0.17]);
+  b.cyl(0.115, 0.115, 0.34, ZINC, [0, 1, 0], 'x', 14);
+  b.cyl(0.035, 0.03, 0.26, RUSTY, [plain ? 0.1 : -0.1, 1.2, -0.05], [-0.25, 0, plain ? -0.2 : 0.2], 10);
+  outfit(b, plain ? -1 : 1);
 };
 
 export const SIGNS: Partial<Record<PieceId, Shape>> = {

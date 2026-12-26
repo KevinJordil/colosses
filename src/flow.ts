@@ -9,7 +9,7 @@ const wrap = (v: number) => v - Math.floor(v);
 /** Le sable qui coule d'une machine : débit, chute et défilement lui sont propres. */
 function pouring() {
   const flow = { uFall: { value: 0 }, uRoll: { value: 0 }, uPour: { value: 0 } };
-  const material = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1 });
+  const material = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, flow);
     shader.vertexShader = shader.vertexShader

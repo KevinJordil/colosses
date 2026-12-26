@@ -34,7 +34,7 @@ export const POWER = [3, 5.4, 8.8];
 const CALM = 8;
 const MEND = 0.012;
 /** Part du poids qui reste dans la carcasse, selon la taille : un gros perd gros, un petit qui vient de renaître presque rien. */
-export const LOSS = { shed: [0.12, 0.22, 0.3], purse: 0.5 };
+export const LOSS = { shed: [0.1, 0.18, 0.24], purse: 0.5 };
 /** Le coup dans le dos d'un Bolide (`ambush`) : entier collé à l'autre, plus rien au-delà. En mètres, bord à bord. Le reste du monde garde le même bonus à toute distance. */
 export const AMBUSH = { near: 14, far: 34 };
 /** Secondes entre la destruction et le retour. */
@@ -56,6 +56,8 @@ interface Tale {
 
 /** Tout ce que le combat retient d'une machine, en plus de sa coque. */
 export class Vital {
+  /** De combien elle boite, à l'image. */
+  ache = 0;
   /** Secondes depuis le dernier coup reçu, et qui l'a donné. */
   calm = 99;
   by = NOBODY;
@@ -299,10 +301,28 @@ export class Combat implements Piece {
   bleeds(f: Fighter, amount: number, cause: string) {
     return this.knees.spare(f, amount * (this.of(f).corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1), cause);
   }
-  /** Le même coup, avant qu'il parte : la part de sa vie qu'il coûterait à `who`. */
-  toll(who: Fighter, by: Fighter | null, amount: number, cause: string) {
-    if (!this.open(who) || (by && this.harmless(by.id))) return 0;
-    return Math.min(who.hull, this.bleeds(who, amount * (by ? forceOf(cause, by.evolution.size) : 1), cause)) / who.sturdy;
+  /** Des coups déjà pesés, avant qu'ils n'arrivent : la part de sa vie qu'ils coûteraient, l'un après l'autre. */
+  foretell(who: Fighter, amounts: number[], cause: string) {
+    const sour = this.of(who).corroded > 0 && cause !== 'acide' ? 1.4 : 1;
+    const split = this.armour.foretell(who, amounts.map((a) => a / who.sturdy), cause);
+    const down = this.knees.of(who);
+    let sum = 0;
+    amounts.forEach((a, i) => {
+      const real = a * sour * (split[i] ? SPLIT.soft : 1);
+      // À genoux, chaque coup est plafonné ; debout, c'est le total qui s'arrête au plancher.
+      sum = down ? sum + this.knees.spare(who, real, cause) : this.knees.spare(who, sum + real, cause);
+    });
+    return Math.min(Math.max(0, who.hull), sum) / who.sturdy;
+  }
+  /** Par combien compte un coup de `by` : 0 s'il ne peut rien. */
+  weigh(by: number, cause: string) {
+    if (this.harmless(by)) return 0;
+    const f = by >= 0 ? this.stage.arena.fighter(by) : undefined;
+    return f ? forceOf(cause, f.evolution.size) : 1;
+  }
+  /** La part de sa vie que `n` coups pareils de `by` coûteraient à `who`. */
+  toll(who: Fighter, by: Fighter, amount: number, cause: string, n = 1) {
+    return this.open(who) ? this.foretell(who, Array<number>(n).fill(amount * this.weigh(by.id, cause)), cause) : 0;
   }
 
   /** Pousse une machine ; c'est son propriétaire qui la déplace. Mètres par seconde. */
@@ -501,20 +521,33 @@ export class Combat implements Piece {
     };
     const puff = (color: string, size: number, rise: number, life: number) => particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2, rise, WIND.y * 3 + (Math.random() - 0.5) * 2], { color, size, grow: size * 4.5, opacity: 0.8, life });
     const burst = this.wounds.update(dt, machine, share, this.stage.time);
-    if (burst) for (let i = 0; i < 2; i++) if (this.wounds.leak(machine, burst, p)) {
+    if (burst) for (let i = 0; i < 3; i++) if (this.wounds.leak(machine, burst, p)) {
       particles.spark(p, 26, '#ffb35c', 9 * Math.sqrt(u));
       this.shards.throw(p, 5, 8, 0.42 * u ** 0.7);
       puff('#1a1512', 0.8 * u ** 0.75, 5 + u, 2.2);
     }
     // Aux trois quarts, un filet gris ; à la moitié, une fumée noire et des flammèches ; au quart, elle brûle. Toujours par les trous.
     const hurt = BREACH.filter((at) => share <= at).length;
-    vital.smoke += dt * [0, 6, 12, 18][hurt];
+    vital.ache += ([0, 0.3, 0.65, 1][hurt] - vital.ache) * Math.min(1, dt * 1.6);
+    machine.limpBy(vital.ache, f.id % 2 ? 1 : -1);
+    // En course, plus de bouffées et plus pâles, semées sur le chemin fait et couchées par lui : une traînée, pas une file de boules.
+    const go = Math.min(1, Math.abs(machine.speed) / 14);
+    const [sin, cos] = [Math.sin(machine.yaw), Math.cos(machine.yaw)];
+    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 1.2 * go);
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);
       if (!this.wounds.leak(machine, from, p)) spot(from);
       const dark = hurt > 1 && from > 1;
-      puff(dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#8b8178', (hurt > 2 ? 0.6 : dark ? 0.5 : 0.3) * u ** 0.75, 4 + 2 * u, 2.6);
+const late = Math.random() * machine.speed * dt;
+      const [size, big] = [(hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75, Math.random()];
+      p.x -= sin * late;
+      p.z -= cos * late;
+      const drag = machine.speed * 0.22;
+      particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2 + sin * drag, (4 + 2 * u) * (0.75 + Math.random() * 0.5), WIND.y * 3 + (Math.random() - 0.5) * 2 + cos * drag], {
+        color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size: size * (0.7 + 0.6 * big), grow: size * (3.6 - 1.7 * go + 1.7 * big),
+        opacity: (0.8 - 0.45 * go) * (0.55 + 0.45 * Math.random()), life: 1.7 + 1.4 * Math.random(), along: [sin * go * 1.3, cos * go * 1.3],
+      });
     }
     const flames = [0, 0, 7, 26][hurt] + (vital.burning > 0 ? 34 : 0);
     if (Math.random() < dt * flames) {
@@ -785,7 +818,9 @@ export class Combat implements Piece {
     }
     if (s.state === 'gone' || age > 150) return;
     const k = Math.sqrt(s.half);
-    if (Math.random() < dt * 3.4) this.stage.particles.emit(this.p.copy(s.at).setY(s.at.y + s.tall * 0.8), [WIND.x * 5, 8 + 2 * k, WIND.y * 5], { color: Math.random() < 0.2 ? '#3a2d24' : '#0f0c0a', size: 0.9 * k, grow: 5.5 * k, opacity: 0.62, life: 7 });
+    // Par bouffées serrées, plus ou moins fournies : un fil continu, jamais une boule.
+    const puffs = Math.random() < dt * 9 * (0.65 + 0.35 * Math.sin(age * 1.7) * Math.sin(age * 0.61));
+    if (puffs) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half * 0.5, s.tall * 0.55, (Math.random() - 0.5) * s.half * 0.5)), [WIND.x * 2, 3 + (1 + Math.random()) * k, WIND.y * 2], { color: Math.random() < 0.3 ? '#3a2d24' : '#14100d', size: (0.4 + Math.random() * 0.35) * k, grow: (2.4 + Math.random() * 1.6) * k, opacity: 0.55, gravity: -1.6, life: 6 + Math.random() * 3 });
     if (age < 25 && Math.random() < dt * 9) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half, s.tall * 0.6, (Math.random() - 0.5) * s.half)), [0, 3, 0], { color: '#ff5a14', power: 3, size: 0.3 * k, grow: 0.6 * k, heat: 1, life: 0.5 });
   }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Half } from './half';
 import { heightAt } from './terrain';
-import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomShadow, loomSlots, OVERLAY, PRE } from './materials';
+import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomShadow, loomSlots, OVERLAY } from './materials';
 
 /**
  * Le métier à tisser. Une machine, c'est deux cents morceaux qui bougent chacun à leur façon, donc deux cents appels de dessin,
@@ -127,7 +127,6 @@ export class Sheet {
     this.mesh.castShadow = this.mesh.receiveShadow = fabric.solid;
     this.mesh.customDepthMaterial = loomShadow;
     this.mesh.layers.set(OVERLAY);
-    this.pre.layers.set(PRE);
     if (!fabric.deep) this.pre.layers.mask = 0;
     for (const m of [this.mesh, this.pre]) {
       m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
@@ -207,6 +206,8 @@ class Shy extends THREE.Layers {
 
 export class Loom {
   readonly group = new THREE.Group();
+  /** Les mêmes toiles, sans matière, pour la pré-passe de profondeur. Une scène à part : la parcourir ne coûte rien. */
+  readonly depths = new THREE.Scene();
   readonly view: View = { eye: new THREE.Vector3(), pixel: 0, shade: 0 };
   /** Pour comparer : sans le métier, tout se dessine comme avant. */
   enabled = true;
@@ -228,7 +229,7 @@ export class Loom {
   private busy = false;
 
   constructor() {
-    this.group.matrixWorldAutoUpdate = false;
+    this.group.matrixWorldAutoUpdate = this.depths.matrixWorldAutoUpdate = false;
   }
 
   /** Juste avant de dessiner, une fois toutes les matrices à jour. */
@@ -389,7 +390,8 @@ export class Loom {
     // Le reste suit dès l'image d'après.
     cloth.count = Math.max(0, cloth.fresh.length - taken.length);
     cloth.calm = CALM;
-    this.group.add(sheet.pre, sheet.mesh);
+    this.group.add(sheet.mesh);
+    this.depths.add(sheet.pre);
   }
 
   /** Les petites toiles des pièces soudées une par une finissent dans une seule. */

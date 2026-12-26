@@ -61,7 +61,7 @@ export class Shells {
   }
 
   private launch(data: Happenings['shell']) {
-    const paint = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+    const paint = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const { radius } = data;
     const [ring, core] = [groundDisc(0.86, 1, paint('#ff1602', 0.85)), groundDisc(0.02, 5, paint('#ff1602', 0.3))];
     const [from, aim] = [new THREE.Vector3(...data.from), new THREE.Vector3(data.to[0], heightAt(...data.to), data.to[1])];

@@ -40,8 +40,8 @@ interface Mark {
 export class Salvo {
   readonly group = new THREE.Group();
   private batteries = new Map<number, Battery>();
-  private ring = groundDisc(0.9, 1, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.7), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
-  private dot = groundDisc(0.02, 3, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.4), transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  private ring = groundDisc(0.9, 1, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.7), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
+  private dot = groundDisc(0.02, 3, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.4), transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   private p = new THREE.Vector3();
   private q = new THREE.Vector3();
 
@@ -248,6 +248,17 @@ export class Armour {
   /** Sonnée : ses tourelles se taisent un instant. */
   dumb(f: Fighter) {
     return this.of(f).open > SPLIT.lasts - SPLIT.dumb;
+  }
+
+  /** Des coups à la suite, avant qu'ils arrivent : lesquels la trouveront ouverte ? Celui qui fait lâcher le blindage en profite déjà. Même compte que `strike`. */
+  foretell(f: Fighter, roughs: number[], cause: string) {
+    let { worn } = this.of(f);
+    const { open } = this.of(f);
+    let split = open > 0;
+    return roughs.map((rough) => {
+      if (!split && open <= -SPLIT.rest) split = (worn += rough * (CRACK[cause] ?? 0.8)) >= 1;
+      return split;
+    });
   }
 
   /** Un coup arrive. `rough` : part de coque perdue. Tout le monde compte pareil ; seul son propriétaire dit quand ça lâche. */

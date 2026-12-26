@@ -80,4 +80,33 @@
     return `${cars.length} voitures`;
   };
   for (const n of [1, 2, 3]) scenes[`auto${n}`] = auto(n);
+  /** Les cargos échoués de près : [x, z, hauteur visée], recul, direction depuis la cible, hauteur de l'œil, angle. */
+  const ship = (x, z, h, away, turn, up, fov = 50) => () => { party(['roues', 'pattes']); run(0.5); eye(V(x, z, h), away, turn, up, fov, 0); };
+  scenes.cargo_flanc = ship(-20, 998, 6, 34, sunAt() + 0.5, 1, 52);
+  scenes.cargo_casse = ship(-44, 1001, 7, 24, -1.2, 0, 62);
+  scenes.cargo_proue = ship(-172, 1004, 7, 34, -0.9, 1, 56);
+  scenes.cargo_chateau = ship(6, 996, 18, 44, 0.3, 3, 50);
+  scenes.cargo_loin = ship(-262, 1112, 8, 90, sunAt() + 0.3, 6, 46);
+  scenes.cargo_petit = ship(62, 1132, 3, 34, sunAt() + 0.2, 1, 50);
+  /** Un bâtiment qu'on abat : pendant la chute, puis le tas. `k` : comme les scènes batiment. */
+  const razed = (k, wait) => () => {
+    const name = scenes[`batiment${k}`]();
+    const c = J.camera.position.clone();
+    const b = J.buildings.list.slice().sort((p, q) => Math.hypot(p.at.x - c.x, p.at.z - c.z) - Math.hypot(q.at.x - c.x, q.at.z - c.z))[0];
+    for (let i = 0; i < 60 && !b.down; i++) { J.buildings.strike(b.at.clone().setY(b.at.y + 3), b.r + 5, 1e4, J.arena.me.index ?? 0); run(0.1); }
+    run(wait);
+    eye(V(b.at.x, b.at.z, 5), Math.max(42, b.r * 3), sunAt() + 0.7, 8, 50);
+    return `${name} à terre : ${b.down}`;
+  };
+  scenes.demoli1 = razed(1, 1.4);
+  scenes.demoli1b = razed(1, 12);
+  scenes.demoli3 = razed(3, 12);
+  /** Un géant dont on a pris le cœur, à mi-chute. */
+  ['acier', 'moteurs', 'chimie'].forEach((family) => (scenes[`chute_${family}`] = () => {
+    const l = giants().filter((g) => g.family === family && !g.taken).sort((p, q) => q.size - p.size)[0];
+    J.landmarks.empty(l);
+    for (let i = 0; i < 4000 && l.fall < 0.45; i++) J.landmarks.update(0.05);
+    eye(V(l.at.x, l.at.z, l.tall * 0.4), l.reach * 2 + l.tall * 1.6, sunAt() + 0.7, 4, 50);
+    return `${l.name} chute ${l.fall.toFixed(2)}`;
+  }));
 })();

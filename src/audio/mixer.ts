@@ -181,7 +181,7 @@ export class Mixer {
       delay.connect(again);
     }
     again.connect(cut);
-    // Trois chemins se rajoutent : au-delà d'un tiers chacun, ça ne s'éteindrait plus.
+    // Trois chemins se rajoutent : ensemble, ils ne rendent jamais plus de la moitié, sinon la faille chante toute seule.
     this.echo = { send: new Knob(send.gain, 0.8, 0.02), again: new Knob(again.gain, 0.8, 0.02), cut: new Knob(cut.frequency, 0.8, 0.02) };
     this.around('');
   }
@@ -190,7 +190,7 @@ export class Mixer {
   around(zone: string) {
     const [send, again, cut] = ECHO[zone] ?? ECHO[''];
     this.echo.send.to(send, this.now);
-    this.echo.again.to(again / 1.75, this.now);
+    this.echo.again.to(again / 3, this.now);
     this.echo.cut.to(cut, this.now);
   }
 
