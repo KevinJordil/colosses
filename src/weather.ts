@@ -14,12 +14,12 @@ export function stormAt(time: number): number {
   return smooth(t, 95, 116) - smooth(t, 136, CYCLE);
 }
 
-const CALM = new THREE.Color('#b8a48a');
-const STORM = new THREE.Color('#a8713f');
+const CALM = new THREE.Color('#a8957e');
+const STORM = new THREE.Color('#a37a4e');
 
 export function applyWeather(time: number, storm: number) {
   air.uTime.value = time;
   air.uStorm.value = storm;
-  air.uDensity.value = THREE.MathUtils.lerp(0.00066, 0.0105, storm);
+  air.uDensity.value = THREE.MathUtils.lerp(0.00055, 0.0105, storm);
   air.uHaze.value.lerpColors(CALM, STORM, storm);
 }

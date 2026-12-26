@@ -3,6 +3,7 @@ import type { Piece } from '../bodies';
 import type { Machine } from '../machine';
 import { Batch, Occlusion } from '../parts';
 import { seeded } from '../random';
+import { Smith } from '../smith';
 import type { Moored } from './berths';
 import type { Stand } from './mounts';
 
@@ -46,7 +47,7 @@ export interface Shape {
 
 /** Dessine un morceau d'un bloc, ombres de contact comprises. */
 export function forged(seed: number, draw: (b: Batch) => void, cell = 0) {
-  const b = new Batch(seeded(seed));
+  const b = new Smith(seeded(seed), seed);
   draw(b);
   return b.build(cell ? new Occlusion([b], cell) : undefined);
 }
