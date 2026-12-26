@@ -346,7 +346,7 @@ export class Ore {
         const ground = heightAt(x, z);
         normal.set(heightAt(x - k, z) - heightAt(x + k, z), k * 2, heightAt(x, z - k) - heightAt(x, z + k)).normalize();
         lie.setFromUnitVectors(up, normal);
-        dummy.position.set(x, ground - (0.04 + rng() * 0.16) * k, z);
+        dummy.position.set(x, ground - (0.12 + rng() * 0.16) * k, z);
         dummy.rotation.set(wobble(rng) * 0.16, rng() * 6.283, wobble(rng) * 0.16);
         dummy.quaternion.premultiply(lie);
         dummy.scale.setScalar(k);

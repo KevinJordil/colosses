@@ -233,7 +233,7 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         // --- Verre sale : noir, brillant, poudré de sable.
         float dirt = smoothstep(0.35, 0.75, mid.r * 0.6 + broad.g * 0.4 + 0.15 * drip);
         dirt = clamp(dirt + 0.75 * exp(-vFace.y / 0.35) * smoothstep(0.3, 0.6, fine.g), 0.0, 1.0);
-        coat = mix(vec3(0.012, 0.018, 0.02), vec3(0.24, 0.185, 0.125) * (0.7 + 0.5 * fine.g), 0.12 + dirt * 0.72);
+        coat = mix(vec3(0.012, 0.018, 0.02), vec3(0.15, 0.118, 0.084) * (0.6 + 0.6 * fine.g), 0.06 + dirt * 0.62);
         rough = mix(0.16, 0.85, dirt); metal = 0.0;
       } else if (kind == 7) {
         // --- Papier peint ou peinture de chambre : rayures, lés décollés, traces de meubles.
@@ -306,9 +306,18 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       } else if (kind == 15) {
         // --- Ce qui luit encore au fond : ça respire lentement, et ça s'éteint quand le cœur s'en va.
         float breath = 0.82 + 0.18 * sin(uTime * 1.4 + luck * 6.3) * sin(uTime * 0.53 + vRest.x * 0.2);
-        coat = vec3(0.01);
-        totalEmissiveRadiance += vTint * (0.6 + 4.4 * knob) * breath * vSpark * (0.55 + 0.75 * mid.r);
-        rough = 0.6;
+        if (knob < 0.12) {
+          // L'acide a séché : une croûte de soufre, épaisse, qui ne luit plus que dans ses fentes.
+          float crust = smoothstep(0.35, 0.65, mid.r * 0.45 + fine.g * 0.35 + broad.g * 0.2);
+          coat = mix(vec3(0.055, 0.05, 0.026), mix(vTint * 0.75, vec3(0.42, 0.37, 0.17), 0.45 * fine.r + 0.3 * mid.g), crust);
+          coat = mix(coat, vec3(0.05, 0.036, 0.026), smoothstep(0.5, 0.75, run.x * 0.6 + fine.a * 0.4) * 0.6);
+          totalEmissiveRadiance += vTint * 0.5 * breath * vSpark * smoothstep(0.62, 0.8, mid.a) * (1.0 - crust);
+          rough = mix(0.35, 0.9, crust); high = crust * 0.03 + fine.a * 0.012;
+        } else {
+          coat = vec3(0.01);
+          totalEmissiveRadiance += vTint * (0.6 + 4.4 * knob) * breath * vSpark * (0.55 + 0.75 * mid.r);
+          rough = 0.6;
+        }
       } else {
         // --- Carrelage : carreaux de 15 cm, beaucoup de manquants.
         vec2 p = on / 0.15; vec2 id = floor(p); vec2 q = abs(fract(p) - 0.5);

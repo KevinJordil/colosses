@@ -242,11 +242,22 @@ export class Smith extends Mason {
     this.at(place(at[0], at[1], at[2], rot[1], rot[0], rot[2]), () => {
       const n = 5;
       const top = Array.from({ length: n + 1 }, () => h * (1 - rng() * bite));
-      for (let i = 0; i < n; i++) {
-        const [x0, x1] = [(i / n - 0.5) * w, ((i + 1) / n - 0.5) * w];
-        this.quad([x0, 0, 0], [x1, 0, 0], [x1, top[i + 1], wobble(rng) * h * 0.05], [x0, top[i], 0], m);
-        this.quad([x1, 0, -0.02], [x0, 0, -0.02], [x0, top[i], -0.02], [x1, top[i + 1], -0.02], back);
-      }
+      const bend = Array.from({ length: n }, () => wobble(rng) * h * 0.05);
+      // Le métal se déchire en dents de scie et se retourne vers le bout ; le détail se déduit de la forme, sans rien tirer de plus.
+      const fine = this.far ? 5 : 15;
+      const rough = (i: number) => Math.abs((Math.sin((i + top[0] * 7) * 12.9898) * 43758.5453) % 1);
+      const edge = (i: number) => {
+        const t = (i / fine) * n;
+        const k = Math.min(n - 1, Math.floor(t));
+        return Math.max(h * 0.05, top[k] + (top[k + 1] - top[k]) * (t - k) - (this.far ? 0 : rough(i) * h * 0.13));
+      };
+      const curl = (bend[0] + bend[2]) * 2 + h * 0.1;
+      const grid = (z: number, turn: number) => Array.from({ length: 5 }, (_, j) => Array.from({ length: fine + 1 }, (_, i): V3 => {
+        const v = j / 4;
+        return [turn * (i / fine - 0.5) * w, edge(turn > 0 ? i : fine - i) * v, z + curl * v * v * v + bend[Math.min(n - 1, Math.floor((i / fine) * n))] * v * v];
+      }));
+      this.skin(grid(0, 1), m, false);
+      this.skin(grid(-0.02, -1), back, false);
     });
   }
 
