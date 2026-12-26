@@ -93,6 +93,10 @@ class Rig {
   private under: Motion | null = null;
   /** Ne gîte presque pas. */
   level = false;
+  /** Ses blessures, de 0 à 1, et le côté où elle boite. Pour l'œil seulement : sa conduite n'y change pas. */
+  ache = 0;
+  lame = 1;
+  private gait = 0;
   /** Où ses roues géantes posaient, l'image d'avant. */
   private sol: { height: number; roll: number } | null = null;
 
@@ -151,8 +155,12 @@ class Rig {
       if (held && this.drive.push) this.body.position.y += this.drive.push(this.body, up) * held;
       // Le moteur fait trembler la tôle, pas la place de la caisse.
       const low = this.slump;
-      this.body.position.y -= low * ride * (this.drive.push ? 0.1 : 0.34);
-      this.body.rotation.set(pitch + rattle + low * 0.07, m.yaw, roll - rattle + low * 0.06, 'YXZ');
+      // Blessée, elle penche d'un côté et boite : à chaque tour, une roue, un galet ou une patte cède un peu.
+      const { ache } = this;
+      this.gait += (m.speed * dt) / (1.5 * ride);
+      const dip = ache * Math.min(1, Math.abs(m.speed) / 3) * Math.max(0, Math.sin(this.gait)) ** 2;
+      this.body.position.y -= (low * (this.drive.push ? 0.1 : 0.34) + dip * 0.05) * ride;
+      this.body.rotation.set(pitch + rattle + low * 0.07 + dip * 0.02, m.yaw, roll - rattle + low * 0.06 + (ache * 0.05 + dip * 0.035) * this.lame, 'YXZ');
     }
     this.body.updateMatrixWorld();
     if (this.cab !== this.body) {
@@ -893,6 +901,16 @@ export class Machine extends Pilot {
   /** Relief de la caisse au repos, pour savoir où un coup la touche vraiment. */
   get relief() {
     return this.skins[0]?.skin ?? null;
+  }
+
+  /** Le même, pour la remorque `i`. */
+  cartRelief(i: number) {
+    return this.skins[i + 1]?.skin ?? null;
+  }
+  /** Montre ses blessures dans son allure, de 0 à 1. */
+  limpBy(ache: number, side: number) {
+    this.rig.ache = ache;
+    this.rig.lame = side;
   }
 
   /** Les remorques, telles qu'elles roulent. */

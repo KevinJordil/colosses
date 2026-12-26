@@ -1,5 +1,5 @@
 /* La Casse : la feuille de route du tuto, vissée à gauche sous la carte. */
-#school { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 150px; width: 318px; padding: 14px 16px 12px; border: 1px solid var(--hair); border-left: 3px solid var(--hot); background: var(--pane); color: var(--ink); text-shadow: 0 1px 2px #000; }
+#school { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 150px; width: 318px; padding: 14px 16px 12px; border: 0; border-left: 3px solid var(--hot); border-radius: 3px; background: var(--socle); box-shadow: var(--arete); color: var(--ink); text-shadow: 0 1px 2px #000; }
 #school .count { display: flex; gap: 3px; margin-bottom: 9px; }
 #school .count i { flex: 1; height: 3px; background: #0c0907; box-shadow: 0 0 0 1px var(--hair); }
 #school .count i.done { background: var(--gold); }
