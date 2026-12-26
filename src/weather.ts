@@ -14,7 +14,7 @@ export function stormAt(time: number): number {
   return smooth(t, 95, 116) - smooth(t, 136, CYCLE);
 }
 
-const CALM = new THREE.Color('#b8a48a');
+const CALM = new THREE.Color('#a8957e');
 const STORM = new THREE.Color('#a8713f');
 
 export function applyWeather(time: number, storm: number) {

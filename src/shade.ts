@@ -7,9 +7,13 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
  */
 const HEAD = /* glsl */ `
   uniform highp sampler2D tDepth; uniform mat4 uProj; uniform mat4 uBack; uniform vec2 uPix; varying vec2 vUv;
-  vec3 spot(vec2 uv) {
-    vec4 p = uBack * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0);
+  // Par pixels entiers : à demi-définition, une position tombe pile entre deux pixels, et des bandes apparaissent.
+  vec3 pixel(ivec2 c) {
+    c = clamp(c, ivec2(0), textureSize(tDepth, 0) - 1);
+    vec4 p = uBack * vec4(vec3((vec2(c) + 0.5) * uPix, texelFetch(tDepth, c, 0).r) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
+  }
+  vec3 spot(vec2 uv) { return pixel(ivec2(uv / uPix));
   }`;
 const VERTEX = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const FADE = 190;
@@ -20,17 +24,18 @@ const GATHER = /* glsl */ `
   const float PI = 3.14159265;
   float acosish(float x) { float r = (-0.156583 * abs(x) + 1.570796) * sqrt(max(0.0, 1.0 - abs(x))); return x >= 0.0 ? r : PI - r; }
   void main() {
-    float raw = texture2D(tDepth, vUv).r;
-    if (raw >= 0.99999) { gl_FragColor = vec4(1.0); return; }
-    vec3 p = spot(vUv);
+    ivec2 me = ivec2(gl_FragCoord.xy) * 2;
+    if (texelFetch(tDepth, me, 0).r >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+    vec3 p = pixel(me);
+    vec2 here = (vec2(me) + 0.5) * uPix;
     float far = -p.z;
     if (far > ${FADE}.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
     // La normale, prise du côté où la surface continue.
-    vec3 l = p - spot(vUv - vec2(uPix.x, 0.0)), r = spot(vUv + vec2(uPix.x, 0.0)) - p;
-    vec3 b = p - spot(vUv - vec2(0.0, uPix.y)), t = spot(vUv + vec2(0.0, uPix.y)) - p;
+    vec3 l = p - pixel(me - ivec2(1, 0)), r = pixel(me + ivec2(1, 0)) - p;
+    vec3 b = p - pixel(me - ivec2(0, 1)), t = pixel(me + ivec2(0, 1)) - p;
     vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t));
     vec3 v = normalize(-p);
-    p += n * far * 0.0012;
+    p += n * far * 0.0025;
     vec2 cell = floor(gl_FragCoord.xy);
     float noise = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
     float noise2 = fract(noise * 7.13 + 0.37 * mod(cell.x + cell.y * 2.0, 5.0));
@@ -53,8 +58,8 @@ const GATHER = /* glsl */ `
       float h0 = low0, h1 = low1;
       for (int i = 0; i < 4; i++) {
         float k = (float(i) + noise2) / 4.0;
-        vec2 off = dir * aspect * (k * k * reach + 1.5 * uPix.y);
-        vec3 a = spot(vUv + off) - p, c = spot(vUv - off) - p;
+        vec2 off = dir * aspect * (k * k * reach + 2.0 * uPix.y);
+        vec3 a = spot(here + off) - p, c = spot(here - off) - p;
         float da = length(a), dc = length(c);
         h0 = max(h0, mix(low0, dot(a, v) / da, clamp(1.6 - 1.6 * da / radius, 0.0, 1.0)));
         h1 = max(h1, mix(low1, dot(c, v) / dc, clamp(1.6 - 1.6 * dc / radius, 0.0, 1.0)));

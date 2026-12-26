@@ -88,7 +88,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.35;
+renderer.toneMappingExposure = 1.22;
 renderer.info.autoReset = false;
 renderer.localClippingEnabled = true;
 document.querySelector('#scene')!.append(renderer.domElement);
@@ -99,7 +99,7 @@ const sky = createSky();
 applyWeather(0, 0.35);
 // Le ciel sert aussi de reflet sur l'acier et les flaques.
 scene.environment = reflections(renderer, sky);
-scene.environmentIntensity = 0.95;
+scene.environmentIntensity = 0.9;
 sky.layers.set(OVERLAY);
 scene.add(sky);
 
@@ -107,9 +107,9 @@ const terrain = createTerrain();
 scene.add(terrain.group);
 
 // Des ombres un peu bleues : le ciel les éclaire, et le sable renvoie du chaud par-dessous.
-scene.add(new THREE.HemisphereLight('#8fa3bd', '#7a5434', 0.55));
-const SUNLIGHT = 9.5;
-const sun = new THREE.DirectionalLight('#ffd6a6', SUNLIGHT);
+scene.add(new THREE.HemisphereLight('#8fa3bd', '#7a5434', 0.3));
+const SUNLIGHT = 11;
+const sun = new THREE.DirectionalLight('#ffcf98', SUNLIGHT);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -110;
@@ -219,9 +219,9 @@ const film = new ShaderPass({
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
       c = clamp(c, 0.0, 1.0);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.55);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(vec3(l), c, 1.12);
+      c = mix(vec3(l), c, 1.16);
       c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
       c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.028 * (1.0 - 0.6 * l);
       c *= 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.5;

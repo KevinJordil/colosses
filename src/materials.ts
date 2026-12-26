@@ -94,7 +94,7 @@ export const air = {
   uStorm: { value: 1 },
   uDensity: { value: 0.012 },
   uHaze: { value: new THREE.Color('#8a5f3a') },
-  uSun: { value: new THREE.Vector3(0.1, 0.38, 0.86).normalize() },
+  uSun: { value: new THREE.Vector3(0.1, 0.33, 0.86).normalize() },
   /** 1 : matières simplifiées, pour les petits ordinateurs. */
   uPlain: { value: 0 },
 };
