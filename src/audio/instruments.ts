@@ -1,4 +1,5 @@
 import { Tape, type Mode } from './tape';
+import { MOUTHS, shout, type Vowel } from './throats';
 
 /**
  * L'orchestre : ce qu'on trouve dans un hangar. Des cordes frottées trop fort, une guitare grave dans un ampli crevé,
@@ -235,6 +236,55 @@ export const INSTRUMENTS = {
     t.rub({ long: 7, rate: (k) => 24 + 50 * k * k, amp: (k) => k ** 1.7, modes: [...HULL, ...TIN.map(([f, d, a]): Mode => [f * 0.8, d * 3, a * 0.4])], rough: 0.8 });
     t.noise({ long: 7.1, f: (k) => 300 + 1300 * k * k, q: 0.8, amp: (k) => 1.2 * k ** 2.6 });
     return t.crunch(1.6).cut(2600);
+  } },
+
+  // --- L'abordage : on ne joue plus dans le hangar, on joue sur le pont, avec ce qu'on a sous la main
+  /** Une vielle à roue, grave et grinçante : la roue ne s'arrête jamais, le son ne respire pas, il nargue. */
+  vielle: { roots: [45, 50, 55, 60], loop: 3.1, make: (root, _, seed, long) => {
+    const t = crowd(new Tape(long, seed, true), hertz(root), 2, { rasp: 0.85, float: 4, spread: 1 });
+    // Un tour de roue un peu voilé.
+    t.data.forEach((v, i) => (t.data[i] = v * (0.9 + 0.1 * Math.sin((TAU * 8 * i) / t.data.length))));
+    return t.body(0.22, [[290, 4, 0.7], [540, 4, 1], [980, 4, 1.1], [1620, 3, 1], [2500, 3, 0.7]]).crunch(1.8).cut(3400);
+  } },
+  /** Le « chien » de la vielle : un chevalet qui décolle quand on donne un coup de poignet. Il bourdonne, il marque la danse. */
+  chien: { roots: [38], n: 3, make: (root, v, seed) => {
+    const t = new Tape(0.34, seed);
+    const line = crowd(new Tape(0.34, seed + 1), hertz(root + 12), 2, { rasp: 1.6, float: 12, open: 0.4 }).body(0.1, [[520, 3, 0.6], [1050, 3, 1], [1750, 3, 1], [2600, 3, 0.6]]);
+    line.data.forEach((x, i) => (t.data[i] = x * Math.min(1, i / 160) * Math.exp((-i / 32000) * (13 + 2 * v))));
+    return t.crunch(3).cut(3300).cut(240, 'high');
+  } },
+  /** Des hommes qui tiennent une note, la bouche presque fermée, plus fort que ce qu'ils peuvent. */
+  choeur: { roots: [38, 45, 50, 55], loop: 3.3, make: (root, _, seed, long) => {
+    const t = crowd(new Tape(long, seed, true), hertz(root), 6, { rasp: 0.5, float: 16, spread: 2, open: 1 });
+    return t.body(0.03, root > 47 ? MOUTHS.a.map(([f, q, a]): [number, number, number] => [f * 0.93, q, a]) : MOUTHS.o).crunch(1.3).cut(2600);
+  } },
+  /** Ho ! Tout le pont d'un coup, sur la note qu'on veut. */
+  ho: { roots: [50], n: 4, make: (root, v, seed) => {
+    const t = new Tape(0.62, seed);
+    const [from, to] = ([['o', 'o'], ['a', 'o'], ['o', 'a'], ['e', 'a']] as [Vowel, Vowel][])[v];
+    // Six gorges, et trois plus bas : le même cri à l'octave.
+    const cry = { from, to, rasp: 0.6, loose: 0.035, bend: (k: number) => 0.9 + 0.13 * Math.min(1, k * 9) - 0.24 * k ** 2, force: (k: number) => Math.min(1, k * 22) * (1 - k) ** 1.1 };
+    shout(t, 0, 0.44, 1, { ...cry, men: 6, f: hertz(root) });
+    shout(t, 0.004, 0.4, 0.7, { ...cry, men: 3, f: hertz(root - 12) });
+    return t.crunch(1.9).cut(3000);
+  } },
+  /** Dix bottes sur la tôle, à peu près ensemble. */
+  pieds: { roots: [0], n: 4, make: (_r, v, seed) => {
+    const t = new Tape(0.6, seed);
+    t.ring(0, 61 + 3 * v, 1.3, 0.2, 0.9);
+    for (let i = 0; i < 7; i++) {
+      const s = 0.026 * t.rng();
+      const a = 0.5 + 0.5 * t.rng();
+      t.strike(s, [[103, 0.17, 0.9], [178, 0.15, 1], [267, 0.13, 0.9], [402, 0.1, 0.7], [598, 0.07, 0.5], [880, 0.05, 0.35]].map(([f, d, x]): Mode => [f * (1 + 0.03 * v), d, x]), 0.4 * a, 1000).puff(s, 0.7 * a, 0.001, 0.022, 800 + 500 * t.rng(), 0.6);
+    }
+    return t.crunch(1.8).cut(3000);
+  } },
+  /** Un bidon retourné, frappé à la paume, au bord ou au milieu. */
+  bidon: { roots: [45, 52], n: 4, make: (root, v, seed) => {
+    const t = new Tape(0.5, seed);
+    const f = hertz(root) * (1 + 0.02 * v);
+    t.ring(0, f, 1, 0.16, 0.35).ring(0, f * 1.58, 0.7, 0.12, 0.25).ring(0.001, f * 2.31, 0.5, 0.09, 0.1).puff(0, 1.2, 0.0012, 0.02, 1100, 0.6);
+    return t.plate(0.002, f * 3.3, 0.34, 0.12, 0.2, 5).crunch(1.6).cut(3000);
   } },
 } satisfies Record<string, Voice>;
 

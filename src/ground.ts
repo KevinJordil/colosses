@@ -13,7 +13,7 @@ const CELLS = 16;
 const LEVELS = 7;
 /** Au-delà, il n'y a plus que de la poussière. */
 const SIGHT = 2700;
-const MOST = 700;
+const MOST = 1600;
 /** Côté d'un texel de la carte des zones. */
 const ZONE = 4;
 const ZONES = (EXTENT * 2) / ZONE;
@@ -92,7 +92,7 @@ export class Ground {
   private m = new THREE.Matrix4();
   private box = new THREE.Box3();
   /** Rayon du plus fin des niveaux. */
-  reach = 230;
+  reach = 400;
 
   constructor() {
     const heightMap = new THREE.DataTexture(heights, SIDE, SIDE, THREE.RedFormat, THREE.FloatType);

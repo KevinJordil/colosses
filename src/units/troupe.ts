@@ -5,7 +5,7 @@ import { OVERLAY } from '../materials';
 import { createCloth } from './clay';
 import { Act, Mode, RAID } from './kinds';
 import type { Person } from './person';
-import { AT, dress, FLAME, MUZZLE, N, type Trade } from './wardrobe';
+import { AT, dress, FLAME, MUZZLE, N, PISTOL, type Trade } from './wardrobe';
 
 // Tous les équipages en quelques dessins. Un homme est une seule forme (wardrobe.ts) ; la carte graphique lit la place de chacun de ses
 // morceaux dans une petite texture, remplie à chaque image : une ligne par homme, quatre cases par morceau.
@@ -230,7 +230,7 @@ export class Troupe {
     const at = this.row * N * 16;
     for (let i = 0; i < N; i++) out.multiplyMatrices(world, now[i]).toArray(this.data, at + i * 16);
     const flame = kind === 'mecano';
-    if (kind === 'capitaine') tip.set(0, -0.42, -0.07).applyMatrix4(now[AT.gear]).applyMatrix4(world);
+    if (kind === 'capitaine') tip.fromArray(PISTOL).applyMatrix4(now[AT.gear]).applyMatrix4(world);
     else tip.fromArray(flame ? FLAME : MUZZLE).applyMatrix4(now[flame ? AT.gear : AT.tool]).applyMatrix4(world);
     fist.set(0, -BONES.grip, 0).applyMatrix4(now[AT.handR]).applyMatrix4(world);
     this.ranks.get(kind + (away > NEAR * u.tall ? 'far' : 'near'))!.put(this.row, tint, u.id % 23);

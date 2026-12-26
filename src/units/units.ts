@@ -71,6 +71,8 @@ export interface Mooring {
   stature(f: Fighter): number | null;
   /** Ce qui reste des coups entre bonshommes sur cette machine, et la chance qu'un coup lourd fasse voler ; null hors d'un abordage. */
   melee(f: Fighter, foe?: Person): { soft: number; fling: number } | null;
+  /** De combien portent les coups donnés à cet ennemi pendant un abordage ; 1 ailleurs. */
+  tilt(foe: Person): number;
   /** Un mécano soigne son capitaine, s'il est près de lui et blessé. Vrai s'il l'a fait. */
   heal(u: Person, dt: number): boolean;
   /** Quelqu'un de chez moi vient de tomber pour de bon. */
@@ -1570,7 +1572,7 @@ export class Units implements Part {
         u.beat = 0;
         const brute = u.kind === 'abordeur' || u.kind === 'capitaine';
         const melee = this.mooring?.melee(ship.f, foe);
-        arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: trade.blow * u.might * (0.8 + Math.random() * 0.4) * (melee?.soft ?? 1), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: brute && chance(melee?.fling ?? 0.55) });
+        arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: trade.blow * u.might * (0.8 + Math.random() * 0.4) * (melee?.soft ?? 1) * (this.mooring?.tilt(foe) ?? 1), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: brute && chance(melee?.fling ?? 0.55) });
         return;
       }
       case Act.shoot: {
@@ -1684,7 +1686,7 @@ export class Units implements Part {
       const d = foe.p.distanceTo(u.p);
       const range = 20 + 5.5 * u.owner.machine.plan.u;
       if (!chance(0.85 - 0.45 * (d / range))) return;
-      arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: blow * u.might * (this.mooring?.melee(u.owner)?.soft ?? 1), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: chance(0.15) });
+      arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: u.owner.id, amount: blow * u.might * (this.mooring?.melee(u.owner)?.soft ?? 1) * (this.mooring?.tilt(foe) ?? 1), push: [foe.p.x - u.p.x, foe.p.z - u.p.z], heavy: chance(0.15) });
       return;
     }
     const f = arena.fighter(-1 - u.aim);

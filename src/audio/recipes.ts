@@ -1,10 +1,13 @@
+import { DECK } from './deck';
+import { FIELD } from './field';
+import { METAL } from './metal';
 import { Tape, type Mode } from './tape';
 
 /**
  * Tous les sons du jeu, gravés une fois au chargement. Aucun fichier : que des tôles frappées, du souffle et du frottement.
  * Couleur commune : lourd, sourd, rouillé. Rien d'aigu qui dure, rien d'électronique.
  */
-interface Recipe {
+export interface Recipe {
   /** Versions tirées au sort, pour qu'un son répété ne lasse pas. */
   n: number;
   loop?: boolean;
@@ -734,6 +737,9 @@ export const RECIPES = {
   moteur_chenilles_3: { n: 1, loop: true, make: (_, s) => engine('chenilles', 2, s) },
   moteur_roues_3: { n: 1, loop: true, make: (_, s) => engine('roues', 2, s) },
   moteur_pattes_3: { n: 1, loop: true, make: (_, s) => engine('pattes', 2, s) },
+  ...METAL,
+  ...FIELD,
+  ...DECK,
 } satisfies Record<string, Recipe>;
 
 export type SoundId = keyof typeof RECIPES;

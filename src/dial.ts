@@ -13,13 +13,13 @@ const WHY: Record<Leak, string> = {
 };
 /** L'aiguille va de sept heures à cinq heures. */
 const ARC = 240;
-const R = 40;
+const R = 37;
 const point = (deg: number, r: number) => {
   const a = ((deg - 90) * Math.PI) / 180;
   return `${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`;
 };
 const arc = (from: number, to: number) => `M${point(from, R)}A${R} ${R} 0 ${to - from > 180 ? 1 : 0} 1 ${point(to, R)}`;
-const ticks = Array.from({ length: 9 }, (_, i) => -ARC / 2 + (ARC / 8) * i).map((a, i) => `M${point(a, 35)}L${point(a, i % 4 ? 31 : 28)}`).join('');
+const ticks = Array.from({ length: 9 }, (_, i) => -ARC / 2 + (ARC / 8) * i).map((a, i) => `M${point(a, 34)}L${point(a, i % 4 ? 30 : 27)}`).join('');
 
 /**
  * Le manomètre, en bas à gauche : ma vitesse, et la pression. Rouler droit sans se battre la fait monter ;
@@ -40,7 +40,7 @@ export class Dial {
     const { root } = this;
     root.id = 'dial';
     root.setAttribute('aria-hidden', 'true');
-    root.innerHTML = `<svg viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><circle class="face" cx="50" cy="50" r="44.5"/><path class="track" d="${arc(-ARC / 2, ARC / 2)}"/><path class="lit" pathLength="100" d="${arc(-ARC / 2, ARC / 2)}"/><path class="ticks" d="${ticks}"/><path class="needle" d="M48.6 50L49.5 14H50.5L51.4 50z"/></svg><b></b><i>km/h</i><p></p>`;
+    root.innerHTML = `<svg viewBox="0 0 100 100"><defs><linearGradient id="dial-brass" x2="0.7" y2="1"><stop stop-color="#e9cf95"/><stop offset="0.35" stop-color="#8d6c36"/><stop offset="0.7" stop-color="#4b3518"/><stop offset="1" stop-color="#a5824a"/></linearGradient><linearGradient id="dial-lip" x2="0.7" y2="1"><stop stop-color="#2c1f0e"/><stop offset="1" stop-color="#d8bb7e"/></linearGradient><radialGradient id="dial-face" cx="0.45" cy="0.4"><stop stop-color="#efe5cb"/><stop offset="0.72" stop-color="#d8c8a4"/><stop offset="1" stop-color="#8f7a55"/></radialGradient></defs><circle cx="50" cy="51.2" r="49" fill="#0008"/><circle class="rim" cx="50" cy="50" r="48"/><circle cx="50" cy="50" r="43.4" fill="url(#dial-lip)"/><circle class="face" cx="50" cy="50" r="42"/><path class="red" d="${arc(ARC / 2 - 30, ARC / 2)}"/>${[45, 135, 225, 315].map((a) => `<g transform="rotate(${a} 50 50) translate(50 4.4) rotate(${a * 3})"><circle r="2" fill="#2a1d0e"/><circle r="1.6" fill="#c9a769"/><path d="M-1.3 0H1.3" stroke="#2a1d0e" stroke-width="0.6"/></g>`).join('')}<path class="track" d="${arc(-ARC / 2, ARC / 2)}"/><path class="lit" pathLength="100" d="${arc(-ARC / 2, ARC / 2)}"/><path class="ticks" d="${ticks}"/><path class="needle" d="M48.3 50L49.6 13H50.4L51.7 50z"/></svg><u></u><b></b><i>km/h</i><p></p>`;
     this.needle = root.querySelector('.needle')!;
     this.lit = root.querySelector('.lit')!;
     this.pace = root.querySelector('b')!;

@@ -21,19 +21,19 @@ export const dome = (d: number) => 0.27 * Math.max(0, 1 - d ** 2.6) ** 0.62;
 export function dished(b: Batch, r: number, mat: Mat, skin: Mat = mat) {
   const n = THREE.MathUtils.clamp(Math.round(r * 20), 22, 44);
   const [lip, thick, head] = [r * 1.055, Math.max(0.02, r * 0.034), Math.min(r * 0.02, 0.05)];
-  b.lathe([[r * 0.96, -thick * 1.12], [lip, -thick * 1.12], [lip, -thick * 0.1]], skin, [0, 0, 0], [0, 0, 0], 36);
-  b.lathe([[lip, thick * 0.12], [lip, thick * 1.12], [r * 0.9, thick * 1.12]], mat, [0, 0, 0], [0, 0, 0], 36);
+  b.lathe([[r * 0.96, -thick * 1.12], [lip, -thick * 1.12], [lip, -thick * 0.1]], skin, [0, 0, 0], [0, 0, 0], 30);
+  b.lathe([[lip, thick * 0.12], [lip, thick * 1.12], [r * 0.9, thick * 1.12]], mat, [0, 0, 0], [0, 0, 0], 30);
   b.studs(n, r * 1.018, head, thick * 1.12, STEEL);
   const rise = (d: number): [number, number] => [d * r * 0.965, thick * 1.1 + dome(d) * r];
-  b.lathe([1, 0.98, 0.92, 0.8, 0.58, 0.3, 0].map(rise), riveted(mat, 0), [0, 0, 0], [0, 0, 0], 30);
+  b.lathe([1, 0.98, 0.92, 0.8, 0.58, 0.3, 0].map(rise), riveted(mat, 0), [0, 0, 0], [0, 0, 0], 28);
 }
 
 /** Manomètre, cadran vers +Y : lunette de laiton, aiguille, graduations. */
 export function gauge(b: Batch, r: number, turn: number) {
-  b.lathe([[r * 0.8, -r * 0.3], [r, -r * 0.24], [r, r * 0.1], [r * 1.12, r * 0.14], [r * 1.08, r * 0.27], [r * 0.9, r * 0.24], [r * 0.88, r * 0.12]], BRASS, [0, 0, 0], [0, 0, 0], 20);
-  b.cyl(r * 0.9, r * 0.9, r * 0.02, DIAL, [0, r * 0.12, 0], 'y', 20);
-  for (let i = 0; i < 9; i++) {
-    const a = -2.3 + i * 0.575;
+  b.lathe([[r * 0.8, -r * 0.3], [r, -r * 0.24], [r, r * 0.1], [r * 1.12, r * 0.14], [r * 1.08, r * 0.27], [r * 0.9, r * 0.24], [r * 0.88, r * 0.12]], BRASS, [0, 0, 0], [0, 0, 0], 14);
+  b.cyl(r * 0.9, r * 0.9, r * 0.02, DIAL, [0, r * 0.12, 0], 'y', 14);
+  for (let i = 0; i < 7; i++) {
+    const a = -2.3 + i * 0.767;
     b.box(r * 0.05, r * 0.012, r * (i % 2 ? 0.13 : 0.22), SOOT, [Math.sin(a) * r * 0.7, r * 0.135, Math.cos(a) * r * 0.7], [0, a, 0]);
   }
   b.box(r * 0.07, r * 0.015, r * 0.86, matte('#3a100c'), [Math.sin(turn) * r * 0.24, r * 0.16, Math.cos(turn) * r * 0.24], [0, turn, 0]);
@@ -42,16 +42,16 @@ export function gauge(b: Batch, r: number, turn: number) {
 
 /** Robinet-vanne, sortant vers +Y : une bride, un corps, un presse-étoupe et son volant. */
 export function valve(b: Batch, r: number, mat: Mat = CASTING) {
-  b.cyl(r * 0.62, r * 0.62, r * 0.14, mat, [0, r * 0.07, 0], 'y', 16);
-  b.studs(6, r * 0.5, r * 0.08, r * 0.14, STEEL);
-  b.lathe([[r * 0.34, r * 0.14], [r * 0.46, r * 0.4], [r * 0.42, r * 0.7], [r * 0.24, r * 0.86], [r * 0.24, r * 1.02], [r * 0.12, r * 1.06]], mat, [0, 0, 0], [0, 0, 0], 14);
-  b.cyl(r * 0.07, r * 0.07, r * 0.5, STEEL, [0, r * 1.25, 0], 'y', 7);
+  b.cyl(r * 0.62, r * 0.62, r * 0.14, mat, [0, r * 0.07, 0], 'y', 10);
+  b.studs(4, r * 0.5, r * 0.08, r * 0.14, STEEL);
+  b.lathe([[r * 0.34, r * 0.14], [r * 0.46, r * 0.4], [r * 0.42, r * 0.7], [r * 0.24, r * 0.9], [r * 0.12, r * 1.06]], mat, [0, 0, 0], [0, 0, 0], 9);
+  b.cyl(r * 0.07, r * 0.07, r * 0.5, STEEL, [0, r * 1.25, 0], 'y', 5);
   spokes(b, r * 0.78, r * 1.4, HANDWHEEL);
 }
 
 /** Volant de manœuvre à plat, à la hauteur `y`. */
-export function spokes(b: Batch, r: number, y: number, mat: Mat, arms = 5) {
-  b.add(new THREE.TorusGeometry(r, r * 0.09, 5, 16), mat, [0, y, 0], [Math.PI / 2, 0, 0]);
+export function spokes(b: Batch, r: number, y: number, mat: Mat, arms = 4) {
+  b.add(new THREE.TorusGeometry(r, r * 0.09, 4, 14), mat, [0, y, 0], [Math.PI / 2, 0, 0]);
   b.cyl(r * 0.2, r * 0.22, r * 0.22, mat, [0, y, 0], 'y', 10);
   for (let i = 0; i < arms; i++) {
     const a = (i / arms) * Math.PI * 2;
@@ -62,8 +62,8 @@ export function spokes(b: Batch, r: number, y: number, mat: Mat, arms = 5) {
 /** Trou d'homme ovale, vers +Y : un cadre rivé, un tampon, deux ponts et leurs écrous. */
 export function manway(b: Batch, r: number, mat: Mat) {
   b.at(new THREE.Matrix4().makeScale(1.32, 1, 1), () => {
-    b.lathe([[r, -r * 0.2], [r, r * 0.12], [r * 0.74, r * 0.12], [r * 0.72, -r * 0.02]], mat, [0, 0, 0], [0, 0, 0], 26);
-    b.studs(18, r * 0.88, r * 0.055, r * 0.12, IRON);
+    b.lathe([[r, -r * 0.2], [r, r * 0.12], [r * 0.74, r * 0.12], [r * 0.72, -r * 0.02]], mat, [0, 0, 0], [0, 0, 0], 22);
+    b.studs(14, r * 0.88, r * 0.06, r * 0.12, IRON);
     b.lathe([[r * 0.7, r * 0.02], [r * 0.68, r * 0.1], [r * 0.4, r * 0.17], [0, r * 0.19]], RUSTY, [0, 0, 0], [0, 0, 0], 22);
   });
   for (const x of [-0.42, 0.42]) {
@@ -73,11 +73,10 @@ export function manway(b: Batch, r: number, mat: Mat) {
   }
 }
 
-/** Un tuyau qui sort d'une pièce et rentre dans une autre : une bride et ses boulons à chaque bout. */
-export function pipe(b: Batch, points: V3[], r: number, mat: Mat, sides = 7) {
-  b.tube(points, [r], mat, points.length * 3, sides);
-  const n = points.length;
-  for (const [at, to] of [[points[0], points[1]], [points[n - 1], points[n - 2]]]) {
+/** Un tuyau qui sort d'une pièce et rentre dans une autre : une bride et ses boulons là d'où il part. */
+export function pipe(b: Batch, points: V3[], r: number, mat: Mat, sides = 6) {
+  b.tube(points, [r], mat, Math.round(points.length * 2.4), sides);
+  for (const [at, to] of [[points[0], points[1]]]) {
     const way = new THREE.Vector3(...to).sub(new THREE.Vector3(...at)).normalize();
     b.at(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way), new THREE.Vector3(1, 1, 1)), () => {
       b.cyl(r * 1.75, r * 1.75, r * 0.4, CASTING, [0, r * 0.2, 0], 'y', 8);
@@ -155,7 +154,7 @@ export function backhead(b: Batch, rng: Rng, r: number) {
   });
   on(0.16, 0.07, () => sight(b, k * 0.42, k * 0.026));
   // Vannes, et ce qu'elles commandent : des tuyaux qui passent le bord et filent sous la virole.
-  for (const [x, z, s] of [[-0.02, 0.6, 0.15], [-0.34, 0.66, 0.12], [-0.12, -0.66, 0.16], [0.7, -0.12, 0.1]]) {
+  for (const [x, z, s] of [[-0.02, 0.62, 0.15], [-0.14, -0.64, 0.16], [0.7, -0.12, 0.1]]) {
     on(x, z, () => valve(b, s * k, pick(rng, [CASTING, BRASS])));
     const d = Math.hypot(x, z);
     const [ux, uz] = [x / d, z / d];
@@ -207,6 +206,108 @@ export function pane(b: Batch, rng: Rng, w: number, h: number, cols: number, row
     } else if (kind < 0.22) b.box(pw, ph, t * 0.3, pick(rng, [RUSTY, CASTING]), [at[0], at[1], at[2] + t * 0.1]);
     else b.glass(pw, ph, 4, 3, (u, v) => light(u, v, grime), at);
   }
+}
+
+/** Un disque qui brille, clair là où `tint` le veut : trois couronnes, face vers +Z. */
+export function disc(b: Batch, r: number, tint: (x: number, y: number) => V3, z = 0) {
+  const n = 18;
+  const rings = [0, 0.38, 0.72, 1];
+  const at = (k: number, i: number) => [Math.cos((i / n) * Math.PI * 2) * rings[k] * r, Math.sin((i / n) * Math.PI * 2) * rings[k] * r, 0];
+  const points: number[] = [];
+  for (let k = 1; k < rings.length; k++) for (let i = 0; i < n; i++) {
+    points.push(...at(k - 1, i), ...at(k, i), ...at(k, i + 1));
+    if (k > 1) points.push(...at(k - 1, i), ...at(k, i + 1), ...at(k - 1, i + 1));
+  }
+  b.tinted(points, (x, y) => tint(x / r, y / r), [0, 0, z]);
+}
+
+/**
+ * Du métal en fusion ou un lit de braise, face vers +Z : des plaques de croûte sombre qui dérivent, et le feu dans leurs fentes.
+ * `heat` : 1 pour de la fonte liquide, 0,5 pour de la braise.
+ */
+export function molten(b: Batch, rng: Rng, w: number, h: number, heat: number, pos: V3, rot?: V3) {
+  const cell = Math.sqrt(w * h) / 9;
+  const [nx, ny] = [Math.max(3, Math.round(w / cell)), Math.max(3, Math.round(h / cell))];
+  const [a, c, e] = [rng() * 9, rng() * 9, rng() * 9];
+  b.glass(w, h, nx, ny, (u, v) => {
+    const [x, y] = [(u * w) / cell, (v * h) / cell];
+    const crack = Math.abs(Math.sin(x * 0.9 + a + 1.7 * Math.sin(y * 0.6 + c)) * Math.cos(y * 0.8 + e + 1.3 * Math.sin(x * 0.5)));
+    const edge = Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 5 + 0.25);
+    const t = heat * edge * (0.25 + 1.1 * crack);
+    return [0.12 + 2.5 * t, 0.012 + 0.95 * t * t, 0.002 + 0.22 * t ** 3];
+  }, pos, rot);
+}
+
+/** Un phare, vers +Z : une cuve emboutie, un verre strié où l'on devine l'ampoule, une grille et une visière. */
+export function headlight(b: Batch, r: number) {
+  b.at(placed([0, 0, 0], [Math.PI / 2, 0, 0]), () => {
+    b.lathe([[0, -r * 0.9], [r * 0.5, -r * 0.82], [r * 0.95, -r * 0.35], [r * 1.12, r * 0.4], [r * 1.24, r * 0.46], [r * 1.24, r * 0.66], [r * 1.04, r * 0.7], [r, r * 0.5]], DARK, [0, 0, 0], [0, 0, 0], 20);
+    b.studs(6, r * 1.14, r * 0.07, r * 0.69, STEEL);
+  });
+  disc(b, r * 1.02, (x, y) => {
+    const d = Math.hypot(x, y * 1.1 + 0.08);
+    const g = 0.22 + 3.4 * Math.max(0, 1 - d * 1.5) ** 2 + 0.9 * Math.max(0, 1 - Math.abs(d - 0.72) * 4);
+    return [g, g * 0.7, g * 0.36];
+  }, r * 0.55);
+  for (const x of [-0.5, 0, 0.5]) b.box(r * 0.06, r * 2.1 * Math.sqrt(1 - x * x), r * 0.06, IRON, [x * r, 0, r * 0.76]);
+  b.box(r * 2.1, r * 0.06, r * 0.06, IRON, [0, 0, r * 0.76]);
+  b.shell([[-1, 0], [1, 1]].map(([, k]) => Array.from({ length: 7 }, (_, i): V3 => { const a = (i / 6 - 0.5) * 2.3; return [Math.sin(a) * r * 1.27, Math.cos(a) * r * 1.27 - k * r * 0.12, r * (0.45 + k * 0.75)]; })), RUSTY, true);
+}
+
+/** Des frettes et des plaques sur une tour ronde d'axe Y, de `y0` à `y1` : brides boulonnées, échelle à crinoline, tuyau de descente, trou d'homme. */
+export function tower(b: Batch, rng: Rng, r: number, y0: number, y1: number, m: number, mat: Mat) {
+  const tall = y1 - y0;
+  for (const s of [0.27, 0.73]) {
+    b.lathe([[r * 0.98, -0.05 * m], [r * 1.07, -0.05 * m], [r * 1.07, 0.05 * m], [r * 0.98, 0.05 * m]], pick(rng, [CASTING, RUSTY]), [0, y0 + tall * s, 0], [0, 0, 0], 22);
+    b.studs(14, r * 1.035, 0.032 * m, y0 + tall * s + 0.05 * m, STEEL);
+  }
+  const turn = rng() * 6.28;
+  b.at(placed([0, 0, 0], [0, turn, 0]), () => {
+    const z = r + 0.13 * m;
+    for (const x of [-0.17, 0.17]) b.box(0.035 * m, tall, 0.035 * m, IRON, [x * m, (y0 + y1) / 2, z]);
+    const n = Math.round(tall / (0.27 * m));
+    for (let i = 0; i < n; i++) b.box(0.34 * m, 0.025 * m, 0.025 * m, STEEL, [0, y0 + ((i + 0.5) * tall) / n, z]);
+    for (let y = y0 + 1.5 * m; y < y1; y += 0.62 * m) b.tube([[-0.18 * m, y, z], [-0.3 * m, y, z + 0.32 * m], [0, y, z + 0.52 * m], [0.3 * m, y, z + 0.32 * m], [0.18 * m, y, z]], [0.016 * m], IRON, 6, 3);
+  });
+  b.at(placed([0, 0, 0], [0, turn + 1.2, 0]), () => b.tube([[0, y1 - 0.1 * m, r * 0.9], [0, y1 - 0.25 * m, r + 0.12 * m], [0, y0 + tall * 0.5, r + 0.1 * m], [0, y0 + 0.3 * m, r + 0.1 * m], [0.25 * m, y0 + 0.1 * m, r + 0.22 * m]], [0.05 * m], pick(rng, [BRASS, RUSTY]), 14, 7));
+  b.at(placed([Math.sin(turn + 2.6) * r * 0.99, y0 + tall * 0.42, Math.cos(turn + 2.6) * r * 0.99], [0, turn + 2.6, 0]), () => b.at(placed([0, 0, 0], [Math.PI / 2, 0, 0]), () => manway(b, Math.min(0.24 * m, r * 0.42), mat)));
+}
+
+/** Des brides boulonnées le long d'une conduite : `marks` dit où, de 0 à 1. Le même tracé que le tuyau. */
+export function joints(b: Batch, points: V3[], r: number, marks: number[], mat: Mat) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const t of marks) {
+    b.at(new THREE.Matrix4().compose(curve.getPointAt(t), new THREE.Quaternion().setFromUnitVectors(up, curve.getTangentAt(t)), new THREE.Vector3(1, 1, 1)), () => {
+      const thick = r * 0.09;
+      b.lathe([[r * 0.96, -thick * 2], [r * 1.05, -thick * 1.8], [r * 1.26, -thick], [r * 1.26, thick], [r * 1.05, thick * 1.8], [r * 0.96, thick * 2]], mat, [0, 0, 0], [0, 0, 0], 16);
+      b.studs(10, r * 1.15, r * 0.065, thick * 1.3, STEEL);
+    });
+  }
+}
+
+/** Bouchon de lavage, vers +Z : un bossage rivé, un tampon à tête carrée, et la larme de tartre dessous. */
+export function plug(b: Batch, r: number, mat: Mat) {
+  b.at(placed([0, 0, 0], [Math.PI / 2, 0, 0]), () => {
+    b.lathe([[r * 1.35, -r * 0.3], [r * 1.35, r * 0.1], [r * 0.85, r * 0.2], [r * 0.8, r * 0.42], [r * 0.3, r * 0.46]], mat, [0, 0, 0], [0, 0, 0], 14);
+    b.studs(6, r * 1.1, r * 0.12, r * 0.15, STEEL);
+    b.wedge(r * 0.52, r * 0.42, r * 0.52, 0.86, 0.86, STEEL, [0, r * 0.62, 0], [0, 0.4, 0]);
+  });
+  b.box(r * 0.3, r * 1.5, r * 0.02, matte('#a59c88'), [r * 0.1, -r * 2, r * 0.06]);
+}
+
+/** Pied et coiffe d'un dôme de vapeur de rayon `r`, posé en 0 vers +Y, haut de `tall` : sa bride, ses cerclages, deux soupapes à ressort. */
+export function domed(b: Batch, r: number, tall: number) {
+  b.lathe([[r * 1.34, -r * 0.12], [r * 1.32, r * 0.1], [r * 1.02, r * 0.16]], CASTING, [0, 0, 0], [0, 0, 0], 22);
+  b.studs(16, r * 1.18, r * 0.06, r * 0.13, STEEL);
+  b.band(r * 0.875, r * 0.875, r * 0.12, IRON, [0, tall * 0.42, 0], 'y', 20);
+  for (const s of [-1, 1]) b.at(placed([s * r * 0.26, tall * 0.95, 0]), () => {
+    b.cyl(r * 0.11, r * 0.15, r * 0.3, BRASS, [0, r * 0.08, 0], 'y', 10);
+    for (let i = 0; i < 4; i++) b.cyl(r * 0.1, r * 0.1, r * 0.035, STEEL, [0, r * (0.28 + i * 0.075), 0], [0.12, 0, 0], 9);
+    b.cyl(r * 0.03, r * 0.03, r * 0.42, STEEL, [0, r * 0.4, 0], 'y', 6);
+    b.stud(r * 0.08, IRON, [0, r * 0.58, 0]);
+  });
+  b.beam([-r * 0.4, tall * 0.95 + r * 0.66, 0], [r * 0.5, tall * 0.95 + r * 0.66, 0], r * 0.05, IRON);
 }
 
 /** Un hauban : un ridoir, un câble mince, une manille. */

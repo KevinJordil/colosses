@@ -119,7 +119,11 @@ export function createCloth() {
         #ifdef USE_INSTANCING_COLOR
           // Au-dessus de 1, c'est l'éclair d'un coup reçu.
           vHot.y = max(0.0, max(instanceColor.r, max(instanceColor.g, instanceColor.b)) - 1.0);
-          if (aTint > 2.5 || (aTint > 0.5 && aTint < 1.5)) vColor.rgb *= instanceColor.rgb;
+          if (aTint > 2.5 || (aTint > 0.5 && aTint < 1.5)) {
+            // La teinture a pris le soleil : elle garde sa couleur, pas son éclat.
+            vec3 dye = min(instanceColor.rgb, vec3(1.0));
+            vColor.rgb *= mix(vec3(dot(dye, vec3(0.3, 0.55, 0.15))), dye, 0.85) * 0.72;
+          }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vHot;')

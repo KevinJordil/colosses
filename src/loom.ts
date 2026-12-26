@@ -133,7 +133,7 @@ export class Sheet {
       const spare = m === this.pre ? 3 : 1;
       m.onBeforeRender = () => this.cut(this.finest() * spare);
     }
-    this.mesh.onBeforeShadow = () => this.cut(this.view.shade * 2);
+    this.mesh.onBeforeShadow = () => this.cut(this.view.shade * 3);
     // Les originaux ne sont plus dessinés : la carte graphique peut les oublier.
     for (const p of parts) p.geometry.dispose();
   }

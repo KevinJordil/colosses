@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { calm } from '../settings';
 import type { Combat } from './combat';
+import { percent } from './foresee';
+import { places } from '../places';
 import { BLOWS, type Entry, type Sort } from './ledger';
 import { hidden } from './body';
 
@@ -18,8 +20,8 @@ interface Lane {
 const SPOT: Record<Sort, [number, number]> = { tir: [-1, -8], salve: [0, -46], choc: [1, -8], feu: [-1, 34], equipage: [1, 34] };
 /** Tant que ça tape, le chiffre grimpe ; après ce silence, il s'envole. */
 const QUIET = 1.1;
-/** Dégâts d'une salve à partir desquels le chiffre pèse. */
-const HEAVY = 0.1;
+/** Part de vie à partir de laquelle un chiffre ne peut plus grandir : un quart, c'est énorme. */
+const HEAVY = 0.25;
 
 /**
  * Ce que je fais aux autres, écrit sur eux. Un chiffre par sorte de coup, toujours à la même place, qui s'additionne le temps d'une rafale.
@@ -45,13 +47,17 @@ export class Hits {
     lane.sum += amount;
     lane.quiet = 0;
     const { box } = lane;
-    const total = `−${Math.max(1, Math.round(lane.sum))}`;
+    // Un chiffre ne dit rien si on ne sait pas de quoi : c'est la part de SA vie, et plus elle est grosse, plus il est grand et chaud.
+    const share = lane.sum / foe.sturdy;
+    const total = share < 0.005 ? '' : `−${percent(share)}`;
     if (box.children[0].textContent !== total) box.children[0].textContent = total;
     // Les tourelles tirent tout le temps : leur chiffre se passe d'étiquette, sauf quand il y a quelque chose à apprendre.
-    const said = back ? (sort === 'tir' ? 'dans le dos' : `${one}, dans le dos`) : blow === 'balles' ? '' : one;
+    const said = back ? (sort === 'tir' ? 'dans le dos' : `${one}, dans le dos`) : blow === 'balles' ? (total ? '' : 'égratignure') : one;
     if (box.children[1].textContent !== said) box.children[1].textContent = said;
     box.classList.toggle('back', back);
-    box.classList.toggle('heavy', lane.sum > foe.sturdy * HEAVY);
+    box.classList.toggle('scratch', !total);
+    const heat = Math.min(1, Math.sqrt(share / HEAVY));
+    box.style.setProperty('--heat', heat.toFixed(2));
     if (sort !== 'tir' && sort !== 'feu' && !calm()) box.firstElementChild!.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 160, easing: 'cubic-bezier(0.3, 0, 0.6, 1)' });
   }
 
@@ -76,6 +82,7 @@ export class Hits {
 
   update(dt: number) {
     const { camera } = this.combat.stage;
+    const taken: { x: number; y: number; w: number; h: number }[] = [];
     for (const [key, lane] of this.lanes) {
       const { box, foe, sort } = lane;
       if ((lane.quiet += dt) > QUIET) {
@@ -93,7 +100,14 @@ export class Hits {
       if (box.hidden) continue;
       const wide = THREE.MathUtils.clamp((plan.l * 0.42 * innerHeight) / (2 * far * Math.tan((camera.fov * Math.PI) / 360)), 46, 190) + 34;
       const [side, down] = SPOT[sort];
-      box.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth + side * wide).toFixed(0)}px, ${((0.5 - p.y * 0.5) * innerHeight + down).toFixed(0)}px) translate(-50%, -50%)`;
+      const x = (p.x * 0.5 + 0.5) * innerWidth + side * wide;
+      // Jamais sur sa fiche : c'est là qu'on lit sa vie.
+      const [w, h] = [box.offsetWidth, box.offsetHeight];
+      let y = places.below(`foe:${foe.id}`, x, (0.5 - p.y * 0.5) * innerHeight + down, w, h);
+      // De loin, la machine est petite et les chiffres se touchent : le suivant descend d'un rang.
+      for (const o of taken) if (Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < (o.h + h) / 2 + 2) y = o.y + (o.h + h) / 2 + 2;
+      taken.push({ x, y, w, h });
+      box.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%)`;
     }
   }
 }

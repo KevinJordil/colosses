@@ -1,33 +1,34 @@
 import * as THREE from 'three';
 import { FINISH, type V3 } from '../parts';
+import { FAB } from './fabric';
 import { Sculpt, stuff, type Ring, type Stuff } from './sculpt';
 
 // Les gens de la machine, taillés pour de vrai : adultes trapus, toile sale, cuir, fer. Cotes en mètres, pour un homme de `TALL`.
 // Les mêmes morceaux servent à l'équipage du bord et au mécano qu'on embauche.
 
 export { Sculpt, stuff, type Ring, type Shade, type Stuff } from './sculpt';
-const SUIT = stuff('#3f4a50');
-const SUIT2 = stuff('#5b4a34');
-const SUIT3 = stuff('#4a4f3c');
-const TROUSERS = stuff('#33302c');
-const HIDE = stuff('#5a3a22');
-const HIDE2 = stuff('#3a271a');
-const BOOT = stuff('#1c1613');
-const SOLE = stuff('#0f0d0c');
-const GLOVE = stuff('#6d4a2c');
-const SKIN = stuff('#7d5947');
-const HAIR = stuff('#1f1813');
-const RAG = stuff('#7a2f22');
-const CANVAS = stuff('#8a7a5c');
-const STEEL = stuff('#8d8f90', FINISH.cast, 0.3);
-const BARE = stuff('#b9babb', FINISH.bare, 0.3);
-const BLACK = stuff('#2b2c2e', FINISH.cast, 0.35);
-const BRASS = stuff('#b8873a', FINISH.brass, 0.35);
-const RED = stuff('#7e2a1c', FINISH.painted, 0.6);
-const GREY = stuff('#7c8386', FINISH.zinc, 0.5);
-const WOOD = stuff('#5c4026');
-const GLASS = stuff('#0a100e', FINISH.painted, 0);
-const TEAM: Stuff = { c: '#ffffff', team: true };
+const SUIT = stuff('#3d4447');
+const SUIT2 = stuff('#54452f');
+const SUIT3 = stuff('#474a38');
+const TROUSERS = stuff('#39342d');
+const HIDE = stuff('#5e412a', FAB.cuir, 0.3);
+const HIDE2 = stuff('#3a281c', FAB.cuir, 0.4);
+const BOOT = stuff('#2b201a', FAB.cuir, 0.35);
+const SOLE = stuff('#14110f', FAB.cuir);
+const GLOVE = stuff('#664730', FAB.cuir, 0.3);
+const SKIN = stuff('#8a614c', FAB.peau);
+const HAIR = stuff('#1f1813', FAB.laine);
+const RAG = stuff('#6b3226');
+const CANVAS = stuff('#7d6c4e');
+const STEEL = stuff('#6d6b67', FINISH.cast, 0.45);
+const BARE = stuff('#8d8a86', FAB.acier, 0.5);
+const BLACK = stuff('#2a2826', FINISH.cast, 0.45);
+const BRASS = stuff('#96713a', FINISH.brass, 0.4);
+const RED = stuff('#6e2a1d', FINISH.painted, 0.6);
+const GREY = stuff('#6f7476', FINISH.zinc, 0.55);
+const WOOD = stuff('#6b4c2e', FAB.bois, 0.5);
+const GLASS = stuff('#12100c', FAB.verre);
+const TEAM: Stuff = { c: '#c4c4c4', f: FAB.toile, r: 0.4, team: true };
 
 // ------------------------------------------------------------ Le squelette
 
@@ -37,7 +38,7 @@ export const BONES = {
   hip: 0.872, hipX: 0.118,
   thigh: 0.4, shin: 0.38, ankle: 0.112,
   /** De la hanche à la taille, puis à l'épaule et au cou. */
-  waist: 0.1, shoulder: 0.385, shoulderX: 0.25, neck: 0.455,
+  waist: 0.1, shoulder: 0.385, shoulderX: 0.213, neck: 0.455,
   arm: 0.285, forearm: 0.255,
   /** Du poignet au creux du poing. */
   grip: 0.116,
@@ -67,11 +68,11 @@ export function onChest(a: number, y: number, off: number): V3 {
   return [soft(Math.sin(a)) * (mix(1) + off), y, soft(Math.cos(a)) * (mix(2) + off) + mix(4)];
 }
 /** Une lanière plate qui épouse le buste. */
-export function strap(s: Sculpt, points: [angle: number, y: number][], wide: number, mat: Stuff) {
+export function strap(s: Sculpt, points: [angle: number, y: number][], wide: number, mat: Stuff, off = 0.006) {
   const dense: [number, number][] = [];
   for (let i = 1; i < points.length; i++) for (let k = 0; k < 4; k++) dense.push([points[i - 1][0] + ((points[i][0] - points[i - 1][0]) * k) / 4, points[i - 1][1] + ((points[i][1] - points[i - 1][1]) * k) / 4]);
   dense.push(points[points.length - 1]);
-  const c = dense.map(([a, y]) => new THREE.Vector3(...onChest(a, y, 0.006)));
+  const c = dense.map(([a, y]) => new THREE.Vector3(...onChest(a, y, off)));
   const rows = c.map((p, i) => {
     const along = c[Math.min(c.length - 1, i + 1)].clone().sub(c[Math.max(0, i - 1)]).normalize();
     const out = new THREE.Vector3(p.x, 0, p.z).normalize();
@@ -79,7 +80,7 @@ export function strap(s: Sculpt, points: [angle: number, y: number][], wide: num
     const o = out.multiplyScalar(0.006);
     return [p.clone().add(side).add(o), p.clone().sub(side).add(o), p.clone().sub(side).sub(o), p.clone().add(side).sub(o)].map((q) => q.toArray() as V3);
   });
-  s.grid(rows, mat);
+  s.grid(rows, { ...mat, r: 0.5 });
 }
 
 function pelvis(kind: number) {
