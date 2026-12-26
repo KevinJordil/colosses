@@ -158,7 +158,7 @@ export class Landmarks {
         // Une fumée sale où la couleur de la famille se devine, jamais un fumigène.
         const color = new THREE.Color(FAMILIES[l.family].color);
         const grey = color.r * 0.3 + color.g * 0.59 + color.b * 0.11;
-        color.lerp(new THREE.Color(grey, grey, grey), 0.76).multiplyScalar(0.23 / Math.max(0.2, grey + 0.12));
+        color.lerp(new THREE.Color(grey, grey, grey), 0.85).multiplyScalar(0.23 / Math.max(0.2, grey + 0.12));
         this.columns.set(l, (c = { at: new THREE.Vector3(), color, wide: 0.5 + l.tall * 0.035, tall: 26 + l.tall * 1.5, thick: 0.5 }));
       }
       c.at.copy(l.at).setY(l.at.y + l.tall * 0.82);
