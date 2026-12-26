@@ -52,6 +52,10 @@ export interface Bout {
   /** De 0 à 1 : de combien l'ennemi a ouvert la vanne de ce camp. */
   grip: [number, number];
   leaking: [boolean, boolean];
+  /** Le camp le plus faible au départ, et s'il a déjà joué son dernier carré ; `rage` : secondes qu'il dure encore. */
+  weak: 0 | 1;
+  stood: boolean;
+  rage: number;
   /** Équipage au départ, et secondes avant que le capitaine ressorte. */
   crew: [number, number];
   back: [number, number];
@@ -67,7 +71,7 @@ export interface Bout {
   end: { won: boolean; why: 'moral' | 'vanne' | 'temps' | 'depart'; t: number; fate: Fate | null; pieces: PieceId[]; stake: number; settled: boolean } | null;
 }
 
-export type Cry = 'jet' | 'mord' | 'lache' | 'treuil' | 'passerelle' | 'vanne' | 'chute' | 'capitaine' | 'gagne' | 'perd' | 'releve';
+export type Cry = 'tour' | 'rate' | 'carre' | 'jet' | 'mord' | 'lache' | 'treuil' | 'passerelle' | 'vanne' | 'chute' | 'capitaine' | 'gagne' | 'perd' | 'releve';
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -154,6 +158,28 @@ export class Boarding implements Part, Mooring {
         this.cry('capitaine', u ? u.p : f.machine.body.position, b);
       }
       if (b.who.local) this.lose(b, side, captain ? RIXE.captain + (b.crew[side] ? 0 : RIXE.alone) : (RIXE.crew / Math.max(RIXE.least, b.crew[side])) * (how === 'bord' ? RIXE.splash : 1));
+    });
+    arena.on('tour', ({ by, of, side, much, good }) => {
+      const b = this.bouts.find((o) => o.by.id === by);
+      if (!b || b.end) return;
+      this.cry(good ? 'tour' : 'rate', units.where(b.valves[side], q), b);
+      if (!b.who.local) return;
+      const f = side ? b.who : b.by;
+      const was = b.grip[side];
+      b.grip[side] = THREE.MathUtils.clamp(was + (of === f.id ? -much * RIXE.turn.close : much), 0, 1);
+      if (b.grip[side] >= 1 && !b.leaking[side]) this.open(b, side);
+      if (b.leaking[side] && b.grip[side] < 0.5) b.leaking[side] = false;
+      b.told = 0;
+    });
+    arena.on('carre', ({ by, side }) => {
+      const b = this.bouts.find((o) => o.by.id === by);
+      if (b && !b.end) this.stand(b, side);
+    });
+    arena.on('rancon', ({ by, who, purse }) => {
+      const f = arena.fighter(who);
+      if (!f?.local || !purse) return;
+      f.evolution.recover(purse);
+      if (f === arena.me) this.say(`Tu l’as retourné ! Il te laisse ${Math.round(purse)} t et s’enfuit`, 4, '#ffb04a');
     });
     arena.on('reddition', ({ by, won, why }) => {
       const b = this.bouts.find((o) => o.by.id === by);
@@ -476,7 +502,7 @@ export class Boarding implements Part, Mooring {
       by: f, who: o, t: 0, bold, far, start: [pose(f), pose(o)], berths: to, floor, platforms: [], ties,
       ...fixtures(floor, by, who),
       moral: [bold ? start.bold : start.attack, bold ? start.standing : start.kneeling],
-      grip: [0, 0], leaking: [false, false], crew: [crew(f), crew(o)], back: [0, 0], fallen: new Set(), dazed: [], spent: new Set(),
+      grip: [0, 0], leaking: [false, false], weak: this.force(f) < this.force(o) ? 0 : 1, stood: false, rage: 0, crew: [crew(f), crew(o)], back: [0, 0], fallen: new Set(), dazed: [], spent: new Set(),
       roll: RIXE.dice[0] + Math.random() * (RIXE.dice[1] - RIXE.dice[0]), told: 0, mute: 0, end: null,
     };
     this.bouts.push(b);
@@ -508,6 +534,7 @@ export class Boarding implements Part, Mooring {
       if (by.local && !b.far) this.units.board(by, who);
     }
     if (b.end) return this.settle(b, dt);
+    b.rage = Math.max(0, b.rage - dt);
     // En face, plus personne au bout du fil : on lui laisse le temps de revenir, puis les câbles lâchent.
     b.mute = by.away || who.away ? b.mute + dt : 0;
     if (b.mute > RIXE.mute || b.t > winch + RIXE.most + 8) {
@@ -626,6 +653,7 @@ export class Boarding implements Part, Mooring {
       if (b.t > RIXE.tired) b.moral[i] -= RIXE.weary * dt;
       b.moral[i] = Math.max(0, b.moral[i]);
     }
+    if (!b.stood && b.moral[b.weak] < RIXE.stand.at && b.moral[b.weak] > 0) arena.tell('carre', { by: b.by.id, who: b.who.id, side: b.weak });
     if ((b.told -= dt) <= 0) {
       b.told = 0.25;
       const cut = (n: number) => Math.round(n * 100) / 100;
@@ -634,6 +662,33 @@ export class Boarding implements Part, Mooring {
     const [a, v] = b.moral;
     // À égalité, celui qui est chez lui tient.
     if (a <= 0 || v <= 0 || b.t - RIXE.winch > RIXE.most) arena.tell('reddition', { by: b.by.id, who: b.who.id, won: a > v, why: a > 0 && v > 0 ? 'temps' : b.leaking[a > v ? 1 : 0] ? 'vanne' : 'moral' });
+  }
+
+  /** Le va-tout du plus faible : ses assommés ressortent, son capitaine retrouve ses forces. */
+  private stand(b: Bout, side: 0 | 1) {
+    if (b.stood) return;
+    b.stood = true;
+    b.rage = RIXE.stand.lasts;
+    const f = side ? b.who : b.by;
+    if (b.who.local) {
+      b.moral[side] = Math.min(100, b.moral[side] + RIXE.stand.heart);
+      b.told = 0;
+    }
+    if (f.local) {
+      for (const o of b.dazed) if (o.f === f) o.left = Math.min(o.left, 0.3 + Math.random() * 0.8);
+      b.back[side] = Math.min(b.back[side], 0.6);
+      const chief = this.captain(f);
+      if (chief) chief.life = chief.full;
+    }
+    this.cry('carre', f.machine.body.position, b);
+    const { me } = this.combat.stage.arena;
+    if (f === me) this.combat.stage.hud.stamp('Dernier carré', 'Tes gens ressortent tous d’un coup. C’est maintenant ou jamais', '#ffcf7a', 2.8);
+    else if (this.other(b, f) === me) this.combat.stage.hud.stamp('Dernier carré', `${f.name} joue son va-tout : tiens bon`, '#ff6a4a', 2.6);
+  }
+  /** Un coup de volant, à la main. */
+  crank(b: Bout, side: 0 | 1, much: number, good: boolean) {
+    if (!this.fighting(b)) return;
+    this.combat.stage.arena.tell('tour', { by: b.by.id, who: b.who.id, of: this.combat.stage.arena.me.id, side, much, good });
   }
 
   /** La vanne est grande ouverte : la chaudière se vide. */
@@ -818,7 +873,16 @@ export class Boarding implements Part, Mooring {
       by.machine.jolt(-6);
       this.combat.knees.check(by, who.id);
     }
-    if (who.local) this.combat.knees.lift(who);
+    if (by.local && by.alive) {
+      const purse = Math.floor(by.purse * RIXE.turned.purse);
+      by.purse -= purse;
+      by.weight = Math.max(0, by.weight - purse);
+      this.combat.stage.arena.tell('rancon', { by: by.id, who: who.id, purse });
+    }
+    if (who.local) {
+      this.combat.knees.lift(who, RIXE.turned.hull);
+      who.hull = Math.max(who.hull, who.sturdy * RIXE.turned.hull);
+    }
   }
 
   private apart(f: Fighter, o: Fighter, force: number) {

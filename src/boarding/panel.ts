@@ -22,7 +22,7 @@ const say = (e: Element, text: string) => {
   if (e.textContent !== text) e.textContent = text;
 };
 /** Mes gestes sur le pont. */
-const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'clé'], [['F'], 'coup de botte'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
+const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'clé'], [['F'], 'coup de botte'], [['E'], 'vanne'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
 
 /** Tout ce que l'abordage écrit à l'écran : les câbles, les deux morals, mes armes, et le sort du vaincu. */
 export class Panel {
@@ -39,6 +39,7 @@ export class Panel {
   private hurt = el('div');
   private fate = el('div');
   private grab = el('p', '', 'Clique pour prendre les commandes');
+  private dial = el('div');
   private shown = '';
   private p = new THREE.Vector3();
 
@@ -65,7 +66,9 @@ export class Panel {
       pin.innerHTML = `<b>${text}</b><i><u></u></i>`;
       this.pins.push(pin);
     }
-    root.append(hurt, ...this.pins, aim, cast, bars, foot, stick, this.fire, this.club, grab, fate);
+    this.dial.id = 'valve-dial';
+    this.dial.innerHTML = '<svg viewBox="0 0 200 112" aria-hidden="true"><path class="rail" d="M20 100A80 80 0 0 1 180 100"/><path class="zone" d=""/><path class="open" d=""/><line class="needle" x1="100" y1="100" x2="100" y2="30"/><circle class="hub" cx="100" cy="100" r="9"/></svg><b></b><span></span>';
+    root.append(hurt, this.dial, ...this.pins, aim, cast, bars, foot, stick, this.fire, this.club, grab, fate);
     document.body.append(root);
     root.hidden = true;
   }
@@ -86,6 +89,7 @@ export class Panel {
     this.grab.hidden = !bout || held || touch() || !!bout.end;
     this.fate.hidden = true;
     for (const pin of this.pins) pin.hidden = true;
+    this.dial.hidden = true;
     if (bout) this.fight(bout, camera);
   }
 
@@ -124,7 +128,7 @@ export class Panel {
       box.style.setProperty('--team', f.color);
       say(box.children[0], f === me ? 'Ton moral' : `Moral de ${f.name}`);
       (box.querySelector('u') as HTMLElement).style.width = `${b.moral[i]}%`;
-      say(box.children[1], b.leaking[i] ? 'vanne ouverte' : '');
+      say(box.children[1], b.leaking[i] ? 'vanne ouverte' : b.rage > 0 && b.weak === i ? 'dernier carré' : '');
       box.classList.toggle('low', b.moral[i] < 30);
     }
     const u = captain.body;
@@ -134,8 +138,8 @@ export class Panel {
     if (!b.end) plate(mine === 0 ? 'À l’abordage' : 'Défends ton pont', waiting ? 'Tu es le capitaine, sur ton pont. Les passerelles tombent'
       : captain.out > 0 ? 'Tu es tombé. Tu ressors par ta trappe'
         : b.grip[mine] > 0.25 && !abroad ? 'On ouvre ta vanne ! Chasse-les'
-          : mine === 0 && !(u && !abroad && u.life < u.full * 0.45 && this.boarding.medic(me)) ? (abroad ? 'Tiens-toi près de sa vanne pour l’ouvrir, et jette ses gens par-dessus bord' : 'Prends une passerelle et va ouvrir sa vanne')
-            : abroad ? 'Tu es chez lui : tiens-toi près de sa vanne pour l’ouvrir'
+          : mine === 0 && !(u && !abroad && u.life < u.full * 0.45 && this.boarding.medic(me)) ? (abroad ? 'Va à sa vanne et tourne le volant. Jette ses gens par-dessus bord' : 'Prends une passerelle et va ouvrir sa vanne')
+            : abroad ? 'Tu es chez lui : ouvre sa vanne, et tu retournes l’abordage'
               : u && u.life < u.full * 0.45 && this.boarding.medic(me) ? 'Tu es blessé : rejoins ton mécano, près de ta vanne, il te soigne'
                 : 'Garde ta vanne, ou passe chez lui ouvrir la sienne');
     // La vie et le barillet.
@@ -168,8 +172,34 @@ export class Panel {
       this.pin(this.pins[0], b, his, camera, b.grip[his]);
       if (b.grip[mine] > 0.05) this.pin(this.pins[1], b, mine, camera, b.grip[mine]);
     }
+    if (!b.end) this.crank(b, mine);
     if (b.end?.won && !b.end.fate && mine === 0) this.sentence(b);
     else this.shown = '';
+  }
+
+  /** Le cadran de la vanne : l'aiguille, la plage de laiton, et de combien elle est ouverte. */
+  private crank(b: Bout, mine: 0 | 1) {
+    const { captain, dial } = this;
+    const { wheel } = captain;
+    const near = wheel?.side ?? captain.valve();
+    if (near === null) return;
+    dial.hidden = false;
+    const own = near === mine;
+    const arc = (from: number, to: number, r: number) => {
+      const at = (k: number) => `${(100 - Math.cos(k * Math.PI) * r).toFixed(1)} ${(100 - Math.sin(k * Math.PI) * r).toFixed(1)}`;
+      return `M${at(from)}A${r} ${r} 0 0 1 ${at(to)}`;
+    };
+    const [, zone, open] = dial.querySelectorAll('path');
+    zone.setAttribute('d', wheel ? arc(wheel.from, wheel.to, 80) : '');
+    open.setAttribute('d', b.grip[near] > 0.01 ? arc(0, Math.min(0.999, b.grip[near]), 62) : '');
+    const needle = dial.querySelector('line')!;
+    needle.setAttribute('transform', `rotate(${(captain.needle - 0.5) * 180} 100 100)`);
+    needle.style.opacity = wheel ? '1' : '0.25';
+    dial.classList.toggle('good', !!wheel && wheel.since < 0.3 && wheel.good);
+    dial.classList.toggle('miss', !!wheel && wheel.stall > 0);
+    const key = touch() ? 'Clé' : 'E';
+    say(dial.querySelector('b')!, !wheel ? `${key} : ${own ? 'refermer ta vanne' : 'empoigner le volant'}` : wheel.stall > 0 ? 'Bloqué !' : `${key} quand l’aiguille passe dans le laiton`);
+    say(dial.querySelector('span')!, !wheel ? (own ? 'Tourne en rythme pour la refermer vite' : 'Seul, tourne en rythme : elle s’ouvre deux fois plus vite') : wheel.streak > 1 ? `${wheel.streak} tours d’affilée` : '');
   }
 
   private pin(pin: HTMLElement, b: Bout, side: 0 | 1, camera: THREE.PerspectiveCamera, grip: number) {
