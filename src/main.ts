@@ -196,7 +196,8 @@ composer.addPass(depthPass);
 const beauty = new (class extends RenderPass {
   override render(...args: Parameters<RenderPass['render']>) {
     // Les ombres se calculent ici : la passe de profondeur ignore ce qui passe au broyeur.
-    renderer.shadowMap.needsUpdate = painted++ % quality.grade.every === 0;
+    // Sur un pont, les machines sont liées et ne roulent plus : une ombre sur deux images suffit, et c'est là qu'elles coûtent le plus.
+    renderer.shadowMap.needsUpdate = painted++ % (quality.grade.every + (view === 'deck' ? 1 : 0)) === 0;
     super.render(...args);
   }
 })(scene, camera);
