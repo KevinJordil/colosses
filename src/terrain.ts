@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cable, gear, machinery, plate, truss, tyre } from './machinery';
 import { PLAY_RADIUS, STACK_ROCKS } from './areas';
 import { Ground } from './ground';
-import { air, DUST, OVERLAY, weathered } from './materials';
+import { OVERLAY, weathered } from './materials';
 import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type V3 } from './parts';
 import { pick, seeded, wobble, type Rng } from './random';
 import { heightAt } from './relief';
@@ -305,37 +305,4 @@ export function createTerrain(): Terrain {
       }
     },
   };
-}
-
-/** Ciel de poussière : on devine le soleil, jamais l'horizon. */
-export function createSky(): THREE.Mesh {
-  return new THREE.Mesh(
-    new THREE.SphereGeometry(2900, 32, 20),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: air,
-      vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `
-        varying vec3 d;
-        ${DUST}
-        void main() {
-          vec3 n = normalize(d);
-          float h = max(n.y, 0.0);
-          vec2 uv = n.xz / (h + 0.2);
-          float c = texture2D(uDetail, uv * 0.06 - uTime * 0.0006).r * 0.65 + texture2D(uDetail, uv * 0.17 - uTime * 0.0011).r * 0.35;
-          float toward = max(dot(n, uSun), 0.0);
-          vec3 col = mix(vec3(0.27, 0.2, 0.145), vec3(0.075, 0.085, 0.095), smoothstep(0.0, 0.75, h));
-          col *= 0.7 + 0.75 * smoothstep(0.28, 0.72, c);
-          col += vec3(0.85, 0.42, 0.16) * pow(toward, 6.0) * (0.4 + 0.6 * smoothstep(0.65, 0.3, c));
-          col += vec3(5.0, 3.0, 1.5) * smoothstep(0.9965, 0.9985, toward) * (1.0 - 0.8 * uStorm);
-          float bank = texture2D(uDetail, vec2(atan(n.x, n.z) * 0.5 - uTime * 0.004, h * 0.8 + uTime * 0.0008)).r;
-          float veil = max(smoothstep(0.24 + 0.2 * bank, 0.0, n.y), uStorm * (0.82 + 0.18 * bank));
-          col = mix(col, hazeToward(n, bank), veil);
-          gl_FragColor = vec4(col, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    }),
-  );
 }
