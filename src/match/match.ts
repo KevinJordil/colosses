@@ -42,7 +42,7 @@ const angleTo = (x: number, z: number) => Math.atan2(x, z);
 export class Match implements Part {
   readonly board = new Board();
   private wall = new Wall();
-  private banner = new Banner();
+  readonly banner = new Banner();
   private tally: Tally;
   private pins = new Map<Fighter, { x: number; z: number; yaw: number }>();
   /** Où en est la partie. */

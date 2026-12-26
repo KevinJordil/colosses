@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { air, DUST, OVERLAY, weathered, WIND } from '../materials';
+import type { Column } from '../particles';
 import { seeded } from '../random';
 import type { Stage } from '../stage';
 import { heightAt } from '../terrain';
@@ -203,10 +204,9 @@ export class Banner {
   readonly group = new THREE.Group();
   private cloth: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   private rest: Float32Array;
-  private smoke = 0;
   private time = 0;
-  private at = new THREE.Vector3();
-  private tint = new THREE.Color();
+  private plume = { at: new THREE.Vector3(), color: new THREE.Color(), wide: 1, tall: 74, thick: 0.7, lag: new THREE.Vector2() };
+  private pull = new THREE.Vector2();
   private shade = '';
 
   constructor() {
@@ -228,7 +228,7 @@ export class Banner {
     this.group.visible = false;
   }
 
-  update(dt: number, leader: Fighter | null, { particles, camera }: Stage) {
+  update(dt: number, leader: Fighter | null, { camera }: Stage) {
     this.time += dt;
     const shown = !!leader && leader.alive && !leader.machine.buried;
     this.group.visible = shown;
@@ -256,16 +256,18 @@ export class Banner {
     }
     p.needsUpdate = true;
     this.cloth.geometry.computeVertexNormals();
-    // De loin, c'est la fumée qu'on suit.
-    this.smoke += dt * 8;
-    while (this.smoke > 1) {
-      this.smoke--;
-      this.at.copy(this.group.position);
-      this.at.y += plan.h * 0.3;
-      const far = Math.min(2.2, 0.8 + this.at.distanceTo(camera.position) / 260);
-      this.tint.set(leader.color).offsetHSL(0, -0.25, 0).lerp(SOOTY, 0.34 + Math.random() * 0.2);
-      particles.emit(this.at, [WIND.x * 7 + Math.random() - 0.5, 30 + Math.random() * 8, WIND.y * 7 + Math.random() - 0.5], { color: `#${this.tint.getHexString()}`, size: 0.8 * far * Math.sqrt(plan.u), grow: 6.5 * far, opacity: 0.4 + Math.random() * 0.14, life: 7 });
-    }
+    // De loin, c'est la fumée qu'on suit : un fil qui ne s'interrompt jamais, plus gros vu de loin, et qui traîne derrière une machine lancée.
+    const { plume } = this;
+    plume.at.copy(this.group.position).y += plan.h * 0.3;
+    plume.wide = 0.62 * Math.sqrt(plan.u) * Math.min(2.6, 0.9 + plume.at.distanceTo(camera.position) / 240);
+    plume.color.set(leader.color).offsetHSL(0, -0.34, 0.02).lerp(SOOTY, 0.6);
+    const speed = leader.machine.speed * -1.7;
+    plume.lag.lerp(this.pull.set(Math.sin(yaw) * speed, Math.cos(yaw) * speed), 1 - Math.exp(-0.5 * dt));
+  }
+
+  /** Son fumigène, tant qu'il flotte. */
+  *plumes(): Iterable<Column> {
+    if (this.group.visible) yield this.plume;
   }
 
   free() {

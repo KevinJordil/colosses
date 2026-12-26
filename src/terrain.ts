@@ -42,7 +42,8 @@ export interface Topple {
 export interface Terrain {
   ground: THREE.Mesh;
   /** Choisit le détail du sol pour cette vue : juste avant de dessiner, la caméra à sa place. */
-  look(camera: THREE.PerspectiveCamera): void;
+  /** `deck` : vu du pont d'une machine. */
+  look(camera: THREE.PerspectiveCamera, deck?: boolean): void;
   group: THREE.Group;
   obstacles: Obstacle[];
   topples: Topple[];
@@ -218,7 +219,10 @@ export function createTerrain(): Terrain {
 
   return {
     ground: soil.mesh,
-    look: (camera) => soil.look(camera),
+    look: (camera, deck = false) => {
+      soil.hidden = deck;
+      soil.look(camera);
+    },
     group,
     obstacles,
     topples,

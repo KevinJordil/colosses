@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Abilities } from './abilities';
 import { Dial } from './dial';
 import { Adrift } from './adrift';
+import { baked } from './baker';
 import { Arena, COLORS, Fighter, sameBody, spawnOf, type Seat, type Setup } from './arena';
 import type { Building } from './buildings/building';
 import { Buildings } from './buildings/buildings';
@@ -102,8 +103,6 @@ const scene = new THREE.Scene();
 const sky = createSky();
 
 applyWeather(0, 0.35);
-// Le ciel sert aussi de reflet sur l'acier et les flaques.
-scene.environment = reflections(renderer, sky);
 scene.environmentIntensity = 0.9;
 sky.layers.set(OVERLAY);
 scene.add(sky);
@@ -1299,7 +1298,7 @@ function connect() {
     terrain.print(foot, yaw, width, length);
     const { size } = player.plan;
     if (stomps) dust(foot, 6 + size * 3, width * 0.32, 2 + width);
-    else particles.wake(foot, yaw, player.speed, width, 1.6 + 0.5 * size);
+    else particles.wake(foot, yaw, player.speed, width, 1.4 + 0.45 * size);
     if (stomps) shake = Math.max(shake, 0.05 * (size - 1));
   };
   player.onClang = (p, big) => {
@@ -1606,7 +1605,7 @@ const choice = new Choice(hud, {
 parts.push(choice);
 arena.on('hurt', ({ who, by, amount }) => who === arena.me.id && by !== who && choice.hurt(amount / arena.me.sturdy));
 /** Les cartes vivantes : la pièce proposée, posée sur ma vraie machine. */
-const showcase = new Showcase(renderer, loom, scene.environment, () => player);
+const showcase = new Showcase(renderer, loom, () => player);
 hud.onDeal = (offers, cards) => showcase.deal(quality.grade.plain ? [] : offers, cards);
 
 const bodyPoint = (p: THREE.Vector3) => at.copy(p).applyMatrix4(player.body.matrixWorld);
@@ -1619,22 +1618,16 @@ const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
   const { u } = player.plan;
-  // Un fil, pas une file de boules : semée sur le chemin fait depuis l'image d'avant, inégale, et couchée par la course.
-  const go = Math.min(1, Math.abs(player.speed) / 14);
-  const [runX, runZ] = [Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt];
-  smoke += dt * (7 + Math.abs(player.speed) * 2.2);
+  const puffs = 7 + Math.abs(player.speed) * 2.4;
+  smoke += dt * puffs;
   while (smoke > 1) {
     smoke--;
     const vents = player.exhausts;
     const k = u * 0.32;
     // Chacune son tour : au hasard, une cheminée crache par paquets.
     vents[++vent % vents.length].getWorldPosition(at);
-    const late = Math.random();
-    at.x -= runX * late;
-    at.z -= runZ * late;
-    const big = Math.random();
-    particles.emit(at, [jitter(1.6) + WIND.x * (2 + storm * 9) + Math.sin(player.yaw) * player.speed * 0.25, (3 + Math.random() * 3) * (0.4 + k), jitter(1.6) + WIND.y * (2 + storm * 9) + Math.cos(player.yaw) * player.speed * 0.25], { color: Math.random() < 0.7 ? '#1b1613' : '#352b24', size: k * (0.6 + big * 0.5), grow: (3.4 - 1.2 * go + big * 3) * k, opacity: (0.52 - 0.2 * go) * (0.6 + Math.random() * 0.6), life: 1.4 + Math.random() * 1.9, along: [Math.sin(player.yaw) * go * 1.3, Math.cos(player.yaw) * go * 1.3] });
-    if (Math.random() < 0.14) particles.emit(at, [0, 7 * k, 0], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
+    particles.plume(at, player.yaw, player.speed, smoke / puffs, 4.5 * (0.4 + k), { color: '#231c18', size: 0.9 * k, grow: 5.2 * k, opacity: 0.5 - 0.2 * Math.min(1, Math.abs(player.speed) / 14), life: 2.6 });
+    if (Math.random() < 0.14) particles.emit(at, [Math.sin(player.yaw) * player.speed * 0.85, 7 * k, Math.cos(player.yaw) * player.speed * 0.85], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
   }
   // Voiles de sable qui passent au ras du sol, et devant l'objectif quand ça souffle.
   blown += dt * (8 + storm * 46);
@@ -1659,7 +1652,7 @@ function exhale(dt: number) {
     }
   }
   // Les géants fument de loin : c'est un cap, même derrière une dune. Le Titan, lui, fume par toutes ses cheminées.
-  columns.update([...landmarks.plumes(), ...rival.plumes()]);
+  columns.update([...match.banner.plumes(), ...landmarks.plumes(), ...rival.plumes()]);
   // La gueule crache des étincelles, les cheminées des flammes.
   if (feeding.grinding) {
     const [ix, iy, iz] = player.plan.intake.at;
@@ -2272,7 +2265,7 @@ function draw() {
   film.uniforms.time.value = time;
   lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
   sky.position.copy(camera.position);
-  terrain.look(camera);
+  terrain.look(camera, view === 'deck');
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
   settle(scene);
@@ -2297,6 +2290,17 @@ function draw() {
 const clock = new THREE.Timer();
 const room = new RoomScreen(online, () => table);
 choose(true);
+await baked();
+{
+  // Le ciel sert aussi de reflet sur l'acier et les flaques : toujours celui d'un temps à peine voilé, matières complètes.
+  const { uTime, uStorm, uPlain } = air;
+  const [time, veil, plain] = [uTime.value, uStorm.value, uPlain.value];
+  applyWeather(0, 0.35);
+  uPlain.value = 0;
+  scene.environment = showcase.environment = reflections(renderer);
+  applyWeather(time, veil);
+  uPlain.value = plain;
+}
 // Tout ce qu'on verra pour la première fois en pleine partie se prépare derrière l'écran de chargement.
 loom.hurry = true;
 warm(renderer, scene, camera, composer.renderTarget1, player.position, () => {

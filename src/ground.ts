@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { lieOf, newLie, PLAY_RADIUS, STACK_ROCKS } from './areas';
-import { OVERLAY } from './materials';
-import { smooth } from './noise';
+import { STACK_ROCKS } from './areas';
+import { bake, light } from './baker';
+import { ZONES } from './maps';
+import { air, OVERLAY } from './materials';
 import { EXTENT, GRID, heightAt, heights, SIDE } from './relief';
-import { ROADS } from './roads';
 import { grind } from './grain';
 import { soil, soilMaps } from './soil';
 
@@ -14,55 +14,6 @@ const LEVELS = 7;
 /** Au-delà, il n'y a plus que de la poussière. */
 const SIGHT = 2700;
 const MOST = 1600;
-/** Côté d'un texel de la carte des zones. */
-const ZONE = 4;
-const ZONES = (EXTENT * 2) / ZONE;
-
-/** La carte des zones : sel, hautes dunes, ferraille, roche. */
-function zoneMap() {
-  const data = new Uint8Array(ZONES * ZONES * 4);
-  const l = newLie();
-  for (let j = 0; j < ZONES; j++) for (let i = 0; i < ZONES; i++) {
-    lieOf((i + 0.5) * ZONE - EXTENT, (j + 0.5) * ZONE - EXTENT, l);
-    const k = (j * ZONES + i) * 4;
-    data[k] = Math.max(l.salt, l.port * 0.36) * 255;
-    data[k + 1] = l.dunes * 255;
-    data[k + 2] = Math.max(l.scrap, l.hole * 0.9) * 255;
-    data[k + 3] = Math.max(l.stacks * 0.42, l.bank * 0.3, l.pit * (1 - l.hole) * 0.62, smooth(l.deep * l.gash, 0, 8), Math.min(1, l.rock / 4), l.rim > 0 ? 0.5 + l.rim * 0.5 : 0) * 255;
-  }
-  const map = new THREE.DataTexture(data, ZONES, ZONES, THREE.RGBAFormat);
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
-}
-/** Les routes : écart à l'axe, présence, et avancée pour les tirets de peinture. */
-function roadMap() {
-  const data = new Uint8Array(SIDE * SIDE * 4);
-  const best = new Float32Array(SIDE * SIDE).fill(1e9);
-  const n = Math.ceil(18 / GRID);
-  for (const { path } of ROADS) for (const [cx, cz] of path.points) {
-    const [i0, j0] = [Math.round((cx + EXTENT) / GRID), Math.round((cz + EXTENT) / GRID)];
-    for (let j = Math.max(0, j0 - n); j <= Math.min(SIDE - 1, j0 + n); j++) for (let i = Math.max(0, i0 - n); i <= Math.min(SIDE - 1, i0 + n); i++) {
-      const cell = j * SIDE + i;
-      const near = path.near(i * GRID - EXTENT, j * GRID - EXTENT);
-      if (!near || Math.abs(near.d) >= best[cell]) continue;
-      best[cell] = Math.abs(near.d);
-      const edge = smooth(Math.hypot(i * GRID - EXTENT, j * GRID - EXTENT), PLAY_RADIUS - 8, PLAY_RADIUS - 50);
-      const phase = (near.along / 22) % 1;
-      data[cell * 4] = 127.5 + THREE.MathUtils.clamp(near.d / 16, -1, 1) * 127.5;
-      data[cell * 4 + 1] = smooth(Math.abs(near.d), 17, 12) * edge * 255;
-      data[cell * 4 + 2] = Math.abs(phase * 2 - 1) * 255;
-      data[cell * 4 + 3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(data, SIDE, SIDE, THREE.RGBAFormat);
-  map.magFilter = map.minFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
-
 /** Hauteurs extrêmes de chaque carreau, à chaque niveau : ce qui est hors champ n'est pas dessiné. */
 function bounds() {
   const side = (EXTENT * 2) / (CELLS * GRID);
@@ -98,9 +49,16 @@ export class Ground {
     const heightMap = new THREE.DataTexture(heights, SIDE, SIDE, THREE.RedFormat, THREE.FloatType);
     heightMap.needsUpdate = true;
     soilMaps.uHeights.value = heightMap;
-    soilMaps.uZones.value = zoneMap();
-    soilMaps.uRoads.value = roadMap();
+    const zones = new THREE.DataTexture(null, ZONES, ZONES, THREE.RGBAFormat);
+    zones.magFilter = THREE.LinearFilter;
+    zones.minFilter = THREE.LinearMipmapLinearFilter;
+    zones.generateMipmaps = true;
+    soilMaps.uZones.value = bake('zones', zones);
+    const roads = new THREE.DataTexture(null, SIDE, SIDE, THREE.RGBAFormat);
+    roads.magFilter = roads.minFilter = THREE.LinearFilter;
+    soilMaps.uRoads.value = bake('roads', roads);
     grind();
+    light(heights, air.uSun.value);
     soilMaps.uGround.value.set(EXTENT, GRID, SIDE - 1);
 
     const geometry = new THREE.InstancedBufferGeometry();
@@ -132,6 +90,11 @@ export class Ground {
       if (point) hits.push({ point, distance: point.distanceTo(caster.ray.origin), object: this.mesh });
     };
     this.mesh.add(drawn);
+  }
+
+  /** Vrai sur le pont d'une machine : il cache presque tout le sable, qui se dessine alors après lui. */
+  set hidden(under: boolean) {
+    this.mesh.children[0].renderOrder = under ? 1 : -1;
   }
 
   /** À appeler juste avant de dessiner, une fois la caméra à sa place : choisit les carreaux. */

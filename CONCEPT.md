@@ -33,6 +33,8 @@ Règles : acier sombre et rouille partout, jaune réservé aux engins de levage,
 
 **L'interface est le poste de commande d'une vieille machine** : panneaux de fonte rivetés, laiton terni, émail rouge pour le danger, lettres de plaque de locomotive, et les vraies pièces éclairées par la forge.
 
+**Tout doit avoir l'air vrai** : une photo du désert avec une vraie machine dedans, plus un dessin animé. Lumière de fin d'après-midi, sable qui file dans le vent, tôles écaillées, suie dans les creux, peintures passées par le soleil. L'usure a toujours une cause. On juge chaque changement sur des photos prises à la même place, avant et après (`tools/photos/README.md`).
+
 Ce qu'on ne veut pas : un rendu mignon ou jouet, des couleurs propres, une ville de luxe sur le dos, l'ambiance sous-marine.
 
 ## Les trois bases
@@ -178,7 +180,11 @@ Contrepartie : pendant qu'on vise, personne ne conduit. La machine continue tout
 - **Une prime** pèse sur celui qui mène et sur celui qui enchaîne les destructions.
 - **Sprint et plongée sous le sable** pour fuir ou surprendre.
 
+**Le premier se repère de loin** : un étendard troué et un fumigène à sa couleur, passée, qu'on suit de l'autre bout du désert. Une machine lancée laisse derrière elle un ruban de sable et un panache de suie.
+
 **On ne construit pas pièce par pièce** : les armes viennent des cartes, comme le reste (canon de siège, pots fumigènes, scie à câbles…).
+
+**Comprendre le combat d'un coup d'œil.** La coque est une jauge d'émail graduée ; sa partie rouge, sous 30 %, veut dire « à genoux ». Quand tu fonces, la fiche de l'adversaire annonce le choc : « lui −6 %, toi −2 % ». Quand tu tiens une salve, elle annonce ce qu'elle peut enlever au plus. Après le coup, le chiffre affiché est la part de vie vraiment perdue. Les machines montrent leur état : tôles crevées à 75, 50 et 25 % de vie, fumée, puis feu, et elles boitent.
 
 ## Unités
 
@@ -193,9 +199,18 @@ On les achète avec la ferraille, par les boutons du bas, comme dans Age of War.
 
 **G** lance l'abordage ou rappelle tout le monde. La machine s'approche seule tant qu'on lâche le volant. Machine détruite, équipage perdu.
 
+## L'abordage
+
+**On passe à la première personne, dans les bottes du capitaine**, avec son équipage, sur deux ponts reliés par des passerelles.
+
+- **Deux façons de gagner** : casser le moral d'en face, ou ouvrir la vanne de sa chaudière.
+- **La vanne s'ouvre à la main** : on tourne un volant. L'aiguille va et vient, et on pousse quand elle passe dans le laiton. Raté, le volant se bloque et crache de la vapeur.
+- **Être plus gros ou plus nombreux aide, mais ne décide pas.** Les coups du plus faible portent mieux. Une fois par abordage, il a son **dernier carré** : ses assommés se relèvent et son capitaine retrouve ses forces.
+- **Aborder et perdre coûte cher** : un cinquième de sa bourse reste sur place.
+
 ## L'équipage de mécanos
 
-Quelques petits mécanos têtus (1, 3 puis 5 selon la taille) : grosse tête, loupes de soudeur, manteau trop grand. Dans l'esprit des réparateurs de Star Wars, mais ce sont les nôtres. Ils marchent, martèlent, et descendent en rappel sur les flancs pour ressouder les dégâts.
+Quelques mécanos têtus (1, 3 puis 5 selon la taille) : de vraies personnes, avec des loupes de soudeur, un tablier de cuir et un manteau usé. Ils marchent, martèlent, et descendent en rappel sur les flancs pour ressouder les dégâts.
 
 Piste à tester : moins il en reste, plus les réparations sont lentes. Les viser à la tourelle ou les chasser à l'abordage devient alors une vraie tactique.
 
@@ -219,13 +234,19 @@ Piste à tester : moins il en reste, plus les réparations sont lentes. Les vise
 - **Un écran titre, une seule barre en haut, un seul message à la fois.** Les conseils arrivent un par un, au moment où ils servent.
 - **Un menu** (Échap) : pause en solo, volume, qualité d'image, secousses, souris, clavier AZERTY ou QWERTY.
 - **La qualité d'image s'adapte toute seule** à l'ordinateur, ou se règle à la main.
-- **Le son** est entièrement fabriqué par le jeu : moteurs, tôle, tirs, tempête. La musique aussi, sombre et lente ; elle suit le moment et a son propre réglage.
+- **Le son** (voir plus bas) est entièrement fabriqué par le jeu : moteurs, tôle, tirs, tempête. La musique aussi, sombre et lente ; elle suit le moment et a son propre réglage.
+
+## Le son
+
+- **Se rentrer dedans s'entend venir.** La machine tremble, tout se tait un instant, puis la ferraille s'écrase, plie, retombe et résonne. Deux petites claquent ; deux géants font trembler le sol ; un immeuble éclate ; un géant mort sonne creux.
+- **Sur le pont, on est un homme.** Les moteurs passent sous les pieds. On entend les bottes sur la tôle, les chaînes, les cris étouffés, la vapeur. Tout monte quand la vanne tourne : on sait à l'oreille si on gagne.
+- **Le désert répond.** De loin, un canon n'est plus qu'un roulement grave qui arrive en retard. Le sable boit le bruit, la faille le renvoie coup pour coup.
 
 ## À décider
 
 - [x] Nature du colosse : une machine brute, sans rien d'animal
 - [x] Trois bases vraiment différentes au départ : chenilles, roues ou pattes
-- [ ] Niveau de détail et rendu 3D (doit rester fluide dans un navigateur)
+- [x] Niveau de détail et rendu 3D : réaliste, avec trois qualités d'image pour rester fluide dans un navigateur
 - [x] Plateforme : le navigateur d'abord (un lien suffit pour jouer entre amis). Une version de bureau reste possible plus tard avec le même code
 - [ ] Nom du jeu
 - [x] Décor du monde : grand désert presque vide, avec tempêtes de sable

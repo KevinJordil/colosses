@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bake } from './baker';
 import { air, DUST, OVERLAY, WIND } from './materials';
 import { seeded } from './random';
 import { heightAt } from './relief';
@@ -42,76 +43,18 @@ export interface Puff {
   ball?: boolean;
   /** Hauteur d'un plancher, au-dessus du sable : elle s'y pose sans y dessiner un trait. */
   floor?: number;
-  /** Poussière ou fumée laissée par une course : le sens et la force de l'étirement, en x et z. */
-  along?: [number, number];
+  /** Poussière ou fumée laissée par une course : le sens et la force de l'étirement, en x, z, et y s'il monte. */
+  along?: [number, number, number?];
 }
 
-const TILE = 256;
-/**
- * Quatre volutes, sculptées une fois : un tas de boules fondues ensemble, vues de face, puis rongées au bord.
- * R, V : pente de la surface. B : creux où la lumière entre mal. A : épaisseur.
- */
+let atlas: THREE.DataTexture | null = null;
 function volutes() {
-  const side = TILE * 2;
-  const data = new Uint8Array(side * side * 4);
-  const rng = seeded(1861);
-  const cells = Float32Array.from({ length: 64 * 64 }, () => rng());
-  const grain = (x: number, y: number) => {
-    const [i, j] = [Math.floor(x), Math.floor(y)];
-    const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
-    const c = (a: number, b: number) => cells[((b & 63) << 6) | (a & 63)];
-    return (c(i, j) * (1 - u) + c(i + 1, j) * u) * (1 - v) + (c(i, j + 1) * (1 - u) + c(i + 1, j + 1) * u) * v;
-  };
-  const cloud = (x: number, y: number) => grain(x, y) * 0.5 + grain(x * 2.1 + 9, y * 2.1) * 0.27 + grain(x * 4.3, y * 4.3 + 5) * 0.15 + grain(x * 8.9 + 3, y * 8.9) * 0.08;
-  for (let tile = 0; tile < 4; tile++) {
-    const high = new Float32Array(TILE * TILE);
-    const balls = Array.from({ length: 58 }, (_, i) => {
-      const a = i * 2.39996 + rng();
-      const d = Math.sqrt(i / 58) * 0.6 * (0.8 + rng() * 0.3);
-      return { x: Math.cos(a) * d, y: Math.sin(a) * d, z: (rng() - 0.35) * 0.3 * (1 - d), r: (0.15 + rng() ** 2 * 0.27) * (1.12 - d * 0.75) };
-    });
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      // Le bruit tord la grille : les boules ne sont plus rondes.
-      const [u, v] = [(x + 0.5) / TILE * 2 - 1, (y + 0.5) / TILE * 2 - 1];
-      const px = u + (cloud(u * 5 + tile * 11, v * 5 + 3) - 0.5) * 0.26;
-      const py = v + (cloud(u * 5 + 31, v * 5 + tile * 7) - 0.5) * 0.26;
-      let top = 0;
-      for (const b of balls) {
-        const [dx, dy] = [px - b.x, py - b.y];
-        const q = b.r * b.r - dx * dx - dy * dy;
-        if (q <= 0) continue;
-        const z = b.z + 0.22 + Math.sqrt(q);
-        // Un maximum adouci : les creux restent nets sans devenir des traits.
-        const k = Math.max(0, 0.05 - Math.abs(top - z)) / 0.05;
-        top = Math.max(top, z) + k * k * 0.0125;
-      }
-      high[y * TILE + x] = top * (0.84 + 0.32 * cloud(u * 5 + 5, v * 5 + tile * 3)) * Math.min(1, Math.max(0, (0.985 - Math.hypot(u, v)) * 7));
-    }
-    const at = (x: number, y: number) => high[Math.min(TILE - 1, Math.max(0, y)) * TILE + Math.min(TILE - 1, Math.max(0, x))];
-    // Moyenne large, pour savoir ce qui est en creux.
-    const soft = new Float32Array(TILE * TILE);
-    const row = new Float32Array(TILE * TILE);
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) for (let k = -4; k <= 4; k++) row[y * TILE + x] += at(x + k * 3, y) / 9;
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) for (let k = -4; k <= 4; k++) soft[y * TILE + x] += row[Math.min(TILE - 1, Math.max(0, y + k * 3)) * TILE + x] / 9;
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      const h = at(x, y);
-      const [gx, gy] = [(at(x + 3, y) - at(x - 3, y)) * 14, (at(x, y + 3) - at(x, y - 3)) * 14];
-      const n = Math.hypot(gx, gy, 1);
-      const o = ((y + (tile >> 1) * TILE) * side + x + (tile & 1) * TILE) * 4;
-      data[o] = (-gx / n) * 127 + 128;
-      data[o + 1] = (-gy / n) * 127 + 128;
-      data[o + 2] = Math.min(255, Math.max(0, 150 + (h - soft[y * TILE + x]) * 1100));
-      data[o + 3] = Math.min(255, h * 430);
-    }
-  }
-  const map = new THREE.DataTexture(data, side, side, THREE.RGBAFormat);
+  const map = new THREE.DataTexture(null, 512, 512, THREE.RGBAFormat);
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
+  return bake('volutes', map);
 }
-let atlas: THREE.DataTexture | null = null;
 
 /** La lumière du moment, lue dans la scène : la fumée est éclairée par le même soleil que le reste. */
 const light = { uGlare: { value: new THREE.Color(1.2, 0.62, 0.3) }, uAbove: { value: new THREE.Color(0.3, 0.25, 0.2) }, uBelow: { value: new THREE.Color(0.16, 0.1, 0.06) } };
@@ -230,24 +173,36 @@ const FRAGMENT = /* glsl */ `
       } else {
         // Le bord s'effiloche : pas de contour, et jamais deux bouffées aussi denses.
         float rim = 1.0 - smoothstep(mix(0.26, 0.02, smoothstep(0.1, 0.6, t)), 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
+        // Étirée en panache, elle n'a presque plus de dessin à elle : un flou sans bord, que ses voisines complètent.
+        float strung = kind == 0 ? vLife.w : 0.0;
+        float blur = exp(-3.6 * dot(q, q));
+        rim = mix(rim, blur, strung);
+        thick = mix(thick, blur * (0.55 + 0.5 * n.r), 0.85 * strung);
         thick *= mix(0.25, 1.0, rim);
         float eat = mix(0.0, 0.34, t * t);
-        float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);
+        float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * mix(0.62 + 0.5 * fract(seed * 13.7), 0.85, strung) * mix(0.4, 1.0, rim);
         a *= 1.5 - 0.5 * a;
         // Elle se pose sur le sable sans y dessiner un trait.
         a *= smoothstep(-0.1, 0.55, vAbove) * hem;
+        // Un panache étiré est une seule matière : ses déchirures tiennent à l'air, pas à chaque bouffée. Sinon on compte les ronds.
+        if (strung > 0.01 && uPlain < 0.5) {
+          vec3 air = cameraPosition + (vec4(vEye, 0.0) * viewMatrix).xyz;
+          vec4 rip = texture2D(uDetail, vec2(air.x * 0.8 + air.z * 0.6, air.y * 1.3) * 0.03 - vec2(uTime * 0.012, uTime * 0.02));
+          a *= mix(1.0, smoothstep(0.22 + 0.3 * t, 0.6 + 0.12 * t, rip.r * 0.6 + rip.g * 0.4) * 1.25, strung * smoothstep(0.0, 0.35, t));
+        }
         if (a < 0.004) discard;
         // La vapeur et la poudre laissent passer le jour : relief très doux. La suie, elle, l'arrête.
         float pale = smoothstep(0.08, 0.45, vColor.g);
-        vec2 g = (s.rg * 2.0 - 1.0) * (1.0 - 0.35 * t) * (1.0 - 0.62 * pale);
-        float nook = mix(s.b, 0.72, 0.6 * pale);
+        vec2 g = (s.rg * 2.0 - 1.0) * (1.0 - 0.35 * t) * (1.0 - 0.62 * pale) * (1.0 - 0.6 * strung);
+        float nook = mix(s.b, 0.72, max(0.6 * pale, 0.7 * strung));
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         // Un nuage n'a pas d'ombre franche : la lumière y rentre et en ressort.
         float lit = dot(N, vSunView);
         float direct = smoothstep(-0.4, 0.95, lit) * mix(0.14, 1.0, nook * nook) * 0.8;
         float through = pow(max(dot(normalize(vEye), vSunView), 0.0), 6.0) * (1.0 - a) * 0.8;
         vec3 ambient = mix(uBelow, uAbove, dot(N, vUpView) * 0.5 + 0.5) * mix(0.5, 1.1, nook);
-        vec3 tone = vColor;
+        // La suie qui se dilue s'éclaircit : c'est l'air qu'on voit à travers.
+        vec3 tone = mix(vColor, max(vColor, vec3(0.2, 0.165, 0.135)), strung * smoothstep(0.05, 0.75, t));
         if (kind == 1) {
           // Du sable en l'air prend la couleur du sable au soleil, et s'y perd en vieillissant.
           tone = mix(vColor, vec3(0.62, 0.44, 0.27), 0.35 + 0.45 * t);
@@ -346,9 +301,10 @@ export class Particles {
           // Et couchée le long de la course, à surface égale.
           vec2 run = (viewMatrix * vec4(aWay.xyz, 0.0)).xy;
           float drawn = length(run);
+          if (kind == ${SMOKE}) vLife.w = min(1.0, length(aWay.xyz) * 0.48);
           if (drawn > 0.01) {
             run /= drawn;
-            off = (off + run * dot(off, run) * drawn) / sqrt(1.0 + drawn);
+            off = (off + run * dot(off, run) * drawn) / pow(1.0 + drawn, kind == ${SMOKE} ? 0.36 : 0.5);
           }
         }
         settle(at, off, size, aAt.w);
@@ -371,7 +327,7 @@ export class Particles {
     q.p.copy(at);
     q.v.set(...v);
     q.color.set(o.color);
-    q.along.set(o.along?.[0] ?? 0, 0, o.along?.[1] ?? 0);
+    q.along.set(o.along?.[0] ?? 0, o.along?.[2] ?? 0, o.along?.[1] ?? 0);
     q.size = size;
     q.grow = o.grow ?? 0;
     q.opacity = o.opacity ?? 1;
@@ -434,6 +390,26 @@ export class Particles {
   }
 
   /**
+   * Fumée d'une machine qui roule : semée sur le chemin fait (`late` : partie depuis combien de temps), couchée le long du panache, et secouée d'un seul
+   * bloc : deux bouffées voisines partent presque pareil, et le ruban tient. À l'arrêt, elle monte en désordre.
+   */
+  plume(at: THREE.Vector3, yaw: number, speed: number, late: number, rise: number, o: { color: string; size: number; grow: number; opacity: number; life: number }) {
+    const go = Math.min(1, Math.abs(speed) / 14);
+    const [vx, vz] = [Math.sin(yaw) * speed, Math.cos(yaw) * speed];
+    const loose = 1.6 * (1 - 0.5 * go);
+    const c = this.clock;
+    const sway = go * (Math.sin(c * 3.1) + 0.6 * Math.sin(c * 7.3 + 1));
+    const up = rise * (1 + 0.16 * go * Math.sin(c * 4.3) + (0.5 - 0.26 * go) * (Math.random() - 0.5));
+    const big = Math.random();
+    // Du plus jeune au plus vieux : derrière, et plus haut.
+    const [ax, ay, az] = [-vx * 0.8, up * 0.7, -vz * 0.8];
+    const long = (2.5 * go) / Math.max(0.1, Math.hypot(ax, ay, az));
+    this.emit(this.p.set(at.x - vx * late, at.y, at.z - vz * late), [
+      vx * 0.22 + WIND.x * 2.2 + (Math.random() - 0.5) * loose - Math.cos(yaw) * sway * 0.5, up, vz * 0.22 + WIND.y * 2.2 + (Math.random() - 0.5) * loose + Math.sin(yaw) * sway * 0.5,
+    ], { color: o.color, size: o.size * (0.75 + 0.5 * big), grow: o.grow * (0.75 + 0.5 * big), opacity: o.opacity * (0.75 + 0.25 * Math.random()), life: o.life * (0.7 + 0.6 * Math.random()), along: [ax * long, az * long, ay * long] });
+  }
+
+  /**
    * Le sillage d'une roue ou d'une chenille : beaucoup de petites bouffées pâles et inégales, semées entre deux appuis et couchées
    * dans le sens de la course. Pas plus de surface à l'écran qu'avec trois grosses, mais une traînée au lieu d'une file de boules.
    */
@@ -482,9 +458,11 @@ export class Particles {
   }
 
   private p = new THREE.Vector3();
+  private clock = 0;
 
   update(dt: number) {
     const { live, eye, data } = this;
+    this.clock += dt;
     const [airy, creeping] = [Math.exp(-0.7 * dt), Math.exp(-1.9 * dt)];
     let n = 0;
     for (const q of live) {
@@ -526,7 +504,7 @@ export class Particles {
     for (let i = 0, o = 0; i < n; i++, o += 4) {
       const q = live[i];
       const t = q.age / q.life;
-      const fade = q.kind === FLASH ? (1 - t) ** 2 : q.kind === SPARK ? 1 - t * t : q.kind === FLAME || q.kind === BALL ? Math.min(1, t * 12) * (1 - t) ** 0.6 : Math.min(1, t * 9) * (1 - t) ** (q.kind === SAND ? 1.5 : 0.9);
+      const fade = q.kind === FLASH ? (1 - t) ** 2 : q.kind === SPARK ? 1 - t * t : q.kind === FLAME || q.kind === BALL ? Math.min(1, t * 12) * (1 - t) ** 0.6 : Math.min(1, t * (q.kind === SMOKE && q.along.x ? 40 : 9)) * (1 - t) ** (q.kind === SAND ? 1.5 : 0.9);
       at[o] = q.p.x;
       at[o + 1] = q.p.y;
       at[o + 2] = q.p.z;
@@ -564,19 +542,22 @@ export interface Column {
   wide: number;
   tall: number;
   thick: number;
+  /** Celle d'une machine qui roule : de combien son haut reste derrière, en x et z. */
+  lag?: THREE.Vector2;
 }
 const MOST = 40;
 const EACH = 36;
 
 /**
- * Les colonnes qu'on voit de loin : celles des géants, qui servent de cap, et celles du Titan. Tout se calcule dans la carte graphique,
+ * Les colonnes qu'on voit de loin : celles des géants, qui servent de cap, celles du Titan, et celle du premier. Tout se calcule dans la carte graphique,
  * et chacune est un vrai fil continu de volutes, jamais une bulle isolée.
  */
 export class Columns {
   readonly mesh: THREE.Mesh;
   private spots = Array.from({ length: MOST }, () => new THREE.Vector4());
   private tints = Array.from({ length: MOST }, () => new THREE.Vector4());
-  private talls = new Float32Array(MOST);
+  /** Hauteur, et retard du haut. */
+  private talls = Array.from({ length: MOST }, () => new THREE.Vector3());
   private geo = card();
 
   constructor() {
@@ -587,27 +568,31 @@ export class Columns {
     this.geo.setAttribute('aRank', new THREE.InstancedBufferAttribute(rank, 3));
     this.mesh = floating(this.geo, volume(/* glsl */ `
       attribute vec3 aRank;
-      uniform vec4 uSpots[${MOST}]; uniform vec4 uTints[${MOST}]; uniform float uTalls[${MOST}];
+      uniform vec4 uSpots[${MOST}]; uniform vec4 uTints[${MOST}]; uniform vec3 uTalls[${MOST}];
       void main() {
         int i = int(aRank.x + 0.5);
-        vec4 spot = uSpots[i]; vec4 tint = uTints[i]; float tall = uTalls[i];
+        vec4 spot = uSpots[i]; vec4 tint = uTints[i]; float tall = uTalls[i].x;
         float t = fract(aRank.y + uTime * 2.2 / max(tall, 1.0));
         float seed = aRank.z;
         vUv = uv; vColor = tint.rgb;
-        vLife = vec4(t * 0.86, seed, ${SMOKE.toFixed(1)}, 0.0);
+        vLife = vec4(t * 0.86, seed, ${SMOKE.toFixed(1)}, 0.5);
         float size = spot.w * (1.05 + 3.5 * pow(t, 0.75)) * (0.75 + 0.5 * aRank.z);
-        vAlpha = tint.w * smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.15);
+        vAlpha = min(1.0, tint.w * 1.3) * smoothstep(0.0, 0.03, t) * pow(1.0 - t, 1.05);
         float a = seed * 6.283 + uTime * 0.05 * (seed > 0.5 ? 1.0 : -1.0);
         float s = sin(a); float c = cos(a);
         vTurn = vec2(c, s);
         // Elle monte droit, puis le vent la couche ; elle serpente un peu.
         float high = tall * (1.0 - pow(1.0 - t, 1.5));
         vec3 at = spot.xyz + vec3(0.0, high, 0.0) + vec3(${WIND.x.toFixed(3)}, 0.0, ${WIND.y.toFixed(3)}) * tall * (0.75 * t * t * (1.0 + uStorm) + 0.12 * t);
-        at += vec3(sin(t * 7.0 + uTime * 0.21 + aRank.x), 0.0, cos(t * 6.0 + uTime * 0.17 + aRank.x * 2.0)) * spot.w * 1.1 * t + (vec3(seed, fract(seed * 7.0), fract(seed * 13.0)) - 0.5) * size * 0.8;
+        at.xz += uTalls[i].yz * t * (1.6 - 0.6 * t);
+        at += vec3(sin(t * 7.0 + uTime * 0.21 + aRank.x), 0.0, cos(t * 6.0 + uTime * 0.17 + aRank.x * 2.0)) * spot.w * 1.1 * t + (vec3(seed, fract(seed * 7.0), fract(seed * 13.0)) - 0.5) * size * (0.7 + 0.9 * t);
         vec2 off = mat2(c, s, -s, c) * position.xy * size;
         // Étirée vers le haut à la sortie, où elle file encore : les bouffées se fondent en un seul fil.
-        off += normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3)) * dot(off, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3))) * max(0.0, tall * ${(2.4 / EACH).toFixed(4)} / size - 0.6) * (1.0 - t);
+        off += normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3)) * dot(off, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3))) * max(0.0, tall * ${(5.6 / EACH).toFixed(4)} / size - 0.4) * (1.0 - 0.5 * t);
         settle(at, off, size, spot.y - 1e4);
+        // Tout près, ou dedans, on ne voit plus une fumée mais une vitre teinte : elle s'efface.
+        float gap = length(vEye);
+        vAlpha *= smoothstep(1.2, 3.6, gap / size) * smoothstep(7.0, 30.0, gap);
         // Un cap doit se voir de loin : le voile l'efface moins que le reste.
         vVeil *= 0.72; vClear = mix(vClear, 1.0, 0.28);
       }`, { uSpots: { value: this.spots }, uTints: { value: this.tints }, uTalls: { value: this.talls } }));
@@ -623,7 +608,7 @@ export class Columns {
       if (c.thick <= 0) continue;
       this.spots[i].set(c.at.x, c.at.y, c.at.z, c.wide);
       this.tints[i].set(c.color.r, c.color.g, c.color.b, c.thick);
-      this.talls[i++] = c.tall;
+      this.talls[i++].set(c.tall, c.lag?.x ?? 0, c.lag?.y ?? 0);
     }
     this.geo.instanceCount = i * EACH;
   }

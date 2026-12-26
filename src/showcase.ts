@@ -70,9 +70,13 @@ export class Showcase {
   private target = new THREE.Vector3();
   private readonly spark = () => {};
 
-  constructor(private renderer: THREE.WebGLRenderer, private loom: Loom, environment: THREE.Texture | null, private machine: () => Machine) {
+  /** Ce que reflète le métal. */
+  set environment(map: THREE.Texture) {
+    this.scene.environment = map;
+  }
+
+  constructor(private renderer: THREE.WebGLRenderer, private loom: Loom, private machine: () => Machine) {
     const { scene } = this;
-    scene.environment = environment;
     scene.environmentIntensity = 0.55;
     // Le fond : la gueule du four, plus chaude en bas.
     this.back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -159,7 +163,6 @@ export class Showcase {
     node.visible = false;
     this.stage.add(node);
     slide.shown = { piece, hold, node, heat: new Heat(solid), middle, size, side };
-    slide.view.append(slide.canvas);
     slide.last = performance.now();
   }
 
@@ -191,9 +194,11 @@ export class Showcase {
 
     // Le temps de la carte est le vrai temps : elle vit même quand le jeu ralentit.
     const now = performance.now();
-    const gone = Math.min(0.1, (now - slide.last) / 1000);
+    const gone = Math.min(0.25, (now - slide.last) / 1000);
     slide.last = now;
     if ((slide.wait -= gone) > 0) return;
+    // Pas avant la première image : sinon la carte reste noire, au lieu de montrer la photo du dessous.
+    if (!canvas.isConnected) view.append(canvas);
     slide.t += gone;
     const { t } = slide;
     const { u } = machine.plan;
