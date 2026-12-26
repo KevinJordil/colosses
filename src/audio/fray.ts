@@ -24,6 +24,7 @@ export class Fray {
   private feet = new Map<number, number>();
   private clink = 2;
   private shout = 1;
+  private moan = 4;
   private p = new THREE.Vector3();
 
   constructor(private mixer: Mixer, private units: Units, private shot: (id: ShotId, options: Parameters<Mixer['play']>[1]) => unknown) {
@@ -51,6 +52,11 @@ export class Fray {
     if ((this.clink -= dt) <= 0) {
       this.clink = 2.5 + 5 * Math.random();
       this.shot('chaine', { at: around(ear, 14), gain: 0.6 + 0.5 * Math.random(), rate: 0.8 + 0.35 * Math.random() });
+    }
+    // Les deux coques travaillent au bout des câbles.
+    if ((this.moan -= dt) <= 0) {
+      this.moan = 5 + 8 * Math.random();
+      this.shot('grince', { at: around(ear, 20), gain: 0.7, rate: 0.62 + 0.3 * Math.random() });
     }
     if ((this.shout -= dt) <= 0) {
       // Plus ça chauffe, plus ça gueule ; et ce n'est jamais près de l'oreille.

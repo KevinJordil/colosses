@@ -107,6 +107,8 @@
   const parade = (zone, list, long) => ({ long, bare: zone, set: () => { party(['roues', 'roues']); }, list });
   scenes.lointain = parade('', [[0.2, 'explosion', 8], [4, 'explosion', 90], [8, 'explosion', 220], [12, 'explosion', 450], [16.5, 'canon', 8], [20, 'canon', 180], [24, 'canon', 400]], 28);
   scenes.faille = parade('faille', [[0.2, 'canon', 8], [5, 'explosion', 60], [10, 'choc_2', 20]], 15);
+  /** Le pire : vingt-quatre gros coups au même instant, tout contre l'oreille. */
+  scenes.vingt = parade('faille', ['canon', 'bordee', 'explosion', 'destruction', 'choc_3', 'choc_2', 'choc_1', 'coque', 'plie', 'debris', 'mur_choc', 'maillons', 'jantes', 'verins', 'coup', 'ecroulement', 'geant_craque', 'fente', 'retombee', 'devore', 'fissure', 'rafale', 'impact', 'bloc'].map((id) => [0.2, id, 5]), 7);
   /** Les mêmes chocs, plusieurs fois : jamais deux pareils. */
   scenes.variantes = parade('', [...Array(12)].map((_, i) => [0.2 + 3.4 * i, 'choc', 6, 0.5 + 0.12 * (i % 4), 1 + (i / 4 | 0)]), 41);
 
