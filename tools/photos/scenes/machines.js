@@ -28,3 +28,5 @@
     return `${crew.men.length} hommes, ${f.nodes.length} places, ${f.ladders.length} échelles, ${f.posts.length} postes, ${f.hatches.length} trappes`;
   };
 })();
+// La même machine, montage terminé : plus rien ne doit flotter.
+(() => { const { scenes, run } = window.studio; for (const kit of ['chenilles3', 'roues3', 'pattes2', 'pattes3']) scenes['montee_' + kit] = () => { scenes[kit](); run(12); }; })();

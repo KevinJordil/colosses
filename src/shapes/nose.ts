@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { YELLOW } from '../chassis';
+import { trunnion } from '../fittings';
 import type { Machine } from '../machine';
 import { BRASS, CHROME, gear, RUBBER, TOOTH } from '../machinery';
 import { DARK, metal, placed, riveted, RUSTY, type Batch, type Mat, type V3 } from '../parts';
@@ -302,7 +303,8 @@ export class Jaws implements Shape {
         b.at(placed([0, gum, 0]), () => fringe(b, s * lip.teeth, start, nose, u, false, s > 0 ? 1 : 4, hinge, lip.thick));
         // L'axe de la charnière, dans son œil.
         b.cyl(lip.r, lip.r, lip.thick, CASTING, [s * lip.eye, gum, hinge], 'x', 24);
-        b.cyl(lip.r * 0.45, lip.r * 0.45, lip.thick * 1.6, CHROME, [s * lip.eye, gum, hinge], 'x', 16);
+        b.ghost(() => b.cyl(lip.r * 0.45, lip.r * 0.45, lip.thick * 1.6, CHROME, [s * lip.eye, gum, hinge], 'x', 16));
+        for (const k of [-1, 1]) b.at(placed([s * lip.eye + k * lip.thick * 0.5, gum, hinge], [0, 0, (-k * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, lip.r * 0.96)));
         b.beam([s * (lip.eye - 0.02 * u), gum, hinge], [s * w * 0.46, tight ? gum - 0.5 * u : -h * 0.36, hinge + l * 0.2], lip.thick, s > 0 ? YELLOW : TAR);
       }
       b.at(placed([0, gum - 0.05 * u, nose], [0, 0, Math.PI]), () => bucket(b, w * (tight ? 0.98 : 1.06), Math.min(h * 0.14, 0.36 * u), long * 0.88, u, MINIUM, team, false));

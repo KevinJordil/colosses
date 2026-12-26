@@ -310,6 +310,24 @@ export function domed(b: Batch, r: number, tall: number) {
   b.beam([-r * 0.4, tall * 0.95 + r * 0.66, 0], [r * 0.5, tall * 0.95 + r * 0.66, 0], r * 0.05, IRON);
 }
 
+/** Bout d'un axe d'articulation de rayon `r`, vers +Y : chapeau de palier boulonné, axe creux poli par le jeu, plaque d'arrêt, graisseur et sa bavure. */
+export function trunnion(b: Batch, r: number, mat: Mat = CASTING) {
+  b.lathe([[r, 0], [r * 0.99, r * 0.05], [r * 0.93, r * 0.08], [r * 0.62, r * 0.1], [r * 0.56, r * 0.2], [r * 0.47, r * 0.22], [r * 0.45, r * 0.12]], mat, [0, 0, 0], [0, 0, 0], 30);
+  b.studs(14, r * 0.8, r * 0.045, r * 0.09, STEEL);
+  b.lathe([[r * 0.42, 0], [r * 0.42, r * 0.27], [r * 0.38, r * 0.31], [r * 0.17, r * 0.31], [r * 0.14, r * 0.2], [0, r * 0.19]], STEEL, [0, 0, 0], [0, 0, 0], 26);
+  // La plaque mord dans une encoche de l'axe : c'est elle qui l'empêche de tourner et de sortir.
+  b.box(r * 0.62, r * 0.06, r * 0.17, IRON, [0, r * 0.29, r * 0.4], [0, 0.03, 0]);
+  for (const s of [-1, 1]) b.stud(r * 0.045, STEEL, [s * r * 0.23, r * 0.32, r * 0.42]);
+  b.cyl(r * 0.035, r * 0.05, r * 0.12, BRASS, [0, r * 0.25, 0], 'y', 8);
+}
+
+/** Un crampon de roue géante, posé en 0 vers +Y : semelle rivée, cornière qui mord, deux goussets. `long` en X, `deep` en Z. */
+export function grouser(b: Batch, long: number, tall: number, deep: number, mat: Mat) {
+  b.box(long, tall * 0.12, deep, riveted(mat, deep * 0.3), [0, 0, 0]);
+  b.wedge(long * 0.98, tall * 0.9, deep * 0.24, 0.94, 0.5, STEEL, [0, tall * 0.48, -deep * 0.26]);
+  for (const s of [-1, 1]) b.wedge(long * 0.045, tall * 0.6, deep * 0.6, 1, 0.25, mat, [s * long * 0.3, tall * 0.34, deep * 0.04]);
+}
+
 /** Un hauban : un ridoir, un câble mince, une manille. */
 export function guy(b: Batch, a: V3, c: V3, r: number) {
   b.beam(a, c, r, IRON, true);

@@ -106,6 +106,9 @@ const LAY = /* glsl */ `
   uniform sampler2D tDiffuse; uniform sampler2D tShade; uniform vec2 uHalf; uniform float uForce; uniform bool uShow;
   void main() {
     vec4 color = texture2D(tDiffuse, vUv);
+    // Un seul reflet de soleil sur un verre ou un rivet peut valoir mille fois le reste : il ferait une boule de lumière.
+    color.rgb = min(color.rgb, vec3(1000.0));
+    color.rgb *= min(1.0, 9.0 / max(max(color.r, color.g), max(color.b, 1e-4)));
     float raw = texture2D(tDepth, vUv).r;
     vec2 shade = vec2(1.0);
     float here = -spot(vUv).z / ${FADE}.0;

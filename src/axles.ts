@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { trunnion } from './fittings';
 import { BRASS } from './machinery';
-import { IRON, riveted, type Batch, type V3 } from './parts';
+import { IRON, placed, riveted, type Batch, type V3 } from './parts';
 import { BURNT, CASTING, CREAM, MINIUM, STEEL, TAR } from './relics';
 
 // Ce qui tient une roue à la caisse. Deux montages, tous les deux pris sur de vraies machines :
@@ -76,7 +77,8 @@ export function carrier(b: Batch, g: Berth) {
     b.cyl(shaft * 1.3, shaft * 1.3, half + 0.5 * half, STEEL, [s * half * 0.35, r, 0], 'x', 12);
     b.box(0.12 * q, crown - r, 0.27 * q, riveted(MINIUM, -0.13 * q), [x, (crown + r) / 2, 0]);
     b.cyl(0.21 * q, 0.21 * q, 0.15 * q, CASTING, [x, r, 0], 'x', 18);
-    b.cyl(0.1 * q, 0.13 * q, 0.12 * q, BRASS, [x + s * 0.12 * q, r, 0], [0, 0, (-s * Math.PI) / 2], 12);
+    b.ghost(() => b.cyl(0.1 * q, 0.13 * q, 0.12 * q, BRASS, [x + s * 0.12 * q, r, 0], [0, 0, (-s * Math.PI) / 2], 12));
+    b.at(placed([x + s * 0.075 * q, r, 0], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 0.2 * q)));
     b.box(half + 0.35 * q, 0.16 * q, 0.3 * q, riveted(CASTING, -0.12 * q), [s * (half + 0.15 * q - (half + 0.35 * q) / 2), crown, 0]);
     b.box(0.2 * q, 0.1 * q, 0.14 * q, CASTING, [x - s * 0.1 * q, crown - 0.1 * q, 0], [0, 0, s * 0.6]);
     // Le fût : rond, avec trois clavettes qui l'empêchent de tourner sans la barre.

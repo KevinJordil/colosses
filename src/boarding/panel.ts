@@ -78,7 +78,7 @@ export class Panel {
       this.pins.push(pin);
     }
     this.dial.id = 'valve-dial';
-    this.dial.innerHTML = '<svg viewBox="0 0 200 112" aria-hidden="true"><path class="rail" d="M20 100A80 80 0 0 1 180 100"/><path class="zone" d=""/><path class="open" d=""/><line class="needle" x1="100" y1="100" x2="100" y2="30"/><circle class="hub" cx="100" cy="100" r="9"/></svg><b></b><span></span>';
+    this.dial.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="valve-brass" x2="0.7" y2="1"><stop stop-color="#e9cf95"/><stop offset="0.35" stop-color="#8d6c36"/><stop offset="0.7" stop-color="#4b3518"/><stop offset="1" stop-color="#a5824a"/></linearGradient><radialGradient id="valve-face" cx="0.42" cy="0.36"><stop stop-color="#2d2925"/><stop offset="1" stop-color="#0b0908"/></radialGradient></defs><circle cx="100" cy="100" r="99" fill="#0a0705"/><circle class="rim" cx="100" cy="100" r="97"/><circle cx="100" cy="100" r="91" fill="#0a0705"/><circle cx="100" cy="100" r="89.5" fill="url(#valve-face)"/><path class="rail" d="M28 100A72 72 0 0 1 172 100"/><path class="zone" d=""/><path class="open" d=""/><path class="ticks" d="M11.0 100.0L22.0 100.0M14.0 77.0L20.8 78.8M22.9 55.5L29.0 59.0M37.1 37.1L44.8 44.8M55.5 22.9L59.0 29.0M77.0 14.0L78.8 20.8M100.0 11.0L100.0 22.0M123.0 14.0L121.2 20.8M144.5 22.9L141.0 29.0M162.9 37.1L155.2 44.8M177.1 55.5L171.0 59.0M186.0 77.0L179.2 78.8M189.0 100.0L178.0 100.0"/><line class="needle" x1="100" y1="112" x2="100" y2="17"/><circle class="hub" cx="100" cy="100" r="10"/><text x="100" y="153"></text></svg><b></b><span></span>`;
     root.append(hurt, this.lives.root, this.dial, ...this.pins, aim, cast, bars, foot, stick, this.fire, this.club, grab, fate);
     document.body.append(root);
     root.hidden = true;
@@ -216,11 +216,12 @@ export class Panel {
       return `M${at(from)}A${r} ${r} 0 0 1 ${at(to)}`;
     };
     const [, zone, open] = dial.querySelectorAll('path');
-    zone.setAttribute('d', wheel ? arc(wheel.from, wheel.to, 80) : '');
-    open.setAttribute('d', b.grip[near] > 0.01 ? arc(0, Math.min(0.999, b.grip[near]), 62) : '');
+    zone.setAttribute('d', wheel ? arc(wheel.from, wheel.to, 72) : '');
+    open.setAttribute('d', b.grip[near] > 0.01 ? arc(0, Math.min(0.999, b.grip[near]), 52) : '');
     const needle = dial.querySelector('line')!;
     needle.setAttribute('transform', `rotate(${(captain.needle - 0.5) * 180} 100 100)`);
     needle.style.opacity = wheel ? '1' : '0.25';
+    say(dial.querySelector('text')!, `${Math.round(b.grip[near] * 100)} %`);
     dial.classList.toggle('good', !!wheel && wheel.since < 0.3 && wheel.good);
     dial.classList.toggle('miss', !!wheel && wheel.stall > 0);
     const key = touch() ? 'Marteau' : 'E';
