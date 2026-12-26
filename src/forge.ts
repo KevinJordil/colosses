@@ -20,6 +20,8 @@ const PALE = ZINC;
 const COPPER = metal('#68432a', 0.6, 'brass');
 const GREEN = metal('#4d6a5c', 0.72);
 const LINT = metal('#5a6146', 0.6);
+/** La peinture mangée par l'acide. */
+const ETCHED = metal('#4d5a26', 0.9);
 const ACID = metal('#3f4a3a', 0.6);
 
 /** Échelle des pièces à chaque taille de machine. */
@@ -1085,7 +1087,7 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
     draw(k) {
       k.draw((b) => {
         // Le haut d'un phare de côte, arraché avec sa rambarde.
-        for (let i = 0; i < 4; i++) b.cyl(0.5 - i * 0.035, 0.535 - i * 0.035, 0.32, i % 2 ? metal('#a89f86', 0.7) : MINIUM, [0, 0.16 + i * 0.32, 0], 'y', 18);
+        for (let i = 0; i < 4; i++) b.cyl(0.5 - i * 0.035, 0.535 - i * 0.035, 0.32, i % 2 ? metal('#877e68', 0.95) : metal('#5b2a1f', 0.95), [0, 0.16 + i * 0.32, 0], 'y', 18);
         b.cyl(0.72, 0.6, 0.1, IRON, [0, 1.34, 0], 'y', 18);
         for (let i = 0; i < 10; i++) b.box(0.03, 0.3, 0.03, IRON, [Math.cos(i * 0.628) * 0.68, 1.52, Math.sin(i * 0.628) * 0.68]);
         b.add(new THREE.TorusGeometry(0.68, 0.022, 5, 26), IRON, [0, 1.67, 0], [Math.PI / 2, 0, 0]);
@@ -1476,9 +1478,14 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         // Des regards de verre épais, et ce qui a débordé.
         for (const x of [-0.45, 0.45]) {
           b.shine(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 18), '#93c23a', 0.75, [x, 0.2, 0.55 + r * 0.98], [Math.PI / 2 - 0.28, 0, 0]);
-          b.extra(() => {
-            b.add(new THREE.TorusGeometry(0.15, 0.03, 7, 20), CASTING, [x, 0.2, 0.55 + r * 0.98], [-0.28, 0, 0]);
-            for (const [d, l] of [[-0.05, 0.42], [0.02, 0.6], [0.08, 0.3]]) b.add(new THREE.CylinderGeometry(r * 1.004, r * 1.004, 0.035, 10, 1, true, -l / 2 - 0.2, l).rotateZ(Math.PI / 2).rotateX(0.65), metal('#6b7a2c', 0.9), [x + d, 0.05, 0.55]);
+          b.extra((kit) => {
+            kit.add(new THREE.TorusGeometry(0.15, 0.03, 7, 20), CASTING, [x, 0.2, 0.55 + r * 0.98], [-0.28, 0, 0]);
+            for (let a = 0; a < 8; a++) kit.cyl(0.014, 0.014, 0.03, IRON, [x + Math.cos(a * 0.785) * 0.15, 0.2 + Math.sin(a * 0.785) * 0.15, 0.58 + r * 0.98 - Math.sin(a * 0.785) * 0.04], [Math.PI / 2 - 0.28, 0, 0], 6);
+            // Les coulures suivent le ventre de la cuve et la rongent.
+            for (const [d, from, long] of [[-0.06, 0.02, 7], [0.02, -0.04, 11], [0.08, 0.04, 5]]) for (let n = 0; n < long; n++) {
+              const a = from - n * 0.075;
+              kit.box(0.03 - n * 0.0014, r * 0.08, 0.008, n > long - 3 ? RUSTY : ETCHED, [x + d + Math.sin(n + d * 40) * 0.004, 0.05 + Math.sin(a) * r * 1.004, 0.55 + Math.cos(a) * r * 1.004], [-a, 0, 0]);
+            }
           });
         }
         for (const s of [-1, 1]) {

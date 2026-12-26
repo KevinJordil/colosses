@@ -213,7 +213,7 @@ const FRAGMENT = /* glsl */ `
         cover *= 0.6;
       } else {
         // Le bord s'effiloche : pas de contour, et jamais deux bouffées aussi denses.
-        float rim = 1.0 - smoothstep(0.42, 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
+        float rim = 1.0 - smoothstep(mix(0.42, 0.02, smoothstep(0.15, 0.7, t)), 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
         thick *= mix(0.25, 1.0, rim);
         float eat = mix(0.0, 0.34, t * t);
         float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);
@@ -540,7 +540,7 @@ export class Columns {
         float seed = aRank.z;
         vUv = uv; vColor = tint.rgb;
         vLife = vec4(t * 0.86, seed, ${SMOKE.toFixed(1)}, 0.0);
-        float size = spot.w * (0.7 + 3.6 * pow(t, 0.75)) * (0.75 + 0.5 * aRank.z);
+        float size = spot.w * (1.05 + 3.5 * pow(t, 0.75)) * (0.75 + 0.5 * aRank.z);
         vAlpha = tint.w * smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.15);
         float a = seed * 6.283 + uTime * 0.05 * (seed > 0.5 ? 1.0 : -1.0);
         float s = sin(a); float c = cos(a);
