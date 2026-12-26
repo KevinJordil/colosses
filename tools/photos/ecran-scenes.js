@@ -67,6 +67,8 @@
   ecrans.genoux = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 18, 0.4, 2.2); share(foe, 0.31); go(0.5); J.combat.hurt(foe, me.id, 40, [0, 0, 1], 'obus'); go(1.2); };
   /** À quatre, tout le monde se tape. */
   ecrans.quatre = () => { const [me, a, b, c] = table(['chenilles2', 'roues2', 'pattes2', 'roues1']); facing(me, a, 26, 0.3, 2.5); facing(me, b, 30, -0.7, 1.2); facing(me, c, 34, 1.1, 3); share(me, 0.55); share(a, 0.4); share(b, 0.85); go(4); };
+  /** Trois adversaires collés devant : le pire pour les étiquettes. */
+  ecrans.melee = () => { const [me, a, b, c] = table(['chenilles2', 'roues2', 'pattes2', 'roues1']); facing(me, a, 14, 0, 2.5); facing(me, b, 13, -0.75, 1.2); facing(me, c, 13, 0.7, 3); share(me, 0.7); share(a, 0.45); share(b, 0.85); share(c, 0.6); go(3); };
   /** Loin de tout : l'écran doit être calme. */
   ecrans.calme = () => { table(['roues1', 'pattes1']); J.headTo(J.landmarks.list[2]); go(6); };
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
