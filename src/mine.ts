@@ -4,9 +4,10 @@ import { keyed } from './cards';
 import { PATHS, pathOf, shapePath, STEPS, tierOf, type PathId } from './paths';
 import { piecePhoto } from './photos';
 import { pieceName, type PieceId } from './pieces';
-import { cap } from './keys';
+import { cap, plain } from './keys';
 import { touch } from './settings';
 import { SHAPES, type ShapeId } from './shapes/kinds';
+import { MOVES, movesOf } from './shapes/powers';
 import { emblem, identity, pieceSays, readings } from './voies';
 
 const el = (tag: string, className = '', text = '') => {
@@ -17,11 +18,11 @@ const el = (tag: string, className = '', text = '') => {
 };
 
 /** Une pièce : sa photo, son nom, sa phrase. */
-function item(id: PieceId | ShapeId, name: string, says: string, me: Fighter, word?: string) {
+function item(id: PieceId | ShapeId, name: string, says: string, me: Fighter) {
   const li = el('li');
   const box = el('div');
   const line = el('p');
-  line.append(...keyed(says, word));
+  line.append(...keyed(says));
   box.append(el('b', '', name), line);
   li.append(piecePhoto(id, me.base, true), box);
   return li;
@@ -52,7 +53,7 @@ function lane(path: PathId, count: number, main: boolean, list: HTMLElement[]) {
       const line = el('p');
       line.append(...keyed(tier.what));
       said.append(line);
-    } else li.title = tier.what;
+    } else li.title = plain(tier.what);
     li.append(pips, said);
     mast.append(li);
   });
@@ -67,11 +68,10 @@ function lane(path: PathId, count: number, main: boolean, list: HTMLElement[]) {
 
 /** Ce que je peux faire, et avec quelle touche. Au doigt, chaque geste a déjà son bouton. */
 function hands(me: Fighter) {
-  const { stats, shapes } = me.evolution;
-  const list: [string[], string][] = [];
-  const space = [...[...shapes.keys()].map((id) => SHAPES[id].key), stats.sprint > 0 && 'Sprint'].filter(Boolean) as string[];
-  if (space.length) list.push([['Espace'], space.join(', ')]);
+  const list: [string[], string][] = movesOf(me.machine).map((m) => [[MOVES[m].code], m]);
   list.push(
+    [['Clic'], 'Coup rapide, tenu : coup lourd'],
+    [['ClicD'], 'Se protéger, de tout près'],
     [['KeyQ'], 'Salve : tiens, vise, lâche'],
     [['F'], 'Poste de tir'],
     [['E'], 'Attraper une épave'],
@@ -113,7 +113,7 @@ export function mine(me: Fighter) {
 
   const groups = new Map<PathId | null, HTMLElement[]>();
   const put = (path: PathId | null, li: HTMLElement) => groups.set(path, [...(groups.get(path) ?? []), li]);
-  for (const id of e.shapes.keys()) put(shapePath(id), item(id, SHAPES[id].name, SHAPES[id].does, me, SHAPES[id].key));
+  for (const id of e.shapes.keys()) put(shapePath(id), item(id, SHAPES[id].name, SHAPES[id].does, me));
   for (const id of e.pieces.keys()) put(pathOf(id), item(id, id === 'mitrailleuse' ? 'Mitrailleuse du départ' : pieceName(id, base), pieceSays(id), me));
   const lanes = el('div', 'lanes');
   const { tally } = e;

@@ -4,7 +4,7 @@ import { Gauge } from '../combat/gauge';
 import { photo, piecePhoto } from '../photos';
 import { PATHS, pathOf } from '../paths';
 import { PIECES, type PieceId } from '../pieces';
-import { cap, keyline, steering } from '../keys';
+import { cap, keyline, plain, steering } from '../keys';
 import { touch } from '../settings';
 import { Mode } from '../units/kinds';
 import { PISTOL, type Captain } from './captain';
@@ -384,7 +384,7 @@ export class Panel {
     this.fate.querySelector('.row')!.replaceChildren(...left.map((id, i) => {
       const path = pathOf(id);
       const next = () => (taken.length + 1 >= many ? this.onFate('arracher', [...taken, id]) : this.pick(ids, many, [...taken, id]));
-      return this.verdict(i + 1, PIECES[id].name, `${PIECES[id].big} ${PIECES[id].what}`, path ? `${PATHS[path].name} : tu en as ${tally[path]}` : '', next, piecePhoto(id, who.base));
+      return this.verdict(i + 1, PIECES[id].name, plain(`${PIECES[id].big} ${PIECES[id].what}`), path ? `${PATHS[path].name} : tu en as ${tally[path]}` : '', next, piecePhoto(id, who.base));
     }));
   }
   /** Le clavier choisit comme la souris. */

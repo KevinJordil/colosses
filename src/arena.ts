@@ -51,6 +51,9 @@ export interface Pose {
   stretch: number;
   inhale: number;
   sprinting: boolean;
+  /** En garde ; le bras lourd levé. */
+  guard: boolean;
+  cocked: boolean;
   /** Pleine vapeur, de 0 à 1. */
   steam: number;
   grinding: boolean;
@@ -165,9 +168,9 @@ export class Fighter implements Seat {
   }
 
   pose(): Pose {
-    const { position, yaw, speed, turn, air, crouch, lifting, tilt, tuck, buried, sinking, stretch, inhale, sprinting, steam, bounty } = this.machine;
+    const { position, yaw, speed, turn, air, crouch, lifting, tilt, tuck, buried, sinking, stretch, inhale, sprinting, guard, cocked, steam, bounty } = this.machine;
     const { extend, lean } = this.machine.flight;
-    return { x: position.x, z: position.z, yaw, speed, turn, air, crouch, lifting, extend, lean, tilt, tuck, buried, sinking, stretch, inhale, sprinting, steam, grinding: this.feeding.grinding, bounty, hull: this.hull / this.sturdy, purse: this.purse, weight: this.weight };
+    return { x: position.x, z: position.z, yaw, speed, turn, air, crouch, lifting, extend, lean, tilt, tuck, buried, sinking, stretch, inhale, sprinting, guard, cocked, steam, grinding: this.feeding.grinding, bounty, hull: this.hull / this.sturdy, purse: this.purse, weight: this.weight };
   }
 }
 
@@ -339,8 +342,8 @@ export function mimic(m: Machine, pose: Pose, dt: number) {
   m.tilt += (pose.tilt - m.tilt) * near;
   m.tuck += (pose.tuck - m.tuck) * near;
   m.steam += (pose.steam - m.steam) * near;
-  const { crouch, lifting, buried, sinking, stretch, inhale, sprinting, bounty } = pose;
-  Object.assign(m, { crouch, lifting, buried, sinking, stretch, inhale, sprinting, bounty });
+  const { crouch, lifting, buried, sinking, stretch, inhale, sprinting, guard, cocked, bounty } = pose;
+  Object.assign(m, { crouch, lifting, buried, sinking, stretch, inhale, sprinting, guard, cocked, bounty });
 }
 
 /** Compare deux corps : faut-il tout refaire, ou juste souder une pièce ? */

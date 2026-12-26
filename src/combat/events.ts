@@ -13,8 +13,10 @@ declare module '../arena' {
     shell: { by: number; from: [number, number, number]; to: [number, number]; warn: number; flight: number; radius: number; amount: number };
     /** Une machine en pousse une autre ; seul son propriétaire la déplace. Mètres par seconde. */
     shove: { who: number; by: number; x: number; z: number; up: number };
-    /** `by` cogne au corps à corps : sur qui (NOBODY : dans le vide), et vers où. */
-    swing: { by: number; who: number; yaw: number };
+    /** `by` cogne au corps à corps : sur qui (NOBODY : dans le vide), vers où, et de quel coup. */
+    swing: { by: number; who: number; yaw: number; kind: 'vite' | 'lourd' };
+    /** Le coup de `by` rencontre un geste de `who` : sa garde l'arrête, sa garde se brise, ou son coup lourd est coupé. */
+    clash: { by: number; who: number; what: 'pare' | 'brise' | 'coupe' };
     /** Écran de fumée, flaque de graisse. */
     smoke: { who: number; x: number; z: number; radius: number };
     grease: { by: number; x: number; z: number };
@@ -37,3 +39,5 @@ declare module '../arena' {
 /** Personne, et le titan : ils n'ont pas de place dans la partie. */
 export const NOBODY = -1;
 export const TITAN = -2;
+/** Les coups qui comptent un par un : ils partent tout de suite, et ça se voit. */
+export const HEAVY: ReadonlySet<string> = new Set(['choc', 'obus', 'poing', 'lourd', 'pare']);

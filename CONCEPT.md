@@ -70,7 +70,7 @@ Une pièce s'ajoute à la machine. **Une transformation la refait**, et lui donn
 | Corps | **Grand soufflet** | Aspire les débris tout autour |
 | Haut | **Voiles de tempête** | La tempête pousse au lieu de freiner |
 | Haut | **Grue de chantier** | Pêche les épaves toute seule |
-| Avant | **Foreuse géante** | Plonge sous le sable avec Espace |
+| Avant | **Foreuse géante** | Plonge sous le sable avec X |
 | Avant | **Mâchoires** | Avale des épaves d'une taille au-dessus |
 | Arrière | **Attelage en V** | Gratte trois fois plus large |
 
@@ -174,7 +174,8 @@ Contrepartie : pendant qu'on vise, personne ne conduit. La machine continue tout
 
 - **Chaque machine a une coque et une mitrailleuse** dès le départ. Les tourelles tirent toutes seules, mais ne font qu'user ; par l'arrière, ça fait plus mal, surtout de près. De loin, les balles faiblissent.
 - **La bordée** (touche A) : on maintient pour viser, on relâche, et tout part d'un coup.
-- **Le blindage s'ouvre** quand il a trop encaissé. Éventrée quelques secondes, une machine ralentit et souffre davantage. Si elle est presque morte, on la **dévore** (touche E).
+- **Le duel se joue en trois temps.** D'abord casser son blindage : trois plaques, affichées sous sa vie. Ensuite frapper fort pendant qu'il est ouvert, quelques secondes où tout lui fait trois fois plus mal. Enfin, quand il tombe à genoux, l'aborder.
+- **Au corps à corps, trois gestes.** Coup rapide, coup lourd, garde : le rapide coupe le lourd, le lourd brise la garde, la garde arrête le rapide.
 - **Une soute touchée crève** : la ferraille tombe et le premier qui passe la prend. Attaquer paie, même sans détruire.
 - **Presque morte, la chaudière s'emballe** 8 secondes : plus vite, tir plus rapide. Dernière chance de fuir ou de finir l'autre.
 - **Une prime** pèse sur celui qui mène et sur celui qui enchaîne les destructions.

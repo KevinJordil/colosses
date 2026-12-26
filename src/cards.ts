@@ -5,7 +5,7 @@ import { BASES, type Advice, type Offer, type Size } from './evolution';
 import { PATHS, pathOf, type PathId } from './paths';
 import { machinePhoto, piecePhoto } from './photos';
 import { pieceName, PIECES, type PieceId } from './pieces';
-import { cap } from './keys';
+import { cap, plain } from './keys';
 import { COUNTERS, OF } from './revanche';
 import { calm, touch } from './settings';
 import { SHAPES, type Region } from './shapes/kinds';
@@ -23,12 +23,12 @@ const REMAKES: Record<Region, string> = { dessous: 'refait tout le dessous', cor
 /** La couleur du laiton : grandir n'est d'aucune voie. */
 export const GROW = '#c9a566';
 
-/** Une phrase où la barre d'espace est dessinée comme une touche ; au doigt, c'est un bouton qui porte un nom. */
-export function keyed(raw: string, word = 'Sprint'): (string | HTMLElement)[] {
+/** Une phrase où `[Espace]` est dessinée comme une touche ; au doigt, c'est un bouton qui porte un nom. */
+export function keyed(raw: string): (string | HTMLElement)[] {
   // Un nombre et son signe ne se quittent pas en bout de ligne.
   const text = raw.replace(/ ([%:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
-  if (touch()) return [text.replace(/(avec|Tiens) (la touche )?Espace/g, `$1 le bouton ${word}`)];
-  return text.split(/(?:la touche )?(Espace)/).map((bit, i) => (i % 2 ? cap(bit) : bit));
+  if (touch()) return [plain(text)];
+  return text.split(/(?:la touche )?\[(.+?)\]/).map((bit, i) => (i % 2 ? cap(bit) : bit));
 }
 
 /** La plaque nue. Sa bande dit la voie ; le fer est le même pour toutes, sauf l'or d'une légendaire. */
@@ -45,13 +45,13 @@ function board(kind: string, path: PathId | null, color: string, label: string, 
 }
 
 /** Le mot qu'on lit en premier, puis ce qu'il change, son nom, et sa phrase. */
-function text(card: HTMLElement, big: string, what: string, name: string, says: string, word?: string) {
+function text(card: HTMLElement, big: string, what: string, name: string, says: string) {
   const head = el('span', 'head');
   const said = el('span', 'what');
-  said.append(...keyed(what, word));
+  said.append(...keyed(what));
   head.append(el('strong', big.length > 7 ? 'long' : '', big), said);
   const line = el('span', 'does');
-  line.append(...keyed(says, word));
+  line.append(...keyed(says));
   card.append(head, el('em', '', name), line);
 }
 
@@ -110,10 +110,10 @@ export function offerCard(offer: Offer, me: Fighter, key: number, advice: Advice
   let card: HTMLButtonElement;
   if (offer.kind === 'piece') card = pieceCard(offer.id, base, key);
   else if (offer.kind === 'shape') {
-    const { name, big, what, does, path, region, key: word } = SHAPES[offer.id];
+    const { name, big, what, does, path, region } = SHAPES[offer.id];
     card = board('shape', path, PATHS[path].color, PATHS[path].name, key, piecePhoto(offer.id, base));
     card.querySelector('small')!.append(el('i', 'kind', 'Transformation'));
-    text(card, big, what, `${name}, ${REMAKES[region]}`, does, word);
+    text(card, big, what, `${name}, ${REMAKES[region]}`, does);
   } else {
     const { name, effect } = BASES[base].forms[offer.form];
     card = board('form', null, GROW, `Taille ${(forms.length + 2) as Size}`, key, machinePhoto(base, [...forms, offer.form]));

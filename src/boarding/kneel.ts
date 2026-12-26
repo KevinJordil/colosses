@@ -102,7 +102,7 @@ export class Knees {
     const { arena, hud } = stage;
     machine.jolt(-7);
     machine.rock(Math.sin(machine.yaw), Math.cos(machine.yaw), 0.3);
-    machine.boost = false;
+    machine.calm();
     const at = this.p.set(machine.position.x, machine.body.position.y - h * 0.4, machine.position.z);
     stage.dust(at, 40, 1.5 * u, 11 * Math.sqrt(u), '#6a4a30');
     stage.particles.spark(at, 60, '#ffb35c', 12 * Math.sqrt(u));

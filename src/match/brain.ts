@@ -22,7 +22,7 @@ const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * La tête d'une machine sans pilote. Elle a les mêmes moyens qu'un joueur : une destination, la touche Espace,
+ * La tête d'une machine sans pilote. Elle a les mêmes moyens qu'un joueur : une destination, les mêmes touches,
  * un câble, des cartes. Et les mêmes limites : elle ne voit que ce qui est assez près, elle hésite, elle se trompe.
  */
 export class Brain {
@@ -89,7 +89,7 @@ export class Brain {
     const { machine: m } = f;
     if (!f.alive || !this.match.running) {
       this.forget();
-      m.boost = false;
+      m.calm();
       return;
     }
     // Amarré, personne n'est au volant : son capitaine se bat (src/boarding/mind.ts).
@@ -111,7 +111,7 @@ export class Brain {
     if (this.pause > 0 && this.mood !== 'fuite' && this.mood !== 'abri') {
       this.pause -= dt;
       m.destination = null;
-      m.boost = false;
+      m.calm();
       return;
     }
     this.act(dt);
@@ -602,8 +602,14 @@ export class Brain {
     return feeding.launch(m, site) === 'ok';
   }
 
-  /** Secondes avant de penser à cogner. */
+  /** Avec des ciseaux et un réacteur, il saute ou il sprinte : l'un ou l'autre, au jugé. */
+  private bounds = false;
+  /** Secondes avant le prochain geste au corps à corps, et combien de temps il garde les bras levés. */
   private jab = 1;
+  private ward = 0;
+  /** En ce moment il cherche le contact, ou il garde ses distances ; et pour combien de temps. */
+  private near = true;
+  private brawl = 0;
   /** Suit sa proie, se place sur son flanc, et envoie ce qu'il a. */
   private stalk(dt: number, prey: Fighter) {
     const { f } = this;
@@ -639,8 +645,12 @@ export class Brain {
       return;
     }
     const a = Math.atan2(m.position.x - p.x, m.position.z - p.z) + side * (d < close + 45 ? 0.55 : 0.12);
-    // Avec des gens à bord, il se colle : une corde ne va pas loin.
-    const keep = close + (means.aboard(f) > 2 && this.persona.id !== 'prudent' ? 9 : 26);
+    // Il vient cogner, puis reprend du champ pour sa salve : les prudents restent plus souvent loin.
+    if ((this.brawl -= dt) <= 0) {
+      this.near = this.rng() < (this.persona.id === 'prudent' ? 0.35 : 0.7);
+      this.brawl = this.near ? this.between([7, 13]) : this.between([3, 6]);
+    }
+    const keep = close + (this.near ? 2 : 24);
     this.go(p.x + Math.sin(a) * keep, p.z + Math.cos(a) * keep);
     if ((this.hop -= dt) > 0) return;
     this.hop = this.between([1.5, 4]);
@@ -659,10 +669,45 @@ export class Brain {
     return means.brawn(this.f) > (this.persona.id === 'prudent' ? 1.2 : 0.75) * means.brawn(prey);
   }
 
+  /**
+   * Le corps à corps, avec les mêmes trois gestes que moi : il regarde ce que fait l'autre, et répond.
+   * Le plus étourdi se trompe souvent, et réfléchit longtemps entre deux coups.
+   */
+  private box(dt: number) {
+    const { f, rng } = this;
+    const { wary } = this.skill;
+    const foe = means.rival(f);
+    if ((this.ward -= dt) <= 0) means.guard(f, false);
+    if (!foe) {
+      this.jab = Math.max(this.jab, 0.25);
+      return;
+    }
+    if ((this.jab -= dt) > 0) return;
+    this.jab = this.between([0.35, 0.8]) + 0.9 * (1 - wary);
+    const does = means.kneeling(foe) ? 'ouvert' : means.stance(foe);
+    const sharp = rng() < 0.25 + 0.6 * wary;
+    if (sharp && does === 'arme') {
+      this.ward = 0;
+      return void means.punch(f, 'vite');
+    }
+    if (sharp && (does === 'garde' || does === 'ouvert')) {
+      this.ward = 0;
+      return void means.punch(f, 'lourd');
+    }
+    const roll = rng();
+    if (roll < 0.22) {
+      this.ward = this.between([0.8, 1.7]);
+      this.jab = this.ward + 0.1;
+      means.guard(f, true);
+    } else {
+      this.ward = 0;
+      means.punch(f, roll < 0.42 ? 'lourd' : 'vite');
+    }
+  }
+
   /** La salve quand elle est prête. */
   private strike(dt: number) {
-    // À portée de bras, il cogne. Le plus étourdi laisse passer des occasions.
-    if ((this.jab -= dt) <= 0) this.jab = means.punch(this.f) ? 3 + 2 * (1 - this.skill.wary) : 0.25;
+    this.box(dt);
     if ((this.broadside -= dt) > 0) return;
     const { f, skill, prey, rng } = this;
     this.broadside = 0.35;
@@ -699,11 +744,11 @@ export class Brain {
       return false;
     }
     this.go(this.duck.x, this.duck.z);
-    m.boost = false;
+    m.calm();
     return true;
   }
 
-  /** La touche Espace : sprint, saut ou plongée, selon ce qu'il porte. */
+  /** Sprint, saut ou plongée, selon ce qu'il porte. */
   private space(dt: number) {
     const { f, skill, rng } = this;
     const { machine: m } = f;
@@ -717,16 +762,21 @@ export class Brain {
       // Il lâche avant d'arriver : sous le sable, on n'attrape rien.
       if (m.breath < 0.08 || (!urgent && end < 45) || !m.destination) this.burst = false;
       // Un saut se charge en tenant la touche, et part quand on la lâche.
-      if (legs && !drill && (this.press -= dt) <= 0) this.burst = false;
+      if (legs && !drill && (stats.sprint <= 0 || this.bounds) && (this.press -= dt) <= 0) this.burst = false;
     } else if (m.breath > 0.92 && m.speed > 3 && Math.abs(m.turn) < 0.35 && (urgent || end > 95)) {
       // Il n'y pense pas à chaque fois.
       const wish = urgent ? 1.6 : legs && !drill ? 0.05 : 0.22;
       if (rng() < wish * skill.space * dt) {
         this.burst = true;
+        this.bounds = rng() < 0.5;
         this.press = this.between([0.25, 1.15]);
       }
     }
-    m.boost = this.burst;
+    // Le geste qui sert le mieux : dessous pour fuir, d'un bond si on n'a que ça, sinon pleine vapeur.
+    m.wish.dive = this.burst && drill;
+    const bound = legs && !drill && (stats.sprint <= 0 || this.bounds);
+    m.wish.jump = this.burst && bound;
+    m.wish.sprint = this.burst && !drill && !bound;
   }
 
   /** Bloqué ? Marche arrière en braquant, et si ça recommence on change d'idée. Vrai tant qu'il se dégage. */
@@ -735,7 +785,7 @@ export class Brain {
     const { machine: m } = f;
     if (this.backing > 0) {
       this.backing -= dt;
-      m.boost = false;
+      m.calm();
       if (this.backing <= 0) m.manual = null;
       return true;
     }

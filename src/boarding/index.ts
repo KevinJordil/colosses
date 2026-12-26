@@ -95,10 +95,13 @@ export class Assault implements Part {
     this.captain.ready();
   }
 
+  /** La partie est finie : on quitte le pont, la souris sert au classement. Branché par main. */
+  over: () => boolean = () => false;
+
   update(dt: number) {
     this.session.update(dt);
     this.ties.update(dt);
-    const { bout } = this.captain;
+    const bout = this.over() ? null : this.captain.bout;
     if (bout && !this.on) this.enter();
     else if (!bout && this.on) this.leave();
     if (this.on && bout?.end && this.held) this.release();

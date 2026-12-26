@@ -118,7 +118,7 @@ export class Leap {
     }
     const spec = this.spec!;
     const { size } = who.plan;
-    const { sprint, sprintPower } = who.evolution.stats;
+    const { sprintPower } = who.evolution.stats;
     const stiff = STIFF[size - 1];
     let landed = 0;
     let lean = 0;
@@ -130,7 +130,7 @@ export class Leap {
       this.tuck += (0 - this.tuck) * Math.min(1, dt * 6);
       lean = clamp(-this.rate / spec.rest, -1, 1) * 0.02;
       // Tenir en retombant recharge aussitôt : le souffle fait la différence.
-      if (free && who.boost && who.breath >= HOP && this.extend > spec.low * 0.75) {
+      if (free && who.wish.jump && who.breath >= HOP && this.extend > spec.low * 0.75) {
         this.phase = 'charge';
         this.held = this.load = 0;
       }
@@ -146,9 +146,9 @@ export class Leap {
       lean = -0.03 - 0.09 * this.load + Math.sin(who.time * 47) * 0.004 * this.load;
       who.crouch = Math.max(0.01, this.load);
       // Le moteur force pour tasser ; avec un sprint, elle prend son élan au lieu de ralentir.
-      who.rush += ((sprint > 0 ? 1 : lerp(0.85, 0.55, this.load)) - who.rush) * Math.min(1, dt * 5);
+      who.rush += ((who.sprinting ? 1 : lerp(0.85, 0.55, this.load)) - who.rush) * Math.min(1, dt * 5);
       if (!free) this.cancel(who);
-      else if (!who.boost && this.held > 0.13) {
+      else if (!who.wish.jump && this.held > 0.13) {
         who.crouch = 0;
         if (who.breath < HOP) this.phase = 'sol';
         else {
@@ -176,7 +176,9 @@ export class Leap {
         this.v = v;
         this.high = who.rig.height + top;
         flight.took = true;
-        const run = sprint > 0 && who.breath > 0 ? Math.min(1.3, sprintPower) : 1;
+        // Parti en plein sprint, il va plus loin.
+        const run = who.sprinting ? Math.min(1.3, sprintPower) : 1;
+        if (!who.puppet) who.sprinting = false;
         // Le bond emporte la machine dans le sens où elle allait.
         who.rush = lerp(1.15, 2.35, this.power) * run;
         if (Math.abs(who.speed) > 1) who.speed = Math.sign(who.speed) * who.pace;
@@ -264,7 +266,7 @@ export class Leap {
     let v = flying ? this.v : this.kick(size, power);
     let y = flying ? this.high : who.rig.height + this.top(spec, power);
     let speed = who.speed;
-    if (!flying && Math.abs(speed) > 1) speed = (Math.sign(speed) * (who.pace / who.rush) * lerp(1.15, 2.35, power) * (stats.sprint > 0 ? Math.min(1.3, stats.sprintPower) : 1)) / (who.sprinting ? stats.sprintPower : 1);
+    if (!flying && Math.abs(speed) > 1) speed = (Math.sign(speed) * (who.pace / who.rush) * lerp(1.15, 2.35, power) * (who.sprinting ? Math.min(1.3, stats.sprintPower) : 1)) / (who.sprinting ? stats.sprintPower : 1);
     const [dx, dz] = [Math.sin(yaw) * speed, Math.cos(yaw) * speed];
     const step = 0.05;
     const trail: [number, number, number][] = [];

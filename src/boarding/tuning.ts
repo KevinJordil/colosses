@@ -12,7 +12,7 @@ export const FORCE: Record<'balles' | 'obus' | 'choc' | 'poing' | 'reste', reado
   poing: [0.75, 0.55, 0.32],
   reste: [0.6, 0.42, 0.24],
 };
-export const forceOf = (cause: string, size: number) => FORCE[(cause in FORCE ? cause : 'reste') as keyof typeof FORCE][size - 1];
+export const forceOf = (cause: string, size: number) => FORCE[(cause in FORCE ? cause : cause === 'lourd' || cause === 'pare' ? 'poing' : 'reste') as keyof typeof FORCE][size - 1];
 
 /** À genoux : la machine s'affaisse au lieu de mourir. */
 export const KNEEL = {
@@ -39,6 +39,8 @@ export const CAST = {
   reachByScale: 4.5,
   /** Secondes entre deux lancers, et temps de vol. */
   every: 2.3,
+  /** Quand elle est à genoux, ils partent presque ensemble : rien ne la sauvera plus. */
+  brisk: 0.35,
   flight: 0.7,
   /** Câbles à planter, et lancers en tout avant de renoncer. */
   need: 3,

@@ -2,7 +2,7 @@ import type { Fighter } from './arena';
 import type { Hud } from './hud';
 import { mine } from './mine';
 import { PATHS, PATH_IDS, tierOf, type PathId, type Tally } from './paths';
-import { cap } from './keys';
+import { cap, plain } from './keys';
 import { touch } from './settings';
 import { emblem, nextTier, rivets } from './voies';
 
@@ -350,7 +350,7 @@ export class Choice {
     this.stamp.style.setProperty('--voie', color);
     const head = el('small');
     head.append(emblem(first.path), `${name}, palier ${first.rank}`);
-    this.stamp.replaceChildren(head, el('b', '', tier.name), el('span', '', tier.what));
+    this.stamp.replaceChildren(head, el('b', '', tier.name), el('span', '', plain(tier.what)));
     this.stamp.hidden = false;
     this.stamped = 3.8;
     this.links.cue('palier');

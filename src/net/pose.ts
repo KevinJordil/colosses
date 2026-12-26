@@ -38,6 +38,8 @@ const TABLE: { [K in keyof Required<Omit<Pose, 'old'>>]: 'flag' | [Kind, number,
   buried: 'flag',
   sprinting: 'flag',
   grinding: 'flag',
+  guard: 'flag',
+  cocked: 'flag',
 };
 
 interface Field {

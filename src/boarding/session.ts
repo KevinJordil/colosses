@@ -463,7 +463,7 @@ export class Boarding implements Part, Mooring {
     }
     const n = ties.findIndex((o) => !o);
     if (n < 0) return;
-    c.wait = CAST.every;
+    c.wait = this.combat.knees.of(who) ? CAST.brisk : CAST.every;
     c.throws++;
     c.left = Math.max(c.left, 12);
     arena.tell('jet', { by: by.id, who: who.id, n, from: this.drum(by, who, n), to: this.bite(by, who, n) });
@@ -525,7 +525,7 @@ export class Boarding implements Part, Mooring {
     for (const x of [f, o]) {
       const m = x.machine;
       m.manual = m.destination = m.facing = null;
-      m.boost = false;
+      m.calm();
       if (x.local) this.units.retreat(x);
       this.combat.of(x).push.set(0, 0, 0);
     }

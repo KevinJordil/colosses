@@ -255,11 +255,18 @@ export class Machine extends Pilot {
   /** Souffle restant pour le sprint, de 0 à 1. */
   breath = 1;
   sprinting = false;
+  /** Au corps à corps : les bras en garde, ou le poing lourd levé (combat/fists.ts). */
+  guard = false;
+  cocked = false;
   /** Pression de la chaudière, de 0 à 1 : voir steam.ts. */
   steam = 0;
   readonly boiler = new Boiler();
-  /** Touche sprint enfoncée. */
-  boost = false;
+  /** Ce que le joueur, ou le robot, demande en ce moment. Trois gestes, trois touches : ils se font l'un pendant l'autre. */
+  readonly wish = { sprint: false, jump: false, dive: false };
+  /** Plus personne ne demande rien. */
+  calm() {
+    this.wish.sprint = this.wish.jump = this.wish.dive = false;
+  }
   /** Machine simulée ailleurs : ce qu'on en a reçu en dernier. */
   puppet: Pose | null = null;
   /** Amarrée (src/boarding) : elle est tenue là, ni volant ni réseau n'y changent rien. */
@@ -926,7 +933,8 @@ export class Machine extends Pilot {
   update(dt: number, grinding: boolean) {
     this.time += dt;
     const { stats } = this.evolution;
-    const wants = this.boost && stats.sprint > 0 && Math.abs(this.speed) > 1 && !this.buried;
+    // En l'air et sous le sable, le moteur d'appoint ne pousse sur rien.
+    const wants = this.wish.sprint && stats.sprint > 0 && Math.abs(this.speed) > 1 && !this.buried && !this.air;
     // Une fois à bout de souffle, il faut en reprendre un peu.
     if (!this.puppet) this.sprinting = wants && this.breath > Math.max(this.flight.leap.reserve, this.sprinting ? 0 : 0.25);
     this.breath = THREE.MathUtils.clamp(this.breath + (this.sprinting ? -dt / stats.sprint : this.air || this.crouch ? 0 : dt / 4), 0, 1);

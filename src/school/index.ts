@@ -68,6 +68,11 @@ export class School implements Part {
   private picks = 0;
   private salvos = 0;
   private charge = 0;
+  /** Mes coups portés, et ceux que ma garde a arrêtés. */
+  private blows = 0;
+  private parries = 0;
+  /** Vieux Clou vient au contact au lieu de se promener. */
+  private spar = false;
   private base = 0;
   private lap = 0;
   private lost = false;
@@ -82,6 +87,8 @@ export class School implements Part {
     const { arena } = stage;
     arena.on('reborn', ({ who }) => this.on && this.back(who));
     arena.on('down', ({ who }) => { if (this.on && who === arena.me.id) this.lost = true; });
+    arena.on('hurt', ({ by, cause }) => { if (this.on && by === arena.me.id && (cause === 'poing' || cause === 'lourd')) this.blows++; });
+    arena.on('clash', ({ who, what }) => { if (this.on && who === arena.me.id && what === 'pare') this.parries++; });
     this.steps = this.plan();
     addEventListener('keydown', (e) => {
       if (e.code === 'Enter' && this.on && this.steps[this.at]?.read && !document.querySelector('dialog[open]')) this.next();
@@ -218,6 +225,11 @@ export class School implements Part {
       const f = me();
       if (f.alive && f.hull < f.sturdy * floor) f.hull = f.sturdy * floor;
     };
+    // Vieux Clou apprend : il encaisse sans tomber.
+    const tough = () => {
+      guarded(0.6)();
+      this.clou.hull = Math.max(this.clou.hull, this.clou.sturdy * 0.6);
+    };
     return [
       {
         title: 'Prends le volant',
@@ -305,11 +317,53 @@ export class School implements Part {
         done: () => this.salvos > 0 || this.combat.kneeling(this.clou),
       },
       {
+        title: 'Cogne de près',
+        say: () => key('Colle-toi à lui. Un petit [Clic] : un coup rapide. Donnes-en deux.', 'Colle-toi à lui. Touche Cogner : un coup rapide. Donnes-en deux.'),
+        start: () => {
+          this.blows = 0;
+          this.spar = true;
+          this.enter(this.clou);
+        },
+        spot: () => this.near(this.clou),
+        update: tough,
+        part: () => this.blows / 2,
+        done: () => this.blows > 1,
+      },
+      {
+        title: 'Casse son blindage',
+        say: () => key('Il a trois plaques, sous sa vie. Tiens [Clic] jusqu’à ce que le bras fume, puis lâche : le coup lourd en arrache deux fois plus.', 'Il a trois plaques, sous sa vie. Tiens Cogner jusqu’à ce que le bras fume, puis lâche : le coup lourd en arrache deux fois plus.'),
+        start: () => (this.spar = true),
+        spot: () => this.near(this.clou),
+        update: tough,
+        part: () => 1 - this.combat.armour.plates(this.clou) / 3,
+        done: () => this.combat.armour.open(this.clou) > 0,
+      },
+      {
+        title: 'Protège-toi',
+        say: () => key('Sans plaques, tout fait bien plus mal. À son tour : tiens [ClicD] quand il cogne, tu arrêtes ses coups rapides. Un coup lourd, lui, casse ta garde.', 'Sans plaques, tout fait bien plus mal. À son tour : tiens Garde quand il cogne, tu arrêtes ses coups rapides. Un coup lourd, lui, casse ta garde.'),
+        start: () => {
+          this.parries = 0;
+          this.hold = 0;
+          this.spar = true;
+        },
+        spot: () => this.near(this.clou),
+        update: (dt) => {
+          tough();
+          if ((this.hold += dt) < 2 || !this.combat.fists.target(this.clou)) return;
+          this.hold = 0;
+          this.combat.fists.order(this.clou, 'vite');
+        },
+        done: () => this.parries > 0,
+      },
+      {
         title: 'Monte au poste de tir',
         say: () => (this.links.seated
           ? key('[Clic gauche] ta mitrailleuse. Tiens [Clic droit] : le harpon lui arrache une pièce. Mets-le à genoux !', 'Feu : ta mitrailleuse. Tiens Harpon pour lui arracher une pièce. Mets-le à genoux !')
           : key('[KeyF] te met derrière la mitrailleuse. Ta machine continue ce qu’elle faisait.', 'Touche Poste de tir. Ta machine continue ce qu’elle faisait.')),
-        start: () => (this.hold = 0),
+        start: () => {
+          this.hold = 0;
+          this.spar = false;
+        },
         spot: () => (this.links.seated ? null : this.near(this.clou)),
         update: (dt) => {
           guarded(0.5)();
@@ -422,7 +476,8 @@ export class School implements Part {
     document.body.classList.toggle('schooling', on);
     this.assault.session.lesson = null;
     this.war.clear();
-    document.body.classList.remove('no-salvo');
+    this.spar = false;
+    document.body.classList.remove('no-salvo', 'no-fists');
     if (!on) return;
     this.fence ??= fence();
     this.stage.scene.add(this.fence);
@@ -455,6 +510,7 @@ export class School implements Part {
     const { classList } = document.body;
     classList.toggle('no-crew', from('Recrute un mécano'));
     classList.toggle('no-salvo', from('Lâche une salve'));
+    classList.toggle('no-fists', from('Cogne de près'));
     classList.toggle('no-seat', from('Monte au poste de tir'));
   }
   private next() {
@@ -508,7 +564,8 @@ export class School implements Part {
     const { charge } = this.combat.salvo.of(arena.me);
     if (this.charge >= 0.9 && charge < 0.3) this.salvos++;
     this.charge = charge;
-    if (this.war.has(1) && this.clou.alive) this.stroll(this.clou, dt, false);
+    if (this.war.has(1) && this.clou.alive) this.stroll(this.clou, dt, this.spar && !this.combat.fists.target(this.clou));
+    if (this.spar && this.combat.fists.target(this.clou)) this.clou.machine.destination = null;
     step.update?.(dt);
     if (this.steps[this.at] !== step) return;
     if (step.done()) {

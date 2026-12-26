@@ -5,7 +5,7 @@ import { Batch, matte } from '../parts';
 import { seeded } from '../random';
 import type { Site, Sites } from '../sites';
 import { heightAt, type Obstacle, type Terrain, type Topple } from '../terrain';
-import { drillLength, drillRadius, giantRadius, giantWidth, SHAPES } from './kinds';
+import { drillLength, drillRadius, giantRadius, giantWidth } from './kinds';
 import { Mark } from './landing';
 import { Leap, stompRadius } from './leap';
 import type { Scissors } from './under';
@@ -17,17 +17,17 @@ const DIVE = 5.5;
 /** À quelle profondeur la caisse disparaît ; seul le siège dépasse, comme un périscope. */
 export const depthOf = ({ plan }: Machine) => plan.mount.ride + (plan.deck ?? plan.h * 0.5) + (plan.stock ? drillRadius(plan.stock) * 2.2 : 0) + 0.3 * plan.u;
 
-/** Mot à écrire sur la jauge, si la touche Espace fait autre chose que sprinter. Avec des ciseaux, il dit quoi faire maintenant. */
-export function spaceKey(who: Machine) {
-  const { leap } = who.flight;
-  const legs = who.shapes.has('ciseaux');
-  if (legs && leap.phase === 'charge') return leap.ripe(who.breath) ? 'Lâche !' : who.evolution.stats.sprint > 0 ? 'Élan… lâche pour sauter' : 'Lâche pour sauter';
-  if (legs && leap.phase === 'vol' && who.shapes.has('foreuse')) return 'Tiens pour plonger';
-  const said = [...who.shapes.keys()].flatMap((id) => SHAPES[id].key ?? []);
-  if (who.evolution.stats.sprint > 0) said.push('Sprint');
-  // Le saut d'abord : c'est lui qu'on lit quand la touche fait tout.
-  said.sort((a, b) => Number(b === 'Saut') - Number(a === 'Saut'));
-  return said.join(' + ');
+/** Les trois gestes de la machine, chacun sa touche : ce qui les donne, et comment les faire. */
+export type Move = 'Sprint' | 'Saut' | 'Plongée';
+export const MOVES: Record<Move, { code: string; wish: 'sprint' | 'jump' | 'dive' }> = {
+  Sprint: { code: 'ShiftLeft', wish: 'sprint' },
+  Saut: { code: 'Space', wish: 'jump' },
+  Plongée: { code: 'KeyX', wish: 'dive' },
+};
+/** Ceux que cette machine sait faire. */
+export function movesOf(who: Machine): Move[] {
+  const can: Record<Move, boolean> = { Sprint: who.evolution.stats.sprint > 0, Saut: who.shapes.has('ciseaux'), Plongée: who.shapes.has('foreuse') };
+  return (Object.keys(MOVES) as Move[]).filter((m) => can[m]);
 }
 /** Part du souffle que le saut en charge va prendre, de 0 à 1. */
 export const spending = (who: Machine) => (who.flight.leap.phase === 'charge' ? who.flight.leap.cost : 0);
@@ -85,8 +85,10 @@ export class Flight {
     const roof = who.obstacles.reduce((s, o) => (!rival(o) && solid(o) && inside(who, o, handling.girth * 0.7) ? Math.max(s, tallOf(o, ground) + 0.6) : s), 0);
     const depth = depthOf(who);
 
-    // Avec des ciseaux, on plonge depuis un saut : la touche tenue en retombant enfonce la foreuse d'un trait.
-    const wants = drill && who.boost && !who.busy && who.breath > (who.buried ? 0 : legs ? 0.06 : 0.25) && (who.buried || (legs ? leap.phase === 'vol' && leap.v < 0 && who.air < 2.5 * u && !roof : who.air <= 0));
+    // On plonge du sol ; avec des ciseaux, aussi en retombant d'un saut : la foreuse s'enfonce d'un trait.
+    const falling = legs && leap.phase === 'vol' && leap.v < 0 && who.air < 2.5 * u && !roof;
+    const grounded = who.air <= 0 && (!legs || leap.phase === 'sol' || leap.phase === 'charge');
+    const wants = drill && who.wish.dive && !who.busy && who.breath > (who.buried ? 0 : falling ? 0.06 : 0.25) && (who.buried || falling || grounded);
     if (who.buried || wants) {
       const trapped = who.air < -depth * 0.4 && roof > 0;
       const goal = wants || trapped ? -depth : 0;
@@ -100,10 +102,11 @@ export class Flight {
         position.z += nz * (6 + 2 * size) * dt;
       }
       if (!who.buried) {
-        this.v = Math.min(legs ? leap.v * 0.6 : this.v, -2 * Math.sqrt(u));
+        this.v = Math.min(falling ? leap.v * 0.6 : this.v, -2 * Math.sqrt(u));
+        who.crouch = 0;
         this.took = true;
         // Elle s'enfonce, mais le sable prend quand même le choc.
-        if (legs) this.landed = leap.foreseen * 0.8;
+        if (falling) this.landed = leap.foreseen * 0.8;
       }
       who.buried = true;
       if (legs) leap.yield(dt);

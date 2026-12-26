@@ -14,11 +14,12 @@ import { bearing, bulkOf, fromBehind, gapOf, hidden, massOf, REAR, skinPoint, ty
 import { Board } from './board';
 import { Cables } from './cables';
 import { Close } from './close';
-import { Fists } from './fists';
-import { NOBODY, TITAN } from './events';
+import { FIST, Fists } from './fists';
+import { HEAVY, NOBODY, TITAN } from './events';
 import { Dents, flare, Shards, Tracers } from './fx';
 import { Gunner } from './gunner';
-import { Armour, Salvo, SPLIT } from './salvo';
+import { Armour, SPLIT } from './armour';
+import { Salvo } from './salvo';
 import { Shells } from './shells';
 import { FRENZY, Stakes } from './stakes';
 import { Titan } from './titan';
@@ -116,7 +117,7 @@ export class Combat implements Piece {
   readonly titan: Titan;
   readonly gunner: Gunner;
   readonly close: Close;
-  /** Le grand bras qui cogne, au corps à corps. */
+  /** Les deux grands bras, au corps à corps. */
   readonly fists: Fists;
   readonly board: Board;
   readonly stakes: Stakes;
@@ -298,21 +299,21 @@ export class Combat implements Piece {
     if (blow) {
       blow.amount += amount;
       blow.at = spot;
-    } else this.blows.set(key, { who, by, amount, at: spot, cause, zone, left: cause === 'choc' || cause === 'poing' || cause === 'obus' ? 0 : 0.28 });
+    } else this.blows.set(key, { who, by, amount, at: spot, cause, zone, left: HEAVY.has(cause) ? 0 : 0.28 });
   }
 
   /** Ce qu'un coup déjà pesé retire vraiment : l'acide, le blindage ouvert, et le genou à terre comptent. */
   bleeds(f: Fighter, amount: number, cause: string) {
-    return this.knees.spare(f, amount * (this.of(f).corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1), cause);
+    return this.knees.spare(f, amount * (this.of(f).corroded > 0 && cause !== 'acide' ? 1.4 : 1) * this.armour.lets(f, cause), cause);
   }
   /** Des coups déjà pesés, avant qu'ils n'arrivent : la part de sa vie qu'ils coûteraient, l'un après l'autre. */
-  foretell(who: Fighter, amounts: number[], cause: string) {
+  foretell(who: Fighter, amounts: number[], cause: string, by: number = NOBODY) {
     const sour = this.of(who).corroded > 0 && cause !== 'acide' ? 1.4 : 1;
-    const split = this.armour.foretell(who, amounts.map((a) => a / who.sturdy), cause);
+    const lets = this.armour.foretell(who, by, amounts.map((a) => a / who.sturdy), cause);
     const down = this.knees.of(who);
     let sum = 0;
     amounts.forEach((a, i) => {
-      const real = a * sour * (split[i] ? SPLIT.soft : 1);
+      const real = a * sour * lets[i];
       // À genoux, chaque coup est plafonné ; debout, c'est le total qui s'arrête au plancher.
       sum = down ? sum + this.knees.spare(who, real, cause) : this.knees.spare(who, sum + real, cause);
     });
@@ -326,7 +327,7 @@ export class Combat implements Piece {
   }
   /** La part de sa vie que `n` coups pareils de `by` coûteraient à `who`. */
   toll(who: Fighter, by: Fighter, amount: number, cause: string, n = 1) {
-    return this.open(who) ? this.foretell(who, Array<number>(n).fill(amount * this.weigh(by.id, cause)), cause) : 0;
+    return this.open(who) ? this.foretell(who, Array<number>(n).fill(amount * this.weigh(by.id, cause)), cause, by.id) : 0;
   }
 
   /** Pousse une machine ; c'est son propriétaire qui la déplace. Mètres par seconde. */
@@ -460,7 +461,7 @@ export class Combat implements Piece {
     const spot = skinPoint(machine, from, p, n, at[0] || at[1] || at[2] ? at : undefined);
     if (cause !== 'flammes' && cause !== 'acide') this.dents.add(machine, spot, n, (cause === 'balles' ? 0.3 : 0.75) * u ** 0.6);
     machine.body.localToWorld(spot);
-    const heavy = cause === 'choc' || cause === 'poing' || cause === 'obus';
+    const heavy = HEAVY.has(cause);
     stage.particles.spark(spot, heavy ? 40 : 12, '#ffb35c', (heavy ? 12 : 7) * Math.sqrt(u));
     if (heavy || Math.random() < 0.35) this.shards.throw(spot, heavy ? 4 + Math.round(rough * 20) : 1, heavy ? 9 : 6, 0.34 * u ** 0.7);
     if (heavy) stage.shake(0.3, spot);
@@ -480,7 +481,7 @@ export class Combat implements Piece {
     for (const [zone, s] of vital.strain) vital.strain.set(zone, Math.max(0, s - f.sturdy * 0.006 * dt));
     if (!f.alive) return this.wait(dt, f, vital);
     if (f.local) {
-      const limp = Math.min(this.jammed(f, 'train') ? 0.5 : 1, vital.slick > 0 ? 0.55 : 1, this.armour.open(f) > 0 ? SPLIT.speed : 1) * (this.stakes.frenzied(f) ? FRENZY.speed : 1) * (this.knees.of(f) ? KNEEL.crawl / 0.4 : 1) * this.towed(f);
+      const limp = Math.min(this.jammed(f, 'train') ? 0.5 : 1, vital.slick > 0 ? 0.55 : 1, this.armour.open(f) > 0 ? SPLIT.speed : 1, machine.guard ? FIST.slow.garde : machine.cocked ? FIST.slow.lourd : 1) * (this.stakes.frenzied(f) ? FRENZY.speed : 1) * (this.knees.of(f) ? KNEEL.crawl / 0.4 : 1) * this.towed(f);
       machine.limp += (limp - machine.limp) * Math.min(1, dt * 4);
       const { sturdy } = f;
       // Une machine qui grandit gagne la coque qu'elle ajoute, sans effacer ses blessures.
@@ -646,7 +647,8 @@ export class Combat implements Piece {
     machine.yaw = yaw;
     machine.speed = 0;
     machine.manual = machine.destination = machine.facing = null;
-    machine.boost = machine.sprinting = false;
+    machine.calm();
+    machine.sprinting = machine.guard = machine.cocked = false;
     machine.quarry = null;
     // Une machine détruite ne donne plus de nouvelles : sa copie fait le même compte.
     if (!f.local) [f.weight, f.purse] = [f.weight * (1 - LOSS.shed[f.evolution.size - 1]), f.purse * (1 - LOSS.purse)];

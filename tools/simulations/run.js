@@ -43,7 +43,7 @@
   const tap = (k, f) => arena.on(k, (d) => { if (R) f(d); });
   tap('hurt', ({ who, by, amount, cause, zone }) => { add(R.dmg, cause, amount); add(R.dealt[by] ??= {}, cause, amount); add(R.taken, who, amount / (arena.fighter(who)?.sturdy ?? 1)); if (zone && zone !== 'coque') add(R.n, 'zone_' + (zone === 'train' ? 'train' : 'tourelle')); if (!R.first) R.first = clock(); });
   tap('down', ({ who, by, cause, scrap }) => { const s = arena.fighter(who); R.downs.push({ t: Math.round(clock()), who, by, cause, sw: s.evolution.size, sb: sizeOf(by), ww: Math.round(s.weight), wb: Math.round(arena.fighter(by)?.weight ?? 0), scrap: Math.round(scrap ?? 0), lead: J.match.leader?.id === who }); });
-  for (const k of ['split', 'devour', 'shell', 'rob', 'robbed', 'broken', 'reborn', 'frenzy', 'crack', 'smoke', 'grease']) tap(k, (d) => { add(R.n, k); if (k === 'split') add(R.splits, d.by); });
+  for (const k of ['split', 'devour', 'shell', 'rob', 'robbed', 'broken', 'reborn', 'frenzy', 'crack', 'smoke', 'grease', 'clash', 'swing']) tap(k, (d) => { add(R.n, k); if (k === 'split') add(R.splits, d.by); if (k === 'clash') add(R.n, d.what); if (k === 'swing') add(R.n, d.kind ?? 'bras'); });
   tap('taken', ({ key, who }) => { const [kind, id] = key.split(':'); const heart = kind === 'site' && J.sites.list[Number(id)]?.heart; add(R.took[who] ??= {}, heart ? 'coeur' : kind === 'site' ? 'epave' : kind); });
   // Combat en trois temps : canonnade, grappins, abordage.
   const PATHS = await (await fetch('/tables.json')).json();
@@ -144,7 +144,7 @@
         const off = J.combat.soft(e, m.position, m) > 1 ? 0 : 1; if (!out && off) turn = Math.sin(Math.atan2(dx, dz) - e.yaw) > 0 ? 1 : -1;
         const x = (dx / d) * flee + (dz / d) * turn * off * (1 - Math.abs(flee)) - (out ? m.position.x / 420 : 0), z = (dz / d) * flee - (dx / d) * turn * off * (1 - Math.abs(flee)) - (out ? m.position.z / 420 : 0);
         m.facing = null; m.destination = new J.THREE.Vector3(m.position.x + x * 60, 0, m.position.z + z * 60);
-        m.boost = false;
+        m.calm();
         if (gap < J.combat.gunner.reach(m.plan.u) && !R.knees.length) {
           const one = J.combat.gunner.sting?.(kiter, foe, d) ?? ([3, 5.4, 8.8][m.plan.size - 1] * 1.4 / 11) * J.combat.soft(e, m.position, m);
           J.combat.hurt(foe, kiter.id, one * 11 * 0.61 * 0.67 * dt, null, 'balles');

@@ -277,7 +277,8 @@ export class Online implements Part, Ears {
   /** Reprend le volant d'une machine que quelqu'un d'autre conduisait. */
   private land({ machine: m }: Fighter) {
     m.puppet = m.destination = m.facing = m.manual = null;
-    m.boost = m.sprinting = m.buried = m.lifting = false;
+    m.calm();
+    m.sprinting = m.buried = m.lifting = m.guard = m.cocked = false;
     m.air = m.crouch = m.sinking = 0;
   }
 

@@ -1,4 +1,4 @@
-import { onOptions, options, spot, type Layout } from './settings';
+import { onOptions, options, spot, touch, type Layout } from './settings';
 import './keys.css';
 
 /**
@@ -10,8 +10,8 @@ const ENGRAVED: Record<Layout, Record<string, string>> = {
   azerty: { KeyQ: 'A', KeyW: 'Z', KeyA: 'Q', KeyZ: 'W' },
   qwerty: {},
 };
-const NAMED: Record<string, string> = { Space: 'Espace', Escape: 'Échap', Enter: 'Entrée' };
-const CODES: Record<string, string> = { Espace: 'Space', Échap: 'Escape', Entrée: 'Enter' };
+const NAMED: Record<string, string> = { Space: 'Espace', ShiftLeft: 'Maj', Escape: 'Échap', Enter: 'Entrée' };
+const CODES: Record<string, string> = { Espace: 'Space', Maj: 'ShiftLeft', Échap: 'Escape', Entrée: 'Enter' };
 
 export const letter = (code: string) => ENGRAVED[options.keys][code] ?? NAMED[code] ?? code.replace(/^(?:Key|Digit)/, '');
 
@@ -39,6 +39,13 @@ export function cap(name: string) {
   return key;
 }
 
+/** Au doigt, ces touches-là sont des boutons qui portent un nom. */
+const BUTTONS: Record<string, string> = { ShiftLeft: 'Sprint', Space: 'Saut', KeyX: 'Plongée' };
+/** La même phrase, en toutes lettres : là où on ne peut pas dessiner de touche. */
+export const plain = (line: string) => line.replace(/(la touche )?\[(.+?)\]/g, (_, the: string | undefined, name: string) => {
+  const code = CODES[name] ?? name;
+  return touch() ? `le bouton ${BUTTONS[code] ?? name}` : `${the ?? ''}${letter(code)}`;
+});
 /** Une phrase où `[E]`, `[KeyY]` ou `[Espace]` devient une touche. */
 export const keyline = (line: string) => line.split(/\[(.+?)\]/).map((bit, i) => (i % 2 ? cap(bit) : bit));
 

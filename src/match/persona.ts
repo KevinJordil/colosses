@@ -20,7 +20,7 @@ export interface Skill {
   dawdle: number;
   /** Chance de suivre une traînée au lieu de couper tout droit. */
   trail: number;
-  /** Chance de penser à la touche Espace. */
+  /** Chance de penser à sprinter, sauter ou plonger. */
   space: number;
   /** Envie d'aller chercher les autres. */
   daring: number;

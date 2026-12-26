@@ -124,13 +124,13 @@ export class Guide implements Part {
         id: 'ouverte', long: 8, fight: true,
         when: () => links.gash,
         done: () => false,
-        say: () => `Son blindage est ouvert ! Rentre dedans. Quand elle tombe à genoux, ${finger ? 'touche Aborder' : '[KeyG] l’aborde'}.`,
+        say: () => `Son blindage est cassé ! Pendant quelques secondes, tout lui fait bien plus mal : frappe fort. Quand il tombe à genoux, ${finger ? 'touche Aborder' : '[KeyG] l’aborde'}.`,
       },
       {
         id: 'cogner', long: 12, fight: true,
         when: () => links.reach && !links.seated,
         done: () => links.struck,
-        say: () => (finger ? 'Il est tout près. Touche Cogner : ton grand bras s’abat sur lui.' : 'Il est tout près. [Clic] : ton grand bras s’abat sur lui.'),
+        say: () => (finger ? 'Il est tout près. Touche Cogner : coup rapide. Tiens-le : coup lourd, il brise sa garde. Le bouton Garde te protège.' : 'Il est tout près. [Clic] : coup rapide. Tiens-le, puis lâche : coup lourd, il brise sa garde. [ClicD] tenu te protège.'),
       },
       {
         id: 'harponneur', long: 14, fight: true,

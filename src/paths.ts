@@ -50,7 +50,7 @@ export const PATHS: Record<PathId, Path> = {
     tiers: [
       { name: 'Sous pression', what: 'Rouler droit sans te battre te lance bien plus vite : pleine vapeur +80 %', boost: { steam: 0.8 } },
       { name: 'Anguille', what: 'De près, dans le dos, tes coups font 80 % de dégâts en plus, et tu tournes 50 % plus vite', boost: { ambush: 0.8, agility: 0.5, speed: 0.03 } },
-      { name: 'Comète', what: 'Tu sprintes 3 secondes de plus, avec Espace', boost: { sprint: 3 } },
+      { name: 'Comète', what: 'Tu sprintes 3 secondes de plus, avec [Maj]', boost: { sprint: 3 } },
     ],
   },
   arsenal: {

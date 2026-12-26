@@ -14,11 +14,11 @@ interface Lane {
   /** Secondes sans rien de neuf. */
   quiet: number;
   foe: Fighter;
-  sort: Sort;
+  sort: Sort | 'mot';
 }
 
 /** Où va chaque sorte de coup, autour de la machine touchée : en largeurs de machine à l'écran, puis en pixels. */
-const SPOT: Record<Sort, [number, number]> = { tir: [-1, -8], salve: [0, -46], choc: [1, -8], feu: [-1, 34], equipage: [1, 34] };
+const SPOT: Record<Lane['sort'], [number, number]> = { mot: [0, -88], tir: [-1, -8], salve: [0, -46], choc: [1, -8], feu: [-1, 34], equipage: [1, 34] };
 /** Tant que ça tape, le chiffre grimpe ; après ce silence, il s'envole. */
 const QUIET = 1.1;
 /** Part de vie à partir de laquelle un chiffre ne peut plus grandir : un quart, c'est énorme. */
@@ -62,6 +62,17 @@ export class Hits {
     if (sort !== 'tir' && sort !== 'feu' && !calm()) box.firstElementChild!.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 160, easing: 'cubic-bezier(0.3, 0, 0.6, 1)' });
   }
 
+  /** Un mot en grand sur lui : paré, coupé, garde brisée. `good` : c'est bon pour moi. */
+  shout(foe: Fighter, word: string, good: boolean) {
+    const key = `${foe.id}mot`;
+    this.lanes.get(key)?.box.remove();
+    const lane = this.open(foe, 'mot');
+    this.lanes.set(key, lane);
+    lane.box.classList.add(good ? 'good' : 'bad');
+    lane.box.children[0].textContent = word;
+    if (!calm()) lane.box.firstElementChild!.animate([{ scale: 1.7 }, { scale: 1 }], { duration: 170, easing: 'cubic-bezier(0.3, 0, 0.6, 1)' });
+  }
+
   /** Ma salve est tombée dans le sable : on le dit aussi. */
   miss(foe: Fighter) {
     const key = `${foe.id}salve`;
@@ -72,7 +83,7 @@ export class Hits {
     lane.box.children[1].textContent = 'salve à côté';
   }
 
-  private open(foe: Fighter, sort: Sort): Lane {
+  private open(foe: Fighter, sort: Lane['sort']): Lane {
     const box = document.createElement('div');
     box.className = `dealt ${sort}`;
     box.append(document.createElement('b'), document.createElement('span'));

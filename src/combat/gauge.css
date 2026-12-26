@@ -14,7 +14,6 @@
   --email: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='60'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045 .09' numOctaves='5' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .34 0 0 0 0 .20 0 0 0 0 .09 0 0 0 2.6 -1.3'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.23' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .07 0 0 0 0 .05 0 0 0 11 -8.1'/%3E%3C/filter%3E%3Crect width='300' height='60' filter='url(%23a)' opacity='.7'/%3E%3Crect width='300' height='60' filter='url(%23b)'/%3E%3C/svg%3E");
   /* La vitre : traînées de doigts et poussière dans les coins. */
   --crasse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='60'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .07' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .86 0 0 0 0 .76 0 0 0 0 .6 0 0 0 1.5 -.72'/%3E%3C/filter%3E%3Crect width='400' height='60' filter='url(%23a)' opacity='.5'/%3E%3C/svg%3E");
-  --fele: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='24' fill='none' stroke-linejoin='bevel'%3E%3Cg id='g' stroke='%23fff' stroke-opacity='.85'%3E%3Cpath d='M96 0L91 7 98 11 93 17 95 24M91 7L80 5 71 9M98 11L112 9 121 13 133 11M93 17L82 20 77 24M112 9L116 0'/%3E%3C/g%3E%3Cpath d='M97 1L92 8 99 12 94 18 96 24M92 8L81 6M99 12L113 10' stroke='%23000' stroke-opacity='.6'/%3E%3C/svg%3E");
 }
 .jauge { --red: calc(var(--w) * 0.3); position: relative; width: var(--w); height: var(--tall, 10px); background: linear-gradient(#050302, #17100b 70%, #241911); box-shadow: 0 0 0 1px #050302, 0 -0.5px 0 2.5px #b8955c, 0 0.5px 0 2.5px #5e4727, 0 0 0 3.5px #0a0705, inset 0 2px 3px #000; }
 .jauge > i { position: absolute; left: 0; top: 0; bottom: 0; }
@@ -27,11 +26,12 @@
 @keyframes stake { from { opacity: 1; } to { opacity: 0.18; } }
 /* Les barreaux entre les crans, un gros tous les cinq ; puis la vitre. */
 .jauge .glass { right: 0; background: linear-gradient(#fff3 0 1px, #ffffff1f 1px 34%, #fff0 36%), var(--crasse) 0 0 / 400px 60px, linear-gradient(90deg, #0000 calc(100% - 3px), #0a0604 0) 0 0 / calc(var(--c) * 5) 100%, linear-gradient(90deg, #0000 calc(100% - 1px), #0a0604d9 0) 0 0 / var(--c) 100%; }
-.jauge .glass::after { content: ''; position: absolute; inset: 0; background: var(--fele) right 0 center / auto 100% no-repeat; opacity: 0; }
-.jauge .glass[data-crack='1']::after { opacity: 0.45; clip-path: inset(0 0 0 calc(100% - 60px)); }
-.jauge .glass[data-crack='2']::after { opacity: 0.75; }
-.jauge .glass[data-crack='3']::after { opacity: 1; background-repeat: repeat-x; }
-/* Blindage ouvert : plus de vitre, et la forge derrière. */
-.jauge:has([data-crack='4']) { box-shadow: 0 0 0 1px #2a0d03, 0 0 0 2.5px #ff8a3c, 0 0 11px 3px #ff6a1c, inset 0 0 9px #ff6a1c; }
-.jauge .glass[data-crack='4'] { background: linear-gradient(90deg, #0000 calc(100% - 3px), #0a0604 0) 0 0 / calc(var(--c) * 5) 100%, linear-gradient(90deg, #0000 calc(100% - 1px), #0a0604d9 0) 0 0 / var(--c) 100%; }
+/* Le blindage : trois plaques d'acier rivetées sous la vie. Une plaque tordue se vide ; tombée, il reste son trou. */
+.jauge { margin-bottom: calc(var(--mail, 10px) + 5px) !important; }
+.jauge .mail { position: absolute; left: 0; right: 0; top: calc(100% + 5px); height: var(--mail, 10px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.jauge .mail i { position: relative; border-radius: 1px; box-shadow: 0 0 0 1px #0a0705, inset 0 1px 2px #000; background: radial-gradient(circle at 4px 50%, #20242a 0 1.2px, #0000 1.8px), radial-gradient(circle at calc(100% - 4px) 50%, #20242a 0 1.2px, #0000 1.8px), linear-gradient(#ffffff73, #fff0 40%, #0006) 0 0 / var(--k) 100% no-repeat, linear-gradient(#cfdbe6, #94a5b5) 0 0 / var(--k) 100% no-repeat, #1b1512; }
+/* Ouverte : le temps qui reste brûle à la place des plaques. */
+.jauge.open { box-shadow: 0 0 0 1px #2a0d03, 0 0 0 2.5px #ff8a3c, 0 0 11px 3px #ff6a1c, inset 0 0 9px #ff6a1c; }
+.jauge.open .mail { display: block; background: linear-gradient(#ffd08a, #ff6a1c) 0 0 / var(--left) 100% no-repeat, #1b0d06; box-shadow: 0 0 0 1px #0a0705, 0 0 8px #ff6a1c; }
+.jauge.open .mail i { display: none; }
 @media (prefers-reduced-motion: reduce) { .jauge .stake { animation: none; } }

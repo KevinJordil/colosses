@@ -25,10 +25,12 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | 5. Bruit et ambiance | Fait et mesuré (C226 à C229), **jamais écouté par quelqu'un** |
 | Fluidité | Aussi rapide que l'ancienne version sur la machine d'essai, et plus rapide en qualité basse (C242 à C245). Pas essayé sur un petit PC |
 | Souris prise, machine qui continue au poste de tir | Fait (C246 à C248), essayé avec une vraie souris et un vrai clavier simulés |
-| Corps à corps entre machines | Fait (C249) |
+| Combat entre machines, refait jusqu'à l'abordage | Fait (C254 à C258) : trois plaques à casser, trois gestes, une consigne à la fois |
+| Une touche par geste | Fait (C252) : Maj sprint, Espace saut, X plongée |
+| Souris au classement | Fait (C253), essayé en finissant au volant, au poste de tir et en plein abordage |
 | Comprendre l'abordage | Fait : étapes, repère, fiche (C250, C251) |
 
-**À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix. Et aussi : la vitesse de la souris (réglable dans le menu), la force du coup de poing (`FIST` dans `src/combat/fists.ts`), et si l'on comprend l'abordage sans explication.
+**À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix. Et aussi : la vitesse de la souris (réglable dans le menu), la force des coups (`FIST` dans `src/combat/fists.ts`), la solidité du blindage (`SPLIT` dans `src/combat/armour.ts`), et si l'on comprend l'abordage sans explication.
 
 ## 26 décembre 2026, version 2, en 1 contre 1 avec un ami
 

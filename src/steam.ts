@@ -1,5 +1,5 @@
 import type { Arena } from './arena';
-import type {} from './combat/events';
+import { HEAVY } from './combat/events';
 import type { Machine } from './machine';
 
 /**
@@ -70,7 +70,7 @@ export function stoke(arena: Arena) {
   };
   arena.on('hurt', ({ who, by, cause }) => {
     if (cause === 'tempete') return;
-    const heavy = cause === 'obus' || cause === 'choc' || cause === 'poing';
+    const heavy = HEAVY.has(cause);
     spook(who, heavy ? 0.5 : 0.12);
     if (by !== who) spook(by, heavy ? 0.25 : 0.08);
   });

@@ -26,7 +26,7 @@ export class Adrift {
   /** `gait` : 1 elle avançait, -1 elle reculait, 0 elle était arrêtée. `bound` : le joueur lui a donné un but. `rim` : rayon à ne pas dépasser. */
   steer(dt: number, machine: Machine, gait: number, bound: boolean, rim: number) {
     machine.manual = null;
-    machine.boost = false;
+    machine.calm();
     if (bound) {
       // Le but atteint, elle s'arrête ; d'ici là, son cap est celui de la route.
       this.heading = machine.yaw;

@@ -23,6 +23,16 @@
 .slot.aiming b { color: #fff4e0; }
 .slot.aiming .fill { background: linear-gradient(#e08a30, #c05a14); }
 #salvo { min-width: 268px; }
+/* Au corps à corps, la garde s'ajoute : les trois gestes se serrent, tout tient sur une rangée. */
+#gauges:has(#ward:not([hidden])) .move { grid-template-columns: 1fr auto; min-width: 0; padding-left: 11px; }
+#gauges:has(#ward:not([hidden])) .move :is(.photo, small) { display: none; }
+#gauges:has(#ward:not([hidden])) .move b { grid-row: 1 / 3; align-self: center; }
+#gauges:has(#ward:not([hidden])) #salvo { min-width: 0; }
+@media (max-width: 1400px) {
+  #gauges:has(#ward:not([hidden])) #harpoon :is(.photo, small) { display: none; }
+  #gauges:has(#ward:not([hidden])) #harpoon { grid-template-columns: 1fr auto; min-width: 0; padding-left: 11px; }
+  #gauges:has(#ward:not([hidden])) #harpoon b { grid-row: 1 / 3; }
+}
 @keyframes bite { to { filter: brightness(1.35); } }
 /* Le bouton de l'équipage dit la même chose que la case Aborder. */
 #crew #board { display: none; }

@@ -32,6 +32,13 @@
 .foe .gagne { color: #c6de86; }
 .foe :is(.egal, .tape) { color: #ffd38a; }
 .foe .perd { color: #ff9a7c; }
+.foe .tip { display: none; }
+/* La consigne : une seule, avec sa touche. Elle bat quand c'est maintenant ou jamais. */
+.foe.full .tip:not(:empty) { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 3px -4px -2px; padding: 4px 8px 5px; border-top: 1px solid #7a603680; color: #ffe9c4; font-size: 16px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.foe.full .tip.now { border-radius: 2px; background: linear-gradient(#b4560f, #7a350a); color: #fff4e0; animation: now 0.7s ease-in-out infinite alternate; }
+.foe .tip kbd { --k: 22px; margin: 0; flex: none; }
+.foe:has(.tip:not(:empty)):not(.omen) strong { display: none; }
+@keyframes now { to { filter: brightness(1.25); } }
 .foe.full { min-width: 210px; padding: 7px 12px 8px 16px; }
 .foe.full > b { font-size: 22px; }
 .foe.full .jauge { --tall: 14px; }
@@ -54,6 +61,9 @@
 .dealt.scratch span { font-size: 13px; }
 .dealt.miss { color: var(--dim); }
 .dealt.miss span { font-size: 20px; }
+.dealt.mot b { font-size: 34px; letter-spacing: 0.02em; }
+.dealt.mot.good { color: #ffd38a; }
+.dealt.mot.bad { color: #ff8a68; }
 .dealt.gone { opacity: 0; translate: 0 -26px; transition: opacity 0.45s, translate 0.45s; }
 
 #feed { position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 48px); display: grid; justify-items: end; gap: 2px; pointer-events: none; }

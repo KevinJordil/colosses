@@ -54,4 +54,4 @@ body:is(.boarding, .choosing) #school { display: none; }
   #school.last footer { margin-top: 9px; }
 }
 
-body.no-salvo #salvo { display: none; }
+body.no-salvo #salvo, body.no-fists :is(#punch, #ward) { display: none; }

@@ -218,7 +218,7 @@ export class Match implements Part {
       m.yaw = pin.yaw;
       m.speed = m.turn = 0;
       m.destination = m.facing = null;
-      m.boost = false;
+      m.calm();
     }
   }
 

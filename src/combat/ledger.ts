@@ -5,7 +5,7 @@ import { TITAN } from './events';
 
 /** De quoi vient un coup, avec les mots qu'on montre. */
 export type Blow =
-  | 'salve' | 'canon' | 'titan' | 'balles' | 'poste' | 'choc' | 'poing' | 'boule' | 'saut' | 'flammes' | 'acide' | 'scie'
+  | 'salve' | 'canon' | 'titan' | 'balles' | 'poste' | 'choc' | 'poing' | 'lourd' | 'pare' | 'boule' | 'saut' | 'flammes' | 'acide' | 'scie'
   | 'souffle' | 'abordage' | 'devoree' | 'fusil' | 'effondrement' | 'tempete' | 'autre';
 
 /** Les coups d'une même sorte s'additionnent dans le même chiffre. */
@@ -27,7 +27,9 @@ export const BLOWS: Record<Blow, Word> = {
   balles: { many: 'Tourelles', one: 'tourelles', sort: 'tir', advice: 'Ses tourelles tirent plus fort que les tiennes : éloigne-toi, ou prends des tourelles.' },
   poste: { many: 'Tirs visés', one: 'tir visé', sort: 'tir', advice: 'Quelqu’un te visait depuis son poste de tir : passe derrière une ruine.' },
   choc: { many: 'Chocs', one: 'choc', sort: 'choc', advice: 'Tourne avant le contact : un choc de côté ou de dos fait bien plus mal.' },
-  poing: { many: 'Corps à corps', one: 'poing', sort: 'choc', advice: 'Son poing ne frappe que de tout près : recule, ou cogne le premier.' },
+  poing: { many: 'Corps à corps', one: 'poing', sort: 'choc', advice: 'Ses coups rapides s’arrêtent sur une garde : lève-la avec le clic droit, puis réponds.' },
+  lourd: { many: 'Coups lourds', one: 'coup lourd', sort: 'choc', advice: 'Son coup lourd se voit venir : dès que son bras se lève et fume, cogne vite, ça le coupe.' },
+  pare: { many: 'Coups parés', one: 'paré', sort: 'choc', advice: 'Il était en garde : tiens le clic, un coup lourd brise sa garde.' },
   boule: { many: 'Boule', one: 'boule', sort: 'choc', advice: 'Sa boule ne frappe que de tout près : garde tes distances.' },
   saut: { many: 'Écrasement', one: 'saut', sort: 'choc', advice: 'Il t’a sauté dessus : bouge dès qu’il se tasse.' },
   flammes: { many: 'Flammes', one: 'flammes', sort: 'feu', advice: 'Ses flammes ne portent pas loin : recule.' },
@@ -86,7 +88,7 @@ export class Ledger {
       if (!f?.alive) return;
       const blow = this.name(by, cause, zone, !at.some((c) => c));
       const from = arena.fighter(by)?.machine.position;
-      this.last = { t: combat.stage.time, who, by, blow, amount: combat.foretell(f, [amount], cause) * f.sturdy, back: !!from && blow !== 'abordage' && fromBehind(f.machine, from) };
+      this.last = { t: combat.stage.time, who, by, blow, amount: combat.foretell(f, [amount], cause, by) * f.sturdy, back: !!from && blow !== 'abordage' && fromBehind(f.machine, from) };
       this.pages.push(this.last);
       if (this.pages.length > 60 && this.pages[0].t < this.last.t - SPAN) this.pages = this.pages.filter((e) => e.t > this.last.t - SPAN);
     });

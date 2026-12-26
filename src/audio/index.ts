@@ -616,7 +616,7 @@ export class Sound implements Part {
     });
     also(bench.titan, 'onStep', (at) => this.shot('pas', { at, gain: 1.35, rate: 0.66 + 0.06 * Math.random() }));
     arena.on('hurt', ({ who, by, amount, cause, zone }) => {
-      if (cause === 'choc' || cause === 'poing') return this.crashes?.hurt(who, by, amount, zone === 'train');
+      if (cause === 'choc' || cause === 'poing' || cause === 'lourd') return this.crashes?.hurt(who, by, amount, zone === 'train');
       const at = spot(who);
       if (!at) return;
       const mine = who === arena.me.id;

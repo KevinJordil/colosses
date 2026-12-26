@@ -6,10 +6,10 @@ import { reachOf } from './combat/fists';
 import { icon } from './icons';
 import { photo, piecePhoto } from './photos';
 import { pieceName, PIECES, type PieceId } from './pieces';
-import { cap, keyline } from './keys';
+import { cap, keyline, plain } from './keys';
 import { calm, touch } from './settings';
 import { SHAPES, type ShapeId } from './shapes/kinds';
-import { spaceKey, spending } from './shapes/powers';
+import { MOVES, movesOf, spending, type Move } from './shapes/powers';
 import type { Part, Stage } from './stage';
 import { RAID } from './units/kinds';
 import type { Units } from './units/units';
@@ -35,11 +35,11 @@ interface Slot {
   shown: string;
 }
 
-/** Ce que la touche Espace sait faire, et comment on le dit la première fois. */
-const SPACE: Record<string, { how: string; fresh: string; does: string }> = {
-  Saut: { how: 'Tiens, puis lâche', fresh: 'tu peux sauter', does: 'Tiens [Espace] pour prendre ton élan, lâche pour bondir.' },
-  Plongée: { how: 'Tiens pour creuser', fresh: 'tu peux plonger sous le sable', does: 'Tiens [Espace], lâche pour remonter. Dessous, personne ne te touche.' },
-  Sprint: { how: 'Tiens pour foncer', fresh: 'tu peux sprinter', does: 'Tiens [Espace] : ta machine s’emballe.' },
+/** Les trois gestes de la machine : comment on les fait, et comment on les dit la première fois. */
+const GESTURES: Record<Move, { slot: string; how: string; fresh: string; does: string }> = {
+  Sprint: { slot: '#sprint', how: 'Tiens pour foncer', fresh: 'tu peux sprinter', does: 'Tiens [Maj] : ta machine s’emballe.' },
+  Saut: { slot: '#jump', how: 'Tiens, puis lâche', fresh: 'tu peux sauter', does: 'Tiens [Espace] pour prendre ton élan, lâche pour bondir.' },
+  Plongée: { slot: '#dive', how: 'Tiens pour creuser', fresh: 'tu peux plonger sous le sable', does: 'Tiens [KeyX], lâche pour remonter. Dessous, personne ne te touche.' },
 };
 
 /** Ce qui agit sans qu'on y touche, et son nom court. Les tourelles y entrent toutes seules : tout ce qui a un tube. */
@@ -74,7 +74,8 @@ interface News {
 export class Abilities implements Part {
   private salvo = this.slot('#salvo');
   private punch = this.slot('#punch');
-  private space = this.slot('#sprint');
+  private ward = this.slot('#ward');
+  private moves = (Object.keys(MOVES) as Move[]).map((id) => ({ id, slot: this.slot(GESTURES[id].slot) }));
   private post = this.slot('#harpoon');
   private board = this.slot('#grapple');
   private alone = $('#alone');
@@ -89,15 +90,16 @@ export class Abilities implements Part {
 
   constructor(private stage: Stage, private combat: Combat, private units: Units, private links: { readonly titan: number }) {
     const { arena } = stage;
-    // Au doigt, le bouton tient lieu de barre d'espace, tant qu'on appuie.
-    const press = (type: string) => dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', cancelable: true }));
-    const { root } = this.space;
-    root.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      root.setPointerCapture(e.pointerId);
-      press('keydown');
-    });
-    for (const type of ['pointerup', 'pointercancel']) root.addEventListener(type, () => press('keyup'));
+    // Au doigt, chaque bouton tient lieu de sa touche, tant qu'on appuie.
+    for (const { id, slot: { root } } of this.moves) {
+      const press = (type: string) => dispatchEvent(new KeyboardEvent(type, { code: MOVES[id].code, cancelable: true }));
+      root.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        root.setPointerCapture(e.pointerId);
+        press('keydown');
+      });
+      for (const type of ['pointerup', 'pointercancel']) root.addEventListener(type, () => press('keyup'));
+    }
     // Une seule façon d'aborder : la touche G, que l'équipage écoute déjà.
     this.board.root.addEventListener('click', () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g' })));
     arena.on('hurt', ({ who, by, cause }) => {
@@ -140,7 +142,7 @@ export class Abilities implements Part {
     if (!me.alive) return;
     this.fire();
     this.jab();
-    this.leap();
+    this.stunts();
     this.crew();
     this.watch();
     this.solo();
@@ -163,14 +165,19 @@ export class Abilities implements Part {
       if (s.fill.style.width !== w) s.fill.style.width = w;
     };
     width(this.salvo, aiming ? held : charge);
-    width(this.punch, this.combat.fists.charge(me));
-    width(this.space, machine.breath);
-    // Le bout clair, c'est ce que le saut en charge va prendre.
+    const { fists } = this.combat;
+    width(this.punch, machine.cocked ? fists.winding(me) : fists.charge(me));
+    // Les trois gestes puisent dans le même souffle.
     const cost = spending(machine);
+    // Le bout clair, c'est ce que le saut en charge va prendre.
     const kept = cost ? (Math.max(0, 1 - cost / Math.max(0.01, machine.breath)) * 100).toFixed(0) : '';
-    if (this.space.fill.dataset.kept === kept) return;
-    this.space.fill.dataset.kept = kept;
-    this.space.fill.style.background = kept ? `linear-gradient(90deg, var(--hot) ${kept}%, #ffe9b8 ${kept}%)` : '';
+    for (const { id, slot } of this.moves) if (!slot.root.hidden) {
+      width(slot, machine.breath);
+      const mine = id === 'Saut' ? kept : '';
+      if (slot.fill.dataset.kept === mine) continue;
+      slot.fill.dataset.kept = mine;
+      slot.fill.style.background = mine ? `linear-gradient(90deg, var(--hot) ${mine}%, #ffe9b8 ${mine}%)` : '';
+    }
   }
 
   /** La salve : ce qui part, et si ça peut partir. */
@@ -209,47 +216,61 @@ export class Abilities implements Part {
     });
     // Souris prise, c'est le clic ; au curseur, la touche.
     const key = document.body.classList.contains('locked') ? 'Clic' : 'KeyC';
-    if (punch.key.dataset.key !== key) {
-      const fresh = cap(key);
-      punch.key.replaceWith(fresh);
-      punch.key = fresh;
-    }
+    this.key(punch, key);
     const foe = combat.fists.target(me);
     const close = foe ?? combat.fists.target(me, null, 40);
     punch.root.classList.toggle('ready', !!foe && combat.fists.charge(me) >= 1);
-    say(punch.line, foe ? `${foe.name} à portée` : close ? `${close.name} : encore ${Math.max(1, Math.round(gapOf(me.machine, close.machine) - reachOf(me)))} m` : 'De tout près');
+    punch.root.classList.toggle('aiming', me.machine.cocked);
+    say(punch.name, me.machine.cocked ? (combat.fists.winding(me) >= 1 ? 'Lâche !' : 'Il arme…') : 'Cogner');
+    // La garde ne sert que de tout près : sa case attend quelqu'un.
+    const { ward } = this;
+    ward.root.hidden = !combat.fists.target(me, null, 12);
+    if (!ward.root.hidden) {
+      this.key(ward, key === 'Clic' ? 'ClicD' : 'KeyZ');
+      this.picture(ward, 'garde', () => {
+        const svg = icon('garde');
+        svg.classList.add('photo');
+        return svg;
+      });
+      const bare = combat.fists.bare(me);
+      ward.root.classList.toggle('ready', !bare);
+      ward.root.classList.toggle('aiming', me.machine.guard);
+      say(ward.line, bare ? 'Brisée, un instant' : 'Tiens : tu pares');
+    }
+    say(punch.line, foe ? 'Tiens : coup lourd' : close ? `${close.name} : encore ${Math.max(1, Math.round(gapOf(me.machine, close.machine) - reachOf(me)))} m` : 'De tout près');
+  }
+  /** Change la touche dessinée sur une case. */
+  private key(s: Slot, key: string) {
+    if (s.key.dataset.key === key) return;
+    const fresh = cap(key);
+    s.key.replaceWith(fresh);
+    s.key = fresh;
   }
 
-  /** La touche Espace : ce qu'elle fait sur cette machine-ci. */
-  private leap() {
+  /** Sprint, saut, plongée : chacun sa case et sa touche. On ne montre que ceux qu'elle sait faire. */
+  private stunts() {
     const { me } = this.stage.arena;
     const { machine, evolution } = me;
-    const skills = this.skills();
-    const { root, name, line } = this.space;
-    root.hidden = !skills.length;
-    if (!skills.length) return;
-    const source = this.source(skills[0]);
-    if (source) this.picture(this.space, source, () => piecePhoto(source, me.base));
-    const said = spaceKey(machine);
-    const plain = skills.every((s) => said.includes(s));
-    // Pendant qu'on charge un saut, le titre dit quoi faire maintenant.
-    say(name, plain ? skills.join(' + ') : said);
-    const busy = machine.sprinting || machine.buried || !plain;
-    const tired = !busy && machine.breath < 0.25;
-    root.classList.toggle('ready', !tired);
-    root.classList.toggle('aiming', busy);
-    say(line, tired ? 'Reprend son souffle' : machine.buried ? 'Lâche pour remonter' : evolution.stats.sprint > 100 && skills[0] === 'Sprint' ? 'Tiens tant que tu veux' : SPACE[skills[0]]?.how ?? '');
-  }
-
-  /** Les mots de la touche Espace, le saut d'abord : c'est lui qu'on lit quand elle fait tout. */
-  private skills(): string[] {
-    const { shapes, evolution } = this.stage.arena.me.machine;
-    const list = [...shapes.keys()].flatMap((id) => SHAPES[id].key ?? []) as string[];
-    if (evolution.stats.sprint > 0) list.push('Sprint');
-    return list.sort((a, b) => Number(b === 'Saut') - Number(a === 'Saut'));
+    const can = movesOf(machine);
+    const { leap } = machine.flight;
+    for (const { id, slot } of this.moves) {
+      const { root, name, line } = slot;
+      root.hidden = !can.includes(id);
+      if (root.hidden) continue;
+      const source = this.source(id);
+      if (source) this.picture(slot, source, () => piecePhoto(source, me.base));
+      const charging = id === 'Saut' && leap.phase === 'charge';
+      const busy = id === 'Sprint' ? machine.sprinting : id === 'Plongée' ? machine.buried : charging || leap.phase === 'vol';
+      const tired = !busy && machine.breath < 0.25;
+      root.classList.toggle('ready', !tired);
+      root.classList.toggle('aiming', busy);
+      // Pendant qu'on charge un saut, le titre dit quoi faire maintenant.
+      say(name, charging ? (leap.ripe(machine.breath) ? 'Lâche !' : 'Élan…') : id);
+      say(line, tired ? 'Reprend son souffle' : id === 'Plongée' && busy ? 'Lâche pour remonter' : id === 'Plongée' && leap.phase === 'vol' ? 'Tiens : tu plonges en retombant' : id === 'Sprint' && evolution.stats.sprint > 100 ? 'Tiens tant que tu veux' : GESTURES[id].how);
+    }
   }
   /** La pièce ou la transformation qui donne ce mot-là. */
-  private source(skill: string): PieceId | ShapeId | null {
+  private source(skill: Move): PieceId | ShapeId | null {
     const { shapes, evolution } = this.stage.arena.me.machine;
     if (skill !== 'Sprint') return [...shapes.keys()].find((id) => SHAPES[id].key === skill) ?? null;
     let best: PieceId | null = null;
@@ -293,8 +314,7 @@ export class Abilities implements Part {
   private watch() {
     const { me } = this.stage.arena;
     const { machine } = me;
-    const skills = this.skills();
-    const now = new Set(skills);
+    const now = new Set<string>(movesOf(machine));
     if (!this.board.root.hidden) now.add('Aborder');
     // La première fois qu'on embauche chaque métier : ce qu'il va faire. Il explique déjà la touche G.
     const hired = this.units.trades.news();
@@ -310,12 +330,12 @@ export class Abilities implements Part {
         this.queue.push({ id, picture: photo(`abordeur-${Math.max(0, (COLORS as readonly string[]).indexOf(me.color))}`), title: 'Nouveau : tu peux aborder', line: finger ? 'Mets un ennemi à genoux, puis touche Aborder : tu passes chez lui avec tes gens.' : 'Mets un ennemi à genoux, puis appuie sur [G] : tu passes chez lui avec tes gens.', used: () => !!this.units.raiding(me) });
         continue;
       }
-      const word = SPACE[id];
-      const source = this.source(id);
-      if (!word || !source) continue;
+      const word = GESTURES[id as Move];
+      const source = word && this.source(id as Move);
+      if (!source) continue;
       this.queue.push({
         id, picture: piecePhoto(source, me.base), title: `Nouveau : ${word.fresh}`,
-        line: finger ? word.does.replace('[Espace]', `le bouton ${id}`) : word.does,
+        line: finger ? plain(word.does) : word.does,
         used: () => (id === 'Sprint' ? machine.sprinting : id === 'Plongée' ? machine.buried : machine.air > 1.5),
       });
     }

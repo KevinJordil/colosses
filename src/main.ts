@@ -18,7 +18,6 @@ import { Assault } from './boarding';
 import { School } from './school';
 import { Chase, Lens, shaking, type Block, type Scene } from './chase';
 import { Colossus } from './colossus';
-import { FIST } from './combat/fists';
 import { hidden } from './combat/body';
 import { Combat, LOSS, AMBUSH } from './combat/combat';
 import type { Target } from './combat/target';
@@ -75,7 +74,10 @@ import { seeded } from './random';
 import { onOptions, options, touch } from './settings';
 import { Pack } from './robots';
 import { SHAPES } from './shapes/kinds';
-import { Powers } from './shapes/powers';
+import { MOVES, Powers } from './shapes/powers';
+import { SPLIT } from './combat/armour';
+import { FIST } from './combat/fists';
+import { letter, plain } from './keys';
 import { Chunks, scatterAcross } from './sifter';
 import { Rush } from './rush';
 import { Scree } from './scree';
@@ -361,11 +363,11 @@ function unmanned(dt: number) {
   if (bound) rolling = 0;
   adrift.steer(dt, player, rolling, bound, Math.min(PLAY_RADIUS * 0.9, match.radius - 30));
   const near = touch() ? null : combat.fists.target(arena.me, look.yaw);
-  mode.line('poste', near ? `${near.name} est tout près : touche C pour cogner` : adrift.doing);
+  mode.line('poste', near ? `${near.name} est tout près : touche ${letter('KeyC')} pour cogner` : adrift.doing);
 }
 
 function sit() {
-  if (choosing || !arena.me.alive || player.busy || view === 'seat') return;
+  if (choosing || match.result || !arena.me.alive || player.busy || view === 'seat') return;
   // Elle continue ce qu'elle faisait : on ne touche ni à son allure, ni à ses ordres.
   rolling = Math.abs(player.speed) > 1 ? Math.sign(player.speed) : 0;
   const near = foremost();
@@ -437,7 +439,7 @@ function trigger() {
 }
 document.addEventListener('pointerlockchange', () => {
   document.body.classList.toggle('locked', locked());
-  swinging = false;
+  drop();
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked()) return;
@@ -460,17 +462,45 @@ function turnBoom(dx: number, dy: number) {
   turnedAt = clockTime;
 }
 /** Le jeu tient la souris tant qu'il n'y a rien à cliquer. Sur un pont, l'abordage s'en occupe. */
-const mouse = new Mouse(renderer.domElement, () => view === 'deck' ? locked() : !choosing && (view === 'commander' || view === 'seat') && !mapScreen.open && !match.result && !menu.shown && !choice.busy && !choice.takes && !document.querySelector('dialog[open]'), () => view !== 'deck' && menu.open());
-/** Le bouton gauche est tenu : on cogne encore dès que le bras est rentré. */
+const mouse = new Mouse(renderer.domElement, () => view === 'deck' && !match.result ? locked() : !choosing && (view === 'commander' || view === 'seat') && !mapScreen.open && !match.result && !menu.shown && !choice.busy && !choice.takes && !document.querySelector('dialog[open]'), () => view !== 'deck' && menu.open());
+/** Le classement est à l'écran, et on a tout rangé pour lui. */
+let ranked = false;
+/** Le coup est tenu : le bras se lève dès qu'il est rentré. */
 let swinging = false;
+/** Un clic donné trop tôt : il compte encore tant de secondes. */
+let hasty = 0;
 /** Où l'on regarde, en angle du monde. */
 const gazing = () => (view === 'seat' ? look.yaw : rig.heading + Math.PI);
-function punch() {
+/** On appuie : le bras se lève. On lâche tout de suite, c'est un coup rapide ; on tient, un coup lourd (combat/fists.ts). */
+function raise() {
   if (!arena.me.alive || view === 'deck' || choosing) return;
   if (combat.harmless(arena.me.id)) return void hud.note('Tu es à l’abri : tu ne peux toucher personne', 1.4);
-  combat.fists.strike(arena.me, locked() || view === 'seat' ? gazing() : null);
+  swinging = true;
+  hasty = 0;
+  combat.fists.press(arena.me);
 }
-document.querySelector('#punch')!.addEventListener('click', punch);
+function lower() {
+  if (!swinging) return;
+  swinging = false;
+  // Lâché avant que le bras soit rentré : le coup part dès qu'il peut.
+  if (!combat.fists.release(arena.me, facing())) hasty = 0.45;
+}
+const facing = () => (locked() || view === 'seat' ? gazing() : null);
+/** La garde : tant qu'on tient. */
+function shield(on: boolean) {
+  if (on && (!arena.me.alive || view === 'deck' || choosing || match.result)) return;
+  if (on) [swinging, hasty] = [false, 0], combat.fists.relax(arena.me);
+  combat.fists.guard(arena.me, on);
+}
+for (const [id, down, up] of [['#punch', raise, lower], ['#ward', () => shield(true), () => shield(false)]] as const) {
+  const button = document.querySelector<HTMLElement>(id)!;
+  button.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    down();
+  });
+  for (const end of ['pointerup', 'pointercancel']) button.addEventListener(end, up);
+}
 // Souris prise, le navigateur interdit à OrbitControls de suivre le pointeur : les clics passent par ici, et par personne d'autre.
 addEventListener('pointerdown', (e) => {
   if (e.target !== renderer.domElement || e.pointerType !== 'mouse') return;
@@ -491,15 +521,18 @@ renderer.domElement.addEventListener('mousedown', (e) => {
   const under = document.elementFromPoint(left + width / 2, top + height / 2)?.closest<HTMLElement>('button.label');
   pointer.set(0, 0);
   ray.setFromCamera(pointer, camera);
-  if (e.button === 2) return void (under ? under.click() : order(true));
+  // Quelqu'un tout près : le clic droit se protège. Sinon, il envoie la machine.
+  if (e.button === 2) return void (combat.fists.target(arena.me, null, 12) ? shield(true) : under ? under.click() : order(true));
   if (e.button !== 0) return;
   // Quelqu'un à portée de bras : on cogne. Sinon on vise quelque chose, et c'est un ordre. Sinon, le coup part dans le vide.
-  swinging = true;
-  if (combat.fists.target(arena.me, gazing(), 5)) punch();
+  if (combat.fists.target(arena.me, gazing(), 8)) raise();
   else if (under) under.click();
-  else if (!order(false)) punch();
+  else if (!order(false)) raise();
 });
-addEventListener('mouseup', (e) => e.button === 0 && (swinging = false));
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) lower();
+  if (e.button === 2) shield(false);
+});
 // Deux outils, deux boutons, même tenus ensemble : seuls les évènements « mouse » les distinguent.
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (view !== 'seat') return;
@@ -674,11 +707,15 @@ let storm = 0.12;
 // --- Clavier. On lit la position des touches : WASD en Suisse, ZQSD en France.
 const held = new Set<string>();
 const DRIVING = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+/** Sprinter, sauter, plonger : une touche chacun (shapes/powers.ts), et la touche Maj de droite aussi. */
+const GESTURES = [...Object.values(MOVES).map((m) => m.code), 'ShiftRight'];
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || choosing) return;
+  // Au classement, il n'y a plus rien à conduire : on lit et on clique.
+  if (e.ctrlKey || e.metaKey || e.altKey || choosing || match.result) return;
   if (e.code === 'KeyF' && !e.repeat) toggleSeat();
   if (view === 'seat') {
-    if (e.code === 'KeyC' && !e.repeat) punch();
+    if (e.code === 'KeyC' && !e.repeat) raise();
+    if (e.code === 'KeyZ' && !e.repeat) shield(true);
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) trigger();
@@ -693,7 +730,7 @@ addEventListener('keydown', (e) => {
   }
   // Espace sur un bouton garde son rôle normal.
   const onButton = e.target instanceof HTMLButtonElement;
-  if (DRIVING.includes(e.code) || (e.code === 'Space' && !onButton)) {
+  if (DRIVING.includes(e.code) || (GESTURES.includes(e.code) && !(onButton && e.code === 'Space'))) {
     held.add(e.code);
     e.preventDefault();
   }
@@ -702,15 +739,24 @@ addEventListener('keydown', (e) => {
   if (digit && choice.takes) pick(Number(digit[1]) - 1);
   if (e.code === 'KeyE') grabNearest();
   if (e.code === 'KeyQ') ready();
-  if (e.code === 'KeyC') punch();
+  if (e.code === 'KeyC') raise();
+  if (e.code === 'KeyZ') shield(true);
   if (e.code === 'KeyV') setView(view === 'commander' ? 'ground' : 'commander');
 });
 addEventListener('keyup', (e) => {
   held.delete(e.code);
   if (e.code === 'Space') pulling = false;
   if (e.code === 'KeyQ') loose();
+  if (e.code === 'KeyC') lower();
+  if (e.code === 'KeyZ') shield(false);
 });
-addEventListener('blur', () => (held.clear(), loose()));
+const drop = () => {
+  swinging = false;
+  hasty = 0;
+  combat.fists.relax(arena.me);
+  combat.fists.guard(arena.me, false);
+};
+addEventListener('blur', () => (held.clear(), loose(), drop()));
 /** La salve : on tient pour viser, on lâche pour tirer. Si rien ne part, on dit pourquoi. */
 function ready() {
   if (combat.salvo.hold(arena.me) || !arena.me.alive) return;
@@ -729,7 +775,7 @@ for (const [id, down, up] of [['#salvo', ready, loose]] as const) {
 function readKeys(dt: number) {
   if (!arena.me.alive) {
     player.manual = { go: 0, turn: 0 };
-    player.boost = false;
+    player.calm();
     // Les ordres donnés avant sa mort ne la reprennent pas à la renaissance.
     wanted = null;
     cruising = hunting = false;
@@ -737,7 +783,11 @@ function readKeys(dt: number) {
   }
   // En essai, ma machine se conduit toute seule.
   if (bots.auto) return;
-  if (swinging && combat.fists.charge(arena.me) >= 1 && !combat.harmless(arena.me.id) && combat.fists.target(arena.me, gazing(), 5)) punch();
+  if (swinging && !combat.fists.press(arena.me) && !arena.me.alive) swinging = false;
+  if ((hasty -= dt) > 0 && combat.fists.press(arena.me)) {
+    hasty = 0;
+    combat.fists.release(arena.me, facing());
+  }
   if (view === 'seat') {
     // Plus personne au volant.
     unmanned(dt);
@@ -755,7 +805,8 @@ function readKeys(dt: number) {
   else if (choice.busy && !player.destination && gait && !held.size) player.manual = { go: gait, turn: 0 };
   else if (player.manual) player.manual = null;
   if (!choice.busy || go < 0) gait = go < 0 ? 0 : player.speed > 1 ? 1 : 0;
-  player.boost = held.has('Space');
+  for (const { code, wish } of Object.values(MOVES)) player.wish[wish] = held.has(code);
+  player.wish.sprint ||= held.has('ShiftRight');
 }
 
 // --- Clic au sol : destination
@@ -1291,8 +1342,12 @@ const sound = new Sound(combat, units, buildings, match);
 parts.push(sound);
 assault.sound = (id, options) => sound.shot(id, options);
 assault.release = () => mouse.free();
+assault.over = () => !!match.result;
 // Le bras qui se lève : la vapeur qui part.
 combat.fists.onSwing = (where, size) => sound.play('pression', where, [1.5, 1.25, 1.05][size - 1]);
+// Deux gestes se rencontrent : une cloche claire si c'est paré, un grand fracas si la garde se brise.
+combat.fists.onClash = (where, what) => sound.play(what === 'brise' ? 'massif' : 'tole', where, what === 'pare' ? 1.5 : what === 'brise' ? 0.8 : 1.15);
+combat.armour.onPlate = (where, left) => sound.play('tole', where, 0.7 + 0.12 * left);
 sound.boarding = assault.session;
 hoist.onSound = (name, at, rate) => sound.play(name, at, rate);
 // Ma salve a touché : un coup de masse sur ma propre tôle, pour l'entendre même de loin.
@@ -1319,7 +1374,10 @@ Object.assign(means, {
   raiders: (f) => units.raiders(f).length,
   harpoon: (f, target) => combat.grapple(f, target),
   salvo: (f, hold) => combat.salvo.order(f, hold),
-  punch: (f) => !!combat.fists.target(f) && combat.fists.strike(f),
+  rival: (f) => combat.fists.target(f, null, 3),
+  punch: (f, kind) => !!combat.fists.target(f) && combat.fists.order(f, kind),
+  guard: (f, on) => combat.fists.guard(f, on),
+  stance: (f) => (f.machine.cocked ? 'arme' : f.machine.guard ? 'garde' : combat.armour.open(f) > 0 || combat.fists.bare(f) ? 'ouvert' : null),
   split: (f) => combat.armour.open(f) > 0,
   kneeling: (f) => combat.kneeling(f),
   moored: (f) => !!assault.session.of(f),
@@ -1686,7 +1744,7 @@ function pick(index: number) {
   player.crew.onWeld = weld;
   outfit();
   showOff(arena.me);
-  if (offer.kind === 'shape') hoist.forge(player, { title: SHAPES[offer.id].name, line: `${SHAPES[offer.id].big} ${SHAPES[offer.id].what}`, color: PATHS[SHAPES[offer.id].path].color, grand: true });
+  if (offer.kind === 'shape') hoist.forge(player, { title: SHAPES[offer.id].name, line: plain(`${SHAPES[offer.id].big} ${SHAPES[offer.id].what}`), color: PATHS[SHAPES[offer.id].path].color, grand: true });
   else hoist.forge(player, { title: `Taille ${evolution.size}`, line: BASES[evolution.base].forms[offer.form].name, color: '#f2a03d', grand: true });
   impact.changed(arena.me);
   shake = Math.max(shake, 0.45);
@@ -2234,9 +2292,11 @@ function follow(dt: number) {
   }
   stood = wide;
   // Souris prise, on regarde où l'on veut plus longtemps : la caméra ne se range derrière que si l'on n'y touche vraiment plus.
-  const mine = dragging || clockTime - turnedAt < (locked() ? 5 : 2.2);
+  const mine = !star && (dragging || clockTime - turnedAt < (locked() ? 5 : 2.2));
   const shown = star || foe || !arena.me.alive ? null : hoist.shot;
   scenery.free = !mine && !choosing;
+  // Le vainqueur se filme tout seul : la souris ne sert plus qu'aux boutons.
+  if (controls.enabled === !!star) controls.enabled = !star;
   if (choosing || mine) rig.align(null, null, 1.5, dt);
   else if (star) rig.align(orbit.theta + 0.12, 1.2, 1, dt);
   // Détruite : on tourne lentement autour de ce qu'il en reste.
@@ -2338,6 +2398,17 @@ function step(dt: number) {
 
   if (!choosing && view === 'commander') gaze += (shape().view * 0.2 - gaze) * Math.min(1, dt);
   if (assault.on !== (view === 'deck')) setView(assault.on ? 'deck' : 'commander');
+  // Classement : quelle que soit la place où l'on était, on lâche tout, et la caméra va filmer le vainqueur.
+  if (match.result && !ranked) {
+    held.clear();
+    loose();
+    pulling = false;
+    drop();
+    if (mapScreen.open) mapScreen.toggle(false);
+    if (choice.busy) choice.fold();
+  }
+  ranked = !!match.result;
+  if (ranked && view !== 'commander') setView('commander');
   if (view === 'deck') assault.see(camera, dt);
   if (view === 'commander') {
     follow(dt);
@@ -2460,5 +2531,5 @@ function caption() {
   }
 }
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { flush, composer, depthPass, beauty, loom, herd, rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE, FIST }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { flush, composer, depthPass, beauty, loom, herd, rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE, SPLIT, FIST }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 
