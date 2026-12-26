@@ -93,11 +93,12 @@ const edged = (out: Float64Array, a: number, b: number, c: number, d: number) =>
 };
 
 /** Bords d'un cylindre : ses deux lèvres, et le tour de chaque fond. */
-function around(top: number, bottom: number, h: number, sides: number): Edge {
+/** `soft` : en bas, en haut, la tôle continue dans la suivante ; ce n'est pas un bord. */
+function around(top: number, bottom: number, h: number, sides: number, soft: [boolean, boolean] = [false, false]): Edge {
   const side = sides * 3 * ((top > 0 ? 1 : 0) + (bottom > 0 ? 1 : 0));
   const girth = Math.PI * (top + bottom);
   return (i, u, v, out) => {
-    if (i < side) return edged(out, u * girth, v * h, -girth, h);
+    if (i < side) return edged(out, u * girth, v * h + (soft[0] ? FAR : 0), -girth, h + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
     const upper = top > 0 && i < side + sides * 3;
     const r = upper ? top : bottom;
     const k = i - side - (upper || top <= 0 ? 0 : sides * 3);
@@ -371,14 +372,41 @@ export class Batch {
     this.push(plain ? mold(`${slim}|${sides}|${inside}`, () => make(slim, 1, 1)) : make(top, bottom, h), mat, placed(pos, typeof axis === 'string' ? AXIS[axis] : axis), around(top, bottom, h, sides), plain ? [bottom, h, bottom] : undefined);
   }
 
-  /** Pièce tournée autour de Y : suite de [rayon, hauteur], de bas en haut. */
+  /** Pièce tournée autour de Y : suite de [rayon, hauteur], de bas en haut. D'un seul métal, et ronde là où le profil ne casse pas. */
   lathe(profile: [number, number][], mat: Mat, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], sides = 24) {
+    const steps = profile.slice(1).map(([r1, y1], i) => Math.atan2(y1 - profile[i][1], r1 - profile[i][0]));
+    /** Le profil casse-t-il à ce point, ou est-ce la même tôle qui tourne ? */
+    const smooth = (i: number) => i > 0 && i < steps.length && Math.abs(Math.atan2(Math.sin(steps[i] - steps[i - 1]), Math.cos(steps[i] - steps[i - 1]))) < 0.72;
+    const mean = (i: number, own: number) => (smooth(i) ? Math.atan2(Math.sin(steps[i]) + Math.sin(steps[i - 1]), Math.cos(steps[i]) + Math.cos(steps[i - 1])) : own);
     this.at(placed(pos, rot), () => {
       for (let i = 1; i < profile.length; i++) {
         const [[r0, y0], [r1, y1]] = [profile[i - 1], profile[i]];
         // Un palier à plat : une couronne très mince suffit.
         const h = Math.abs(y1 - y0) < 1e-4 ? 1e-4 : y1 - y0;
-        this.band(r1, r0, h, mat, [0, y0 + h / 2, 0], 'y', sides);
+        const joints: [boolean, boolean] = [smooth(i - 1), smooth(i)];
+        const [low, high] = [mean(i - 1, steps[i - 1]), mean(i, steps[i - 1])];
+        const lean = joints[0] || joints[1] ? [low, high] : undefined;
+        const p = placed([0, y0 + h / 2, 0]);
+        if (r0 > 0 && r1 >= 0 && h > 0) {
+          // La normale se plie d'avance de ce que l'étirement du modèle lui fera.
+          const key = lean ? lean.map((a) => Math.atan2(-Math.cos(a) * h, Math.sin(a) * r0).toFixed(3)) : [];
+          this.push(mold(`${r1 / r0}|${sides}|${key.join('|')}|tour`, () => {
+            const geo = new THREE.CylinderGeometry(r1 / r0, 1, 1, sides, 1, true);
+            if (lean) {
+              const [n, at] = [geo.getAttribute('normal'), geo.getAttribute('position')];
+              const uv = geo.getAttribute('uv');
+              for (let k = 0; k < n.count; k++) {
+                const a = Number(key[at.getY(k) > 0 ? 1 : 0]);
+                const turn = uv.getX(k) * Math.PI * 2;
+                n.setXYZ(k, Math.sin(turn) * Math.cos(a), Math.sin(a), Math.cos(turn) * Math.cos(a));
+              }
+            }
+            return geo;
+          }), mat, p, around(r1, r0, h, sides, joints), [r0, h, r0]);
+        } else this.band(r1, r0, h, mat, [0, y0 + h / 2, 0], 'y', sides);
+        // Une seule pièce de métal : la même teinte et la même usure du bas en haut.
+        const { shapes } = this;
+        if (i > 1) Object.assign(shapes[shapes.length - 1], { shade: shapes[shapes.length - i].shade, rust: shapes[shapes.length - i].rust });
       }
     });
   }

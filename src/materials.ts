@@ -383,8 +383,8 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
           luck = hash21(id + floor(decay * 40.0));
         }
         vec2 half2 = cell * 0.5;
-        pitch = vSurf.w > 0.0 ? clamp(s * 0.095, 0.05, 0.42) : s * 0.7;
-        studSize = pitch * 0.2;
+        pitch = vSurf.w > 0.0 ? clamp(s * 0.1, 0.055, 0.42) : s * 0.75;
+        studSize = pitch * 0.23;
         float inset = pitch * 0.62;
         float fade = 1.0 - smoothstep(0.22, 0.6, blur / pitch);
         // La tête la plus proche : sur la rangée du bord couché, ou sur celle du bord debout.
@@ -498,9 +498,9 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         gritHeight += fine.r * 0.001 + bloom * worn.a * 0.002;
       } else if (finish == 4) {
         // Laiton : brun de graisse et de main, vert-de-gris dans les creux, or sur les arêtes seulement.
-        float tarnish = smoothstep(0.12, 0.62, mid.r * 0.5 + hollow * 0.6 + fine.r * 0.2 + broad.r * 0.14);
+        float tarnish = smoothstep(0.02, 0.55, mid.r * 0.5 + hollow * 0.6 + fine.r * 0.2 + broad.r * 0.14);
         tarnish *= 1.0 - bright * 0.85;
-        coat = mix(base * 1.25, base * vec3(0.4, 0.33, 0.3), tarnish);
+        coat = mix(base * vec3(0.95, 0.98, 1.1), base * vec3(0.32, 0.3, 0.32), tarnish);
         float verdigris = smoothstep(0.55, 0.78, mid.a * 0.34 + hollow * 0.5 + leak * 0.4 + ring * 0.14 + run * 0.2);
         coat = mix(coat, vec3(0.085, 0.15, 0.115), verdigris * 0.6);
         gritRough = mix(0.24 + 0.34 * tarnish, 0.88, verdigris * 0.7) + 0.16 * (fine.g - 0.4);
@@ -558,13 +558,13 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       gritMetal *= 1.0 - 0.6 * soot;
       // Le sable : posé en couche mince sur le dessus, chassé des arêtes, ramassé dans les creux ; et tout ce que les roues projettent.
       float lie = turning ? 0.0 : smoothstep(0.35, 0.95, up3.y);
-      float patch2 = mid.r * 0.45 + fine.r * 0.3 + worn.a * 0.1 + broad.r * 0.15;
-      float settled = lie * clamp(0.36 + (patch2 - 0.5) * 1.7 + hollow * 0.6 - bright * 0.35 - stud * 0.25 + (ring + lap) * 0.15, 0.04, 0.88);
-      float thrown = exp(-max(vHigh, 0.0) * 0.55);
-      float film = (0.07 + 0.62 * thrown + 0.22 * hollow + (turning ? 0.12 : 0.0)) * (0.35 + 1.3 * smoothstep(0.25, 0.75, mid.g * 0.35 + fine.g * 0.35 + mid.r * 0.3)) * (1.0 - bright * 0.85);
+      float patch2 = mid.r * 0.24 + mid.g * 0.24 + fine.g * 0.2 + worn.a * 0.12 + broad.g * 0.2;
+      float settled = lie * clamp(0.4 + (patch2 - 0.5) * 2.0 + hollow * 0.6 - bright * 0.35 - stud * 0.25 + (ring + lap) * 0.15, 0.04, 0.88);
+      float thrown = exp(-max(vHigh, 0.0) * 0.9);
+      float film = (0.06 + 0.24 * thrown + 0.2 * hollow + (turning ? 0.05 : 0.0)) * (0.1 + 1.9 * smoothstep(0.32, 0.7, mid.g * 0.3 + fine.g * 0.3 + mid.r * 0.25 + worn.a * 0.15)) * (1.0 - bright * 0.85);
       float sandy = 1.0 - (1.0 - settled) * (1.0 - clamp(film, 0.0, 0.8));
-      if (!isMetal) sandy = clamp(sandy * 1.25 + 0.1, 0.0, 0.85);
-      coat = mix(coat, vec3(0.31, 0.215, 0.13) * (0.7 + 0.5 * fine.g), sandy);
+      if (!isMetal) sandy = clamp(sandy * 1.15 + 0.05, 0.0, 0.85);
+      coat = mix(coat, vec3(0.33, 0.238, 0.152) * (0.7 + 0.5 * fine.g), sandy);
       gritHeight = mix(gritHeight, gritHeight * 0.6 + fine.g * 0.003, settled);
       gritRough = mix(gritRough, 0.96, sandy);
       gritMetal *= 1.0 - sandy;
