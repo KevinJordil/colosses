@@ -3,7 +3,7 @@ import { BRASS, CHROME, RUBBER, TOOTH } from './machinery';
 import { Batch, IRON, matte, placed, riveted, RUSTY, type Mat, type V3 } from './parts';
 import { socket } from './legs';
 import { wobble, type Rng } from './random';
-import { BURNT, CASTING, CREAM, LAGGING, MINIUM, STEEL, TAR, ZINC } from './relics';
+import { BURNT, CASTING, CREAM, LAGGING, MINIUM, nut, STEEL, TAR, ZINC } from './relics';
 
 // Ce qui touche le sol. Aucune roue, aucune jambe ne vient de la même machine.
 
@@ -25,37 +25,59 @@ const around = (n: number, draw: (a: number, i: number) => void) => {
 
 /** Dessine ce qui tourne ; rayon r, largeur w, axe X, `s` : le côté extérieur. */
 export function wheel(b: Batch, rng: Rng, look: WheelLook, r: number, w: number, s: number) {
+  b.turning = true;
   if (look === 'batteuse') {
     // Jante de tôle, rayons croisés, barrettes en chevrons.
     hoop(b, r * 0.955, r * 0.9, w, riveted(CASTING, 0), 0, 48);
     for (const k of [-1, 1]) hoop(b, r * 0.97, r * 0.86, w * 0.07, IRON, k * w * 0.47, 48);
-    around(26, (a, i) => b.at(placed([0, Math.cos(a) * r * 0.965, Math.sin(a) * r * 0.965], [a, 0, 0]), () => b.box(w * 0.58, r * 0.07, r * 0.055, i % 5 ? STEEL : RUSTY, [(i % 2 ? 1 : -1) * w * 0.22, 0, 0], [0, i % 2 ? 0.55 : -0.55, 0])));
+    around(26, (a, i) => b.at(placed([0, Math.cos(a) * r * 0.965, Math.sin(a) * r * 0.965], [a, 0, 0]), () => b.at(placed([(i % 2 ? 1 : -1) * w * 0.22, 0, 0], [0, i % 2 ? 0.55 : -0.55, 0]), () => {
+      // Des cornières rivées : une aile à plat sur la jante, l'autre qui mord.
+      const mat = i % 5 ? RUSTY : CASTING;
+      b.box(w * 0.58, r * 0.012, r * 0.075, riveted(mat, r * 0.05), [0, -r * 0.004, r * 0.03]);
+      b.wedge(w * 0.58, r * 0.075, r * 0.018, 0.96, 0.6, STEEL, [0, r * 0.022, 0]);
+    })));
     around(20, (a, i) => {
       const k = i % 2 ? 1 : -1;
       b.beam([k * w * 0.34, Math.cos(a) * r * 0.14, Math.sin(a) * r * 0.14], [k * w * 0.16, Math.cos(a + 0.22) * r * 0.92, Math.sin(a + 0.22) * r * 0.92], r * 0.022, i % 7 ? CASTING : MINIUM, true);
     });
     b.cyl(r * 0.17, r * 0.17, w * 0.95, CASTING, [0, 0, 0], 'x', 20);
     for (const k of [-1, 1]) b.cyl(r * 0.21, r * 0.21, w * 0.1, IRON, [k * w * 0.36, 0, 0], 'x', 20);
-    b.cyl(r * 0.07, r * 0.1, w * 0.3, BRASS, [s * w * 0.6, 0, 0], [0, 0, (-s * Math.PI) / 2], 14);
+    b.cyl(r * 0.075, r * 0.1, w * 0.3, CASTING, [s * w * 0.6, 0, 0], [0, 0, (-s * Math.PI) / 2], 16);
+    b.cyl(r * 0.088, r * 0.088, w * 0.04, BRASS, [s * w * 0.68, 0, 0], 'x', 16);
+    b.at(placed([s * w * 0.75, 0, 0], [0, 0, (-s * Math.PI) / 2]), () => nut(b, r * 0.045));
+    for (const k of [-1, 1]) around(10, (a) => b.at(placed([k * w * 0.41, Math.cos(a) * r * 0.155, Math.sin(a) * r * 0.155], [0, 0, (-k * Math.PI) / 2]), () => nut(b, r * 0.012)));
   } else if (look === 'pneu') {
+    // Pneu d'engin de mine : flancs ventrus et nervurés, crampons fondus dans l'épaule, plus étroits en haut qu'en bas, et usés.
+    const half = w * 0.5;
     b.at(placed([0, 0, 0], [0, 0, Math.PI / 2]), () => {
-      const half = w * 0.5;
-      b.lathe([[r * 0.56, -half * 0.72], [r * 0.7, -half * 0.98], [r * 0.86, -half], [r * 0.945, -half * 0.74], [r * 0.955, 0], [r * 0.945, half * 0.74], [r * 0.86, half], [r * 0.7, half * 0.98], [r * 0.56, half * 0.72]], RUBBER, [0, 0, 0], [0, 0, 0], 40);
+      const side: [number, number][] = [[0.55, 0.7], [0.6, 0.86], [0.7, 0.97], [0.8, 1], [0.875, 0.95], [0.915, 0.8], [0.93, 0.45]];
+      b.lathe([...side.map(([k, x]): [number, number] => [k * r, -x * half]), ...side.reverse().map(([k, x]): [number, number] => [k * r, x * half])], RUBBER, [0, 0, 0], [0, 0, 0], 44);
+      for (const k of [-1, 1]) for (const [at, x] of [[0.655, 0.935], [0.76, 1.005]]) b.add(new THREE.TorusGeometry(r * at, r * 0.009, 5, 44), RUBBER, [0, k * half * x, 0], [Math.PI / 2, 0, 0]);
     });
-    around(18, (a) => {
+    around(20, (a, i) => {
       for (const k of [-1, 1]) {
-        const t = a + (k > 0 ? 0.17 : 0);
-        b.at(placed([k * w * 0.25, Math.cos(t) * r * 0.955, Math.sin(t) * r * 0.955], [t, 0, 0]), () => b.box(w * 0.5, r * 0.09, r * 0.12, matte('#1b1a19'), [0, 0, 0], [0, k * 0.42, 0]));
+        const t = a + (k > 0 ? Math.PI / 20 : 0);
+        const worn = 0.86 + ((i * 7 + (k > 0 ? 3 : 0)) % 5) * 0.035;
+        b.at(placed([0, Math.cos(t) * r * 0.92, Math.sin(t) * r * 0.92], [t, 0, 0]), () => {
+          b.wedge(w * 0.5, r * 0.085 * worn, r * 0.15, 0.94, 0.62, RUBBER, [k * w * 0.235, r * 0.034 * worn, 0], [0, k * 0.4, 0]);
+          // L'épaule : le crampon redescend sur le flanc.
+          b.wedge(w * 0.1, r * 0.17, r * 0.13, 0.8, 0.8, RUBBER, [k * w * 0.462, -r * 0.045, k * -0.0 - r * 0.085], [0, k * 0.2, k * -0.32]);
+        });
       }
     });
     for (const k of [-1, 1]) {
-      b.at(placed([0, 0, 0], [0, 0, (-k * Math.PI) / 2]), () => b.lathe([[r * 0.58, w * 0.4], [r * 0.52, w * 0.4], [r * 0.46, w * 0.22], [r * 0.2, w * 0.26], [r * 0.18, w * 0.46], [0, w * 0.48]], k === s ? CREAM : RUSTY, [0, 0, 0], [0, 0, 0], 24));
-      around(10, (a) => b.cyl(r * 0.028, r * 0.028, w * 0.1, STEEL, [k * w * 0.27, Math.cos(a) * r * 0.33, Math.sin(a) * r * 0.33], 'x', 6));
+      b.at(placed([0, 0, 0], [0, 0, (-k * Math.PI) / 2]), () => {
+        b.lathe([[r * 0.6, w * 0.41], [r * 0.57, w * 0.435], [r * 0.54, w * 0.4], [r * 0.5, w * 0.3], [r * 0.45, w * 0.22], [r * 0.24, w * 0.25], [r * 0.2, w * 0.3], [r * 0.18, w * 0.45], [r * 0.12, w * 0.48], [0, w * 0.49]], k === s ? CREAM : RUSTY, [0, 0, 0], [0, 0, 0], 32);
+        // Le cercle qui retient le pneu, et ses goujons.
+        b.add(new THREE.TorusGeometry(r * 0.565, r * 0.02, 6, 32), IRON, [0, w * 0.42, 0], [Math.PI / 2, 0, 0]);
+      });
+      around(12, (a) => b.at(placed([k * w * 0.235, Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36], [0, 0, (-k * Math.PI) / 2]), () => nut(b, r * 0.024)));
+      around(6, (a) => b.cyl(r * 0.05, r * 0.05, 0.02 * r, matte('#0b0b0c'), [k * w * 0.236, Math.cos(a + 0.26) * r * 0.42, Math.sin(a + 0.26) * r * 0.42], 'x', 10));
     }
   } else if (look === 'rouleau') {
     // Un cylindre de rouleau compresseur, regarni de barrettes soudées.
     b.cyl(r * 0.95, r * 0.95, w, riveted(TAR, -r * 0.16), [0, 0, 0], 'x', 40);
-    around(15, (a, i) => b.box(w * 0.94, r * 0.075, r * 0.06, i % 4 ? STEEL : RUSTY, [0, Math.cos(a) * r * 0.965, Math.sin(a) * r * 0.965], [a, 0, 0]));
+    around(15, (a, i) => b.wedge(w * 0.94, r * 0.075, r * 0.07, 0.98, 0.55, i % 4 ? STEEL : RUSTY, [0, Math.cos(a) * r * 0.965, Math.sin(a) * r * 0.965], [a, 0, 0]));
     for (const k of [-1, 1]) {
       hoop(b, r * 0.97, r * 0.8, w * 0.06, CASTING, k * w * 0.5);
       around(5, (a) => b.cyl(r * 0.15, r * 0.15, 0.04, matte('#0b0b0c'), [k * w * 0.502, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5], 'x', 16));
@@ -65,7 +87,7 @@ export function wheel(b: Batch, rng: Rng, look: WheelLook, r: number, w: number,
     // Roue motrice : boudin, rayons moulés, contrepoids en croissant.
     hoop(b, r * 0.97, r * 0.8, w * 0.72, STEEL, 0, 44);
     hoop(b, r, r * 0.84, w * 0.14, CASTING, -s * w * 0.4, 44);
-    around(18, (a) => b.box(w * 0.4, r * 0.06, r * 0.075, CASTING, [0, Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98], [a, 0, 0]));
+    around(18, (a) => b.wedge(w * 0.4, r * 0.06, r * 0.085, 0.94, 0.6, CASTING, [0, Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98], [a, 0, 0]));
     around(13, (a) => b.beam([0, Math.cos(a) * r * 0.16, Math.sin(a) * r * 0.16], [0, Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82], r * 0.06, MINIUM));
     for (let i = -3; i <= 3; i++) b.box(w * 0.5, r * 0.3, r * 0.2, MINIUM, [0, Math.cos(i * 0.2) * r * 0.68, Math.sin(i * 0.2) * r * 0.68], [i * 0.2, 0, 0]);
     b.cyl(r * 0.2, r * 0.2, w * 0.8, CASTING, [0, 0, 0], 'x', 20);

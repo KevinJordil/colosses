@@ -84,7 +84,7 @@ export function carrier(b: Batch, g: Berth) {
     const long = top - crown;
     b.cyl(0.09 * q, 0.09 * q, long, STEEL, [0, crown + long / 2, 0], 'y', 16);
     for (let i = 0; i < 3; i++) b.box(0.03 * q, long * 0.98, 0.03 * q, BURNT, [Math.sin(i * 2.094) * 0.09 * q, crown + long / 2, Math.cos(i * 2.094) * 0.09 * q], [0, i * 2.094, 0]);
-    b.cyl(0.15 * q, 0.15 * q, 0.1 * q, BRASS, [0, top + 0.05 * q, 0], 'y', 6);
+    b.cyl(0.13 * q, 0.15 * q, 0.1 * q, CASTING, [0, top + 0.05 * q, 0], 'y', 6);
     b.cyl(0.21 * q, 0.21 * q, 0.04 * q, IRON, [0, r + high - 0.02 * q, 0], 'y', 18);
     return;
   }
@@ -129,7 +129,7 @@ export function housing(b: Batch, g: Berth) {
       b.box(Math.abs(far - near), 0.22 * q, 0.1 * q, CASTING, [(near + far) / 2, deck, z + k * 0.21 * q]);
       if (hi - deck > 0.45 * q && Math.abs(far - near) < 0.8 * q) b.beam([near, deck, z + k * 0.21 * q], [far, hi - 0.12 * q, z + k * 0.21 * q], 0.08 * q, IRON);
     }
-    b.cyl(0.05 * q, 0.05 * q, 0.07 * q, BRASS, [px, hi + 0.13 * q, z + k * 0.21 * q], 'y', 6);
+    b.cyl(0.05 * q, 0.05 * q, 0.07 * q, CASTING, [px, hi + 0.13 * q, z + k * 0.21 * q], 'y', 6);
   }
   b.box(0.3 * q, 0.1 * q, 0.54 * q, CASTING, [px, hi + 0.05 * q, z]);
   if (hi > perch + 0.01 * q) b.box(0.2 * q, hi - perch, 0.3 * q, CASTING, [px, (hi + perch) / 2, z]);
@@ -141,7 +141,8 @@ export function housing(b: Batch, g: Berth) {
 export const HELM = 0.26;
 /** La barre : un collier claveté sur le fût, et le bras que pousse le vérin, vers l'arrière. Posée sur le fourreau. */
 export function helm(b: Batch, q: number) {
-  b.cyl(0.17 * q, 0.17 * q, 0.2 * q, BRASS, [0, 0.13 * q, 0], 'y', 16);
+  b.cyl(0.17 * q, 0.17 * q, 0.2 * q, CASTING, [0, 0.13 * q, 0], 'y', 16);
+  b.cyl(0.176 * q, 0.176 * q, 0.03 * q, BRASS, [0, 0.13 * q, 0], 'y', 16);
   b.box(0.16 * q, 0.18 * q, 0.12 * q, CASTING, [0, 0.13 * q, -0.12 * q]);
 }
 

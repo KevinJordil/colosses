@@ -53,6 +53,6 @@ export function half(batch: Batch, at: number, side: 1 | -1, axis: 'y' | 'z' = '
     uvs.push(...from['uvs'].slice(q * 12, q * 12 + 12));
   }
   Object.assign(kept, { positions, normals, uvs });
-  Object.assign(copy, { solid: cut(batch.solid), glowing: cut(batch.glowing), stencils: kept });
+  Object.assign(copy, { solid: cut(batch.solid), glowing: cut(batch.glowing), stencils: kept, fringe: batch['fringe'] && half(batch['fringe'], at, side, axis) });
   return copy;
 }

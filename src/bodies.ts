@@ -7,7 +7,7 @@ import type { Plan, TrailerPlan } from './plans';
 import { pick, seeded, wobble, type Rng } from './random';
 import { half } from './shapes/cut';
 import { gumAt, seam } from './shapes/kinds';
-import { anchor, BRICK, BURNT, CASTING, catwalk, conrod, crankshaft, CREAM, crosshead, cylinder, drum, fangs, flue, flywheel, hatch, hullPlating, ladder, LAGGING, Linkage, links, MINIUM, onHull, pitchOf, porthole, rib, shack, STEEL, TAR, torn, ZINC, type Flue, type Slice } from './relics';
+import { anchor, BRICK, BURNT, CASTING, catwalk, conrod, crankshaft, CREAM, crosshead, cylinder, drum, fangs, flue, flywheel, hatch, hullPatch, hullPlating, doubler, ladder, LAGGING, Linkage, links, MINIUM, nut, onHull, pitchOf, porthole, rib, shack, STEEL, TAR, torn, ZINC, type Flue, type Slice } from './relics';
 
 const OXIDE = metal('#6a2f22', 0.62);
 
@@ -449,7 +449,17 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
         b.shine(new THREE.BoxGeometry(k.r * 0.5, 0.05 * u, k.r * 0.34), '#ff5a18', 2, [-k.r * 0.45, k.r * 0.12, 0]);
         for (let n = 0; n < 5; n++) b.box(k.r * 0.05, k.r * 0.1, k.r * 0.42, IRON, [-k.r * (0.65 - n * 0.1), k.r * 0.16, 0]);
         for (const s of [-1, 1]) b.box(k.r * 0.62, k.r * 0.13, k.r * 0.07, CASTING, [-k.r * 0.45, k.r * 0.15, s * k.r * 0.2]);
-        for (let n = 0; n < 7; n++) b.cyl(k.r * 0.09, k.r * 0.09, k.r * 0.3, n % 2 ? BRASS : STEEL, [k.r * (0.05 + (n % 3) * 0.24), k.r * 0.12, (n - 3) * k.r * 0.19], 'y', 9);
+        for (let n = 0; n < 7; n++) b.cyl(k.r * 0.09, k.r * 0.09, k.r * 0.3, n % 2 ? BURNT : STEEL, [k.r * (0.05 + (n % 3) * 0.24), k.r * 0.12, (n - 3) * k.r * 0.19], 'y', 9);
+        // Des moignons de tubes : une bride boulonnée au pied, une lèvre, et le noir dedans.
+        b.trim((b) => {
+          for (let n = 0; n < 7; n++) b.at(placed([k.r * (0.05 + (n % 3) * 0.24), 0, (n - 3) * k.r * 0.19]), () => {
+            b.cyl(k.r * 0.135, k.r * 0.14, k.r * 0.035, CASTING, [0, k.r * 0.145, 0], 'y', 14);
+            for (let i = 0; i < 6; i++) b.at(placed([Math.sin(i * 1.047) * k.r * 0.115, k.r * 0.16, Math.cos(i * 1.047) * k.r * 0.115]), () => nut(b, k.r * 0.012));
+            b.lathe([[k.r * 0.098, k.r * 0.23], [k.r * 0.104, k.r * 0.24], [k.r * 0.104, k.r * 0.272], [k.r * 0.074, k.r * 0.274]], n % 2 ? BRASS : CASTING, [0, 0, 0], [0, 0, 0], 14);
+            b.cyl(k.r * 0.075, k.r * 0.075, 0.004 * u, matte('#050505'), [0, k.r * 0.272, 0], 'y', 12);
+          });
+          for (let i = 0; i < 14; i++) b.at(placed([Math.sin(i * 0.449) * k.r * 0.8, k.r * 0.05, Math.cos(i * 0.449) * k.r * 0.8]), () => nut(b, k.r * 0.018));
+        });
       });
     });
     // Dôme de vapeur, soupapes, et tuyauterie qui redescend.
@@ -624,6 +634,23 @@ function roues(yard: Yard, plan: Plan, team: string) {
       tyre(b, 0.3 * m, [q[0] + s * 0.16 * m, q[1], q[2]], [0, Math.PI / 2, 0.1]);
     }
     if (size > 1) b.decal(TAGS[s > 0 ? 0 : 2], h * 0.42, h * 0.42, [s * (c.beam * 1.02 + 0.04), h * 0.02, l * (s > 0 ? -0.02 : 0.2)], [0, (s * Math.PI) / 2, s * 0.05]);
+    b.trim((b, rng) => {
+      // Tôles rapportées, sorties d'eau et leur tuyau, conduite bridée le long du bordé.
+      const pitch = 0.09 * m;
+      for (let i = 0; i < 5 + size * 2; i++) {
+        const [t, y] = [0.05 + rng() * 0.68, 0.1 + rng() * 0.62];
+        if (y + 0.16 < brim(t) && y > heel(t) + 0.03) hullPatch(b, c, s, t, y, 0.05 + rng() * 0.07, 0.08 + rng() * 0.1, 0.014 * m, y < 0.44 ? pick(rng, [MINIUM, OXIDE, RUSTY]) : pick(rng, [TAR, TAR, RUSTY, ZINC]), pitch);
+      }
+      const run = (t: number, y: number): V3 => { const p = onHull(c, s, t, y); return [p[0] + s * 0.07 * m, p[1], p[2]]; };
+      const line = [0.03, 0.14, 0.27, 0.4, 0.55, 0.66].map((t) => run(t, 0.575));
+      b.tube([...line, run(0.68, 0.5), run(0.685, 0.38)], [0.034 * m], BURNT, 26, 8);
+      for (const p of line.slice(1)) b.box(0.13 * m, 0.1 * m, 0.045 * m, IRON, [p[0] - s * 0.025 * m, p[1], p[2]]);
+      for (const t of [0.12, 0.33, 0.52]) {
+        const p = onHull(c, s, t, 0.5);
+        b.lathe([[0.05 * m, 0], [0.075 * m, 0], [0.075 * m, 0.03 * m], [0.05 * m, 0.09 * m]], CASTING, p, [0, 0, (-s * Math.PI) / 2], 12);
+        b.cyl(0.05 * m, 0.05 * m, 0.004 * m, matte('#070707'), [p[0] + s * 0.088 * m, p[1], p[2]], 'x', 12);
+      }
+    });
     const hole = onHull(c, s, 0.86, 0.74);
     b.add(new THREE.TorusGeometry(0.2 * u, 0.07 * u, 7, 14), CASTING, hole, [0, s * 1.1, 0]);
   });
@@ -842,6 +869,19 @@ function pattes(yard: Yard, plan: Plan, team: string) {
       const s = 0.45 + ((i + 0.5) / hoops) * 0.46;
       b.cyl(radius(s) * 1.02, radius(s) * 1.03, 0.055 * u, i % 3 ? IRON : STEEL, [0, y(s), zc], 'y', 30);
     }
+    b.trim((b, rng) => b.at(placed([0, 0, zc]), () => {
+      const near = (Y: number) => radius((Y + h / 2) / h);
+      for (let i = 0; i < 5 + size * 2; i++) {
+        const [a, s0] = [rng() * 6.28, [0.14, 0.34, 0.5, 0.58, 0.82][i % 5]];
+        doubler(b, near, y(s0), y(s0 + 0.05 + rng() * 0.05), a, a + 0.22 + rng() * 0.3, 0.014 * m, pick(rng, [RUSTY, BURNT, CASTING, OXIDE]));
+      }
+      // Refroidissement : des tuyaux qui descendent le long du ventre, bridés deux par deux.
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.698 + 0.2;
+        for (const o of [-0.03, 0.03]) b.tube([0.78, 0.66, 0.52, 0.44].map((s): V3 => [Math.sin(a + o) * (radius(s) + 0.05 * m), y(s), Math.cos(a + o) * (radius(s) + 0.05 * m)]), [0.026 * m], o > 0 ? BRASS : BURNT, 8, 6);
+        for (const s of [0.72, 0.56]) b.box(0.2 * m, 0.05 * m, 0.09 * m, IRON, [Math.sin(a) * (radius(s) + 0.045 * m), y(s), Math.cos(a) * (radius(s) + 0.045 * m)], [0, a, 0]);
+      }
+    }));
     // Sous la trémie : un collet, et un fond assez bas pour ses rouleaux.
     b.band(r * 0.73, r * 0.73, 0.3 * u, CASTING, [0, y(0.9) + 0.1 * u, zc], 'y', 24);
     b.cyl(r * 0.72, r * 0.72, 0.1 * u, DARK, [0, y(0.88), zc], 'y', 24);
