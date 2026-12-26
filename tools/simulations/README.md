@@ -21,3 +21,16 @@ python lire.py lot1.jsonl
 - **Comparer le nombre de parties lues au nombre demandé.** Un onglet qui plante ne rend rien : la partie manque, sans message d'erreur.
 - Ne pas lancer pendant que quelqu'un joue sur le même PC.
 - Les robots disent si c'est équilibré, pas si c'est amusant.
+
+## Les abordages seuls
+
+`abordages.sh` rejoue le même abordage des dizaines de fois, sans attendre qu'une partie en amène un. Il sert à régler `src/boarding/tuning.ts`. Il lui faut Docker, et une copie du jeu servie quelque part, construite en mode development comme plus haut.
+
+```bash
+# adresse du jeu, fichier de résultats, durée en secondes, nombre de fenêtres, cas à jouer
+bash tools/simulations/abordages.sh http://127.0.0.1:5290/ abordages.jsonl 400 4 '[{"nom":"2 contre 3","sizes":[2,3]}]'
+```
+
+- Chaque ligne du tableau donne : combien d'abordages, la part gagnée par celui qui attaque, la durée, et comment ça s'est fini (moral, vanne, temps).
+- Avec une douzaine d'abordages par cas, le hasard pèse encore une quinzaine de points : en jouer trente avant de trancher.
+- Les deux capitaines sont des robots. Un joueur qui vise bien et tourne bien son volant fait mieux.
