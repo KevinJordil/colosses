@@ -5,7 +5,7 @@ import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
 import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, wearAt, type Moment } from './rules';
 import { yardDesert } from '../school/yard';
-import { bullyOf } from '../revanche';
+import { bullyOf, REVANCHE } from '../revanche';
 import { PLAY_RADIUS } from '../terrain';
 import { Tally, type Result } from './tally';
 import { Banner, Wall } from './wall';
@@ -51,6 +51,7 @@ export class Match implements Part {
   result: Result | null = null;
   private crowned = 0;
   private gauge = 0;
+  private urged = false;
   private wear = 0;
   /** Secondes passées dans le mur, pour les machines d'ici. Elles s'oublient vite une fois dehors. */
   private lost = new Map<Fighter, number>();
@@ -159,6 +160,7 @@ export class Match implements Part {
   }
 
   begin() {
+    this.urged = false;
     const { fighters } = this.stage.arena;
     this.now = momentAt(this.stage.time, this.stage.arena.setup.minutes ?? 20);
     this.leader = this.result = null;
@@ -257,6 +259,12 @@ export class Match implements Part {
       this.gauge = 1;
       const { fighters } = this.stage.arena;
       for (const f of fighters) if (f.local) f.evolution.bully = bullyOf(f, fighters);
+      // Dit une seule fois par partie, et pas juste après une mort : le retour a déjà son message.
+      const { me } = this.stage.arena;
+      if (!this.urged && me?.alive && me.evolution.haste === REVANCHE.behind && this.stage.time > 60) {
+        this.urged = true;
+        this.stage.hud.note(`${me.evolution.bully!.name} a pris de l’avance : ta ferraille te fait grandir ${REVANCHE.behind} fois plus vite`, 5);
+      }
     }
     const { arena, hud, time } = this.stage;
     const top = arena.fighters.reduce<Fighter | null>((a, b) => (b.weight > (a?.weight ?? 0) ? b : a), null);
