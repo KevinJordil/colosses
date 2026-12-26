@@ -39,6 +39,34 @@
     }
     eye(at.setY(at.y + 3), 24, sunAt() + 1.6, 3, 46);
   };
+  /** Neuf grosses bouffées isolées, de trois âges, sur le ciel : si un bord de carré existe, il se voit ici. */
+  scenes.bords = () => {
+    party(['roues', 'pattes']); run(0.5);
+    const p = J.arena.me.machine.position, at = V(p.x + 60, p.z + 60, 30), a = sunAt() + 1.6, q = at.clone();
+    for (const age of [0, 1, 2]) {
+      for (const k of [-1, 0, 1]) {
+        q.copy(at).add(new THREE.Vector3(Math.cos(a) * k * 15, (1 - age) * 11, -Math.sin(a) * k * 15));
+        J.stage.particles.emit(q, [0, 0, 0], k < 0 ? { color: '#0f0c0a', size: 4, grow: 3, opacity: 1, life: 4 } : k ? { color: '#d8cdbd', size: 4, grow: 3, opacity: 1, life: 4 } : { color: '#ff6a1c', size: 4, grow: 3, heat: 1, ball: true, life: 4 });
+      }
+      for (let k = 0; k < 1; k += 1 / 60) J.stage.particles.update(1 / 60);
+    }
+    eye(at, 44, a, -6, 46);
+  };
+  /** Pleine course, vue de flanc puis de trois quarts arrière : la poussière doit faire une traînée. */
+  const dash = (kit, turn, k) => () => {
+    scenes[kit](); for (let n = 0; n < 200; n++) J.step(1 / 30);
+    const m = J.arena.me.machine;
+    const key = (type) => dispatchEvent(new KeyboardEvent(type, { code: 'KeyW', key: 'w', bubbles: true }));
+    key('keydown');
+    for (let n = 0; n < 150; n++) J.step(1 / 30);
+    key('keyup');
+    const c = m.position.clone(); c.x -= Math.sin(m.yaw) * m.plan.view * 0.35; c.z -= Math.cos(m.yaw) * m.plan.view * 0.35;
+    eye(c.setY(m.body.position.y), m.plan.view * k, m.yaw + turn, m.plan.view * 0.16, 44);
+    return `${(m.speed * 3.6).toFixed(0)} km/h, ${J.stage.particles.live.length} bouffées, surface ${J.stage.particles.live.reduce((n, q) => n + (Math.hypot(q.p.x - m.position.x, q.p.z - m.position.z) < 90 ? (q.size + q.grow * (1 - (1 - q.age / q.life) ** 2)) ** 2 : 0), 0).toFixed(0)} m²`;
+  };
+  scenes.course_flanc = dash('roues1', 1.5, 1.15);
+  scenes.course_dos = dash('roues1', 2.6, 1.1);
+  scenes.course_chenilles = dash('chenilles2', 1.9, 1.1);
   /** Une pièce seule sur une machine de taille 2, de près. */
   const close = (kit, k, turn, up = 0.1, lift = 0.5) => () => { scenes[kit](); const m = J.arena.me.machine; const c = m.body.position; eye(new THREE.Vector3(c.x, c.y + m.plan.h * lift, c.z), m.plan.view * k, m.yaw + turn, m.plan.view * up, 42); };
   scenes.pres_chenilles3 = close('chenilles3', 0.6, 0.9);
