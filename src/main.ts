@@ -1619,22 +1619,16 @@ const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
   const { u } = player.plan;
-  // Un fil, pas une file de boules : semée sur le chemin fait depuis l'image d'avant, inégale, et couchée par la course.
-  const go = Math.min(1, Math.abs(player.speed) / 14);
-  const [runX, runZ] = [Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt];
-  smoke += dt * (7 + Math.abs(player.speed) * 1.6);
+  const puffs = 7 + Math.abs(player.speed) * 3;
+  smoke += dt * puffs;
   while (smoke > 1) {
     smoke--;
     const vents = player.exhausts;
     const k = u * 0.32;
     // Chacune son tour : au hasard, une cheminée crache par paquets.
     vents[++vent % vents.length].getWorldPosition(at);
-    const late = Math.random();
-    at.x -= runX * late;
-    at.z -= runZ * late;
-    const big = Math.random();
-    particles.emit(at, [jitter(1.6) + WIND.x * (2 + storm * 9) + Math.sin(player.yaw) * player.speed * 0.25, (3 + Math.random() * 3) * (0.4 + k), jitter(1.6) + WIND.y * (2 + storm * 9) + Math.cos(player.yaw) * player.speed * 0.25], { color: Math.random() < 0.7 ? '#1b1613' : '#352b24', size: k * (0.6 + big * 0.5), grow: (3.4 - 1.2 * go + big * 3) * k, opacity: (0.52 - 0.2 * go) * (0.6 + Math.random() * 0.6), life: 1.4 + Math.random() * 1.9, along: [Math.sin(player.yaw) * go * 1.3, Math.cos(player.yaw) * go * 1.3] });
-    if (Math.random() < 0.14) particles.emit(at, [0, 7 * k, 0], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
+    particles.plume(at, player.yaw, player.speed, smoke / puffs, 4.5 * (0.4 + k), { color: '#231c18', size: 0.9 * k, grow: 5.2 * k, opacity: 0.5 - 0.2 * Math.min(1, Math.abs(player.speed) / 14), life: 2.6 });
+    if (Math.random() < 0.14) particles.emit(at, [Math.sin(player.yaw) * player.speed * 0.85, 7 * k, Math.cos(player.yaw) * player.speed * 0.85], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
   }
   // Voiles de sable qui passent au ras du sol, et devant l'objectif quand ça souffle.
   blown += dt * (8 + storm * 46);
