@@ -4,7 +4,7 @@ import type { Machine } from '../machine';
 import { BRASS, CHROME, gear, RUBBER, TOOTH } from '../machinery';
 import { DARK, metal, placed, riveted, RUSTY, type Batch, type Mat, type V3 } from '../parts';
 import type { Plan } from '../plans';
-import { seeded } from '../random';
+import { seeded, type Rng } from '../random';
 import { BURNT, CASTING, CREAM, flywheel, LAGGING, MINIUM, pitchOf, STEEL, TAR, ZINC } from '../relics';
 import { Struts } from '../struts';
 import { barrel as rest, TILT } from './berths';
@@ -228,6 +228,35 @@ function fringe(b: Batch, x: number, from: number, to: number, u: number, down: 
   }
 }
 
+/** Ce qui fait d'une plaque un plancher d'acier : bords pliés et mordus, membrures dessous, doublantes, tôle de roulement usée. */
+function decking(kit: Batch, rng: Rng, w: number, y: number, from: number, to: number, u: number, up: number) {
+  const long = to - from;
+  for (const s of [-1, 1]) {
+    // Le bord plié, en tronçons : là où ça a mordu, il manque ou il rentre.
+    const n = Math.max(4, Math.round(long / (0.55 * u)));
+    for (let i = 0; i < n; i++) {
+      if (rng() < 0.12) continue;
+      const bent = (rng() - 0.5) * 0.22;
+      kit.box(0.07 * u, (0.26 + rng() * 0.12) * u, (long / n) * (0.9 + rng() * 0.12), riveted(rng() < 0.3 ? RUSTY : MINIUM, -0.1 * u), [s * w * 0.5, y, from + ((i + 0.5) / n) * long], [0, bent * 0.4, s * bent]);
+    }
+    kit.tube([[s * w * 0.4, y - up * 0.16 * u, from], [s * w * 0.42, y - up * 0.24 * u, from + long * 0.4], [s * w * 0.38, y - up * 0.17 * u, to]], [0.045 * u], RUBBER, 14, 7);
+  }
+  // Les membrures, du côté qu'on voit quand ça s'ouvre, et deux longerons.
+  const ribs = Math.max(3, Math.round(long / (0.7 * u)));
+  for (let i = 0; i <= ribs; i++) {
+    const z = from + (i / ribs) * long;
+    kit.box(w * 0.96, 0.16 * u, 0.05 * u, CASTING, [0, y - up * 0.14 * u, z]);
+    kit.box(w * 0.96, 0.04 * u, 0.16 * u, CASTING, [0, y - up * 0.22 * u, z]);
+  }
+  for (const s of [-1, 1]) kit.box(0.14 * u, 0.24 * u, long, riveted(TAR, -0.12 * u), [s * w * 0.24, y - up * 0.18 * u, (from + to) / 2]);
+  // Dessus : des plaques d'usure dépareillées, posées de travers.
+  for (let i = 0; i < 9; i++) {
+    const [a, b] = [(0.12 + rng() * 0.2) * w, (0.1 + rng() * 0.16) * long];
+    const s = i % 2 ? 1 : -1;
+    kit.box(a, 0.035 * u, b, riveted([RUSTY, CASTING, MINIUM, BURNT][i % 4], -0.11 * u), [s * w * (0.3 + rng() * 0.08), y + up * (0.08 + (i % 3) * 0.012) * u, from + b / 2 + rng() * (long - b)], [0, (rng() - 0.5) * 0.16, 0]);
+  }
+}
+
 /** La caisse entière se fend en deux et devient une gueule. Tout ce qui passe devant est avalé d'un coup. */
 export class Jaws implements Shape {
   readonly cab = new THREE.Group();
@@ -267,6 +296,7 @@ export class Jaws implements Shape {
       const mid = (start + end) / 2;
       b.box(w * 0.98, 0.14 * u, end - start, riveted(metal('#4a2018', 0.8), -0.2 * u), [0, gum - 0.06 * u, mid]);
       b.light(w * 0.5, 0.06 * u, (l / 2 - start) * 0.5, '#ff3a0a', 1.5, [0, gum + 0.03 * u, start + (l / 2 - start) * 0.36]);
+      b.extra((kit) => decking(kit, seeded(seed + 21), w * 0.98, gum - 0.06 * u, start, end, u, 1));
       for (let i = 0; i < 5; i++) b.box(w * 0.56, 0.12 * u, 0.12 * u, DARK, [0, gum + 0.06 * u, start + (l / 2 - start) * (0.14 + i * 0.11)]);
       for (const s of [-1, 1]) {
         b.at(placed([0, gum, 0]), () => fringe(b, s * lip.teeth, start, nose, u, false, s > 0 ? 1 : 4, hinge, lip.thick));
@@ -284,6 +314,7 @@ export class Jaws implements Shape {
     const top = forged(seed + 1, (b) => {
       const mid = (start + end) / 2;
       b.box(w * 0.86, 0.14 * u, end - start, riveted(metal('#4a2018', 0.8), -0.2 * u), [0, gum + 0.36 * u, mid]);
+      b.extra((kit) => decking(kit, seeded(seed + 22), w * 0.86, gum + 0.36 * u, start, end, u, -1));
       for (let i = 0; i < 4; i++) b.box(w * 0.7, 0.16 * u, 0.16 * u, CASTING, [0, gum + 0.28 * u, start + (end - start) * (0.2 + i * 0.2)]);
       for (const s of [-1, 1]) {
         b.at(placed([0, gum + 0.1 * u, 0]), () => fringe(b, s * (w * 0.5 - 0.22 * u), start + 0.4 * u, nose + 0.4 * u, u, true, s > 0 ? 3 : 2, hinge));

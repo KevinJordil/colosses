@@ -80,4 +80,16 @@
     const out = Math.hypot(c.x - b.x, c.z - b.z) > m.plan.w * 0.3 ? Math.atan2(c.x - b.x, c.z - b.z) : sunAt() + 0.7;
     eye(c, size * 0.95, out + 0.45 + more, size * 0.22, 36);
   };
+  /** La gueule fendue, une fois tout retombé : de face, puis dedans. */
+  const maw = (turn, k, up) => () => {
+    party(['chenilles', 'roues']); run(1);
+    const f = J.arena.me, m = f.machine;
+    dress(f, { forms: ['A', 'B'], pieces: ['canon', 'wagon', 'chaudiere'], shapes: ['machoires'] });
+    for (let n = 0; n < 60 && (n < 12 || m.busy); n++) run(0.25);
+    run(4);
+    const c = m.body.position;
+    eye(new THREE.Vector3(c.x, c.y + m.plan.h * 0.1, c.z), m.plan.view * k, m.yaw + turn, m.plan.view * up, 40);
+  };
+  scenes.gueule1 = maw(0.55, 0.85, 0.16);
+  scenes.gueule2 = maw(-0.9, 0.6, 0.05);
 })();
