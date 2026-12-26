@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gripPoint } from './grip';
 import type { Machine } from './machine';
 import { shredded } from './materials';
 import { shredWith, type Site, type Sites } from './sites';
@@ -24,6 +25,9 @@ interface Meal {
   fit: number;
   yaw: number;
   spin: number;
+  /** Prises locales sur les tôles, conservées jusqu'au lâcher. */
+  pin?: THREE.Vector3;
+  other?: THREE.Vector3;
 }
 
 export type Verdict = 'ok' | 'far' | 'aside' | 'big' | 'busy';
@@ -51,6 +55,15 @@ export class Feeding {
   private hung = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private up = new THREE.Vector3(0, 1, 0);
+
+  private craneGrip(m: Meal, who: Machine, lift: number) {
+    const { group, half, tall } = m.site;
+    m.pin ??= gripPoint(group, half, tall, null);
+    // L'origine est au niveau de la poulie. Les quatre dents dépassent de 0,71.
+    who.body.worldToLocal(group.localToWorld(this.hung.copy(m.pin)));
+    this.hung.y += (0.64 + lift) * who.plan.u;
+    return this.hung;
+  }
 
   constructor(private sites: Sites) {}
 
@@ -110,6 +123,7 @@ export class Feeding {
   rebase(who: Machine) {
     for (const m of this.meals) {
       m.fit = this.fit(who, m.site);
+      m.pin = m.other = undefined;
       if (m.phase !== 'lift' && m.phase !== 'grind' && m.phase !== 'hoist') continue;
       m.crane = false;
       m.hand = Math.max(0, m.hand);
@@ -169,7 +183,7 @@ export class Feeding {
   /** Le câble part, sans rien vérifier. */
   reel(who: Machine, site: Site, hand = 0) {
     site.state = 'caught';
-    const d = site.at.distanceTo(who.position);
+    const d = site.group.position.distanceTo(who.body.position);
     this.meals.push({ site, hand, phase: 'fly', t: 0, span: THREE.MathUtils.clamp(d / 30, 0.35, 1.3), rope: d, from: new THREE.Vector3(), now: new THREE.Vector3(), fit: this.fit(who, site), yaw: 0, spin: 0 });
   }
 
@@ -222,11 +236,12 @@ export class Feeding {
         if (m.phase === 'fly') {
           // Le grappin descend dessus ; l'épave ne bouge pas encore.
           body.worldToLocal(m.now.copy(group.position));
-          crane.load = this.hung.copy(m.now).setY(m.now.y + site.tall * 0.8 + (1 - smooth(m.t)) * 6 * u);
+          crane.load = this.craneGrip(m, who, (1 - smooth(m.t)) * 6);
           if (m.t < 1) continue;
           m.from.copy(m.now);
           m.yaw = Math.atan2(Math.sin(site.yaw - who.yaw), Math.cos(site.yaw - who.yaw));
           next('hoist', 2.7 * Math.sqrt(heavy));
+          this.sites.loosen(site);
           this.onBite(site);
         }
         const { foot } = crane;
@@ -240,11 +255,11 @@ export class Feeding {
         const r = THREE.MathUtils.lerp(r0, r1, round);
         const high = Math.max(plan.h * 0.5 + 1.4 * u, goal.y + 1.5 * u) + site.tall * m.fit * 0.3;
         m.now.set(foot.x + Math.sin(a) * r, THREE.MathUtils.lerp(THREE.MathUtils.lerp(m.from.y, high, up), goal.y, down), foot.z + Math.cos(a) * r);
-        crane.load = this.hung.copy(m.now).setY(m.now.y + site.tall * THREE.MathUtils.lerp(1, m.fit, round) * 0.85);
         group.position.copy(m.now).applyMatrix4(body.matrixWorld);
         group.scale.setScalar(THREE.MathUtils.lerp(1, m.fit, round));
         this.q.setFromAxisAngle(this.up, m.yaw + Math.sin(who.time * 1.4) * 0.3).premultiply(body.quaternion);
         group.quaternion.slerp(this.q, Math.min(1, dt * 4));
+        crane.load = this.craneGrip(m, who, 0);
         if (m.t < 0.3) this.onDrag(site, 1 - m.t * 3);
         if (m.t >= 1) {
           m.spin = 0;
@@ -265,6 +280,7 @@ export class Feeding {
         if (m.phase === 'fly') {
           if (m.t >= 1) {
             next('pull', 1.3 * heavy);
+            this.sites.loosen(site);
             this.onBite(site);
           }
         } else {
@@ -275,7 +291,7 @@ export class Feeding {
             // Le câble se tend, l'épave s'arrache peu à peu.
             m.rope = Math.max(d, 1);
             site.sunk = site.buried * (1 - smooth(m.t));
-            group.rotateY(Math.sin(who.time * 31) * 0.004);
+            group.rotateY(Math.sin(who.time * 31) * dt * 0.24);
             this.onDrag(site, 1);
             if (m.t >= 1) next('haul', 1);
           } else {
@@ -310,27 +326,27 @@ export class Feeding {
         if (front) {
           m.now.set(THREE.MathUtils.lerp(m.from.x, ix, Math.min(1, t * 1.3)), 0, THREE.MathUtils.lerp(m.from.z, iz + site.half * m.fit * 1.05, t));
           // Hissée tout de suite : elle passe par-dessus le tambour, qui s'enfonce.
-          const ground = this.v.copy(m.now).applyMatrix4(body.matrixWorld);
-          ground.y = heightAt(ground.x, ground.z);
-          m.now.y = THREE.MathUtils.lerp(body.worldToLocal(ground).y, iy - plan.h * 0.3, 1 - (1 - t) ** 3) + Math.sin(Math.PI * t) * 0.5 * u;
+          m.now.y = THREE.MathUtils.lerp(m.from.y, iy - plan.h * 0.3, 1 - (1 - t) ** 3) + Math.sin(Math.PI * t) * 0.75 * u;
         } else {
-          m.now.lerpVectors(m.from, this.v.set(ix, iy + 0.25 * u, iz), t);
-          m.now.y += Math.sin(Math.PI * t ** 0.8) * (site.half * 0.6 + 1.8 * u);
-          m.spin += dt * 1.4;
+          // Décoller avant de traverser le flanc, descendre seulement au-dessus de la trémie.
+          const high = Math.max(m.from.y, iy + 0.25 * u, plan.h * 0.5) + site.half * 0.55 + 1.3 * u;
+          m.now.lerpVectors(m.from, this.v.set(ix, iy + 0.25 * u, iz), THREE.MathUtils.smoothstep(m.t, 0.26, 0.83));
+          m.now.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(m.from.y, high, THREE.MathUtils.smoothstep(m.t, 0, 0.46)), iy + 0.25 * u, THREE.MathUtils.smoothstep(m.t, 0.7, 1));
+          m.spin = 0.22 * Math.sin(t * Math.PI * 2) * (1 - t);
         }
         if (m.t >= 1) {
           next('grind', (2.4 * heavy) / stats.digest / eager);
           shredWith(site, this.shred);
         }
-      } else if (front) m.now.set(ix, iy - plan.h * 0.3, iz + site.half * m.fit * (1.05 - m.t * 2.15));
+      } else if (front) m.now.set(ix, iy - plan.h * 0.3, iz + site.half * m.fit * (1.05 - m.t * 2.15) + (m.crane ? 1.2 * u * (1 - m.t) : 0));
       else m.now.set(ix, iy + 0.25 * u - m.t * (site.tall * m.fit * 1.25 + 0.3 * u), iz);
 
-      const shudder = m.phase === 'grind' ? (Math.random() - 0.5) * 0.09 : 0;
+      const shudder = m.phase === 'grind' ? Math.sin(who.time * 40) * 0.026 : 0;
       group.position.copy(m.now).applyMatrix4(body.matrixWorld);
       group.scale.setScalar(THREE.MathUtils.lerp(1, m.fit, m.phase === 'lift' ? smooth(m.t) : 1));
       m.yaw *= Math.exp(-3 * dt);
       this.q.setFromAxisAngle(this.up, m.yaw + m.spin + shudder).premultiply(body.quaternion);
-      group.quaternion.slerp(this.q, m.phase === 'lift' ? Math.min(1, dt * 6) : 1);
+      group.quaternion.slerp(this.q, 1 - Math.exp(-dt * (m.phase === 'lift' ? 6 : 18)));
       if (m.phase === 'grind' && m.t >= 1) {
         this.meals.splice(i, 1);
         this.sites.swallow(site);
@@ -340,8 +356,17 @@ export class Feeding {
     crane?.clasp();
     who.grabbers.forEach((g, i) => {
       const m = this.meals.find((o) => o.hand === i && o.phase !== 'grind' && o.phase !== 'hoist');
-      const high = m ? (front ? 0.3 : 0.7) * m.site.tall * (m.phase === 'lift' ? m.fit : 0.8) : 0;
-      g.update(dt, m ? this.v.copy(m.now).setY(m.now.y + high).sub(g.group.position) : null, m ? (m.phase === 'fly' ? m.t : 1) : 0, who.time);
+      if (!m) return g.update(dt, null, 0, who.time);
+      const { group, half, tall } = m.site;
+      if (!m.pin || (g.other && !m.other)) {
+        const origin = plan.base === 'pattes' ? null : g.group.localToWorld(g.foot.clone());
+        if (origin && !g.other) origin.y += 1.4 * u;
+        m.pin = gripPoint(group, half, tall, origin, g.other ? -0.35 : 0);
+        if (g.other) m.other = gripPoint(group, half, tall, origin, 0.35);
+      }
+      if (g.other && m.other) g.group.worldToLocal(group.localToWorld(g.other.copy(m.other)));
+      const target = body.worldToLocal(group.localToWorld(this.v.copy(m.pin))).sub(g.group.position);
+      g.update(dt, target, m.phase === 'fly' ? m.t : 1, who.time);
     });
   }
 }

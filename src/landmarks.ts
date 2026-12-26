@@ -26,7 +26,7 @@ export interface Landmark {
   reach: number;
   group: THREE.Group;
   obstacle: Obstacle;
-  /** 0 debout, 1 englouti. */
+  /** 0 debout, 1 écroulé. */
   fall: number;
   taken: boolean;
   /** Vers où partent ses traînées ; sinon vers le centre, puis au hasard. */
@@ -61,7 +61,7 @@ interface Look {
   seed: number;
 }
 
-/** Les géants d'une partie : dix quand on est seul, sinon ceux de `spots`. Vidés, ils s'enfoncent dans le sable et ne reviennent pas. */
+/** Les géants d'une partie. Leurs décombres restent au sol, sans faire obstacle. */
 export class Landmarks {
   readonly group = new THREE.Group();
   readonly list: Landmark[] = [];
@@ -283,19 +283,25 @@ export class Landmarks {
     // Un grand pas d'un coup : on arrive en cours de partie, le spectacle est fini depuis longtemps.
     look.age = dt > 5 ? d.long : look.age + dt;
     l.fall = Math.min(1, look.age / d.long);
+    // Écrire également la pose finale en cas d'arrivée tardive ou de saut d'image.
+    d.update(look.age, (at, big) => this.onCrumble(l, at, Math.min(1.5, 0.3 + big * 0.07)));
+    if (look.sand) {
+      const k = THREE.MathUtils.smoothstep(l.fall, 0.38, 0.91);
+      look.sand.position.y = l.at.y - k * (0.7 + 1.5 * SCALE[l.size]);
+    }
     if (l.fall < 1) {
-      d.update(look.age, (at, big) => this.onCrumble(l, at, Math.min(1.5, 0.3 + big * 0.07)));
       const sunk = d.sink(l.fall);
       if (before < 0.3 && l.fall >= 0.3) this.onGroan(l, 'coule');
       else if ([0.06, 0.22, 0.39].some((t) => before < t && l.fall >= t)) this.onGroan(l, 'craque');
       this.smoke(l, dt, 0.35 + 1.5 * Math.sin(Math.PI * Math.min(1, l.fall * 1.05)), 0.7 * (1 - sunk) * Math.random());
-      // Le sable du pied se referme en dernier.
-      if (look.sand) look.sand.position.y = l.at.y - 5 * Math.max(0, l.fall - 0.72) / 0.28;
       return;
     }
     this.onGroan(l, 'fini');
-    l.group.visible = false;
-    this.strip(look);
+    // Les os figés gardent le dessin partagé, sans copie de la géométrie.
+    // Loin du joueur, les tôles couchées ne dépassent plus d'un pixel.
+    look.lod.addLevel(new THREE.Object3D(), look.cast.swap * 1.8, 0.1);
+    look.cords?.free();
+    look.cords = null;
   }
 
   /** Rend ce qui n'est qu'à lui ; les dessins, eux, se partagent d'une partie à l'autre. */

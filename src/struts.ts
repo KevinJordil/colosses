@@ -1,26 +1,17 @@
 import * as THREE from 'three';
+import { aim, aimRam } from './kinematics';
 import { BRASS, CHROME } from './machinery';
 import { Batch, IRON, matte, placed, riveted, type Mat } from './parts';
 import { pick, type Rng } from './random';
 import { CASTING, LAGGING, nut, STEEL, TAR } from './relics';
+
+export { aim };
 
 const GREASE = matte('#0d0b09');
 
 // Bras, vérins et bielles : tout ce qui relie deux morceaux qui bougent l'un par rapport à l'autre.
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-
-const [ax, ay, az] = [v(0, 0, 0), v(0, 0, 0), v(0, 0, 0)];
-const basis = new THREE.Matrix4();
-/** Place un membre (dessiné vers -Y) entre deux points. `across` : où garder son axe X, pour ce qui file vers l'avant et vrillerait sinon. */
-export function aim(object: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, across?: THREE.Vector3) {
-  object.position.copy(from);
-  ay.subVectors(from, to).normalize();
-  if (across) ax.crossVectors(ay, az.crossVectors(across, ay)).normalize();
-  else ax.crossVectors(ay, az.set(0, 0, 1)).normalize();
-  az.crossVectors(ax, ay);
-  object.quaternion.setFromRotationMatrix(basis.makeBasis(ax, ay, az));
-}
 
 export interface End {
   on: THREE.Object3D | null;
@@ -42,6 +33,7 @@ export class Struts {
   private feet: { object: THREE.Group; end: End }[] = [];
   private pa = v(0, 0, 0);
   private pb = v(0, 0, 0);
+  private pin = v(0, 0, 0);
 
   constructor(private group: THREE.Group, private rng: Rng, private k = 1) {}
 
@@ -175,9 +167,12 @@ export class Struts {
       const far = this.pa.distanceTo(this.pb);
       s.lo = Math.min(s.lo, far);
       s.hi = Math.max(s.hi, far);
-      aim(s.sleeve, this.pa, this.pb);
-      aim(s.knuckle, this.pb, this.pa);
-      aim(s.stem, this.pb, this.pa);
+      this.pin.set(0, 0, 1);
+      if (s.a.pin) this.pin.copy(s.a.pin);
+      if (s.a.on) this.pin.applyQuaternion(s.a.on.quaternion);
+      aimRam(s.sleeve, s.knuckle, this.pa, this.pb, this.pin);
+      s.stem.position.copy(this.pb);
+      s.stem.quaternion.copy(s.knuckle.quaternion);
       // Le bout caché de la tige reste dans le tube.
       s.stem.scale.y = Math.max(0.01, far - Math.min(far, s.long) * 0.5);
     }

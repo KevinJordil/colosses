@@ -26,8 +26,8 @@ vec3 sandAt(vec2 at, vec4 lie) {
   earth = mix(earth, mix(vec3(0.27, 0.142, 0.09), vec3(0.37, 0.215, 0.135), fine.g), zone.a * 0.7);
   earth = mix(earth, mix(vec3(0.5, 0.445, 0.37), vec3(0.76, 0.725, 0.66), smoothstep(0.28, 0.72, broad.r * 0.6 + fine.r * 0.4)) * 0.96, zone.r);
   // Sur une traînée, le sable est déjà noir de rouille.
-  float seam = smoothstep(0.16, 0.62, texture2D(uOre, at / uOreSpan + 0.5).r * (0.5 + 1.0 * fine.r));
-  return mix(earth, mix(vec3(0.062, 0.044, 0.037), vec3(0.165, 0.082, 0.048) * (1.0 - 0.45 * zone.b), smoothstep(0.3, 0.7, fine.a)), seam * (0.76 - 0.3 * zone.b));
+  float seam = smoothstep(0.14, 0.74, texture2D(uOre, at / uOreSpan + 0.5).r * (0.24 + 0.82 * fine.r + 0.68 * broad.g));
+  return mix(earth, mix(vec3(0.062, 0.044, 0.037), vec3(0.165, 0.082, 0.048) * (1.0 - 0.45 * zone.b), smoothstep(0.3, 0.7, fine.a)), seam * (0.55 - 0.23 * zone.b));
 }
 vec3 duneAt(vec2 at, vec4 lie, float steep, float away, out vec2 lean) {
   vec3 earth = sandAt(at, lie);

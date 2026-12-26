@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundAngle } from './buildings/fall';
 import { gritSown } from './desert';
 import { billboard, pylon, wires } from './lines';
 import { cable, gear, machinery, plate, tyre } from './machinery';
@@ -56,7 +57,7 @@ export interface Terrain {
   /** Relève toutes les ruines : chaque partie part du même désert. */
   restore(): void;
   topple(t: Topple, toward: number): void;
-  update(dt: number): void;
+  update(dt: number, impact?: (t: Topple) => void): void;
 }
 
 const HOLLOW = matte('#2e2924');
@@ -203,11 +204,12 @@ export function createTerrain(): Terrain {
   /** Les câbles tombent avec leurs pylônes. */
   const spans = towers.slice(1).map((top, i) => {
     const line = new Batch(own);
-    wires(line, own, towers[i].matrix, top.matrix, [[1], [], [0, 3, 5], [2, 3, 4, 5]][i]);
+    const follow = wires(line, own, towers[i].matrix, top.matrix, [[1], [], [0, 3, 5], [2, 3, 4, 5]][i]);
     const object = sown(line.build());
     object.traverse((o) => (o.castShadow = false));
     group.add(object);
-    return { object, ends: [towers[i], top] };
+    const geometry = (object.children[0] as THREE.Mesh).geometry;
+    return { move: (reset = false) => follow(geometry, reset), ends: [towers[i], top] };
   });
   const skyline = horizon.build();
   skyline.traverse((o) => (o.castShadow = false));
@@ -215,7 +217,7 @@ export function createTerrain(): Terrain {
 
   const axis = new THREE.Vector3();
   /** Les ruines comme au premier jour. */
-  const stood = topples.map(({ obstacle: { r, top }, object }) => ({ r, top, at: object.position.clone(), turn: object.quaternion.clone() }));
+  const stood = topples.map(({ obstacle: { r, top }, object }) => ({ r, top, at: object.position.clone(), turn: object.quaternion.clone(), angle: 0 }));
 
   return {
     ground: soil.mesh,
@@ -237,25 +239,42 @@ export function createTerrain(): Terrain {
         t.fall = 0;
         t.object.position.copy(at);
         t.object.quaternion.copy(turn);
+        t.object.updateMatrix();
       });
-      for (const s of spans) s.object.visible = true;
+      for (const s of spans) s.move(true);
     },
     topple(t, toward) {
       if (t.fall) return;
       t.fall = 1e-3;
       t.toward = toward;
+      const rest = stood[topples.indexOf(t)];
+      const foot = rest.at.clone().add(new THREE.Vector3(0, 3, 0));
+      const high = new THREE.Vector3(0, t.size === 3 ? 36 : 15, 0).applyQuaternion(rest.turn);
+      high.y -= 3;
+      rest.angle = groundAngle(foot, high, axis.set(Math.cos(toward), 0, -Math.sin(toward)), heightAt, 0.8);
       // Hors du monde : plus rien à contourner.
       t.obstacle.r = -1e4;
       t.obstacle.top = undefined;
-      for (const s of spans) if (s.ends.includes(t.object)) s.object.visible = false;
     },
-    update(dt) {
-      for (const t of topples) {
+    update(dt, impact) {
+      for (const [i, t] of topples.entries()) {
         if (!t.fall || t.fall >= 1) continue;
+        const { turn, at } = stood[i];
         const before = t.fall;
-        t.fall = Math.min(1, t.fall + dt * (0.25 + t.fall * 2.4));
-        const angle = ((t.fall ** 2 - before ** 2) * Math.PI) / 2;
-        t.object.rotateOnWorldAxis(axis.set(Math.cos(t.toward), 0, -Math.sin(t.toward)), angle * 0.94);
+        t.fall = Math.min(1, t.fall + dt / (t.size === 3 ? 2.85 : 2.05));
+        const k = Math.min(1, t.fall / 0.79);
+        const press = THREE.MathUtils.smoothstep(t.fall, 0.76, 1);
+        const after = (t.fall - 0.79) / 0.21;
+        const angle = k ** 2 * stood[i].angle - (after > 0 ? 0.055 * Math.sin(Math.PI * after) * (1 - after) : 0);
+        // Le pivot est à la surface et non trois mètres sous le sable.
+        axis.set(Math.cos(t.toward), 0, -Math.sin(t.toward));
+        t.object.quaternion.copy(turn);
+        t.object.rotateOnWorldAxis(axis, angle);
+        t.object.position.set(0, -3, 0).applyAxisAngle(axis, angle).add(at);
+        t.object.position.y += 3 - press * 0.35;
+        t.object.updateMatrix();
+        if (before < 0.79 && t.fall >= 0.79 && dt < 1) impact?.(t);
+        for (const s of spans) if (s.ends.includes(t.object)) s.move();
       }
     },
   };

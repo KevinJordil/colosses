@@ -78,15 +78,25 @@ export class Chain {
   }
 
   /** `size` : hauteur d'un maillon. */
-  stretch(a: THREE.Vector3, b: THREE.Vector3, size: number) {
+  stretch(a: THREE.Vector3, b: THREE.Vector3, size: number, path?: THREE.Vector3[]) {
     const { way, mesh, p, q, r, s, m } = this;
-    way.subVectors(b, a);
-    const long = way.length();
+    const points = path ?? [a, b];
+    let long = 0;
+    for (let j = 1; j < points.length; j++) long += points[j].distanceTo(points[j - 1]);
     const n = Math.min(this.most, Math.max(1, Math.round(long / (size * 0.72))));
-    q.setFromUnitVectors(up, way.divideScalar(long || 1));
-    s.setScalar(size);
+    let j = 1, start = 0, end = 0;
+    s.setScalar(Math.max(size, long / (n * 0.78)));
     for (let i = 0; i < n; i++) {
-      p.copy(a).addScaledVector(way, (long * (i + 0.5)) / n);
+      const d = long * (i + 0.5) / n;
+      while (j < points.length && (i === 0 || d > end)) {
+        start = end;
+        way.subVectors(points[j], points[j - 1]);
+        end += way.length();
+        q.setFromUnitVectors(up, way.normalize());
+        j++;
+        if (end >= d) break;
+      }
+      p.copy(points[j - 2]).addScaledVector(way, d - start);
       mesh.setMatrixAt(i, m.compose(p, i % 2 ? r.copy(q).multiply(quarter) : q, s));
     }
     mesh.count = n;

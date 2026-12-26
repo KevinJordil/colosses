@@ -101,6 +101,20 @@
   scenes.demoli1 = razed(1, 1.4);
   scenes.demoli1b = razed(1, 12);
   scenes.demoli3 = razed(3, 12);
+  scenes.pylone_couche = () => {
+    party(['roues', 'pattes']); run(0.5);
+    const t = J.terrain.topples[6];
+    J.terrain.topple(t, 0);
+    for (let i = 0; i < 70; i++) J.terrain.update(0.05);
+    eye(V(t.obstacle.x, t.obstacle.z + 16, 2), 52, 1.3, 12, 45);
+  };
+  for (const family of ['acier', 'moteurs', 'chimie', 'cuivre']) scenes[`vestiges_${family}`] = () => {
+    const l = giants().filter((g) => g.family === family && !g.taken).sort((p, q) => q.size - p.size)[0];
+    J.landmarks.empty(l);
+    J.landmarks.update(30);
+    eye(V(l.at.x, l.at.z, 1), l.reach * 2.4, sunAt() + 0.7, l.reach, 45);
+    return l.name;
+  };
   /** Un géant dont on a pris le cœur, à mi-chute. */
   ['acier', 'moteurs', 'chimie'].forEach((family) => (scenes[`chute_${family}`] = () => {
     const l = giants().filter((g) => g.family === family && !g.taken).sort((p, q) => q.size - p.size)[0];

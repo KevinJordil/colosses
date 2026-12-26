@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { aim } from './drives';
 import type { DriveId } from './drives';
 import { Chain } from './heat';
+import { chainPath } from './grip';
+import { heightAt } from './relief';
 import { BRASS, CHROME, gear, RUBBER, TOOTH } from './machinery';
 import { Batch, DARK, IRON, Occlusion, placed, riveted, type V3 } from './parts';
 import type { Plan } from './plans';
@@ -15,6 +17,8 @@ export interface Grabber {
   readonly group: THREE.Group;
   /** Où il est planté : si la tôle bouge là, tout le groupe bouge avec. */
   readonly foot: THREE.Vector3;
+  /** Seconde prise des chaînes, dans le repère de leur bâti. */
+  readonly other?: THREE.Vector3;
   /** Rang du morceau de caisse où il est planté. */
   owner?: number;
   /** `grip` : 0 rangé, 1 au contact. */
@@ -35,9 +39,11 @@ const cable = (r: number) => build(3, (b) => b.cyl(r, r, 1, RUBBER, [0, -0.5, 0]
 /** Chaudière : deux chaînes à crochet, tirées par la gueule. Les maillons sortent un à un, aucun ne s'étire. */
 class Chains implements Grabber {
   readonly group = new THREE.Group();
+  readonly other = new THREE.Vector3();
   readonly foot: THREE.Vector3;
   private lines: { chain: Chain; hook: THREE.Group; from: THREE.Vector3 }[];
   private link: number;
+  private rewind = 0;
   private to = new THREE.Vector3();
 
   constructor(plan: Plan) {
@@ -50,20 +56,28 @@ class Chains implements Grabber {
         b.tube([[0, 0, 0], [0.02, -0.16, 0], [0.12, -0.3, 0], [0.26, -0.24, 0], [0.28, -0.1, 0]], [0.06, 0.07, 0.07, 0.015], CASTING, 12, 7);
       });
       hook.scale.setScalar(u);
-      return { chain: new Chain(), hook, from: new THREE.Vector3(x + s * plan.intake.w * 0.4, y - plan.h * 0.2, z) };
+      return { chain: new Chain(240), hook, from: new THREE.Vector3(x + s * plan.intake.w * 0.4, y - plan.h * 0.2, z) };
     });
     this.foot = this.lines[0].from;
     this.group.add(...this.lines.flatMap(({ chain, hook }) => [chain.mesh, hook]));
   }
 
-  update(_dt: number, target: THREE.Vector3 | null, grip: number) {
-    this.group.visible = !!target && grip > 0;
-    if (!target) return;
-    for (const { chain, hook, from } of this.lines) {
-      this.to.lerpVectors(from, target, grip);
+  update(dt: number, target: THREE.Vector3 | null, grip: number) {
+    this.rewind = target ? 0.3 : Math.max(0, this.rewind - dt);
+    this.group.visible = this.rewind > 0;
+    if (!this.group.visible) return;
+    for (const [i, { chain, hook, from }] of this.lines.entries()) {
+      if (target) {
+        const end = i ? this.other : target;
+        this.to.lerpVectors(from, end, grip);
+        this.to.y += 4 * grip * (1 - grip) * Math.min(this.link * 7, from.distanceTo(end) * 0.16);
+        // C'est la courbe du crochet qui mord, pas son œillet.
+        this.to.lerp(from, Math.min(0.8, 0.23 * hook.scale.x / Math.max(0.01, from.distanceTo(this.to))));
+      } else this.to.lerpVectors(from, hook.position, this.rewind / (this.rewind + dt));
       if (this.to.distanceToSquared(from) < 1e-4) this.to.z += 0.02;
-      chain.stretch(from, this.to, this.link);
-      aim(hook, from, this.to);
+      const path = chainPath(from, this.to, this.group.matrixWorld, heightAt, this.link * 0.55);
+      chain.stretch(from, this.to, this.link, path);
+      aim(hook, path[path.length - 2], this.to);
       hook.position.copy(this.to);
     }
   }
@@ -77,6 +91,8 @@ class Hook implements Grabber {
   private tip: THREE.Group;
   private muzzle = new THREE.Vector3();
   private end = new THREE.Vector3();
+  private rest = new THREE.Vector3();
+  private rewind = 0;
 
   private arc: Arc;
 
@@ -117,8 +133,17 @@ class Hook implements Grabber {
     swivel(this.base, want, Math.min(1, dt * (target ? 22 : 2)));
     const k = this.base.scale.x;
     this.muzzle.set(Math.sin(this.base.rotation.y) * 0.95 * k, 0.5 * k, Math.cos(this.base.rotation.y) * 0.95 * k).add(home);
-    if (target) this.end.lerpVectors(this.muzzle, target, grip);
-    else this.end.set(Math.sin(this.base.rotation.y) * 0.3 * k, 0, Math.cos(this.base.rotation.y) * 0.3 * k).add(this.muzzle);
+    this.rest.set(Math.sin(this.base.rotation.y) * 0.3 * k, 0, Math.cos(this.base.rotation.y) * 0.3 * k).add(this.muzzle);
+    if (target) {
+      this.rewind = 0.35;
+      const range = this.muzzle.distanceTo(target);
+      this.end.lerpVectors(this.rest, target, grip);
+      this.end.y += 4 * grip * (1 - grip) * Math.min(2 * k, range * 0.13);
+      this.end.lerp(this.muzzle, Math.min(0.8, 0.18 * k / Math.max(0.01, this.end.distanceTo(this.muzzle))));
+    } else {
+      this.end.lerp(this.rest, this.rewind > 0 ? Math.min(1, dt / this.rewind) : 1);
+      this.rewind = Math.max(0, this.rewind - dt);
+    }
     aim(this.line, this.muzzle, this.end);
     this.line.scale.y = Math.max(0.01, this.muzzle.distanceTo(this.end));
     aim(this.tip, this.muzzle, this.end);
@@ -222,8 +247,15 @@ class Arm implements Grabber {
     const u = this.k;
     // Au repos, la griffe pend haut au-dessus du pont et la tourelle guette.
     this.rest.set(this.side * (0.7 + Math.sin(time * 0.5) * 0.4), 1.5, 2.7).multiplyScalar(u).add(this.hinge);
-    if (target) this.tip.lerpVectors(this.rest, target, grip);
-    else this.tip.lerp(this.rest, Math.min(1, dt * 5));
+    if (target) {
+      // D'abord survoler la prise, puis descendre à la verticale. Les doigts
+      // dépassent le poignet d'une unité : ils se referment sur la tôle.
+      const reach = THREE.MathUtils.smoothstep(grip, 0, 0.76);
+      const drop = THREE.MathUtils.smoothstep(grip, 0.64, 1);
+      this.tip.lerpVectors(this.rest, target, reach);
+      const clear = Math.max(this.rest.y, target.y + 2.1 * u);
+      this.tip.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(this.rest.y, clear, reach), target.y + 0.96 * u, drop);
+    } else this.tip.lerp(this.rest, 1 - Math.exp(-5 * dt));
     const { dir, knee, wrist, hinge, tip, seg, across } = this;
     dir.subVectors(tip, hinge);
     const flat = Math.hypot(dir.x, dir.z);
@@ -246,8 +278,8 @@ class Arm implements Grabber {
       this.line.scale.y = gap;
     }
     this.claw.position.copy(gap > 0 ? tip : wrist);
-    const open = target ? (grip < 1 ? 0.55 : 0.1) : 0.25;
-    for (const f of this.fingers) f.rotation.x += (-open - f.rotation.x) * Math.min(1, dt * 12);
+    const open = target ? 0.6 - 0.67 * THREE.MathUtils.smoothstep(grip, 0.93, 1) : 0.25;
+    for (const f of this.fingers) f.rotation.x += (-open - f.rotation.x) * (1 - Math.exp(-16 * dt));
   }
 }
 

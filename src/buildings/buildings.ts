@@ -74,7 +74,7 @@ export class Buildings implements Part {
   private rams = new Map<number, number>();
   /** Derniers à avoir rongé chaque bâtiment, et quand. */
   private last = new Map<Building, Map<number, number>>();
-  private falling: { site: ReturnType<typeof block>; at: number; from: number }[] = [];
+  private falling: { site: ReturnType<typeof block>; at: number; from: THREE.Vector3; flight: number }[] = [];
   /** Blocs de cette partie : leur géométrie est à eux seuls. */
   private blocks: THREE.Object3D[] = [];
   private frame = 0;
@@ -447,7 +447,12 @@ export class Buildings implements Part {
       const site = block(key, size, b.model.family, Math.max(2, Math.round(whole / count)), x, z, rng() * 6.283);
       const at = d.at + (d.step === STEPS ? b.last + 3.4 + i * 0.3 : d.step === 2 ? 1.1 : b.warn + 1.4);
       this.blocks.push(site.group);
-      this.falling.push({ site, at, from: d.step === STEPS ? 0 : 7 });
+      // Le bon bloc suit le même effondrement que la façade, jusqu'à sa place dans le tas.
+      const [sx, sz] = b.toWorld(bx, bz);
+      const from = site.at.clone().lerp(this.p.set(sx, site.at.y, sz), 0.42);
+      const high = d.step === STEPS ? Math.min(14, b.model.tall * 0.45) : 5;
+      from.y = heightAt(from.x, from.z) + high;
+      this.falling.push({ site, at, from, flight: Math.min(at - d.at, Math.sqrt(2 * high / 9.8)) });
       if (age > 8) this.falling[this.falling.length - 1].at = time;
     }
   }
@@ -455,19 +460,26 @@ export class Buildings implements Part {
   private shed() {
     const { stage } = this;
     const now = stage.time;
-    this.falling = this.falling.filter(({ site, at, from }) => {
+    this.falling = this.falling.filter(({ site, at, from, flight }) => {
       const left = at - now;
+      if (stage.arena.owner(`site:${site.key}`) !== undefined) {
+        site.group.removeFromParent();
+        return false;
+      }
       if (left > 0) {
-        if (!from || left > 1) return true;
+        if (left > flight) return true;
         if (!site.group.parent) stage.sites.group.add(site.group);
-        site.group.position.y = site.at.y + from * (1 - (1 - left) ** 2);
-        site.group.rotation.x = left * 2;
+        const t = 1 - left / flight;
+        const y = heightAt(site.at.x, site.at.z) - site.half * 0.08 - site.buried;
+        site.group.position.lerpVectors(from, site.at, t);
+        site.group.position.y = THREE.MathUtils.lerp(from.y, y, t * t);
+        site.group.rotation.x = (1 - t) * 1.8;
+        site.group.rotation.z = Math.sin(site.yaw) * (1 - t);
         return true;
       }
-      if (stage.arena.owner(`site:${site.key}`) !== undefined) return false;
       site.at.y = heightAt(site.at.x, site.at.z);
       site.group.position.copy(site.at).setY(site.at.y - site.half * 0.08 - site.buried);
-      site.group.rotation.x = 0;
+      site.group.rotation.set(0, site.yaw, 0);
       stage.sites.group.add(site.group);
       stage.sites.list.push(site);
       if (left > -1) stage.dust(site.at, 8, site.half * 0.6, 5, DUST);

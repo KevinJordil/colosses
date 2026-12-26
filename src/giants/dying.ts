@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Size } from '../evolution';
 import { Bones, copy, fallTime, play, pose, swing, write, type Act, type Pose } from '../buildings/fall';
-import { seeded, wobble, type Rng } from '../random';
+import { seeded, wobble } from '../random';
 import { heightAt } from '../terrain';
 import type { Cast } from './cast';
 
@@ -20,16 +20,18 @@ interface Fall {
   hang: number;
   axis: THREE.Vector3;
   landed: boolean;
+  burial: number;
+  flat: number;
+  seed: number;
 }
 
 /**
- * La mort d'un géant : il se plaint, il penche, il perd ses morceaux du haut vers le bas, puis le sable l'avale.
+ * Le géant perd ses morceaux du haut vers le bas. Les longerons lâchent en dernier.
  * Tout se calcule d'après l'âge : on peut sauter des images ou arriver après. Rien que du décor, sans dégâts.
  */
 export class Dying {
   readonly bones: Bones;
   private falls: Fall[];
-  private rng: Rng;
   private way = new THREE.Vector3();
   private axis = new THREE.Vector3();
   private pivot = new THREE.Vector3();
@@ -39,8 +41,7 @@ export class Dying {
   /** `group` : posé dans le monde, sans échelle. */
   constructor(private cast: Cast, private group: THREE.Group, private tall: number, private reach: number, size: Size, seed: number) {
     this.long = AGONY[size];
-    this.rng = seeded(seed);
-    const { rng } = this;
+    const rng = seeded(seed);
     this.bones = new Bones(cast.bits.length);
     this.bones.computeBoneTexture();
     const a = rng() * 6.283;
@@ -48,11 +49,11 @@ export class Dying {
     this.axis.crossVectors(UP, this.way).normalize();
     this.pivot.copy(this.way).multiplyScalar(reach * 0.35);
     // Du haut vers le bas, et chacun son moment.
-    const order = cast.bits.map((b, i) => ({ i, high: b.hi.y / tall, role: b.role })).filter((b) => b.role === 'toit' || b.role === 'mur' || b.role === 'plancher');
-    this.falls = cast.bits.map(() => ({ t0: Infinity, act: null, hang: 0, axis: new THREE.Vector3(), landed: false }));
+    const order = cast.bits.map((b, i) => ({ i, high: b.hi.y / tall, role: b.role })).filter((b) => b.role !== 'sol');
+    this.falls = cast.bits.map((_, i) => ({ t0: Infinity, act: null, hang: 0, axis: new THREE.Vector3(), landed: false, burial: 0, flat: 1, seed: seed + i * 337 }));
     for (const { i, high, role } of order) {
       const f = this.falls[i];
-      const [from, over] = role === 'toit' ? [0.1, 0.24] : role === 'plancher' ? [0.2, 0.22] : [0.28, 0.3];
+      const [from, over] = role === 'toit' ? [0.1, 0.24] : role === 'plancher' ? [0.2, 0.22] : role === 'socle' ? [0.46, 0.18] : [0.28, 0.3];
       f.t0 = this.long * (from + over * (0.75 * (1 - Math.min(1, high)) + 0.25 * rng()));
       f.hang = role === 'plancher' ? 0.55 : 0.18 + rng() * 0.2;
       f.axis.set(wobble(rng), 0, wobble(rng)).normalize();
@@ -75,12 +76,12 @@ export class Dying {
     swing(out, this.pivot, this.axis, lean + shiver);
     turn.setFromAxisAngle(this.way, shiver * 0.8);
     out.q.premultiply(turn);
-    out.p.y -= this.sink(t) * (tall + 4);
+    // Le piètement plie avant de rompre. Il ne s'enfonce que d'une fraction de sa hauteur.
+    out.p.y -= this.sink(t) * tall * 0.16;
   }
   /** Part enfouie : ça commence lentement, ça se cale une fois, et ça part. */
   sink(t: number) {
-    const k = Math.min(1, Math.max(0, (t - 0.3) / 0.7));
-    return 0.055 * smooth((t - 0.21) / 0.06) + 0.945 * k ** 1.9;
+    return 0.22 * smooth((t - 0.21) / 0.06) + 0.78 * smooth((t - 0.38) / 0.32);
   }
   private clock = 0;
 
@@ -103,15 +104,20 @@ export class Dying {
 
   /** `land` : un morceau touche le sable, avec sa taille. */
   update(age: number, land: (at: THREE.Vector3, big: number) => void) {
-    const { cast, group, long } = this;
+    const { cast, group } = this;
     const out = this.bones.boneMatrices as Float32Array;
     this.body(age, 1, o);
     // La lumière s'étouffe en deux hoquets.
     const spark = Math.max(0, 1 - age / 1.6) * (0.4 + 0.6 * Math.abs(Math.sin(age * 9)));
     group.updateWorldMatrix(true, false);
-    cast.bits.forEach(({ mid, half }, i) => {
+    cast.bits.forEach(({ mid, half, role }, i) => {
       const f = this.falls[i];
-      if (age < f.t0) this.loosen(i, f, age, o, one);
+      let compact = 1;
+      if (role === 'sol') {
+        one.p.copy(mid);
+        one.q.identity();
+        one.s = 1;
+      } else if (age < f.t0) this.loosen(i, f, age, o, one);
       else {
         f.act ??= this.release(i, f, one);
         const { act } = f;
@@ -120,14 +126,25 @@ export class Dying {
         if (rest > 0) {
           if (!f.landed) {
             f.landed = true;
-            if (rest < 1) land(v.copy(act.to.p).applyMatrix4(group.matrixWorld), half.length());
+            if (rest < 1) {
+              v.copy(act.to.p).applyMatrix4(group.matrixWorld);
+              land(v.setY(heightAt(v.x, v.z)), half.length());
+            }
           }
-          // Le sable avale aussi ce qui est tombé.
-          const deep = half.length() * 2 + 1.5;
-          one.p.y -= deep * smooth((rest - 0.6) / Math.max(1, long - act.t0 - act.long - 0.8)) ** 1.3;
+          // Après le premier rebond, le poids tasse le sable sans effacer l'épave.
+          one.p.y -= f.burial * smooth((rest - 0.12) / 1.05);
+          compact -= (1 - f.flat) * smooth(rest / 0.58);
         }
       }
-      write(out, i * 16, one, mid, 0, 0);
+      const loose = smooth((age - f.t0) / 0.28);
+      write(out, i * 16, one, mid, 0.65 * loose, loose);
+      // La carcasse creuse s'affaisse sur le plan de l'impact. Le moyeu
+      // reste à sa hauteur, même lorsque la pièce a tourné d'un quart de tour.
+      if (compact < 1) {
+        const start = i * 16;
+        for (let k = 1; k <= 9; k += 4) out[start + k] *= compact;
+        out[start + 13] = one.p.y + (out[start + 13] - one.p.y) * compact;
+      }
       out[i * 16 + 11] = 1 - spark;
     });
     this.bones.touched();
@@ -145,7 +162,9 @@ export class Dying {
 
   /** Il lâche : d'où, vers où, et couché comment. */
   private release(i: number, f: Fall, now: Pose): Fall['act'] & object {
-    const { rng, group, cast, way, reach } = this;
+    const { group, cast, way, reach } = this;
+    // Même destination si plusieurs morceaux lâchent durant une seule image.
+    const rng = seeded(f.seed);
     const { half } = cast.bits[i];
     const all = pose();
     this.body(f.t0, 1, all);
@@ -160,15 +179,24 @@ export class Dying {
     to.p.set(from.p.x + ((v.x / out) * push + way.x * 1.8) * long, 0, from.p.z + ((v.z / out) * push + way.z * 1.8) * long);
     const far = Math.hypot(to.p.x, to.p.z);
     if (far > reach) to.p.multiplyScalar(reach / far);
-    turn.setFromAxisAngle(f.axis, (rng() < 0.5 ? -1 : 1) * (0.5 + rng() * 1.1));
-    to.q.copy(from.q).premultiply(turn);
+    // Poser la plus grande face à plat. Les pylônes basculent, les planchers glissent.
+    const thin = half.y <= Math.min(half.x, half.z) ? UP : half.x < half.z ? v.set(1, 0, 0) : v.set(0, 0, 1);
+    v.copy(thin).applyQuaternion(from.q);
+    if (v.y < 0) v.negate();
+    to.q.copy(from.q).premultiply(turn.setFromUnitVectors(v, UP));
+    to.q.premultiply(turn.setFromAxisAngle(UP, wobble(rng) * 0.42));
+    to.q.premultiply(turn.setFromAxisAngle(f.axis, wobble(rng) * 0.12));
     e.makeRotationFromQuaternion(to.q);
     const m = e.elements;
     const tallest = Math.abs(m[1]) * half.x + Math.abs(m[5]) * half.y + Math.abs(m[9]) * half.z;
     const world = v.copy(to.p).applyMatrix4(group.matrixWorld);
     world.y = heightAt(world.x, world.z);
-    to.p.y = group.worldToLocal(world).y + tallest * 0.5;
+    const surface = group.worldToLocal(world).y;
+    to.p.y = surface + Math.min(0.45, tallest * 0.45);
     if (to.p.y > from.p.y) to.p.y = from.p.y - 0.1;
+    const exposed = 1.25 + 0.034 * reach + 0.5 * rng();
+    f.flat = Math.min(1, exposed / Math.max(0.01, tallest));
+    f.burial = Math.min(0.6, tallest * 0.12);
     return { kind: 'drop', t0: f.t0, long: Math.max(0.35, fallTime(from.p.y - to.p.y, 0, g)), from, to, vy: 0, g, heavy: Math.min(0.5, 0.12 + half.length() * 0.03), landed: false };
   }
 

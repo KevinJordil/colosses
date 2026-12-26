@@ -28,6 +28,7 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | Combat entre machines, refait jusqu'à l'abordage | Fait (C254 à C258) : trois plaques à casser, trois gestes, une consigne à la fois |
 | Une touche par geste | Fait (C252) : Maj sprint, Espace saut, X plongée |
 | Souris au classement | Fait (C253), essayé en finissant au volant, au poste de tir et en plein abordage |
+| Mécanique et terre (passe de ChatGPT) | Intégré (C262 à C268) : le sable traverse la machine, le grappin mord la tôle, les géants laissent des décombres. Détail dans `RAPPORT-GRAPHISMES.md` |
 | Comprendre l'abordage | Fait : étapes, repère, fiche (C250, C251) |
 
 **À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix. Et aussi : la vitesse de la souris (réglable dans le menu), la force des coups (`FIST` dans `src/combat/fists.ts`), la solidité du blindage (`SPLIT` dans `src/combat/armour.ts`), et si l'on comprend l'abordage sans explication.

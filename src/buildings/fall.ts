@@ -40,6 +40,19 @@ export function swing(o: Pose, pivot: THREE.Vector3, axis: THREE.Vector3, angle:
 /** Durée d'une chute de `high` mètres, lancée vers le haut à `vy`. */
 export const fallTime = (high: number, vy: number, g: number) => (high <= 0.05 && vy <= 0 ? 0.3 : (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * high))) / g);
 
+/** Angle d'arrêt d'un mât autour de son pied. Le point de contact se déplace sur la pente en basculant. */
+export function groundAngle(foot: THREE.Vector3, high: THREE.Vector3, axis: THREE.Vector3, ground: (x: number, z: number) => number, clearance: number) {
+  let lo = 0, hi = Math.PI;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < 15; i++) {
+    const angle = (lo + hi) / 2;
+    p.copy(high).applyAxisAngle(axis, angle).add(foot);
+    if (p.y > ground(p.x, p.z) + clearance) lo = angle;
+    else hi = angle;
+  }
+  return (lo + hi) / 2;
+}
+
 export function play(act: Act, t: number, out: Pose): Pose {
   const age = Math.max(0, t - act.t0);
   if (act.kind === 'hang') {

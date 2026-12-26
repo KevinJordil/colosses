@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { chassis, Cribles, Dredger, type Filter, Trommels } from './filters';
 import type { Grip, Hitch } from './hitch';
-import { gear } from './machinery';
+import { scrap } from './flow';
 import { grit } from './materials';
-import { Batch, IRON, metal, placed, RUSTY, type V3 } from './parts';
+import type { V3 } from './parts';
 import type { Plan } from './plans';
-import { seeded, wobble } from './random';
+import { wobble } from './random';
 import { heightAt } from './terrain';
 
 const { clamp } = THREE.MathUtils;
@@ -32,7 +32,10 @@ export class Sifter {
   readonly hitch: Hitch;
   readonly arms: { object: THREE.Group }[];
   private lift = 0;
-  private pour = 0.3;
+  private pour = 0;
+  get flow() { return this.pour; }
+  get discharge() { return this.filter.discharge; }
+  get metal() { return this.filter.metal; }
   private busy = 0;
   private at = new THREE.Vector3();
   private up = new THREE.Vector3();
@@ -90,16 +93,18 @@ export class Sifter {
       const [x, z] = [position.x + sin * far, position.z + cos * far];
       const [right, left] = [heightAt(x + cos * half, z - sin * half), heightAt(x - cos * half, z + sin * half)];
       const ground = Math.max(heightAt(x, z), (right + left) / 2);
-      if (!pass) this.contact.set(x, ground, z);
+      if (pass === 1) this.contact.set(x, ground, z);
       hitch.settle(this.up, ground + r * 0.62 + kick + this.lift * filter.high - body.position.y - this.up.z * this.slide, Math.sin(Math.atan2(right - left, half * 2)));
       hitch.carry(this.axle);
       at.copy(this.axle.position).setZ(this.axle.position.z + this.slide).applyQuaternion(body.quaternion).add(body.position);
       far = (at.x - position.x) * sin + (at.z - position.z) * cos;
     }
-    // À l'arrêt, le sable coule encore un peu ; levé, il se vide.
+    // Le rouleau tourne à vide à l'arrêt. La matière déjà prise continue son trajet.
     const pace = Math.min(1, Math.abs(speed) / 3);
     const eager = Math.min(1, bite * 1.6);
-    this.pour += ((0.3 + 0.5 * pace + 0.2 * eager) * (1 - this.lift * 0.6) - this.pour) * Math.min(1, dt * 2.5);
+    const intake = Math.min(1, pace * 0.9 + eager * 0.35) * (1 - this.lift);
+    this.pour += (intake - this.pour) * (1 - Math.exp(-dt * 6));
+    if (this.pour < 0.001 && intake === 0) this.pour = 0;
     this.busy += (eager - this.busy) * Math.min(1, dt * 3);
     filter.update({ dt, time, speed: Math.max(0, speed), pour: this.pour, busy: this.busy, up: this.lift, axle: this.axle.matrix, frame: hitch.frame.matrix });
   }
@@ -121,6 +126,7 @@ export class Sifter {
 }
 
 interface Chunk {
+  carrier?: THREE.Object3D;
   from: THREE.Vector3;
   t: number;
   span: number;
@@ -134,28 +140,29 @@ export class Chunks {
   readonly mesh: THREE.InstancedMesh;
   private live: Chunk[] = [];
   private dummy = new THREE.Object3D();
+  private start = new THREE.Vector3();
+  private lateral = new THREE.Vector3();
 
   constructor(private most = 60) {
-    const rng = seeded(75);
-    const b = new Batch(rng);
-    b.box(1, 0.12, 0.6, RUSTY, [0, 0, 0], [0.2, 0, 0.1]);
-    b.box(0.5, 0.1, 0.5, metal('#8b9196', 0.35), [0.3, 0.12, 0.2], [0.5, 0.3, 0.2]);
-    b.at(placed([-0.3, 0.1, 0], [0.7, 0.4, 0]), () => gear(b, 0.3, 0.12, 8, IRON, [0, 0, 0]));
-    b.cyl(0.06, 0.06, 1.1, IRON, [0.1, 0, -0.3], [0.4, 0, 1.1], 6);
-    this.mesh = new THREE.InstancedMesh(b.geometry(), grit, most);
-    this.mesh.castShadow = true;
+    this.mesh = new THREE.InstancedMesh(scrap(), grit, most);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
   }
 
-  toss(from: THREE.Vector3, size: number) {
+  toss(from: THREE.Vector3, size: number, carrier?: THREE.Object3D) {
     if (this.live.length >= this.most) return;
-    this.live.push({ from: from.clone(), t: 0, span: 0.7 + Math.random() * 0.45, size: size * (0.5 + Math.random() * 0.8), spin: new THREE.Vector3(Math.random() * 9, Math.random() * 6, Math.random() * 9), side: Math.random() - 0.5 });
+    // Le métal trié quitte le convoyeur avec la vitesse de la caisse.
+    // Les prises de l'aimant, elles, partent d'un point fixe du désert.
+    const origin = from.clone();
+    carrier?.worldToLocal(origin);
+    const span = carrier ? 0.32 + Math.random() * 0.16 : 0.7 + Math.random() * 0.45;
+    this.live.push({ from: origin, carrier, t: 0, span, size: size * (0.5 + Math.random() * 0.8), spin: new THREE.Vector3(Math.random() * 9, Math.random() * 6, Math.random() * 9), side: Math.random() - 0.5 });
   }
 
   /** `mouth` : entrée du broyeur dans le monde ; `land` reçoit chaque arrivée. */
   update(dt: number, mouth: THREE.Vector3, u: number, land: (at: THREE.Vector3) => void) {
-    const { dummy } = this;
+    const { dummy, start, lateral } = this;
     this.live = this.live.filter((c) => {
       c.t += dt / c.span;
       if (c.t < 1) return true;
@@ -163,11 +170,16 @@ export class Chunks {
       return false;
     });
     this.live.forEach((c, i) => {
-      dummy.position.lerpVectors(c.from, mouth, c.t);
-      dummy.position.y += Math.sin(Math.PI * c.t) * (1.1 + Math.abs(c.side)) * u;
-      dummy.position.x += c.side * Math.sin(Math.PI * c.t) * u;
+      start.copy(c.from);
+      if (c.carrier) start.applyMatrix4(c.carrier.matrixWorld);
+      dummy.position.lerpVectors(start, mouth, c.t);
+      const arc = 4 * c.t * (1 - c.t) * u;
+      dummy.position.y += arc * (c.carrier ? 2.8 * c.span ** 2 : 1.1 + Math.abs(c.side));
+      lateral.set(mouth.z - start.z, 0, start.x - mouth.x);
+      dummy.position.addScaledVector(lateral, c.side * arc * (c.carrier ? 0.32 : 1) / Math.max(u, lateral.length()));
       dummy.rotation.set(c.spin.x * c.t, c.spin.y * c.t, c.spin.z * c.t);
-      dummy.scale.setScalar(c.size * (1 - 0.45 * c.t));
+      const k = c.size * (1 - THREE.MathUtils.smoothstep(c.t, 0.81, 1));
+      dummy.scale.set(k, k * (0.8 + c.side), k * (0.9 - c.side));
       dummy.updateMatrix();
       this.mesh.setMatrixAt(i, dummy.matrix);
     });

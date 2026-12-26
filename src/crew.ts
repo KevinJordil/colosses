@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TALL, type Tool, TOOLS } from './crew/body';
 import { Cast } from './crew/cast';
 import { Figure, frame } from './crew/figure';
+import { clearance } from './crew/gait';
 import { Footing, REACH, type Brink, type Hatch, type Ladder, type Post, type Rail, type Site } from './crew/footing';
 import { ABOVE, jib, RAILS, RUNG, works, wreck, type Trouble } from './crew/works';
 import { grit } from './materials';
@@ -603,6 +604,8 @@ export class Crew {
     g.twist = 0;
     g.wipe = 0;
     g.look = null;
+    g.runway = Infinity;
+    g.glance = 0;
     m.haste += ((this.hurt.for > 0 ? 1 : 0) - m.haste) * Math.min(1, dt * 3);
 
     if (m.below > 0) this.emerge(m, dt);
@@ -708,19 +711,48 @@ export class Crew {
     if (!close) g.yaw += THREE.MathUtils.clamp(off, -dt * 4.6, dt * 4.6);
     let want = (WALK + (RUN - WALK) * m.haste) * tall * (close ? 0.45 : Math.max(0, Math.cos(off)) ** 2) * (1 - brace * 0.85);
     if (lastOne) want = Math.min(want, 0.08 * tall + left * 2.6);
-    // On ne se marche pas dessus.
-    let blocked = false;
+    // Le regard précède le changement de direction, même au coin d'une passerelle.
+    g.glance = THREE.MathUtils.clamp(off, -0.78, 0.78);
+    let room = Infinity;
     for (const o of men) {
       if (o === m || !o.out) continue;
       a.copy(o.figure.pos).sub(g.pos);
-      if (Math.abs(a.y) > tall) continue;
-      const near = Math.hypot(a.x, a.z);
-      if (near < 0.42 * tall && (a.x * dir.x + a.z * dir.z) / (near || 1) > 0.4 && (o.legs.length ? men.indexOf(o) < men.indexOf(m) : true)) blocked = true;
+      if (Math.abs(a.y) > tall * 0.9) continue;
+      room = Math.min(room, clearance(a.x, a.z, dir.x, dir.z, tall * 0.33));
     }
-    m.stuck = blocked ? m.stuck + dt : Math.max(0, m.stuck - dt * 0.5);
-    if (blocked && m.stuck < 2.2) want = 0;
+    if (room < left) want = Math.min(want, Math.sqrt(8 * tall * room));
+    m.stuck = room < Math.min(left, tall * 0.035) ? m.stuck + dt : 0;
+    // En tête-à-tête, l'un des deux cède d'abord et rejoint un emplacement
+    // libre du même pont. Même après une longue attente, pas de traversée.
+    if (m.stuck > 0.85 + men.indexOf(m) * 0.12) {
+      m.stuck = 0;
+      const here = f.nodes[m.node];
+      const retreat = f.nearest(g.pos.x - dir.x * tall * 0.26, g.pos.y, g.pos.z - dir.z * tall * 0.26, (i) => {
+        const n = f.nodes[i];
+        if (n.region !== here.region || Math.hypot(g.pos.x - n.x, g.pos.z - n.z) < 0.21 * tall) return false;
+        if ((n.x - g.pos.x) * dir.x + (n.z - g.pos.z) * dir.z > 0) return false;
+        if (men.some(o => o !== m && o.out && Math.abs(o.figure.pos.y - n.y) < tall && Math.hypot(o.figure.pos.x - n.x, o.figure.pos.z - n.z) < 0.44 * tall)) return false;
+        return f.straight(here, n);
+      }, 0.62 * tall);
+      this.quit(m);
+      m.legs = [{ node: retreat >= 0 ? retreat : m.node, ladder: null }];
+      m.wait = 0.65 + this.rng();
+      m.speed = 0;
+      g.vel.set(0, 0, 0);
+      return;
+    }
     m.speed += THREE.MathUtils.clamp(want - m.speed, -dt * 4 * tall, dt * 2.4 * tall);
-    const go = Math.min(left, m.speed * dt);
+    const go = Math.min(left, room, m.speed * dt);
+    g.runway = Math.min(left, room) - go;
+    // Une pièce mobile peut avoir balayé le passage depuis le calcul du trajet.
+    if (go > 0 && !f.safe(g.pos.x + go * dir.x, g.pos.y, g.pos.z + go * dir.z) && f.safe(g.pos.x, g.pos.y, g.pos.z)) {
+      m.speed = 0;
+      g.vel.set(0, 0, 0);
+      this.quit(m);
+      this.land(m);
+      m.wait = 0.5;
+      return;
+    }
     g.pos.addScaledVector(dir, go);
     const y = f.floor(g.pos.x, g.pos.z, g.pos.y, 0.26 * tall);
     const level = Number.isNaN(y) ? THREE.MathUtils.lerp(g.pos.y, to.y, go / left) : y;
@@ -757,7 +789,7 @@ export class Crew {
     const s = Math.max(0, (m.along - rise) / over);
     const [px, pz] = [g.pos.x, g.pos.z];
     g.pos.set(THREE.MathUtils.lerp(low.x, high.x, smooth(s)), low.y + Math.min(rise, m.along), THREE.MathUtils.lerp(low.z, high.z, smooth(s)));
-    g.vel.set((g.pos.x - px) / dt, s > 0 ? 0 : v, (g.pos.z - pz) / dt);
+    g.vel.set(dt > 0 ? (g.pos.x - px) / dt : 0, s > 0 ? 0 : v, dt > 0 ? (g.pos.z - pz) / dt : 0);
     g.footwork = s > 0 || m.along < 0.02 * tall ? 'sol' : 'barreaux';
     // Les mains, l'une après l'autre : barreaux, puis montants.
     for (const i of [0, 1] as const) {
@@ -840,7 +872,6 @@ export class Crew {
       this.belay(m, k, down);
       return;
     }
-    g.free(0), g.free(1);
     if (m.job === 'accoude' && m.rail) {
       const r = m.rail;
       if (face(Math.atan2(r.dx, r.dz))) {
@@ -852,9 +883,14 @@ export class Crew {
           g.grab(i, 'rambarde', a.set(n.x + r.dx * r.far + e * r.dz * 0.14 * tall, r.y + 0.012 * tall, n.z + r.dz * r.far - e * r.dx * 0.14 * tall), b.set(-r.dx, 0.8, -r.dz), c.set(-e * r.dz, 0, e * r.dx));
         }
         g.glance = Math.sin(m.clock * 0.6) * 0.7;
+      } else {
+        g.free(0), g.free(1);
       }
-    } else if (m.job === 'essuyer' && f.clear(n.x, n.z, n.y + 0.45 * tall, n.y + 0.85 * tall, 0.27 * tall)) g.wipe = brace > 0.2 ? 0 : 1;
-    else g.glance = Math.sin(m.clock * 0.5) * 0.8;
+    } else {
+      g.free(0), g.free(1);
+      if (m.job === 'essuyer' && f.clear(n.x, n.z, n.y + 0.45 * tall, n.y + 0.85 * tall, 0.27 * tall)) g.wipe = brace > 0.2 ? 0 : 1;
+      else g.glance = Math.sin(m.clock * 0.5) * 0.8;
+    }
     if (this.hurt.for > 0 && m.job !== 'rien') m.wait = Math.min(m.wait, 0.3);
     if ((m.wait -= dt) > 0) return;
     this.quit(m);

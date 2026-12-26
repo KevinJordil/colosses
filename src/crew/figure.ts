@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BONES, PARTS, TALL, TIP, type Tool } from './body';
+import { needsStep } from './gait';
 
 // Le squelette d'un homme : on lui dit où il est, ce qu'il regarde et ce que font ses mains, il en tire la place de chaque morceau.
 // Les pieds se posent et ne glissent jamais : c'est le corps qui passe au-dessus. Genoux et coudes se plient tout seuls.
@@ -64,6 +65,8 @@ export class Figure {
   readonly pos = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
   yaw = 0;
+  /** Distance encore libre devant le bassin, jusqu'au coin ou à un autre homme. */
+  runway = Infinity;
   /** Le vrai haut, vu du pont. */
   readonly up = new THREE.Vector3(0, 1, 0);
   /** Ce que lui font les secousses : il penche à l'opposé. */
@@ -119,6 +122,7 @@ export class Figure {
     this.pos.copy(p);
     this.vel.set(0, 0, 0);
     this.yaw = yaw;
+    this.runway = Infinity;
     this.fresh = true;
     this.slip.set(0, 0, 0);
     this.reach.set(0, 0, 0);
@@ -226,6 +230,10 @@ export class Figure {
     const { s, feet, now, footwork } = this;
     const speed = Math.hypot(this.vel.x, this.vel.z);
     const air = footwork === 'vide';
+    // Au départ les deux pieds sont au même niveau. Un premier demi-pas
+    // évite que les deux jambes ne soient déjà tendues avant le premier appui.
+    const behind = (f: Foot) => (this.pos.x - f.p.x) * this.vel.x + (this.pos.z - f.p.z) * this.vel.z;
+    const start = speed > 0.06 * s && Math.min(behind(feet[0]), behind(feet[1])) > 0.02 * s * speed;
     if (this.last !== footwork) for (const f of feet) f.lost = true;
     // Il retombe : les deux pieds se posent ensemble.
     const drop = this.hasty || (this.last === 'vide' && footwork === 'sol');
@@ -244,15 +252,18 @@ export class Figure {
         f.t = 1;
         continue;
       }
-      if (f.t < 1) {
+      if (f.t < 1 && !drop && this.last === footwork) {
         // Le pied vole vers son appui, talon d'abord levé, pointe relevée à la fin.
         f.t = Math.min(1, f.t + dt / f.long);
         const u = smooth(f.t);
         f.p.lerpVectors(f.fp, f.tp, u);
         const arc = Math.sin(Math.PI * Math.min(1, f.t * 1.04));
         if (footwork === 'sol') {
-          f.p.addScaledVector(this.up, f.lift * arc);
-          f.q.slerpQuaternions(f.fq, f.tq, u).multiply(q2.setFromAxisAngle(X, Math.sin(f.t * Math.PI * 2) * 0.42 * Math.min(1, speed / s + 0.2)));
+          const pitch = Math.sin(f.t * Math.PI * 2) * 0.34 * Math.min(1, speed / s + 0.2);
+          // Garder la pointe au-dessus du pont quand le talon décolle.
+          const clearance = (pitch > 0 ? 0.207 : -0.086) * Math.sin(pitch) * s;
+          f.p.addScaledVector(this.up, Math.max(f.lift * arc, clearance));
+          f.q.slerpQuaternions(f.fq, f.tq, u).multiply(q2.setFromAxisAngle(X, pitch));
         } else {
           f.p.addScaledVector(fwd, -f.lift * arc);
           f.q.slerpQuaternions(f.fq, f.tq, u);
@@ -274,20 +285,21 @@ export class Figure {
         a.addScaledVector(fwd, (i ? -0.36 : 0.17) * this.kneel * s);
         a.addScaledVector(fwd, (i ? -0.07 : 0.07) * (now.stance - 1) * s);
         far = Math.hypot(a.x - f.p.x, a.z - f.p.z);
-        const ahead = Math.max(0, (a.x - f.p.x) * this.vel.x + (a.z - f.p.z) * this.vel.z) / (speed || 1);
-        const aside = Math.sqrt(Math.max(0, far * far - ahead * ahead));
         const angle = Math.abs(turn(yawOf(f.q), this.yaw));
         const off = Math.abs(f.p.y - this.pos.y);
         const span = THREE.MathUtils.clamp(speed * 0.24, 0.05 * s, 0.34 * s);
-        if (!(ahead > span || aside > 0.075 * s || angle > 0.5 || (speed < 0.05 * s && (far > 0.045 * s || off > 0.05 * s) && this.rest > 0.15)) && !this.fresh && !f.lost) continue;
+        const step = needsStep(a.x - f.p.x, a.z - f.p.z, this.vel.x, this.vel.z, speed, span, s);
+        if (!(start || step || angle > 0.5 || (speed < 0.05 * s && (far > 0.045 * s || off > 0.05 * s) && this.rest > 0.15)) && !this.fresh && !f.lost) continue;
         // C'est au pied le plus en retard.
-        const lag = Math.hypot(a.x + -e * 2 * wide * s * left.x - other.p.x, a.z - e * 2 * wide * s * left.z - other.p.z);
+        const dx = a.x - e * 2 * wide * s * left.x - other.p.x;
+        const dz = a.z - e * 2 * wide * s * left.z - other.p.z;
+        const lag = speed > 0.05 * s ? (dx * this.vel.x + dz * this.vel.z) / speed : Math.hypot(dx, dz);
         if (!kneeling && lag > far * 1.15 && !this.fresh && !f.lost && other.t === 1) continue;
-        f.long = drop ? 0.13 : THREE.MathUtils.clamp((0.62 * s) / Math.max(speed, 0.01), 0.17, 0.34);
-        b.copy(a).addScaledVector(this.vel, f.long + (speed > 0.02 ? span / speed : 0) * 0.92);
-        b.y += this.vel.y * f.long;
+        f.long = drop ? 0.13 : (start ? 0.5 : 1) * THREE.MathUtils.clamp((0.62 * s) / Math.max(speed, 0.01), 0.17, 0.34);
+        const ahead = speed > 0.02 ? Math.min(this.runway, speed * f.long + span * 0.84) / speed : 0;
+        b.copy(a).addScaledVector(this.vel, ahead);
         q1.setFromAxisAngle(Y, this.yaw + e * 0.12);
-        f.lift = (0.05 + Math.min(0.08, speed * 0.05)) * s;
+        f.lift = (0.045 + Math.min(0.08, speed / s * 0.05)) * s;
       } else {
         a.copy(this.pos);
         b.copy(a).addScaledVector(this.vel, 0.2);
@@ -298,7 +310,12 @@ export class Figure {
       if (!this.place(i, b, q1, this.yaw)) {
         // Rien là-bas : au plus près de sous le corps.
         b.copy(a);
-        if (footwork !== 'sol' || !this.place(i, b, q1, this.yaw)) continue;
+        if (footwork !== 'sol' || !this.place(i, b, q1, this.yaw)) {
+          // Sur un bord étroit, chercher sous la hanche avant de garder
+          // l'ancien pied. À l'apparition, il n'y a pas d'ancien appui.
+          b.lerp(this.pos, 0.55);
+          if (!(footwork === 'sol' && this.place(i, b, q1, this.yaw)) && !this.fresh && !drop) continue;
+        }
       }
       f.lost = false;
       if (footwork !== 'sol' && b.distanceTo(f.p) < 0.04 * s && !this.fresh) continue;
@@ -343,7 +360,7 @@ export class Figure {
     left.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
     // Le poids passe d'une jambe à l'autre.
-    const bear = feet[0].t < 1 ? -1 : feet[1].t < 1 ? 1 : Math.sin(time * 0.45) > 0.2 ? 0.7 : Math.sin(time * 0.45) < -0.2 ? -0.7 : 0;
+    const bear = feet[0].t < 1 ? -1 : feet[1].t < 1 ? 1 : Math.sin(time * 0.45) * 0.65;
     now.weight += (bear - now.weight) * (1 - Math.exp(-dt * (this.stepping ? 9 : 2.2)));
     const gap = (feet[0].p.x - feet[1].p.x) * fwd.x + (feet[0].p.z - feet[1].p.z) * fwd.z;
     now.swing += (THREE.MathUtils.clamp(gap / (0.7 * s), -1, 1) * (1 - now.kneel) - now.swing) * (1 - Math.exp(-dt * 14));

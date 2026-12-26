@@ -176,10 +176,16 @@ export const MIDDLE: Draw[] = [
   },
   (b, rng) => {
     // Une chaîne lâchée là.
-    for (let i = 0; i < 15; i++) {
-      const at = (k: number): V3 => [-0.95 + k * 0.13, 0.03 + 0.02 * Math.sin(k * 1.9), Math.sin(k * 0.55) * 0.34];
-      const [p, q] = [at(i), at(i + 1)];
-      b.add(new THREE.TorusGeometry(0.062, 0.018, 5, 9).scale(1.35, 1, 1), i % 2 ? RUST : IRON, p, [i % 2 ? Math.PI / 2 : 0.5, 0, 0].map((r, k) => (k === 1 ? -Math.atan2(q[2] - p[2], q[0] - p[0]) : r)) as V3);
+    // Un pas constant le long de la courbe : les maillons restent emboîtés dans les virages.
+    let x = -0.95, z = -0.22;
+    for (let i = 0; i < 19; i++) {
+      const a = Math.cos(i * 0.4) * 0.78;
+      lay(b, [x, i % 2 ? 0.016 : 0.034, z], [0, -a, 0], () => {
+        b.add(new THREE.TorusGeometry(0.062, 0.018, 5, 10).scale(1.35, 1, 1), i % 2 ? RUST : IRON, [0, 0, 0], [i % 2 ? Math.PI / 2 : 0, 0, 0]);
+      });
+      const heading = Math.cos((i + 0.5) * 0.4) * 0.78;
+      x += Math.cos(heading) * 0.12;
+      z += Math.sin(heading) * 0.12;
     }
     grains(b, rng, 8, 0.9);
   },

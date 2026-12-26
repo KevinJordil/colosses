@@ -152,7 +152,7 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C116. Les machines ont du poids : elles penchent, freinent et tanguent.** Les secousses se règlent dans les options. *(Claude)*
 
 **Géants**
-- **C117. Deux silhouettes par famille de géant, et une vraie mort.** Le cœur arraché, le géant tremble, penche, perd des morceaux et s'enfonce en 10 à 19 secondes selon sa taille. *(Claude, précise C34)*
+- **C117. Deux silhouettes par famille de géant, et une vraie mort.** Le cœur arraché, le géant tremble, penche, perd des morceaux et s'enfonce en 10 à 19 secondes selon sa taille. *(Claude, précise C34 ; la fin est refaite par C264)*
 
 **Règles**
 - **C118. Les morceaux qui tombent d'un bâtiment blessent l'équipage sur le pont**, celui du démolisseur compris. *(Claude)*
@@ -323,6 +323,14 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C259. Détruit, on revient une taille en dessous, avec une partie de ses pièces.** On perd une taille et trois niveaux environ. On garde une pièce au choix, puis les plus belles, une par niveau retrouvé. Une petite machine revient petite, mais pas les mains vides. *(problème : toi ; solution : Claude)* **Je refais un choix** (C232, C234) : on repartait de la plus petite taille avec une seule pièce, donc deux tailles sous un gros.
 - **C260. Le vainqueur garde son avantage.** Il reste plus grand et plus lourd. Regrandir huit fois plus vite s'arrête pile à 90 % de ce qu'on avait : avant, une grosse prise d'un coup pouvait faire dépasser largement. En parties simulées à deux, le détruit pèse 0,77 fois le vainqueur une minute après, au lieu de 0,47 ; le vainqueur finit devant 8 fois sur 10. L'écart à la fin, lui, n'a pas diminué (0,64 au lieu de 0,73). Vingt parties seulement : à confirmer en jouant. *(but : toi ; chiffres : Claude)*
 - **C261. La vengeance : mettre à genoux celui qui t'a détruit te rend le poids perdu.** C'est écrit au-dessus de lui. Lui ne perd rien de plus que d'habitude. Une seule vengeance à la fois, contre le dernier ; tomber deux fois sous le même l'alourdit. *(Claude, à contester)*
+
+- **C262. La matière doit traverser la machine.** Le débit suit la coupe et le déplacement des tapis. Un entraînement auxiliaire vide la dernière charge. Sur pattes, la benne emporte une charge distincte et la verse sur le crible. Les rideaux de grains restent ajourés pour laisser voir la mécanique. *(demandé par toi ; fait par ChatGPT)*
+- **C263. Les pièces mobiles gardent leurs attaches.** Le vérin suit sa goupille, le patin suit ses deux charnières, les roues directrices braquent chacune selon leur rayon. Les débris glissent et s'enfoncent avec le passage de la machine. Les ombres gardent la projection de la dernière image calculée. *(demandé par toi ; fait par ChatGPT)*
+- **C264. Un géant vidé s'écroule et ses décombres restent.** **Je refais un choix** : C34 et C117 le faisaient avaler par le sable. Il perd ses morceaux du haut vers le bas, ils se posent à plat, se tassent un peu, et restent là jusqu'à la fin de la partie. On roule dessus et il n'y a plus rien à y prendre : le métal est toujours fini (C34). Pourquoi : une masse pareille ne disparaît pas, et le tas dit de loin qu'on est déjà passé. *(ChatGPT ; intégré par Claude)*
+- **C265. Le grappin mord la tôle.** Le crochet, les deux chaînes et la griffe cherchent un vrai morceau de l'épave et ne le lâchent plus jusqu'au broyeur. La chaîne passe par-dessus les crêtes de sable, l'épave tirée par le toit monte avant de traverser, et sa butte se tasse derrière elle. *(ChatGPT ; intégré par Claude)*
+- **C266. L'équipage ne se traverse plus.** Chacun ralentit, s'arrête à distance d'épaules, et l'un des deux recule. Le premier demi-pas est plus court, le pied ne racle plus le pont, le regard tourne avant le corps. Quatre toiles différentes au lieu de trois. *(ChatGPT ; intégré par Claude)*
+- **C267. Un pylône tombe sur la pente, avec ses câbles.** Il pivote au ras du sable, s'arrête où il touche et rebondit à peine ; la poussière part sous lui. Les câbles le suivent au lieu de disparaître. *(ChatGPT ; intégré par Claude)*
+- **C268. Le rouleau ramasse ce qu'il touche.** La zone est celle du tambour, élargie seulement par les aspirateurs, et non plus un cercle autour. Moins d'étincelles, des morceaux plus petits et plus enfoncés, un sable moins noir sur les filons. Mesuré sur 12 mêmes parties de robots : les machines grossissent autant qu'avant, au hasard près. *(ChatGPT ; mesuré par Claude)*
 
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.

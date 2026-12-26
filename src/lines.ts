@@ -85,12 +85,14 @@ export function pylon(b: Batch, rng: Rng, nth: number) {
 /** Les fils d'un pylône au suivant : ils pendent bas, deux ont lâché et traînent dans le sable. */
 export function wires(b: Batch, rng: Rng, from: THREE.Matrix4, to: THREE.Matrix4, cut: number[]) {
   const [p, q] = [new THREE.Vector3(), new THREE.Vector3()];
+  const cables: { hook: V3; a: THREE.Vector3; b: THREE.Vector3; loose: number }[] = [];
   HOOKS.forEach((hook, i) => {
     p.set(...hook).applyMatrix4(from);
     q.set(...hook).applyMatrix4(to);
     const sag = 6.5 + rng() * 2.5;
     const r = 0.055;
     if (!cut.includes(i)) {
+      cables.push({ hook, a: p.clone(), b: q.clone(), loose: -1 });
       b.tube(Array.from({ length: 9 }, (_, k): V3 => {
         const t = k / 8;
         return [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t - sag * 4 * t * (1 - t), p.z + (q.z - p.z) * t];
@@ -99,6 +101,7 @@ export function wires(b: Batch, rng: Rng, from: THREE.Matrix4, to: THREE.Matrix4
     }
     // Rompu : chaque bout tombe droit, puis serpente au sol.
     for (const [end, way] of [[p, q], [q, p]]) {
+      cables.push({ hook, a: p.clone(), b: q.clone(), loose: end === p ? 0 : 1 });
       const reach = 5 + rng() * 14;
       const [dx, dz] = [way.x - end.x, way.z - end.z].map((v) => v / Math.hypot(way.x - end.x, way.z - end.z));
       const f = rng() * 6;
@@ -113,6 +116,39 @@ export function wires(b: Batch, rng: Rng, from: THREE.Matrix4, to: THREE.Matrix4
       b.tube(points, [r], DARK, 44, 4);
     }
   });
+  // Chaque tube est une forme du lot. On ne touche aux sommets qu'en cas de chute.
+  let rest: Float32Array | undefined;
+  const da = new THREE.Vector3(), db = new THREE.Vector3();
+  return (geometry: THREE.BufferGeometry, restore = false) => {
+    if (!rest && restore) return;
+    const points = geometry.getAttribute('position');
+    if (restore) points.array.set(rest!);
+    else {
+      const xyz = rest ??= new Float32Array(points.array);
+      let start = 0;
+      for (const [i, { hook, a, b, loose }] of cables.entries()) {
+        da.set(...hook).applyMatrix4(from).sub(a);
+        db.set(...hook).applyMatrix4(to).sub(b);
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const end = start + geometry.userData.counts[i];
+        const fixed = loose === 0 ? a : b;
+        const floor = heightAt(fixed.x, fixed.z);
+        for (let j = start; j < end; j++) {
+          const x = xyz[j * 3], y = xyz[j * 3 + 1], z = xyz[j * 3 + 2];
+          const t = loose === -1 ? THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1) : loose;
+          // Un bout rompu garde sa queue dans le sable.
+          const weight = loose === -1 ? 1 : THREE.MathUtils.clamp((y - floor) / Math.max(1, fixed.y - floor), 0, 1);
+          const px = x + weight * THREE.MathUtils.lerp(da.x, db.x, t);
+          const pz = z + weight * THREE.MathUtils.lerp(da.z, db.z, t);
+          const py = y + weight * THREE.MathUtils.lerp(da.y, db.y, t);
+          points.setXYZ(j, px, weight ? Math.max(heightAt(px, pz) + 0.035, py) : py, pz);
+        }
+        start = end;
+      }
+    }
+    points.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  };
 }
 
 /** Un tronçon de pylône couché, à moitié bu par le sable. */

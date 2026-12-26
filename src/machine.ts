@@ -988,7 +988,8 @@ export class Machine extends Pilot {
     }
     this.sifter.slide = this.plan.lift ? 0 : this.stretch;
     // Les mâchoires passent au-dessus du tambour : il n'a plus à s'écarter.
-    this.sifter.update(dt, filtering, this.position, this.yaw, this.speed, this.gaping && !this.shapes.has('machoires'), this.time, this.bounty);
+    const cutting = !this.busy && !this.air && this.speed > 0;
+    this.sifter.update(dt, filtering, this.position, this.yaw, cutting ? this.speed : 0, this.gaping && !this.shapes.has('machoires'), this.time, cutting ? this.bounty : 0);
     for (const s of this.shapes.values()) if (s instanceof Gang) s.update(dt, this);
     this.tow(dt);
 

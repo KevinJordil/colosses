@@ -232,13 +232,13 @@ soil.onBeforeCompile = (shader) => {
       tilt = mix(tilt, (stones.rg * 2.0 - 1.0) * 1.3, bit) + (stones2.rg * 2.0 - 1.0) * 0.75 * bit2;
 
       // Le métal enfoui : sable noirci de rouille, semé d'éclats qui brillent. Il disparaît là où on a gratté.
-      float seam = smoothstep(0.16, 0.62, ore * (0.5 + 1.0 * fine.r));
-      earth = mix(earth, mix(vec3(0.062, 0.044, 0.037), vec3(0.165, 0.082, 0.048) * (1.0 - 0.45 * zone.b), smoothstep(0.3, 0.7, fine.a)), seam * (0.76 - 0.3 * zone.b));
+      float seam = smoothstep(0.14, 0.74, ore * (0.24 + 0.82 * fine.r + 0.68 * broad.g));
+      earth = mix(earth, mix(vec3(0.062, 0.044, 0.037), vec3(0.165, 0.082, 0.048) * (1.0 - 0.45 * zone.b), smoothstep(0.3, 0.7, fine.a)), seam * (0.55 - 0.23 * zone.b));
       // Des bouts de tôle et des boulons, couchés de travers : ternes, un sur six accroche encore la lumière.
       float fleck = 0.0, glint = 0.0;
       vec3 scrap = vec3(0.0);
       if (ore > 0.12 && away < 95.0) {
-        float plenty = ore * (0.35 + 1.1 * broad.r) * (1.0 - smoothstep(30.0, 95.0, away));
+        float plenty = ore * (0.2 + 0.86 * broad.r) * (1.0 - smoothstep(30.0, 95.0, away));
         for (int i = 0; i < 2; i++) {
           vec2 q = i == 0 ? xz * 1.8 : mat2(0.8, -0.6, 0.6, 0.8) * xz * 3.1;
           vec4 h = fract(sin(vec4(dot(floor(q), vec2(127.1, 311.7)), dot(floor(q), vec2(269.5, 183.3)), dot(floor(q), vec2(419.2, 371.9)), dot(floor(q), vec2(53.7, 97.3)))) * 43758.5453);
@@ -247,14 +247,14 @@ soil.onBeforeCompile = (shader) => {
           c = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * c;
           float rim = max(abs(c.x + c.y * (h.w - 0.5)) / (0.1 + 0.2 * h.w), abs(c.y) / (0.045 + 0.13 * h.y * h.y));
           float soft = 0.06 + fwidth(rim);
-          float one = (1.0 - smoothstep(1.0 - min(soft, 0.9), 1.0 + soft, rim)) * step(h.x * 0.75 + h.z * 0.3, plenty);
+          float one = (1.0 - smoothstep(1.0 - min(soft, 0.9), 1.0 + soft, rim)) * smoothstep(0.0, 0.16, plenty - h.x * 0.75 - h.z * 0.3);
           if (one <= fleck) continue;
           fleck = one;
           glint = one * step(0.84, h.w);
           scrap = mix(mix(vec3(0.05, 0.038, 0.032), vec3(0.18, 0.092, 0.052), h.y), vec3(0.24, 0.22, 0.185), step(0.72, fract(h.x * 7.0)));
         }
       }
-      earth = mix(earth, mix(scrap * (0.75 + 0.5 * fine.g), vec3(0.34, 0.33, 0.31), glint), fleck * 0.92);
+      earth = mix(earth, mix(scrap * (0.75 + 0.5 * fine.g), vec3(0.31, 0.27, 0.21), glint), fleck * 0.76);
 
       // Les vieilles routes : bitume gris de soleil, fendu, dont le bord part en miettes sous le sable.
       if (tar > LESS) {

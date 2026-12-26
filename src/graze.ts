@@ -29,7 +29,7 @@ export class Graze {
       metal += found.metal;
       family ??= found.family;
     }
-    metal += ore.crush(sifter.contact.x, sifter.contact.z, sifter.width * 0.5 * (1 + stats.vacuum)).length * 0.25;
+    metal += ore.sweep(sifter, yaw, ds, stats.vacuum).length * 0.25;
     ore.mimed = false;
     const length = 1.5 + plan.size * 0.5;
     const furrowed = (this.furrowed.get(f) ?? 0) + ds;

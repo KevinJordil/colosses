@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { YELLOW } from './chassis';
+import { Conveyor } from './conveyor';
 import { aim } from './drives';
 import { clod, scrap, Sheets, spread, Swarm } from './flow';
 import { cog, drawBearing, drawChair, drawFrame, drawHub, drawShoe, Hitch, onLoop, root, thread, type Grip } from './hitch';
@@ -46,6 +47,9 @@ export interface Work {
  * le sable entre, monte, retombe propre ; le métal reste et file au broyeur.
  */
 export abstract class Filter {
+  /** Débit à chaque sortie, après le temps de transport. */
+  discharge = 0;
+  metal = 0;
   /** Dans le repère du tambour, et dans celui de la caisse. */
   readonly onAxle = new THREE.Group();
   readonly onBody = new THREE.Group();
@@ -66,6 +70,14 @@ export abstract class Filter {
   /** Tours du rouleau, et avance du reste. */
   protected spun = 0;
   protected run = 0;
+  private auxiliarySpeed = 0;
+
+  /** Le moteur auxiliaire tient le régime tant qu'il reste de la matière en route. */
+  protected transport(dt: number, speed: number, loaded: boolean) {
+    const minimum = loaded ? 8 * Math.sqrt(this.plan.u) : 0;
+    this.auxiliarySpeed += (minimum - this.auxiliarySpeed) * (1 - Math.exp(-4 * dt));
+    return Math.max(speed, this.auxiliarySpeed);
+  }
 
   /** Tour du rouleau, pour ce qui est soudé dessus. */
   get turned() {
@@ -121,8 +133,8 @@ export abstract class Filter {
   }
 
   /** Part visible du i-ème bout de métal : plus ça mord, plus il y en a. */
-  protected some(i: number, of: number, busy: number) {
-    return clamp(of * (0.22 + 0.78 * busy) - i, 0, 1);
+  protected some(i: number, of: number, busy: number, flow: number) {
+    return clamp(of * (0.22 + 0.78 * busy) - i, 0, 1) * Math.min(1, flow * 1.5);
   }
 }
 
@@ -294,6 +306,9 @@ const TEETH = [[9, 28], [10, 24]] as const;
 
 /** Chenilles : deux grandes cages à godets, une énorme et une petite, chacune engrenée sur la vis. Le sable s'en échappe, la vis ramène le métal à la gueule. */
 export class Trommels extends Filter {
+  private drumFlow = new Conveyor();
+  private beltFlow = new Conveyor();
+  private front: Sheets;
   readonly hitch: Hitch;
   private big: number;
   private long: number;
@@ -393,7 +408,9 @@ export class Trommels extends Filter {
     }));
 
     this.sheets = new Sheets(r);
-    berm(this.sheets, r, wide, 86);
+    this.front = new Sheets(r);
+    berm(this.front, r, wide, 86);
+    this.onAxle.add(this.front.build());
     for (const c of this.cages) this.cascade(c);
     this.onAxle.add(this.sheets.build());
 
@@ -476,12 +493,17 @@ export class Trommels extends Filter {
     const { r, big, long, plan, sill, stretch, slats, dummy, g } = this;
     const { u } = plan;
     const idle = 0.5 / u ** 0.4;
-    const turn = ((speed * 0.8) / r + idle * 2 + busy * 3) * dt;
+    const drive = this.transport(dt, speed, this.drumFlow.loaded || this.beltFlow.loaded);
+    const turn = ((drive * 0.8) / r + idle * 2 + busy * 3) * dt;
     this.spun += turn;
     this.run += (turn * TEETH[0][0]) / TEETH[0][1] / TAU;
     // La vis pousse par-dessous, vers le tapis ; les cages, engrenées dessus, tournent à l'envers et relèvent le sable devant elles.
     this.screw.rotation.x = this.spun;
-    this.sheets.update(dt, (turn * TEETH[0][0] * big) / TEETH[0][1], pour);
+    const rotated = turn * TEETH[0][0] / TEETH[0][1];
+    this.drumFlow.advance(rotated / Math.PI, pour);
+    this.discharge = this.drumFlow.at(0.78);
+    this.front.update(dt, rotated * big, pour);
+    this.sheets.update(dt, rotated * big, this.discharge);
     this.cages.forEach(({ spin, at: [cx, cy, cz], k, ratio, set }) => {
       const run = (this.spun * ratio) / TAU;
       spin.rotation.x = set - this.spun * ratio;
@@ -490,28 +512,30 @@ export class Trommels extends Filter {
       // Godets pleins en montant, vidés passé le haut.
       for (let j = 0; j < 3; j++) for (let i = 0; i < 8; i++) {
         const a = wrap((i + j / 3) / 8 + set / TAU - run);
-        const full = smoothstep(1 - a, 0.42, 0.52) * (1 - smoothstep(1 - a, 0.84, 0.97)) * Math.min(1, pour * 1.6);
-        this.clods.put(cx + (j - 1) * L * 0.32, cy + Math.cos(a * TAU) * R * 1.13, cz + Math.sin(a * TAU) * R * 1.13, a * TAU, j, 0, full * R * 0.36, axle);
+        const filled = this.drumFlow.at(clamp((0.54 - a) * 2, 0, 1));
+        const full = smoothstep(1 - a, 0.42, 0.52) * (1 - smoothstep(1 - a, 0.84, 0.97)) * Math.min(1, filled * 1.6);
+        this.clods.put(i + j * 8, cx + (j - 1) * L * 0.32, cy + Math.cos(a * TAU) * R * 1.13, cz + Math.sin(a * TAU) * R * 1.13, a * TAU, j, 0, full * R * 0.36, axle);
       }
       const tumble = (swarm: Swarm, i: number, size: number, x: number, rho: number) => {
         const t = spread(i, run * 1.2);
+        size *= Math.min(1, t * 12, (1 - t) * 12);
         if (t < 0.5) {
           const a = lerp(0.48, 0.12, t * 2) * TAU;
-          swarm.put(cx + x, cy + Math.cos(a) * R * rho, cz + Math.sin(a) * R * rho, a + i, i * 2, 0, size, axle);
+          swarm.put(i, cx + x, cy + Math.cos(a) * R * rho, cz + Math.sin(a) * R * rho, a + i, i * 2, 0, size, axle);
           return;
         }
         const q = t * 2 - 1;
         const [a, b] = [0.12 * TAU, 0.54 * TAU];
-        swarm.put(cx + x, cy + R * rho * lerp(Math.cos(a), Math.cos(b), q * q), cz + R * rho * lerp(Math.sin(a), Math.sin(b), q), a - i - q * 7, i * 2 + q * 3, q * 4, size, axle);
+        swarm.put(i, cx + x, cy + R * rho * lerp(Math.cos(a), Math.cos(b), q * q), cz + R * rho * lerp(Math.sin(a), Math.sin(b), q), a + i - q * 7, i * 2 + q * 3, q * 4, size, axle);
       };
-      for (let i = 0; i < 12; i++) tumble(this.clods, i, R * 0.17 * Math.min(1, pour * 1.5), (wrap(i * 0.37) - 0.5) * L * 0.86, 0.8);
-      for (let i = 0; i < 9; i++) tumble(this.scraps, i + 40, R * 0.34 * this.some(i, 9, busy), (0.45 - wrap(i * 0.29 + run * 0.11) * 0.9) * L * s, 0.76);
+      for (let i = 0; i < 12; i++) tumble(this.clods, i, R * 0.17 * Math.min(1, this.discharge * 1.5), (wrap(i * 0.37) - 0.5) * L * 0.86, 0.8);
+      for (let i = 0; i < 9; i++) tumble(this.scraps, i + 40, R * 0.34 * this.some(i, 9, busy, this.discharge), (0.45 - wrap(i * 0.29) * 0.9) * L * s, 0.76);
       // Le métal rejoint le milieu le long de la vis, au pas de son filet.
       const [out, mid] = [this.free![s < 0 ? 0 : 1], s * r * 0.4];
       for (let i = 0; i < 7; i++) {
         const t = spread(i, (this.spun * 1.7 * r) / TAU / Math.abs(out - mid));
         const a = 4.75 + Math.sin(time * 9 + i * 2) * 0.12;
-        this.scraps.put(lerp(out, mid, t), Math.cos(a) * r * 1.05 + r * 0.15, Math.sin(a) * r * 1.02, i + this.spun * 0.4, i * 2, i, r * 0.5 * this.some(i, 7, busy) * Math.min(1, (1 - t) * 8, t * 8), axle);
+        this.scraps.put(i, lerp(out, mid, t), Math.cos(a) * r * 1.05 + r * 0.15, Math.sin(a) * r * 1.02, i + this.spun * 0.4, i * 2, i, r * 0.5 * this.some(i, 7, busy, this.discharge) * Math.min(1, (1 - t) * 8, t * 8), axle);
       }
     });
 
@@ -519,6 +543,8 @@ export class Trommels extends Filter {
     thread(this.belt, this.shoe, this.foot.copy(this.heel).applyMatrix4(frame), this.guide, stretch, sill);
     const loop = 2 * stretch + TAU * g;
     const carried = this.spun * r * 0.3;
+    this.beltFlow.advance(turn * r * 0.3 / stretch, this.discharge);
+    this.metal = this.beltFlow.at(1);
     for (let i = 0; i < slats.count; i++) {
       onLoop(wrap(i / slats.count + carried / loop) * loop, stretch, g, dummy);
       dummy.updateMatrix();
@@ -527,13 +553,12 @@ export class Trommels extends Filter {
     slats.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < 8; i++) {
       const t = wrap(i / 8 + carried / stretch);
-      this.scraps.put((wrap(i * 0.618) - 0.5) * 0.7 * u, -stretch * (1 - t), g + 0.14 * u, i, i * 2, 1, 0.42 * u ** 0.85 * this.some(i, 8, busy) * Math.min(1, t * 9), this.belt.matrix);
+      this.scraps.put(i, (wrap(i * 0.618) - 0.5) * 0.7 * u, -stretch * (1 - t), g + 0.14 * u, i, i * 2, 1, 0.42 * u ** 0.85 * this.some(i, 8, busy, this.beltFlow.at(t)) * Math.min(1, t * 9, (1 - t) * 12), this.belt.matrix);
     }
   }
 
-  exit(axle: THREE.Matrix4, out: THREE.Vector3) {
-    if (Math.random() < 0.5) return out.copy(this.sill).setY(this.sill.y + 0.3 * this.plan.u);
-    return out.set(wobble(Math.random) * 0.5 * this.plan.u, this.r * 0.9, -this.r * 0.9).applyMatrix4(axle);
+  exit(_axle: THREE.Matrix4, out: THREE.Vector3) {
+    return out.copy(this.sill).setY(this.sill.y + 0.3 * this.plan.u);
   }
 
   spill(axle: THREE.Matrix4, out: THREE.Vector3) {
@@ -545,6 +570,8 @@ export class Trommels extends Filter {
 
 /** Roues : une drague. La vis du rouleau pousse le sable au pied de l'échelle ; ses godets le montent le long de la coque, un crible secoué le laisse retomber jusqu'à la trémie. */
 export class Dredger extends Filter {
+  private ladderFlow = new Conveyor();
+  private tableFlow = new Conveyor();
   readonly hitch: Hitch;
   /** Le rouleau, et le tourteau du pied de l'échelle : un seul arbre. */
   private reel: THREE.Group;
@@ -785,7 +812,8 @@ export class Dredger extends Filter {
     const { r, plan, ladder, top, from, top0, from0, long: S, half: g, count, dummy, low, end } = this;
     const { u } = plan;
     const idle = 0.5 / u ** 0.4;
-    const turn = ((speed * 0.55) / r + idle * 2 + busy * 2) * dt;
+    const drive = this.transport(dt, speed, this.ladderFlow.loaded || this.tableFlow.loaded);
+    const turn = ((drive * 0.55) / r + idle * 2 + busy * 2) * dt;
     // Tout remonte par devant. Le rouleau et l'échelle ont le même arbre : la chaîne avance de ce que tourne le tourteau.
     this.spun -= turn;
     const moved = turn * g;
@@ -793,8 +821,14 @@ export class Dredger extends Filter {
     this.reel.rotation.x = this.tumbler.rotation.x = this.spun;
     this.pinion.rotation.x = (-this.spun * 26) / 9;
     this.front.update(dt, moved * 2.4, pour);
-    this.side.update(dt, moved * 2, pour);
-    this.wet.update(dt, moved * 2, pour);
+    const climb = S + 1.45 * g;
+    this.ladderFlow.advance(moved / climb, pour);
+    const tipping = this.ladderFlow.at(1);
+    this.tableFlow.advance(moved * 0.55 / this.table, tipping);
+    this.discharge = this.tableFlow.at(0.14);
+    this.metal = this.tableFlow.at(1);
+    this.side.update(dt, moved * 2, tipping);
+    this.wet.update(dt, moved * 2, this.discharge);
 
     thread(ladder, this.shoe, this.foot.set(this.x, 0, 0).applyMatrix4(axle), this.guide, S, top);
     from.copy(this.hang).applyMatrix4(ladder.matrix);
@@ -814,10 +848,11 @@ export class Dredger extends Filter {
       this.buckets.setMatrixAt(i, dummy.matrix);
       if (s > S + 2 * g) continue;
       // Pleins à la montée, vides après le tourteau.
-      const full = Math.min(1, pour * 1.7) * smoothstep(s, 0, 0.5 * u) * (1 - smoothstep(a, 0.9, 2));
+      const full = Math.min(1, this.ladderFlow.at(Math.min(1, s / climb)) * 1.7) * smoothstep(s, 0, 0.5 * u) * (1 - smoothstep(a, 0.9, 2));
       const [oy, oz] = [y + Math.cos(a) * 0.2 * u + Math.sin(a) * 0.27 * u, z - Math.sin(a) * 0.2 * u + Math.cos(a) * 0.27 * u];
-      for (const q of [-0.23, 0.23]) this.clods.put(q * u, oy, oz, i, i * 2 + q, 0, full * 0.52 * u, ladder.matrix);
-      if (wrap(i * 0.618) < 0.25 + busy * 0.75) this.scraps.put((wrap(i * 0.37) - 0.5) * 0.5 * u, oy + 0.14 * u, oz, i * 2, i, 0.6, full * 0.55 * u, ladder.matrix);
+      for (const q of [-0.23, 0.23]) this.clods.put(i * 2 + (q > 0 ? 1 : 0), q * u, oy, oz, i, i * 2 + q, 0, full * 0.52 * u, ladder.matrix);
+      const iron = smoothstep(0.25 + busy * 0.75 - wrap(i * 0.618), -0.1, 0.1);
+      this.scraps.put(i, (wrap(i * 0.37) - 0.5) * 0.5 * u, oy + Math.cos(a) * 0.14 * u, oz - Math.sin(a) * 0.14 * u, i * 2 - a, i, 0.6, full * 0.55 * u * iron, ladder.matrix);
     }
     this.buckets.instanceMatrix.needsUpdate = true;
 
@@ -832,11 +867,13 @@ export class Dredger extends Filter {
     for (let i = 0; i < 12; i++) {
       const t = spread(i, (this.run * 0.55) / T);
       const hop = Math.abs(Math.sin(time * 9 + i * 2.1)) * 0.16 * u;
-      this.scraps.put(lerp(from.x, end.x, t) + (wrap(i * 0.37) - 0.5) * 0.66 * u, lerp(from.y, end.y, t) + 0.16 * u + hop, lerp(from.z, end.z, t), i + time * 3, i * 2, time * 2 + i, 0.46 * u * this.some(i, 12, busy));
+      const size = 0.46 * u * this.some(i, 12, busy, this.tableFlow.at(t)) * Math.min(1, t * 12, (1 - t) * 12);
+      this.scraps.put(i, lerp(from.x, end.x, t) + (wrap(i * 0.37) - 0.5) * 0.66 * u, lerp(from.y, end.y, t) + 0.16 * u + hop, lerp(from.z, end.z, t), i + time * 3, i * 2, time * 2 + i, size);
     }
     for (let i = 0; i < 14; i++) {
-      const t = spread(i + 30, (this.run * 0.6) / T);
-      this.clods.put(lerp(from.x, end.x, t) + (wrap(i * 0.53) - 0.5) * 0.7 * u, lerp(from.y, end.y, t) + 0.14 * u + Math.abs(Math.sin(time * 11 + i)) * 0.07 * u, lerp(from.z, end.z, t), i, i + time, 0, 0.36 * u * (1 - t) * Math.min(1, pour * 1.5));
+      const t = spread(i + 30, (this.run * 0.55) / T);
+      const size = 0.36 * u * (1 - t) * Math.min(1, t * 14, this.tableFlow.at(t) * 1.5);
+      this.clods.put(i, lerp(from.x, end.x, t) + (wrap(i * 0.53) - 0.5) * 0.7 * u, lerp(from.y, end.y, t) + 0.14 * u + Math.abs(Math.sin(time * 11 + i)) * 0.07 * u, lerp(from.z, end.z, t), i, i + time, 0, size);
     }
   }
 
@@ -901,7 +938,12 @@ export class Cribles extends Filter {
   private lie = new THREE.Vector3();
   private foot = new THREE.Vector3();
   /** Sable encore sur le crible du haut. */
-  private heap = 0.4;
+  private heap = 0;
+  private stock = 0;
+  private cargo = 0;
+  private delivered = 0;
+  private lowerFlow = 0;
+  private skipBody = new THREE.Matrix4();
   private near: number;
   private far: number;
   private hx: number;
@@ -1169,7 +1211,7 @@ export class Cribles extends Filter {
       const t = wrap(i * 0.61803 - this.spun * 0.16);
       const side = i % 2 ? 1 : -1;
       const x = lerp(hx + side * near, side * far * 0.96, wrap(i * 0.37));
-      this.clods.put(x, lerp(0.7 * r, this.height(x) + 0.2 * r, t) + Math.sin(Math.PI * t) * 0.8 * r, lerp(0.4 * r, z1 * 0.8, t), i - t * 6, i * 2, t * 3, 0.36 * r * Math.min(1, pour * 1.4) * Math.min(1, t * 6, (1 - t) * 5), axle);
+      this.clods.put(i, x, lerp(0.7 * r, this.height(x) + 0.2 * r, t) + Math.sin(Math.PI * t) * 0.8 * r, lerp(0.4 * r, z1 * 0.8, t), i - t * 6, i * 2, t * 3, 0.36 * r * Math.min(1, pour * 1.4) * Math.min(1, t * 6, (1 - t) * 5), axle);
     }
     for (let i = 0; i < 22; i++) {
       // Le métal descend les cribles par petits bonds, et saute dans la benne.
@@ -1177,15 +1219,22 @@ export class Cribles extends Filter {
       const t = spread(i, (this.run * 0.6) / far);
       const x = lerp(side * far * 0.92, hx + side * 0.12 * u, t);
       const fall = Math.max(0, near - Math.abs(x - hx)) / near;
-      this.scraps.put(x, this.height(x) + (0.2 + 0.35 * Math.abs(Math.sin(time * 9 + i * 2.3))) * r - fall * fall * 0.6 * u, lerp(lerp(z0, z1, 0.15 + 0.7 * wrap(i * 0.53)), -1.35 * u, fall), i + time * 3, i * 2, time * 2 + i, 0.58 * r * this.some(i, 22, busy) * Math.min(1, t * 8, (1 - t) * 10), axle);
+      this.scraps.put(i, x, this.height(x) + (0.2 + 0.35 * Math.abs(Math.sin(time * 9 + i * 2.3))) * r - fall * fall * 0.6 * u, lerp(lerp(z0, z1, 0.15 + 0.7 * wrap(i * 0.53)), -1.35 * u, fall), i + time * 3, i * 2, time * 2 + i, 0.58 * r * this.some(i, 22, busy, pour) * Math.min(1, t * 8, (1 - t) * 10), axle);
     }
 
     // La voie suit le timon et monte ou descend dans son guide.
     thread(ramp, this.shoe, this.foot.copy(this.heel).applyMatrix4(frame), this.guide, this.long, this.top);
 
     // La benne : elle se remplit, grimpe, bascule sur la crosse, redescend.
-    this.cycle = wrap(this.cycle + (dt * (0.2 + 0.16 * busy + Math.min(0.08, speed * 0.02))) / u ** 0.3);
+    const step = (dt * (0.2 + 0.16 * busy + Math.min(0.08, speed * 0.02))) / u ** 0.3;
+    this.stock = Math.min(1, this.stock + pour * step * 1.6);
+    this.cycle = wrap(this.cycle + step);
     const c = this.cycle;
+    if (c < step) this.cargo = 0;
+    if (c < 0.18) {
+      this.cargo = Math.min(1, this.cargo + this.stock);
+      this.stock = 0;
+    }
     const t = smoothstep(c, 0.18, 0.58) - smoothstep(c, 0.72, 0.98);
     const [start, stop] = [(plan.gap || plan.lift ? 1.35 : 0.8) * u, this.long + 1.45 * this.bend * u];
     const d = lerp(start, stop, t);
@@ -1208,15 +1257,28 @@ export class Cribles extends Filter {
     this.rope.scale.y = Math.max(0.01, out);
     this.sheave.rotation.x = out / g + at;
     // Le reste se compte depuis la caisse.
-    skip.matrix.premultiply(ramp.matrix);
-    const load = smoothstep(c, 0.02, 0.16) * (1 - smoothstep(c, 0.52, 0.58));
-    for (let i = 0; i < 6; i++) this.clods.put((wrap(i * 0.618) - 0.5) * 0.4 * u, (-0.1 + wrap(i * 0.37) * 0.38) * u, (0.22 + wrap(i * 0.77) * 0.24) * u, i * 2, i, i * 3, load * 0.34 * u, skip.matrix);
-    for (let i = 0; i < 5; i++) this.scraps.put((wrap(i * 0.618) - 0.5) * 0.36 * u, (0.02 + wrap(i * 0.37) * 0.32) * u, (0.24 + wrap(i * 0.77) * 0.2) * u, i * 2, i, i * 3, load * 0.4 * u, skip.matrix);
-    // Le crible du haut reçoit le tas d'un coup, et le rend peu à peu.
-    if (c > 0.54 && c < 0.72) this.heap += (1 - this.heap) * Math.min(1, dt * 6);
-    else this.heap += (0.42 - this.heap) * Math.min(1, dt * 0.45);
-    this.tall.update(dt, 0.5 * u * dt, Math.min(1, pour * 1.3) * this.heap);
+    this.skipBody.multiplyMatrices(ramp.matrix, skip.matrix);
     from.copy(this.hang).applyMatrix4(ramp.matrix);
+    // Chaque motte sort par la lèvre de la benne, puis tombe sur le crible.
+    const load = this.cargo * smoothstep(c, 0.02, 0.16);
+    for (let i = 0; i < 11; i++) {
+      const drop = clamp((c - 0.55 - i * 0.006) / 0.08, 0, 1);
+      if (drop >= 1 || load === 0) continue;
+      const x = (wrap(i * 0.618) - 0.5) * 0.36 * u;
+      const slide = smoothstep(drop, 0, 0.4);
+      p.set(x, lerp(-0.1 + wrap(i * 0.37) * 0.38, 0.43, slide) * u, (0.22 + wrap(i * 0.77) * 0.24) * u).applyMatrix4(this.skipBody);
+      const fall = Math.max(0, (drop - 0.4) / 0.6);
+      p.x = lerp(p.x, from.x + x, fall);
+      p.y = lerp(p.y, from.y + 0.1 * u, fall * fall);
+      p.z = lerp(p.z, from.z, fall);
+      const swarm = i % 2 ? this.scraps : this.clods;
+      swarm.put(i, p.x, p.y, p.z, i * 2 + skip.rotation.x - drop * 3, i, i * 3, load * 0.36 * u * Math.min(1, (1 - drop) * 6));
+    }
+    this.heap *= Math.exp(-dt * 1.5);
+    if (c > 0.61 && c < 0.7) this.heap = Math.min(1, this.heap + this.cargo * step / 0.09);
+    this.tall.update(dt, 0.5 * u * dt, this.heap);
+    this.lowerFlow = pour;
+    this.discharge = Math.max(pour, this.rain.visible ? this.heap : 0);
     this.rain.position.y = (from.y - from0.y) * 0.5;
     low.copy(this.to);
     const lie = this.lie.subVectors(low, from).normalize();
@@ -1224,13 +1286,15 @@ export class Cribles extends Filter {
     lay(this.sieve, from, low);
     this.sieve.position.addScaledVector(lie, shake);
     const end = this.end.copy(from).addScaledVector(lie, this.table);
-    const since = wrap(c - 0.55);
+    const since = wrap(c - 0.62);
+    if (since < step) this.delivered = this.cargo;
+    this.metal = this.delivered * smoothstep(since, 0.29, 0.36) * (1 - smoothstep(since, 0.54, 0.61));
     for (let i = 0; i < 9; i++) {
       // Le métal sautille jusqu'au bord et bascule dans le gueulard.
       const q = (since - i * 0.022) / 0.42;
       if (q <= 0 || q >= 1) continue;
       const [along, drop] = [Math.min(1, q / 0.85), clamp((q - 0.85) / 0.15, 0, 1)];
-      this.scraps.put(lerp(from.x, end.x, along) + (wrap(i * 0.37) - 0.5) * 0.5 * u, lerp(from.y, end.y, along) + (0.16 + 0.18 * Math.abs(Math.sin(time * 9 + i * 2)) - drop * drop * 0.9) * u, lerp(from.z, end.z, along) - drop * 0.4 * u, i + time * 3, i * 2, time * 2 + i, 0.5 * u * Math.min(1, q * 12, (1 - q) * 12));
+      this.scraps.put(i, lerp(from.x, end.x, along) + (wrap(i * 0.37) - 0.5) * 0.5 * u, lerp(from.y, end.y, along) + (0.16 + 0.18 * Math.abs(Math.sin(time * 9 + i * 2)) - drop * drop * 0.9) * u, lerp(from.z, end.z, along) - drop * 0.4 * u, i + time * 3, i * 2, time * 2 + i, 0.5 * u * this.delivered * Math.min(1, q * 12, (1 - q) * 12));
     }
   }
 
@@ -1254,11 +1318,12 @@ export class Cribles extends Filter {
   }
 
   spill(axle: THREE.Matrix4, out: THREE.Vector3) {
-    if (this.onBody.visible && Math.random() < 0.4) {
+    if (this.onBody.visible && this.rain.visible && Math.random() * (this.lowerFlow + 0.65 * this.heap) < 0.65 * this.heap) {
       const { h, l, u } = this.plan;
       return out.set(this.hx + wobble(Math.random) * 0.35 * u, lerp(-this.plan.mount.ride, h * 0.5, Math.random()), l / 2 + 0.05 * u);
     }
-    const x = this.hx + wobble(Math.random) * (this.far - this.near);
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const x = lerp(this.hx + side * this.near, side * this.far, Math.random());
     return out.set(x, lerp(-0.6 * this.r, this.height(x), Math.random() * 0.8), lerp(this.rim[0], this.rim[1], Math.random())).applyMatrix4(axle);
   }
 }

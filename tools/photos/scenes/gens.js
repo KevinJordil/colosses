@@ -94,7 +94,7 @@
   scenes.gens_machine = async () => {
     party(['chenilles', 'roues']); run(1);
     const f = J.arena.me;
-    dress(f, KITS.chenilles3); run(5);
+    dress(f, KITS.chenilles2); run(5);
     const { crew } = f.machine;
     // Le relevé du pont prend du vrai temps : on le fait d'un trait.
     for (const _ of crew.footing.survey());
@@ -105,15 +105,20 @@
     // L'homme le mieux dégagé, vu du côté où rien ne le cache.
     const ray = new THREE.Raycaster(), solid = [];
     f.machine.root.updateMatrixWorld(true);
-    f.machine.root.traverse((o) => { if (o.isMesh && !crew.group.getObjectById(o.id)) solid.push(o); });
+    f.machine.root.traverseVisible((o) => { if (o.isMesh && !crew.group.getObjectById(o.id)) solid.push(o); });
+    const distances = () => {
+      const hits = [];
+      for (const o of solid) o.raycast(ray, hits);
+      return hits.map(h => h.distance);
+    };
     let best = null;
     for (const p of out) for (let i = 0; i < 16; i++) for (const up of [1.2, 3, 5]) {
-      const from = V(p.x, p.y + 0.6, p.z), to = V(p.x + Math.sin(i * 0.3927) * 7, p.y + 0.9 + up, p.z + Math.cos(i * 0.3927) * 7);
+      const from = new THREE.Vector3(p.x, p.y + 0.8, p.z), to = new THREE.Vector3(p.x + Math.sin(i * 0.3927) * 7, p.y + 0.8 + up, p.z + Math.cos(i * 0.3927) * 7);
       ray.set(from, to.clone().sub(from).normalize()); ray.near = 0; ray.far = 9;
       // Dans les deux sens : une tôle ne se touche que par devant.
-      const hits = ray.intersectObjects(solid, false).map((h) => h.distance);
+      const hits = distances();
       ray.set(to, from.clone().sub(to).normalize());
-      const free = Math.min(9, ...hits, ...ray.intersectObjects(solid, false).filter((h) => h.distance < to.distanceTo(from)).map((h) => to.distanceTo(from) - h.distance));
+      const free = Math.min(9, ...hits, ...distances().filter(d => d < to.distanceTo(from)).map(d => to.distanceTo(from) - d));
       const score = free + Math.cos(i * 0.3927 - sunAt()) * 1.5 - up * 0.2;
       if (!best || score > best.score) best = { score, p, a: i * 0.3927, up };
     }

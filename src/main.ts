@@ -198,11 +198,11 @@ let painted = 0;
 // Le reste du désert est semé trop clair pour que ça vaille de tout dessiner deux fois.
 const depthPass = new RenderPass(loom.depths, camera);
 composer.addPass(depthPass);
+let refreshShadow = true;
 const beauty = new (class extends RenderPass {
   override render(...args: Parameters<RenderPass['render']>) {
-    // Les ombres se calculent ici : la passe de profondeur ignore ce qui passe au broyeur.
-    // Sur un pont, les machines sont liées et ne roulent plus : on refait l'ombre deux fois moins souvent, et c'est là qu'elles coûtent le plus.
-    renderer.shadowMap.needsUpdate = painted++ % (quality.grade.every * (view === 'deck' ? 2 : 1)) === 0;
+    // La passe de profondeur ignore ce qui passe au broyeur.
+    renderer.shadowMap.needsUpdate = refreshShadow;
     super.render(...args);
   }
 })(scene, camera);
@@ -221,7 +221,7 @@ const film = new ShaderPass({
     uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
     float rand(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.0025;
+      vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.00085;
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
       c = clamp(c, 0.0, 1.0);
@@ -229,7 +229,7 @@ const film = new ShaderPass({
       float l = dot(c, vec3(0.3, 0.59, 0.11));
       c = mix(vec3(l), c, 1.16);
       c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
-      c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.028 * (1.0 - 0.6 * l);
+      c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.016 * (1.0 - 0.6 * l);
       c *= 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.5;
       gl_FragColor = vec4(c, 1.0);
     }`,
@@ -1507,14 +1507,14 @@ function connect() {
     shake = Math.max(shake, 0.12 * u);
   };
   feeding.onBite = (site) => {
-    particles.spark(at.copy(site.at).setY(site.at.y + site.tall * 0.5), 26, '#ffb35c', 9);
+    particles.spark(at.copy(site.at).setY(site.at.y + site.tall * 0.5), 9, '#efa65c', 5);
     shake = Math.max(shake, 0.12 * player.plan.u);
   };
   feeding.onDrag = (site, force) => {
     if (Math.random() > 0.75) return;
     const k = site.half;
     at.set(site.at.x + jitter(k * 2), site.at.y + 0.2, site.at.z + jitter(k * 2));
-    particles.emit(at, [jitter(3), (1 + Math.random() * 3) * force * Math.sqrt(k), jitter(3)], { color: '#a87b4c', size: 0.4 * k, grow: 1.5 * k, opacity: 0.5, gravity: 3, life: 1.1 });
+    particles.emit(at, [jitter(2) + WIND.x, (0.6 + Math.random() * 1.8) * force * Math.sqrt(k), jitter(2) + WIND.y], { color: '#a87b4c', size: 0.25 * k, grow: 1.15 * k, opacity: 0.3, gravity: 3, life: 0.95 });
     if (force < 1 && Math.random() < 0.3) terrain.furrow(site.at, Math.atan2(player.position.x - site.at.x, player.position.z - site.at.z), k * 0.8, 1);
   };
 }
@@ -1639,9 +1639,30 @@ function knock(t: (typeof terrain.topples)[number]) {
   hud.pop(`+${t.scrap}`, '#efe3cd');
   at.set(x, heightAt(x, z), z);
   const ground = at.clone();
-  particles.spark(at.setY(at.y + 3), 40, '#ff9a3c', 12);
-  dust(ground, 24, 2.4, 8);
+  particles.spark(at.setY(at.y + 1), 14, '#ff9a3c', 7);
+  dust(ground, 6, 1.4, 4);
   shake = Math.max(shake, 0.4);
+}
+
+/** La poussière part sous les traverses à l'impact, perpendiculairement à la chute. */
+function strikeSand(t: (typeof terrain.topples)[number]) {
+  const long = t.size === 3 ? 36 : 15;
+  const dx = Math.cos(t.toward), dz = -Math.sin(t.toward);
+  for (let i = 0; i < 9; i++) {
+    const reach = (i + 1) / 9;
+    at.set(0, 3 + (long - 3) * reach, 0).applyMatrix4(t.object.matrix);
+    const floor = heightAt(at.x, at.z);
+    if (at.y > floor + 3) continue;
+    at.y = floor + 0.2;
+    for (const side of [-1, 1]) {
+      const speed = side * (1.4 + reach * 4 + Math.random());
+      particles.emit(at, [dx * speed + WIND.x, 0.9 + reach * 2, dz * speed + WIND.y], {
+        color: '#aa8058', size: 1 + reach, grow: 3 + reach * 3, life: 1.6 + Math.random(), opacity: 0.39, gravity: 1.5,
+      });
+    }
+    if (i % 3 === 2) particles.spark(at, 5, '#d79b68', 3 + reach * 3);
+    shake = Math.max(shake, 0.24 * Math.max(0, 1 - player.body.position.distanceTo(at) / 70));
+  }
 }
 
 /** Ce que les transformations font au désert. */
@@ -1772,6 +1793,7 @@ let vent = 0;
 let blown = 0;
 let plumes = 0;
 let dredged = 0;
+let discharged = 0;
 const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
@@ -1824,24 +1846,25 @@ function exhale(dt: number) {
     if (Math.random() < dt * 90) particles.emit(p, [way.x * 13 * u + jitter(2), way.y * 13 * u + jitter(1.4), way.z * 13 * u + jitter(2)], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.3 * u * force, grow: 0.9 * u * force, heat: 1, life: 0.3 * force });
     if (Math.random() < dt * 30) dust(point.copy(p).setY(heightAt(p.x, p.z)), 1, 0.6 * u, 6 * u);
   }
-  // Le tambour : du sable tout le temps, des étincelles quand il accroche.
-  const moving = Math.min(1, Math.abs(player.speed) / 3);
+  // Le front de coupe et les rejets n'ont pas le même débit : le filtre se vide à l'arrêt.
   if (!player.busy && !player.air) {
     const k = player.sifter.radius;
     const back = [-Math.sin(player.yaw), -Math.cos(player.yaw)];
-    dredged += dt * (5 + moving * 34);
+    dredged += dt * 44 * player.sifter.flow;
     while (dredged > 1) {
       dredged--;
       scatterAcross(player.sifter, player.yaw, at);
       const v = (1 + Math.random() * 2.4) * Math.sqrt(k);
       particles.emit(at, [back[0] * v + jitter(1.4), 1.2 + Math.random() * 2.6 * Math.sqrt(k), back[1] * v + jitter(1.4)], { color: Math.random() < 0.5 ? '#a87b4c' : '#8a6340', size: 0.32 * k, grow: 1.5 * k, opacity: 0.5, gravity: 5, life: 0.9 });
-      if (Math.random() < 0.3 + moving * 0.4) {
-        // Le sable propre poudroie en retombant du filtre.
-        player.sifter.spill(at);
-        particles.emit(at, [jitter(0.5), -0.5, jitter(0.5)], { color: '#c79a66', size: 0.2 * k, grow: 0.9 * k, opacity: 0.3, gravity: 4, life: 0.8 });
-      }
     }
-    if (Math.random() < dt * player.bounty * 22) particles.spark(scatterAcross(player.sifter, player.yaw, at), 4 + Math.random() * 8 * player.bounty, '#ff9a3c', 5 * Math.sqrt(u));
+    discharged += dt * 32 * player.sifter.discharge;
+    while (discharged >= 1) {
+      discharged--;
+      player.sifter.spill(at);
+      const carry = Math.max(0, player.speed) * 0.58;
+      particles.emit(at, [jitter(0.5) - back[0] * carry, -0.5, jitter(0.5) - back[1] * carry], { color: '#c79a66', size: 0.2 * k, grow: 0.9 * k, opacity: 0.3, gravity: 4, life: 0.8 });
+    }
+    if (Math.random() < dt * player.bounty * 6 * player.sifter.flow) particles.spark(scatterAcross(player.sifter, player.yaw, at), 2 + Math.random() * 3, '#efac65', 3 * Math.sqrt(u));
   }
 }
 
@@ -2047,9 +2070,9 @@ function sift(dt: number) {
         terrain.furrow(point.set(sifter.contact.x + cos * side, 0, sifter.contact.z - sin * side), yaw, lane / 2, length * 0.625);
       }
     }
-    for (const p of ore.crush(sifter.contact.x, sifter.contact.z, sifter.width * 0.5 * (1 + stats.vacuum))) {
-      particles.spark(at.copy(p).setY(p.y + 0.5), 16, '#ffb35c', 6 * Math.sqrt(plan.u));
-      for (let k = 0; k < 3; k++) chunks.toss(at, 0.85 * Math.sqrt(plan.u));
+    for (const p of ore.sweep(sifter, yaw, ds, stats.vacuum)) {
+      dust(p, 2, sifter.radius * 0.38, 1.5);
+      particles.spark(at.copy(p).setY(p.y + 0.22), 4, '#dda76c', 3 * Math.sqrt(plan.u));
       shake = Math.max(shake, 0.05 * plan.u);
       metal += 0.25;
     }
@@ -2062,10 +2085,10 @@ function sift(dt: number) {
     evolution.gain(got, family && player.bounty > 0.15 ? family : undefined, got / (14 * plan.size));
     sifted += got;
   }
-  unearthed += dt * (Math.min(1, speed / 2) * 0.8 + player.bounty * 13);
+  unearthed += dt * sifter.metal * (0.8 + player.bounty * 7);
   while (unearthed > 1) {
     unearthed--;
-    if (ds > 0) chunks.toss(sifter.exit(at), (0.42 + player.bounty * 0.34) * Math.sqrt(plan.u));
+    if (!player.busy) chunks.toss(sifter.exit(at), (0.26 + player.bounty * 0.18) * Math.sqrt(plan.u), player.body);
   }
   bodyPoint(point.set(...plan.intake.at));
   chunks.update(dt, mouth.copy(at), plan.u, (p) => Math.random() < 0.5 && particles.spark(at.copy(p), 3, '#ff9a3c', 4 * Math.sqrt(plan.u)));
@@ -2377,9 +2400,10 @@ function step(dt: number) {
     if (Math.floor(clockTime * 2) !== Math.floor((clockTime - dt) * 2)) castNext();
   }
   if (!choosing || !rival.destination) guard('titan', () => rival.update(dt));
-  terrain.update(dt);
+  terrain.update(dt, strikeSand);
   if (!choosing && arena.me.alive) guard('récolte', () => forage(dt));
-  ore.update();
+  ore.update(dt);
+  sites.settle(dt);
   guard('géants', () => landmarks.update(dt));
   guard('écran', () => hud.update(dt, player.evolution));
   if (arena.me.alive) guard('fumées', () => exhale(dt));
@@ -2455,7 +2479,10 @@ function draw() {
   // Debout sur un pont, les deux machines emplissent l'écran : au loin, une forme d'un pixel n'y manque à personne.
   loom.view.pixel = (quality.grade.fine * (view === 'deck' ? 2 : 1) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
   loom.view.shade = ((view === 'deck' ? 2 : 1) * (sun.shadow.camera.right * 2)) / sun.shadow.mapSize.x;
-  sun.shadow.updateMatrices(sun);
+  // Garder ensemble la carte et sa projection. Déplacer seulement la projection
+  // faisait glisser l'ombre sur le sable entre deux calculs en qualité réduite.
+  refreshShadow = painted++ % (quality.grade.every * (view === 'deck' ? 2 : 1)) === 0 || !sun.shadow.map;
+  if (refreshShadow) sun.shadow.updateMatrices(sun);
   loom.weave(woven(), camera, sun.shadow.camera);
   herd.gather([landmarks.group, sites.group, ore.group, wayside.group], camera, sun.shadow.camera);
   if (!choosing) guard('cartes', () => showcase.paint(clockTime));

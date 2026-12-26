@@ -10,6 +10,7 @@ import { foot as footing, strut, wheel as rolling, type FootLook, type LegLook, 
 import { grit } from './materials';
 import { Batch, IRON, metal, Occlusion, RUSTY, type Mat } from './parts';
 import { pick, seeded, type Rng } from './random';
+import { loopAround, steering } from './kinematics';
 import { aim, Struts } from './struts';
 import { heightAt } from './terrain';
 
@@ -159,37 +160,6 @@ class Dangle {
   }
 }
 
-/** Contour extérieur d'une chenille tendue autour de ses galets. */
-function loopAround(circles: [number, number, number][], count: number) {
-  const points: [number, number][] = [];
-  for (const [z, y, r] of circles) for (let i = 0; i < 24; i++) points.push([z + Math.cos(i * 0.2618) * r, y + Math.sin(i * 0.2618) * r]);
-  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const half = (list: [number, number][]) => {
-    const hull: [number, number][] = [];
-    for (const p of list) {
-      while (hull.length > 1 && cross(hull[hull.length - 2], hull[hull.length - 1], p) <= 0) hull.pop();
-      hull.push(p);
-    }
-    return hull.slice(0, -1);
-  };
-  const hull = [...half(points), ...half([...points].reverse())];
-  const lengths = hull.map((p, i) => Math.hypot(hull[(i + 1) % hull.length][0] - p[0], hull[(i + 1) % hull.length][1] - p[1]));
-  const total = lengths.reduce((s, l) => s + l, 0);
-  return {
-    pitch: total / count,
-    /** Point et angle à une distance donnée le long de la boucle. */
-    at(distance: number): [number, number, number] {
-      let d = ((distance % total) + total) % total;
-      let i = 0;
-      while (i < lengths.length - 1 && d > lengths[i]) d -= lengths[i++];
-      const [a, b] = [hull[i], hull[(i + 1) % hull.length]];
-      const t = d / lengths[i];
-      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])];
-    },
-  };
-}
-
 interface Unit {
   object: THREE.Group;
   x: number;
@@ -203,6 +173,7 @@ interface Unit {
   /** Jusqu'où il peut pendre sous sa place avant d'arracher ses bras. */
   hang: number;
   rolled: number;
+  steer: number;
   marked: number;
   at: THREE.Vector3;
   roll(distance: number): void;
@@ -240,7 +211,6 @@ export class Rolling implements Drive {
   private inverse = new THREE.Quaternion();
   private world = new THREE.Quaternion();
   private euler = new THREE.Euler();
-  private steer = 0;
   private stretch = 0;
   private fresh = true;
   /** Dévers sous les chenilles : elles se couchent sur la pente avec la caisse. */
@@ -263,9 +233,9 @@ export class Rolling implements Drive {
     if (this.berths.length) this.underframe(rng);
   }
 
-  private add(rng: Rng, unit: Omit<Unit, 'y' | 'tilt' | 'shift' | 'hang' | 'rolled' | 'marked' | 'at'>, top: number) {
+  private add(rng: Rng, unit: Omit<Unit, 'y' | 'tilt' | 'shift' | 'hang' | 'rolled' | 'steer' | 'marked' | 'at'>, top: number) {
     this.group.add(unit.object);
-    this.units.push({ ...unit, y: 0, tilt: 0, shift: 0, hang: 0, rolled: 0, marked: 0, at: v(0, 0, 0) });
+    this.units.push({ ...unit, y: 0, tilt: 0, shift: 0, hang: 0, rolled: 0, steer: 0, marked: 0, at: v(0, 0, 0) });
     if (unit.radius) this.hangWheel(rng, this.units[this.units.length - 1], top);
     else this.hangTrack(rng, this.units[this.units.length - 1]);
   }
@@ -434,14 +404,12 @@ export class Rolling implements Drive {
     object.add(spin);
 
     const matrix = new THREE.Matrix4();
-    const e = new THREE.Euler();
     const turn = (Math.PI * 2) / (teeth * loop.pitch);
     const roll = (real: number) => {
       const distance = real / u;
       // Le brin du bas reste collé au sol : les patins reculent quand la machine avance.
       for (let i = 0; i < count; i++) {
-        const [pz, py, a] = loop.at(i * loop.pitch - distance);
-        matrix.makeRotationFromEuler(e.set(-a, 0, 0)).setPosition(0, py, pz);
+        loop.at(i * loop.pitch - distance, matrix);
         shoes.setMatrixAt(i, matrix);
       }
       shoes.instanceMatrix.needsUpdate = true;
@@ -474,9 +442,7 @@ export class Rolling implements Drive {
     const { air = 0, stretch = 0 } = m;
     const pushed = stretch - this.stretch;
     this.stretch = stretch;
-    // Les roues avant visent là où l'avant va vraiment : en marche arrière, elles braquent à l'envers.
-    const front = this.units.find((u) => u.steers);
-    if (front) this.steer += (THREE.MathUtils.clamp(Math.atan2(m.turn * front.z, Math.abs(m.speed) + 0.3) * (m.speed < -0.3 ? -1 : 1), -0.45, 0.45) - this.steer) * Math.min(1, dt * 6);
+    const response = 1 - Math.exp(-6 * dt);
     const lazy = this.fresh ? 1 : Math.min(1, (dt * 7) / Math.sqrt(k));
     const ahead = (m.speed * dt * (1 - lazy)) / (lazy || 1);
     for (const u of this.units) {
@@ -506,7 +472,10 @@ export class Rolling implements Drive {
       u.y += (y - sink - u.y) * ease;
       u.tilt += (tilt - u.tilt) * ease;
       let pace = m.speed - m.turn * u.x;
-      if (u.steers) pace = pace * Math.cos(this.steer) + m.turn * at * Math.sin(this.steer);
+      if (u.steers) {
+        u.steer += (steering(m.speed, m.turn, u.x, at) - u.steer) * response;
+        pace = pace * Math.cos(u.steer) + m.turn * at * Math.sin(u.steer);
+      }
       const travelled = pace * dt + Math.sign(u.z) * pushed;
       u.rolled += travelled;
       u.marked += Math.abs(travelled);
@@ -567,7 +536,7 @@ export class Rolling implements Drive {
       const up = THREE.MathUtils.lerp(this.climb(o, m.body, air), -g.droop * (1 - tuck), loft);
       o.up = travel(g, up);
       u.object.position.set(u.x, o.rest + o.up, u.z + u.shift);
-      if (u.steers) u.object.quaternion.setFromAxisAngle(UP, this.steer);
+      if (u.steers) u.object.quaternion.setFromAxisAngle(UP, u.steer);
       o.spring.scale.y = (o.long - o.up) / o.long;
       if (o.bar) {
         o.bar.position.z = u.z + u.shift;
@@ -579,12 +548,12 @@ export class Rolling implements Drive {
     if (!this.berths.length) this.units.forEach((u, i) => {
       if (u.hung) return this.ride(u, u.hung, m, loft, tuck, swing * (1 + 0.35 * Math.sin(i * 2.3)));
       u.object.position.copy(m.body.worldToLocal(this.p.copy(u.at).setY(u.y + air)));
-      this.world.setFromEuler(this.euler.set(u.tilt, m.yaw + (u.steers ? this.steer : 0), this.bank, 'YXZ'));
+      this.world.setFromEuler(this.euler.set(u.tilt, m.yaw + u.steer, this.bank, 'YXZ'));
       u.object.quaternion.multiplyQuaternions(this.inverse, this.world);
       if (loft) {
         const own = swing * (1 + 0.35 * Math.sin(i * 2.3));
         u.object.position.lerp(this.hung.set(u.x, -ride - THREE.MathUtils.lerp(Math.min(2.7 * k, u.hang * 0.95), 0, tuck), u.z + u.shift), loft);
-        u.object.quaternion.slerp(this.swung.setFromEuler(this.euler.set(own, u.steers ? this.steer : 0, 0, 'YXZ')), loft);
+        u.object.quaternion.slerp(this.swung.setFromEuler(this.euler.set(own, u.steer, 0, 'YXZ')), loft);
       }
       u.roll(u.rolled);
     });

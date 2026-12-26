@@ -239,6 +239,32 @@ export class Sites {
     this.sand.instanceMatrix.needsUpdate = true;
   }
 
+  /** La butte se défait sur place quand l'épave est extraite. */
+  private settling = new Map<Site, number>();
+  private pressed = new THREE.Matrix4();
+  loosen(site: Site) {
+    if (this.piles.has(site) && !this.settling.has(site)) this.settling.set(site, 0);
+  }
+
+  settle(dt: number) {
+    for (const [site, age] of this.settling) {
+      const { slot, matrix } = this.piles.get(site)!;
+      const t = age + dt;
+      if (t >= 1.15) {
+        this.heap(site, false);
+        this.settling.delete(site);
+        continue;
+      }
+      const k = THREE.MathUtils.smootherstep(t, 0, 1.15);
+      const m = this.pressed.copy(matrix).elements;
+      for (let i = 4; i <= 6; i++) m[i] *= 1 - 0.96 * k;
+      m[13] -= site.half * 0.18 * k;
+      this.sand.setMatrixAt(slot, this.pressed);
+      this.sand.instanceMatrix.needsUpdate = true;
+      this.settling.set(site, t);
+    }
+  }
+
   private add(size: Size, family: Family, x: number, z: number, owner: Landmark, heart: Landmark | null = null) {
     if (!heart && this.terrain.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + HALF[size] + 6)) return;
     const { rng } = this;
@@ -270,6 +296,7 @@ export class Sites {
   swallow(site: Site) {
     site.state = 'gone';
     site.group.visible = false;
+    this.settling.delete(site);
     this.heap(site, false);
     shredWith(site, null);
   }

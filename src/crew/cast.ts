@@ -16,13 +16,20 @@ export class Cast {
 
   constructor(look: number, tools: readonly Tool[], team: string) {
     const paint = new THREE.Color(team);
-    // On ne les voit jamais de tout près : la taille moyenne suffit, et les boulons tombent les premiers (loom.ts).
-    Sculpt.mid = Sculpt.lean = true;
+    // Le visage, les lunettes et les plis du buste restent lisibles du pont.
+    // Garder la version légère pour les membres et les outils.
+    const mid = Sculpt.mid, lean = Sculpt.lean;
+    Sculpt.mid = true;
     try {
-      for (const part of PARTS) if (part !== 'tool') this.meshes.push(this.mesh(shape(part, look), paint));
+      for (const part of PARTS) if (part !== 'tool') {
+        Sculpt.lean = part !== 'head' && part !== 'torso';
+        this.meshes.push(this.mesh(shape(part, look), paint));
+      }
+      Sculpt.lean = true;
       for (const t of tools) this.tools.set(t, this.mesh(toolShape(t), white));
     } finally {
-      Sculpt.mid = Sculpt.lean = false;
+      Sculpt.mid = mid;
+      Sculpt.lean = lean;
     }
   }
 

@@ -9,11 +9,11 @@ import { Sculpt, stuff, type Ring, type Stuff } from './sculpt';
 // Les mêmes morceaux servent à l'équipage du bord et au mécano qu'on embauche.
 
 export { Sculpt, stuff, type Ring, type Shade, type Stuff } from './sculpt';
-const SUIT = stuff('#3d4447');
-const SUIT2 = stuff('#4b4336');
-const SUIT3 = stuff('#474a38');
+const SUIT = stuff('#49575c');
+const SUIT2 = stuff('#786347');
+const SUIT3 = stuff('#545941');
 /** La toile de chacun des quatre. */
-const CLOTH = [SUIT, SUIT2, SUIT3, SUIT];
+const CLOTH = [SUIT, SUIT2, SUIT3, stuff('#796d56')];
 const TROUSERS = stuff('#39342d');
 const HIDE = stuff('#4e3b2c', FAB.cuir, 0.32);
 const HIDE2 = stuff('#3a281c', FAB.cuir, 0.4);
@@ -94,7 +94,7 @@ function pelvis(kind: number) {
   const s = new Sculpt().stout(1.16, 1, 1.24);
   s.loft([[-0.11, 0.07, 0.066, 0, -0.005], [-0.07, 0.136, 0.104, 0, -0.008, 2.3], [-0.01, 0.158, 0.118, 0, -0.01, 2.4], [0.06, 0.153, 0.112, 0, -0.004, 2.4], [0.12, 0.146, 0.106]], TROUSERS, 15, 0.03, greasy(0.3));
   s.loft([[0.052, 0.163, 0.121, 0, 0, 2.4], [0.056, 0.168, 0.126, 0, 0, 2.4], [0.1, 0.168, 0.126, 0, 0, 2.4], [0.104, 0.163, 0.121, 0, 0, 2.4]], HIDE2, 16);
-  if (!Sculpt.rough && !Sculpt.mid) s.box(0.05, 0.042, 0.009, BRASS, [0.012, 0.078, 0.128]);
+  if (!Sculpt.rough) s.box(0.05, 0.042, 0.009, BRASS, [0.012, 0.078, 0.128]);
   s.at([0.168, 0.06, 0.03], [0, 1.35, 0], () => pouch(s, 0.085, 0.11, 0.042, HIDE, HIDE2, BRASS));
   s.at([-0.07, 0.06, -0.122], [0, 3.6, 0], () => pouch(s, 0.09, 0.09, 0.042, HIDE, HIDE2, BRASS));
   // Une clé passée dans la ceinture, un chiffon qui pend.
@@ -235,14 +235,14 @@ function arm(kind: number, e: number) {
   const s = new Sculpt().stout(1.24, 1, 1.24);
   upperArm(s, e, kind === 2 ? HIDE2 : CLOTH[kind], 1.02);
   // Le brassard dit de quelle machine il est.
-  armband(s, -0.115, 0.06, 0.065, Sculpt.rough ? 0.09 : 0.055, TEAM, e * 1.3, e > 0);
+  armband(s, -0.115, 0.06, 0.065, Sculpt.rough ? 0.09 : 0.073, TEAM, e * 1.3, e > 0);
   return s.done();
 }
 function fore(kind: number) {
   const s = new Sculpt().stout(1.32, 1, 1.32);
   if (kind !== 3) return lowerArm(s, kind === 2 ? HIDE2 : CLOTH[kind], GLOVE, HIDE2, BRASS, 1.02).done();
   // Manche retroussée en bourrelet, avant-bras nu et noirci, gant court.
-  s.loft([[0.034, 0.03, 0.033], [0.012, 0.05, 0.053, 0, -0.003], [-0.02, 0.054, 0.057], [-0.036, 0.059, 0.062], [-0.056, 0.059, 0.062], [-0.068, 0.05, 0.052]], SUIT, 13, 0.06, greasy(0.4));
+  s.loft([[0.034, 0.03, 0.033], [0.012, 0.05, 0.053, 0, -0.003], [-0.02, 0.054, 0.057], [-0.036, 0.059, 0.062], [-0.056, 0.059, 0.062], [-0.068, 0.05, 0.052]], CLOTH[kind], 13, 0.06, greasy(0.4));
   s.loft([[-0.25, 0.026, 0.031], [-0.2, 0.031, 0.036], [-0.14, 0.041, 0.044], [-0.09, 0.045, 0.048, 0, 0.003], [-0.05, 0.042, 0.045]], SKIN, 14, 0, (p) => [0.9, SOOT, 0.55 * THREE.MathUtils.clamp(Math.sin(p[1] * 63 + p[0] * 40) * Math.sin(p[2] * 71 - p[1] * 29) * 1.5 - 0.1, 0, 1)]);
   s.loft([[-0.268, 0.0265, 0.0305], [-0.24, 0.032, 0.0355], [-0.215, 0.0375, 0.041], [-0.21, 0.0385, 0.042]], GLOVE, 13, 0.02);
   return s.done();

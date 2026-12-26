@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Fighter } from './arena';
 import { lieOf, newLie, PLAY_RADIUS, type Lie } from './areas';
+import { burial } from './burial';
 import { mounds } from './debris';
 import { DEADWOOD, MIDDLE, PEBBLES, ROCKS, SMALL, type Draw } from './litter';
 import { air, grit, OVERLAY, WIND } from './materials';
@@ -128,7 +129,12 @@ interface Laid {
 class Field {
   private held: Int32Array;
   private laid: (Laid | null)[];
+  // Le décor est recyclé avec la caméra. Les traces restent attachées aux cases du monde.
+  private trampled = new Set<number>();
+  private sinking = new Map<number, ReturnType<typeof burial>>();
+  private extent: number;
   constructor(readonly cell: number, readonly side: number, private pick: (x: number, z: number, i: number, j: number) => { kind: Kind; which: number } | null, private stocks: Map<Sort, Stock>, private sand: Pool) {
+    this.extent = Math.ceil((PLAY_RADIUS + 20) / cell) + 1;
     this.held = new Int32Array(side * side * 2).fill(1e6);
     this.laid = new Array<Laid | null>(side * side).fill(null);
   }
@@ -137,7 +143,8 @@ class Field {
     return (((j % side) + side) % side) * side + (((i % side) + side) % side);
   }
 
-  clear() {
+  clear(reset = false) {
+    if (reset) this.trampled.clear();
     this.laid.forEach((_, k) => this.lift(k));
     this.held.fill(1e6);
   }
@@ -158,6 +165,7 @@ class Field {
   private lift(k: number) {
     const one = this.laid[k];
     if (!one) return;
+    this.sinking.delete(k);
     one.stock.pool.leave(one.slot);
     if (one.pile >= 0) this.sand.leave(one.pile);
     this.laid[k] = null;
@@ -166,6 +174,7 @@ class Field {
   private sow(k: number, i: number, j: number) {
     const [x, z] = [(i + chance(i, j, 1)) * this.cell, (j + chance(i, j, 2)) * this.cell];
     if (x * x + z * z > (PLAY_RADIUS + 20) ** 2) return;
+    if (this.trampled.has(j * 2 * this.extent + i)) return;
     const what = this.pick(x, z, i, j);
     if (!what) return;
     const sort = SORTS[what.kind][what.which % SORTS[what.kind].length];
@@ -188,19 +197,25 @@ class Field {
     this.laid[k] = { i, j, x, z, size, stock, slot, pile };
   }
 
-  /** Ce qui passe sous une machine disparaît dans le sable. */
-  *tread(x: number, z: number, long: number, wide: number, yaw: number) {
+  settle(dt: number) {
+    for (const [k, tick] of this.sinking) if (tick(dt)) this.lift(k);
+  }
+
+  /** Un seul impact par case même si deux machines passent ensemble. */
+  *tread(x: number, z: number, long: number, wide: number, yaw: number, speed: number) {
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-    const far = Math.max(long, wide);
+    const far = Math.hypot(long, wide);
     const { cell, held } = this;
     for (let j = Math.floor((z - far) / cell); j <= Math.floor((z + far) / cell); j++) for (let i = Math.floor((x - far) / cell); i <= Math.floor((x + far) / cell); i++) {
       const k = this.at(i, j);
       const one = this.laid[k];
-      if (!one || held[k * 2] !== i || held[k * 2 + 1] !== j) continue;
+      if (!one || held[k * 2] !== i || held[k * 2 + 1] !== j || this.sinking.has(k)) continue;
       const [dx, dz] = [one.x - x, one.z - z];
       if (Math.abs(dx * sin + dz * cos) > long || Math.abs(dx * cos - dz * sin) > wide) continue;
+      this.trampled.add(j * 2 * this.extent + i);
+      const push = THREE.MathUtils.clamp(speed * 0.035, -0.5, 0.5);
+      this.sinking.set(k, burial(one.stock.pool.store, one.slot, this.sand.store, one.pile, sin * push, cos * push, 0.29 - Math.abs(push) * 0.3));
       yield one;
-      this.lift(k);
     }
   }
 }
@@ -261,10 +276,10 @@ export class Scree implements Part {
   }
 
   begin() {
-    for (const f of this.fields) f.clear();
+    for (const f of this.fields) f.clear(true);
   }
 
-  update() {
+  update(dt: number) {
     const { machine: me } = this.stage.arena.me;
     const { position: eye } = this.stage.camera;
     // Un peu en avant : ce qui arrive compte plus que ce qui est passé. Loin de sa machine, on suit l'œil.
@@ -274,6 +289,7 @@ export class Scree implements Part {
     this.fields[0].follow(x, z);
     if (plain) this.fields[1].clear();
     else this.fields[1].follow(x, z);
+    for (const f of this.fields) f.settle(dt);
     const { camera } = this.stage;
     camera.updateMatrixWorld();
     cone.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -326,12 +342,22 @@ export class Scree implements Part {
 
   /** Ce qui passe sous une machine s'enfonce, avec un peu de poussière. */
   private tread({ machine }: Fighter, cx: number, cz: number) {
-    const { position: at, yaw, plan } = machine;
+    const { position: at, yaw, plan, speed } = machine;
     if (Math.abs(at.x - cx) > 160 || Math.abs(at.z - cz) > 160) return;
-    for (const field of this.fields) for (const { x, z, size, stock } of field.tread(at.x, at.z, plan.l * 0.55, plan.handling.girth, yaw)) {
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    const force = Math.min(1, Math.abs(speed) / 12);
+    for (const field of this.fields) for (const { x, z, size, stock } of field.tread(at.x, at.z, plan.l * 0.55, plan.handling.girth, yaw, speed)) {
       if (field === this.fields[1] && Math.random() < 0.6) continue;
-      p.set(x, heightAt(x, z) + 0.4, z);
-      for (let k = 0; k < 2; k++) this.stage.particles.emit(p, [wobble(Math.random) * 3, 1 + Math.random() * 2, wobble(Math.random) * 3], { color: stock.metal ? '#8a6340' : '#8f7a52', size: 0.4 * size, grow: 1.8 * size, opacity: 0.4, gravity: 3, life: 0.8 });
+      p.set(x, heightAt(x, z) + 0.14 * size, z);
+      const side = Math.sign((x - at.x) * cos - (z - at.z) * sin);
+      for (let k = 0; k < 2; k++) {
+        // Éjection latérale, petite part de l'élan de la machine et dérive au vent.
+        const across = (side * (1 + k) + wobble(Math.random) * 0.6) * (0.25 + force);
+        const along = Math.sign(speed) * force * (1.2 + Math.random());
+        this.stage.particles.emit(p, [
+          sin * along + cos * across + WIND.x, 0.5 + force * (1 + Math.random()), cos * along - sin * across + WIND.y,
+        ], { color: stock.metal ? '#8a6340' : '#8f7a52', size: 0.35 * size, grow: (0.6 + force) * size, opacity: 0.16 + force * 0.23, gravity: 2.4, life: 0.55 + force * 0.35 });
+      }
     }
   }
 }

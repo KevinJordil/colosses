@@ -111,16 +111,18 @@ export function can(b: Batch, rng: Rng, r: number, h: number, crush: number, mat
   const at = (t: number, a: number): V3 => {
     const rib = Math.abs(t - 0.33) < 0.05 || Math.abs(t - 0.67) < 0.05 ? 1.05 : 1;
     const into = Math.max(0, Math.cos(a - dent)) ** 2 * Math.max(0, 1 - Math.abs(t - low) * 2.4);
-    const k = rib * (1 - crush * into) * (1 + 0.02 * Math.sin(a * 5 + t * 9));
-    return [Math.sin(a) * r * k, (t - 0.5) * h * (1 - crush * 0.12 * (1 + Math.cos(a - dent))), Math.cos(a) * r * k];
+    // Les cerclages rigides tiennent le bord plaqué contre les fonds.
+    const flex = 4 * t * (1 - t);
+    const k = rib * (1 - crush * into * flex) * (1 + 0.02 * flex * Math.sin(a * 5 + t * 9));
+    return [Math.sin(a) * r * k, (t - 0.5) * h * (1 - crush * 0.12 * (1 + flex * Math.cos(a - dent))), Math.cos(a) * r * k];
   };
   b.shell(Array.from({ length: rows + 1 }, (_, j) => Array.from({ length: cols + 1 }, (_, i) => at(j / rows, (i / cols) * TAU))), mat, open);
   for (const s of [0, 1]) {
     const y = (s - 0.5) * h * (1 - crush * 0.12);
     b.add(new THREE.TorusGeometry(r * 0.99, r * 0.045, 5, 18), mat, [0, y, 0], [Math.PI / 2, 0, 0]);
-    if (!s || !open) b.cyl(r * 0.97, r * 0.97, 0.02, mat, [0, y - (s ? 0.05 : -0.05) * r, 0], 'y', 16);
+    if (!s || !open) b.cyl(r * 0.994, r * 0.994, r * 0.05, mat, [0, y - (s ? 0.03 : -0.03) * r, 0], 'y', cols);
   }
-  if (!open) b.cyl(r * 0.13, r * 0.13, 0.05, DARK, [r * 0.55, h * 0.5 * (1 - crush * 0.1), 0], 'y', 8);
+  if (!open) b.cyl(r * 0.13, r * 0.13, r * 0.1, DARK, [r * 0.55, h * 0.5 * (1 - crush * 0.12) + 0.03 * r, 0], 'y', 8);
 }
 
 /** Tuyau et sa bride boulonnée ; l'autre bout est béant. */

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { burial } from './burial';
+import { cut } from './cut';
 import { debrisOf, mounds } from './debris';
 import { FAMILY_IDS, type Family } from './evolution';
 import type { Landmark } from './landmarks';
@@ -80,6 +82,7 @@ export class Ore {
   /** Vrai pendant qu'une copie gratte : elle creuse pour l'œil, son propriétaire dira où exactement. */
   mimed = false;
   private shards: Shard[] = [];
+  private sinking = new Map<Shard, ReturnType<typeof burial>>();
   /** Leurs rangs, par carreaux de sable : on ne regarde que ceux d'à côté. */
   private plots = new Map<number, number[]>();
   private *around(x: number, z: number, radius: number) {
@@ -209,13 +212,20 @@ export class Ore {
     return this.rich[this.cell(x, z)] ?? 0;
   }
 
-  /** Les morceaux qui dépassaient sous le tambour. */
-  crush(x: number, z: number, radius: number): THREE.Vector3[] {
+  sweep(roller: { contact: THREE.Vector3; width: number; radius: number }, yaw: number, travel: number, vacuum: number) {
+    const edge = cut(roller.width, roller.radius, yaw, travel, vacuum);
+    return this.crush(roller.contact.x, roller.contact.z, edge.range, edge.touches);
+  }
+
+  crush(x: number, z: number, radius: number, touches?: (dx: number, dz: number) => boolean): THREE.Vector3[] {
     const hit: THREE.Vector3[] = [];
     for (const i of this.around(x, z, radius)) {
       const s = this.shards[i];
-      if (s.gone || Math.hypot(s.x - x, s.z - z) > radius) continue;
-      this.lose(i);
+      if (s.gone || (touches ? !touches(s.x - x, s.z - z) : Math.hypot(s.x - x, s.z - z) > radius)) continue;
+      // Acquis immédiatement, mais le morceau se déplace encore un peu vers le point de contact.
+      s.gone = true;
+      const pull = Math.min(0.35, 0.6 / Math.max(0.1, Math.hypot(s.x - x, s.z - z)));
+      this.sinking.set(s, burial(s.mesh.instanceMatrix, s.slot, s.sand.instanceMatrix, s.pile, (x - s.x) * pull, (z - s.z) * pull, 0.19));
       if (!this.mimed) {
         this.crushed.add(i);
         this.fresh.shards.push(i);
@@ -294,7 +304,11 @@ export class Ore {
   }
 
   /** Envoie au sable ce qui a changé. */
-  update() {
+  update(dt = 0) {
+    for (const [s, tick] of this.sinking) if (tick(dt)) {
+      this.put(s, GONE, GONE);
+      this.sinking.delete(s);
+    }
     if (!this.dirty) return;
     this.dirty = false;
     // La carte est grande : une fois envoyée en entier, seules les lignes grattées repartent (three.js compte quatre valeurs par case).
@@ -346,14 +360,17 @@ export class Ore {
         const ground = heightAt(x, z);
         normal.set(heightAt(x - k, z) - heightAt(x + k, z), k * 2, heightAt(x, z - k) - heightAt(x, z + k)).normalize();
         lie.setFromUnitVectors(up, normal);
-        dummy.position.set(x, ground - (0.12 + rng() * 0.16) * k, z);
+        // Les plus grosses carcasses livrent surtout une arête ou une jante.
+        // Même nombre de tirages pour conserver les positions sur le réseau.
+        const exposed = 0.88 * k ** 0.78;
+        dummy.position.set(x, ground - (0.13 + rng() ** 1.4 * 0.29) * exposed, z);
         dummy.rotation.set(wobble(rng) * 0.16, rng() * 6.283, wobble(rng) * 0.16);
         dummy.quaternion.premultiply(lie);
-        dummy.scale.setScalar(k);
+        dummy.scale.setScalar(exposed);
         dummy.updateMatrix();
         // Le sable s'appuie du côté du vent, et déborde un peu.
-        const wide = k * (0.85 + rng() * 0.45);
-        pile.position.set(x - WIND.x * 0.3 * k - sand.mid.x, ground - 0.02 - sand.mid.y, z - WIND.y * 0.3 * k - sand.mid.z);
+        const wide = exposed * (0.85 + rng() * 0.45);
+        pile.position.set(x - WIND.x * 0.3 * exposed - sand.mid.x, ground - 0.02 - sand.mid.y, z - WIND.y * 0.3 * exposed - sand.mid.z);
         pile.quaternion.copy(lie).multiply(spin.setFromAxisAngle(up, wobble(rng) * 0.4));
         pile.scale.set(wide, wide * (0.6 + rng() * 0.6), wide);
         pile.updateMatrix();
