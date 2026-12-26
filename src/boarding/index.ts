@@ -1,12 +1,17 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { ahead } from '../ahead';
 import type { ShotId } from '../audio/mix';
 import type { Combat } from '../combat/combat';
+import { Sculpt } from '../crew/sculpt';
+import { OVERLAY } from '../materials';
 import { touch } from '../settings';
 import type { Part } from '../stage';
 import type { Units } from '../units/units';
+import { sample } from './arms';
 import { Captain } from './captain';
 import { Panel } from './panel';
 import { plate } from './plate';
+import { plating, sheet } from './plating';
 import { Boarding, type Cry } from './session';
 import { Ties } from './ties';
 import { CAST } from './tuning';
@@ -20,6 +25,24 @@ const NOISE: Record<Cry, ShotId[]> = {
 
 /** Ce que font mes mains, à hauteur d'homme : quel bruit, et à quelle force. */
 const HANDS = { verrou: ['verrou', 0.9, 1.1], canon: ['tromblon', 0.9, 1], coup: ['cogne', 1, 1], croc: ['ruade', 1, 1], rivet: ['rivet', 0.9, 1.1] } as const;
+
+/** Les deux matières qu'on ne voit qu'à l'abordage : préparées au chargement (warm.ts), dessinées une fois sous le sable, puis oubliées. */
+function rehearsal() {
+  const group = Object.assign(new THREE.Group(), { name: 'répétition' });
+  group.add(sample(), new THREE.Mesh(sheet(1, 1, []), plating(1, 1, 1, new THREE.Color(), 0, [], [])));
+  group.position.y = -60;
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = o.visible = o.frustumCulled = false;
+    o.receiveShadow = true;
+    // Pas dans la passe de profondeur : elle la cacherait avant qu'on ait vu sa matière.
+    o.layers.set(OVERLAY);
+    o.onBeforeRender = () => {};
+    o.onAfterRender = () => void (o.visible = false);
+  });
+  ahead(() => Sculpt.later(() => group.traverse((o) => void (o.visible = true))));
+  return group;
+}
 
 /** L'abordage, vu de main : un module de jeu, plus une vue à prendre et à rendre. */
 export class Assault implements Part {
@@ -42,7 +65,7 @@ export class Assault implements Part {
     this.ties = new Ties(this.session);
     this.captain.rim = (b, side, out) => this.ties.rim(b, side, out);
     this.panel = new Panel(this.session, this.captain);
-    combat.stage.scene.add(this.ties.group);
+    combat.stage.scene.add(this.ties.group, rehearsal());
     this.session.cry = (what, at) => {
       for (const id of NOISE[what]) this.sound(id, { at: at.clone(), gain: what === 'releve' ? 0.25 : what === 'tour' || what === 'rate' ? 0.6 : 1 });
     };
@@ -69,6 +92,7 @@ export class Assault implements Part {
     this.session.begin();
     this.ties.begin();
     if (this.on) this.leave();
+    this.captain.ready();
   }
 
   update(dt: number) {

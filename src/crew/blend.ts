@@ -69,22 +69,23 @@ export function rubbed(field: Field, reach = 0.0026) {
 }
 
 export interface Skin {
-  /** Trois points par triangle. */
+  /** Les points, puis trois numéros de point par triangle. */
   p: number[];
   n: number[];
   /** Lumière qui arrive au fond des creux, de 0 à 1. */
   ao: number[];
+  tri: number[];
 }
 
-/** Suit la surface d'un pas de `step` mètres entre `lo` et `hi`. `others` : ce qui fait de l'ombre sans être dessiné. */
-export function follow(field: Field, lo: V3, hi: V3, step: number, others?: Field): Skin {
+/** Suit la surface d'un pas de `step` mètres entre `lo` et `hi`, une bouchée à la fois. `others` : ce qui fait de l'ombre sans être dessiné. */
+export function* trace(field: Field, lo: V3, hi: V3, step: number, others?: Field): Generator<void, Skin> {
   const size = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / step) + 1);
   const [nx, ny, nz] = size;
   const grid = new Float32Array(nx * ny * nz).fill(1);
   const B = 6;
   const reach = step * B * 0.9;
   // D'abord par paquets : la plupart sont loin de la surface.
-  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
+  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B, yield) for (let i = 0; i < nx; i += B) {
     const mid = field(lo[0] + (i + B / 2) * step, lo[1] + (j + B / 2) * step, lo[2] + (k + B / 2) * step);
     const far = Math.abs(mid) > reach + step;
     for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) {
@@ -94,7 +95,7 @@ export function follow(field: Field, lo: V3, hi: V3, step: number, others?: Fiel
   const at = new Int32Array(nx * ny * nz).fill(-1);
   const points: number[] = [], normals: number[] = [], open: number[] = [];
   const e = step * 0.6;
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j += 1, j % 8 || (yield)) for (let i = 0; i < nx - 1; i++) {
     const o = (k * ny + j) * nx + i;
     let sum = 0, x = 0, y = 0, z = 0;
     const edge = (a: number, b: number, ax: number, ay: number, az: number, dx: number, dy: number, dz: number) => {
@@ -128,22 +129,19 @@ export function follow(field: Field, lo: V3, hi: V3, step: number, others?: Fiel
     normals.push(gx, gy, gz);
     open.push(1 - 0.85 * shut);
   }
-  const out: Skin = { p: [], n: [], ao: [] };
+  const tri: number[] = [];
   const quad = (a: number, b: number, c: number, d: number, turned: boolean) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return;
-    for (const q of turned ? [a, c, b, a, d, c] : [a, b, c, a, c, d]) {
-      out.p.push(points[q * 3], points[q * 3 + 1], points[q * 3 + 2]);
-      out.n.push(normals[q * 3], normals[q * 3 + 1], normals[q * 3 + 2]);
-      out.ao.push(open[q]);
-    }
+    if (turned) tri.push(a, c, b, a, d, c);
+    else tri.push(a, b, c, a, c, d);
   };
   const X = 1, Y = nx, Z = nx * ny;
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+  for (let k = 1; k < nz - 1; k++, yield) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const o = (k * ny + j) * nx + i;
     const inside = grid[o] < 0;
     if (inside !== grid[o + X] < 0) quad(at[o - Y - Z], at[o - Z], at[o], at[o - Y], !inside);
     if (inside !== grid[o + Y] < 0) quad(at[o - X - Z], at[o - X], at[o], at[o - Z], !inside);
     if (inside !== grid[o + Z] < 0) quad(at[o - X - Y], at[o - Y], at[o], at[o - X], !inside);
   }
-  return out;
+  return { p: points, n: normals, ao: open, tri };
 }

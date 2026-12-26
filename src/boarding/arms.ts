@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BORE, cock, DRUM, drum, hammer, MUZZLE, revolver } from '../crew/arsenal';
+import { BORE, cock, DRUM, drum, hammer, MUZZLE, revolver, streamer } from '../crew/arsenal';
 import { faded } from '../crew/dye';
 import { FAB, handStuff } from '../crew/fabric';
 import { FIST, glove } from '../crew/glove';
@@ -29,8 +29,17 @@ function near<T>(make: () => T) {
   return out;
 }
 const made = new Map<string, THREE.BufferGeometry>();
-/** Une main demande un vingtième de seconde à tailler : on ne le fait qu'une fois par partie de jeu. */
-const once = (key: string, make: () => Sculpt) => made.get(key) ?? made.set(key, near(() => sound(make().done()))).get(key)!;
+/** Une main demande un dixième de seconde à tailler : on ne le fait qu'une fois, et d'avance (`Assault.ready`). */
+const once = (key: string, make: () => Sculpt) => {
+  const old = made.get(key);
+  if (old && (Sculpt.tape || old.attributes.position)) return old;
+  const geo = near(() => sound(make().done()));
+  made.set(key, geo);
+  return geo;
+};
+
+/** Une miette de la matière des mains, pour que la carte graphique l'ait vue avant. */
+export const sample = () => new Sculpt().box(0.01, 0.01, 0.01, STEEL, [0, 0, 0]).mesh(cloth);
 
 /** Un tour de cuir plat et sa boucle, autour du bras. */
 function buckled(s: Sculpt, y: number, r: number, wide: number, mat: Stuff, a: number) {
@@ -44,8 +53,8 @@ function buckled(s: Sculpt, y: number, r: number, wide: number, mat: Stuff, a: n
   });
 }
 
-/** L'avant-bras, du poignet (origine) au coude, vers +Y : manchette du gant, manche de manteau, brassard. */
-function forearm(e: number, team: string) {
+/** L'avant-bras, du poignet (origine) au coude, vers +Y : manchette du gant, manche de manteau. */
+function forearm(e: number) {
   const s = new Sculpt();
   // La manchette, évasée, au bord roulé ; elle avale la manche.
   const cuff: Ring[] = [[-0.014, 0.0322, 0.0332], [-0.009, 0.0345, 0.0355], [0.014, 0.0348, 0.0358], [0.035, 0.0385, 0.04], [0.07, 0.0465, 0.048], [0.105, 0.0545, 0.0555], [0.116, 0.0565, 0.0575]];
@@ -61,14 +70,18 @@ function forearm(e: number, team: string) {
   // La manche : une grosse toile doublée, qui casse au coude. Elle file bien plus loin que lui : sur aucun écran on n'en voit le bout.
   s.loft([[0.085, 0.041, 0.0425], [0.1, 0.0465, 0.048], [0.14, 0.0555, 0.057], [0.2, 0.0605, 0.062], [0.27, 0.0655, 0.067], [0.34, 0.072, 0.074], [0.42, 0.08, 0.083], [0.5, 0.086, 0.09], [0.62, 0.089, 0.093], [0.76, 0.094, 0.097], [0.92, 0.1, 0.103], [1.15, 0.108, 0.11]], COAT, 22, 0.05, (p) => 0.9 - 0.25 * Math.max(0, 1 - (p[1] - 0.085) / 0.05));
   s.loft([[0.12, 0.05, 0.051], [0.13, 0.052, 0.053]], LINING, 18);
-  // Le brassard à la couleur du bord, noué, avec un pan qui pend.
-  const band = stuff(faded(team, 0.62, 0.32), FAB.toile, 0.55);
+  return s;
+}
+/** Le brassard à la couleur du bord, noué, avec un pan qui pend. */
+function band(e: number, team: string) {
+  const s = new Sculpt();
+  const cloth = stuff(faded(team, 0.62, 0.32), FAB.toile, 0.55);
   const grime = (p: V3): [number, THREE.Color, number] => [1, INK, 0.12 + 0.55 * Math.max(0, Math.sin(p[0] * 71 + p[1] * 53) * Math.sin(p[2] * 64 - p[1] * 38 + 1))];
-  s.loft([[0.142, 0.0585, 0.06], [0.146, 0.0615, 0.063], [0.163, 0.0635, 0.065], [0.181, 0.0645, 0.066], [0.186, 0.062, 0.0635]], band, 20, 0.05, grime);
+  s.loft([[0.142, 0.0585, 0.06], [0.146, 0.0615, 0.063], [0.163, 0.0635, 0.065], [0.181, 0.0645, 0.066], [0.186, 0.062, 0.0635]], cloth, 20, 0.05, grime);
   s.at([Math.sin(e * -1.9) * 0.0655, 0.164, Math.cos(e * -1.9) * 0.067], [0, e * -1.9, 0], () => {
-    s.loft([[-0.013, 0.007, 0.005], [-0.006, 0.0115, 0.0085], [0.006, 0.0115, 0.0085], [0.013, 0.007, 0.005]], band, 10, 0.05);
-    s.at([0, -0.006, 0.004], [0.1, 0, 0.28], () => s.loft([[0, 0.006, 0.004], [-0.025, 0.012, 0.004, 0, 0.002], [-0.06, 0.016, 0.003, 0.003, 0], [-0.075, 0.0165, 0.0022, 0.005, 0.002]], band, 9, 0.07));
-    s.at([0, -0.004, 0.004], [0.06, 0, -0.5], () => s.loft([[0, 0.006, 0.004], [-0.02, 0.01, 0.004, 0, 0.002], [-0.048, 0.013, 0.003, -0.002, 0]], band, 9, 0.07));
+    s.loft([[-0.013, 0.007, 0.005], [-0.006, 0.0115, 0.0085], [0.006, 0.0115, 0.0085], [0.013, 0.007, 0.005]], cloth, 10, 0.05);
+    s.at([0, -0.006, 0.004], [0.1, 0, 0.28], () => s.loft([[0, 0.006, 0.004], [-0.025, 0.012, 0.004, 0, 0.002], [-0.06, 0.016, 0.003, 0.003, 0], [-0.075, 0.0165, 0.0022, 0.005, 0.002]], cloth, 9, 0.07));
+    s.at([0, -0.004, 0.004], [0.06, 0, -0.5], () => s.loft([[0, 0.006, 0.004], [-0.02, 0.01, 0.004, 0, 0.002], [-0.048, 0.013, 0.003, -0.002, 0]], cloth, 9, 0.07));
   });
   return s;
 }
@@ -180,7 +193,8 @@ export class Arms {
       hand.quaternion.copy(grip);
       hand.position.set(0, FIST, 0).applyQuaternion(grip);
       fist.add(hand, ...held);
-      const arm = mesh(`bras${e}${team}`, () => forearm(e, team));
+      const arm = mesh(`bras${e}`, () => forearm(e));
+      arm.add(mesh(`brassard${e}${team}`, () => band(e, team)));
       this.group.add(fist, arm);
       return { fist, arm, elbow: new THREE.Vector3(...elbow), wrist: hand.position.clone() };
     };
@@ -188,7 +202,7 @@ export class Arms {
     this.wheel.position.set(...DRUM);
     this.cock = mesh('chien', () => cock(new Sculpt()));
     this.cock.position.set(0, 0.084, -0.006);
-    this.gun = limb(-1, [mesh(`revolver${team}`, () => revolver(new Sculpt(), rag)), this.wheel, this.cock], AIMED, mesh('main-revolver', () => glove(new Sculpt(), -1, { thick: 0.0175, trigger: true, leather: GLOVE })), [-0.36, -0.46, -0.06]);
+    this.gun = limb(-1, [mesh('revolver', () => revolver(new Sculpt())), mesh(`chiffon${team}`, () => streamer(new Sculpt(), rag)), this.wheel, this.cock], AIMED, mesh('main-revolver', () => glove(new Sculpt(), -1, { thick: 0.0175, trigger: true, leather: GLOVE })), [-0.36, -0.46, -0.06]);
     this.nose.position.set(0, BORE, MUZZLE + 0.01);
     this.gun.fist.add(this.nose);
     this.club = limb(1, [mesh('marteau', () => hammer(new Sculpt()))], new THREE.Quaternion(), mesh('main-marteau', () => glove(new Sculpt(), 1, { thick: 0.0195, leather: GLOVE })), [0.36, -0.42, -0.16]);

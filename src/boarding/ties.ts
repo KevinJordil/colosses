@@ -8,11 +8,14 @@ import { Batch, DARK, IRON, metal, placed, RUSTY } from '../parts';
 import { Line } from '../perch';
 import { seeded } from '../random';
 import { CASTING, MINIUM, STEEL } from '../relics';
+import { ahead, type Job } from '../ahead';
 import { Flank, rim, type Rim } from './flank';
 import { bare, cast, plate } from './props';
-import { reachOf } from './floor';
+import { reachOf, span } from './floor';
 import type { Person } from '../units/person';
 import { Act, Mode } from '../units/kinds';
+import type { Fighter } from '../arena';
+import type { Floor } from './events';
 import type { Boarding, Bout, Cast, Tie } from './session';
 import { CAST, RIXE } from './tuning';
 
@@ -91,6 +94,9 @@ export class Ties {
   readonly group = Object.assign(new THREE.Group(), { name: 'abordage' });
   private ropes = new Map<Tie, Rope>();
   private works = new Map<Bout, Works>();
+  /** Les flancs taillés pendant la manœuvre, avant même que les grappins partent. */
+  private early = new Map<string, { flank: Flank; job: Job }>();
+  private planned = new WeakSet<Cast>();
   private time = 0;
 
   /** Qui tenait un volant, et quand il l'a poussé pour la dernière fois. */
@@ -132,6 +138,27 @@ export class Ties {
     for (const w of this.works.values()) this.scrap(w);
     this.ropes.clear();
     this.works.clear();
+    this.spare(0);
+  }
+  /** Les flancs qui n'ont pas servi : on n'en garde que `most`. */
+  private spare(most: number) {
+    for (const [key, { flank, job }] of this.early) {
+      if (this.early.size <= most) return;
+      if (!job.done) continue;
+      flank.dispose();
+      this.early.delete(key);
+    }
+  }
+  /** Le flanc de cette machine, taillé d'avance ou commandé à l'instant : dans les deux cas, l'image n'attend pas. */
+  private flank(side: number, f: Fighter, floor: Floor) {
+    const { long, deep, gap, tall } = floor, out = reachOf(f.machine);
+    const key = [side, f.color, long, deep, gap, tall, out].map((v) => (typeof v === 'number' ? v.toFixed(2) : v)).join(' ');
+    let made = this.early.get(key);
+    if (!made) {
+      const [flank, job] = ahead(() => new Flank(floor, f.color, out, side), undefined, true);
+      this.early.set(key, (made = { flank, job }));
+    }
+    return { key, ...made };
   }
 
   private rope(team: string, scale: number): Rope {
@@ -162,6 +189,14 @@ export class Ties {
     for (const c of this.boarding.casts.values()) for (const tie of c.ties) if (tie) {
       seen.add(tie);
       this.draw(c, tie, dt);
+    }
+    // On sait déjà avec qui l'on va se battre : l'atelier prend de l'avance.
+    const { me } = this.boarding.combat.stage.arena;
+    for (const c of this.boarding.casts.values()) if (!this.planned.has(c) && (c.by === me || c.who === me)) {
+      this.planned.add(c);
+      const floor = { ...span(c.by.machine, c.who.machine), at: [0, 0, 0] as [number, number, number], yaw: 0 };
+      [c.by, c.who].forEach((f, i) => this.flank(i, f, floor));
+      this.spare(4);
     }
     for (const [tie, r] of this.ropes) if (!seen.has(tie)) {
       this.toss(r);
@@ -214,8 +249,14 @@ export class Ties {
       const long = floor.gap + 0.24 * k;
       w = {
         // Aux dés, loin de tout : personne n'est là pour voir le plancher.
-        gangways: b.far ? [] : b.planks.map(() => ({ body: gangway(b.by.color, long, 0.95 * k), long, dropped: false })),
-        flanks: b.far ? [] : [b.by, b.who].map((f, i) => new Flank(floor, f.color, reachOf(f.machine), i)),
+        gangways: b.far ? [] : b.planks.map(() => ({ body: ahead(() => gangway(b.by.color, long, 0.95 * k), undefined, true)[0], long, dropped: false })),
+        flanks: b.far ? [] : [b.by, b.who].map((f, i) => {
+          const { flank, key, job } = this.flank(i, f, floor);
+          this.early.delete(key);
+          job.first();
+          flank.floor = floor;
+          return flank;
+        }),
         ropes: b.ties.map((tie) => ({ rope: this.rope(b.by.color, 0.62 * b.by.machine.plan.u ** 0.8), tie })),
       };
       for (const g of w.gangways) this.group.add(g.body);

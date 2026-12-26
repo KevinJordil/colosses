@@ -75,7 +75,7 @@ export class Flank {
   private down = false;
 
   /** `out` : ce qu'il y a de vide entre le milieu de la machine et la cloison. */
-  constructor(private floor: Floor, team: string, private out: number, seed = 0) {
+  constructor(public floor: Floor, team: string, private out: number, seed = 0) {
     const u = floor.tall / MAN;
     const [long, deep, gone] = [floor.long / u, floor.deep / u, out / u];
     const { blocks, door, valve, planks } = layout(long, deep, MAN);

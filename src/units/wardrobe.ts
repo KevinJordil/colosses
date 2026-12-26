@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cock, drum, DRUM, hammer, BORE, MUZZLE as MOUTH, revolver } from '../crew/arsenal';
 import { CHEST, goggles, onChest, PARTS, Sculpt, shape, strap, stuff, toolShape, type Ring, type Stuff } from '../crew/body';
 import { sound } from '../crew/sculpt';
@@ -26,7 +25,7 @@ const TROUSERS = stuff('#39342d');
 const SUIT = stuff('#4b4336');
 const COAT = stuff('#30281f');
 const DUSTER = stuff('#5a4a35', FAB.toile, 0.3);
-const HIDE = stuff('#5e412a', FAB.cuir, 0.3);
+const HIDE = stuff('#4e3b2c', FAB.cuir, 0.32);
 const HIDE2 = stuff('#3a281c', FAB.cuir, 0.4);
 const BOOT = stuff('#2b201a', FAB.cuir, 0.35);
 const GLOVE = stuff('#664730', FAB.cuir, 0.3);
@@ -184,11 +183,9 @@ const tireur: Outfit = {
     const s = new Sculpt().stout(1.12);
     face(s, SKIN, HAIR, 0.7, true, 0.6);
     // Un foulard remonte sur le nez : entre lui et le bord du chapeau, on ne voit que les lunettes.
-    s.loft([[-0.01, 0.064, 0.066, 0, 0.012], [0.03, 0.07, 0.083, 0, 0.022], [0.07, 0.075, 0.1, 0, 0.022], [0.11, 0.0765, 0.112, 0, 0.018], [0.134, 0.077, 0.111, 0, 0.012], [0.139, 0.075, 0.104, 0, 0.012]], BONE, 15, 0.03, greasy(0.35));
+    s.loft([[-0.01, 0.064, 0.066, 0, 0.012], [0.03, 0.07, 0.083, 0, 0.022], [0.07, 0.075, 0.1, 0, 0.022], [0.11, 0.0805, 0.1135, 0, 0.018], [0.134, 0.082, 0.113, 0, 0.012], [0.139, 0.079, 0.106, 0, 0.012]], BONE, signal(24, 15), 0.03, greasy(0.35));
     goggles(s, 0.16, 0.112, 0.02);
     s.loft([[0.15, 0.077, 0.097, 0, 0.012], [0.152, 0.079, 0.099, 0, 0.012], [0.168, 0.079, 0.099, 0, 0.012], [0.17, 0.077, 0.097, 0, 0.012]], HIDE2, 16);
-    // Des mèches sur la nuque.
-    if (!Sculpt.rough) for (let i = 0; i < 7; i++) { const a = Math.PI + (i - 3) * 0.17; s.run([[Math.sin(a) * 0.07, 0.18, Math.cos(a) * 0.09], [Math.sin(a) * 0.076, 0.12, Math.cos(a) * 0.096], [Math.sin(a) * 0.066 + 0.004 * (i % 3), 0.06, Math.cos(a) * 0.085]], 0.0085, HAIR, 5); }
     hat(s);
     return s.done();
   },
@@ -579,7 +576,11 @@ const mecano: Outfit = {
 function gauntlet(s: Sculpt) {
   s.loft([[-0.312, 0.044, 0.048], [-0.295, 0.057, 0.06], [-0.24, 0.0605, 0.064], [-0.2, 0.0635, 0.067], [-0.194, 0.0655, 0.069], [-0.188, 0.062, 0.066]], HIDE, 13, 0.035, greasy(0.5));
 }
-const grown = (g: THREE.BufferGeometry, k: number) => g.clone().scale(k, k, k);
+function grown(g: THREE.BufferGeometry, k: number) {
+  const big = new THREE.BufferGeometry();
+  Sculpt.later(() => void big.copy(g).scale(k, k, k));
+  return big;
+}
 const plateOf = (c: string): Stuff => stuff(c, FINISH.painted, 0.66);
 
 // ------------------------------------------------------------ Le capitaine
@@ -652,7 +653,7 @@ const capitaine: Outfit = {
   // Son revolver, dans la main gauche : le canon prolonge le bras.
   gear: () => {
     const s = new Sculpt().stout(1.3);
-    revolver(s, '#5a4632', false);
+    revolver(s, false);
     s.at(DRUM, [0, 0, 0], () => drum(s));
     s.at([0, 0.084, -0.006], [-0.56, 0, 0], () => cock(s));
     return s.done().rotateZ(Math.PI).rotateX(Math.PI / 2);
@@ -681,19 +682,27 @@ const made = new Map<string, THREE.BufferGeometry>();
 export function dress(kind: Trade, sight: 'near' | 'mid' | 'far'): THREE.BufferGeometry {
   const key = `${kind}${sight}`;
   const old = made.get(key);
-  if (old) return old;
+  if (old && (Sculpt.tape || old.attributes.position)) return old;
   Sculpt.rough = sight === 'far', Sculpt.mid = sight === 'mid';
   try {
     const outfit = OUTFITS[kind];
-    const parts = LIMBS.flatMap((limb, i) => {
-      const from = outfit[limb]?.() ?? (/^(hand|boot)/.test(limb) ? shape(limb as 'handL', 0) : null);
-      if (!from) return [];
-      const g = new THREE.BufferGeometry();
-      for (const [name, a] of Object.entries(from.attributes)) g.setAttribute(name, a);
-      g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(from.getAttribute('position').count).fill(i), 1));
-      return [g];
+    const parts = LIMBS.map((limb) => outfit[limb]?.() ?? (/^(hand|boot)/.test(limb) ? shape(limb as 'handL', 0) : null));
+    const geo = new THREE.BufferGeometry();
+    Sculpt.later(function* () {
+      const worn = parts.flatMap((g, i) => (g ? [{ g, i, n: g.getAttribute('position').count }] : []));
+      const total = worn.reduce((s, { n }) => s + n, 0);
+      for (const [name, { array, itemSize }] of Object.entries(worn[0].g.attributes)) {
+        const all = new (array.constructor as typeof Float32Array)(total * itemSize);
+        let at = 0;
+        for (const { g, n } of worn) all.set(g.getAttribute(name).array, at), at += n * itemSize;
+        geo.setAttribute(name, new THREE.BufferAttribute(all, itemSize));
+        yield;
+      }
+      const part = new Float32Array(total);
+      let at = 0;
+      for (const { i, n } of worn) part.fill(i, at, (at += n));
+      geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
     });
-    const geo = mergeGeometries(parts);
     sound(geo);
     made.set(key, geo);
     return geo;

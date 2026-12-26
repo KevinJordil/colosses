@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { FINISH, type V3 } from '../parts';
 import { FAB } from './fabric';
+import { armband, face, greasy, hang, lowerArm, lowerLeg, nape, pouch, soiled, swathe, upperArm, upperLeg, workBoot } from './garment';
+import { glove } from './glove';
 import { Sculpt, stuff, type Ring, type Stuff } from './sculpt';
 
 // Les gens de la machine, taillés pour de vrai : adultes trapus, toile sale, cuir, fer. Cotes en mètres, pour un homme de `TALL`.
@@ -8,25 +10,35 @@ import { Sculpt, stuff, type Ring, type Stuff } from './sculpt';
 
 export { Sculpt, stuff, type Ring, type Shade, type Stuff } from './sculpt';
 const SUIT = stuff('#3d4447');
-const SUIT2 = stuff('#54452f');
+const SUIT2 = stuff('#4b4336');
 const SUIT3 = stuff('#474a38');
+/** La toile de chacun des quatre. */
+const CLOTH = [SUIT, SUIT2, SUIT3, SUIT];
 const TROUSERS = stuff('#39342d');
-const HIDE = stuff('#5e412a', FAB.cuir, 0.3);
+const HIDE = stuff('#4e3b2c', FAB.cuir, 0.32);
 const HIDE2 = stuff('#3a281c', FAB.cuir, 0.4);
 const BOOT = stuff('#2b201a', FAB.cuir, 0.35);
 const SOLE = stuff('#14110f', FAB.cuir);
+const WOOL = stuff('#4a4238', FAB.laine, 0.3);
 const GLOVE = stuff('#664730', FAB.cuir, 0.3);
 const SKIN = stuff('#8a614c', FAB.peau);
 const HAIR = stuff('#1f1813', FAB.laine);
 const RAG = stuff('#6b3226');
 const CANVAS = stuff('#7d6c4e');
 const STEEL = stuff('#6d6b67', FINISH.cast, 0.45);
-const BARE = stuff('#8d8a86', FAB.acier, 0.5);
+const BARE = stuff('#6f6b66', FAB.acier, 0.36);
+/** Du fer noir de forge, que la main polit. */
+const FORGED = stuff('#4a4743', FAB.acier, 0.18);
+/** La tôle du masque, noircie par les arcs. */
+const SCORCHED = stuff('#2b2a29', FAB.acier, 0.3);
+/** La tôle de la pelle, noire de charbon, polie par le tas. */
+const PAN = stuff('#45413c', FAB.acier, 0.26);
 const BLACK = stuff('#2a2826', FINISH.cast, 0.45);
 const BRASS = stuff('#96713a', FINISH.brass, 0.4);
 const RED = stuff('#6e2a1d', FINISH.painted, 0.6);
 const GREY = stuff('#6f7476', FINISH.zinc, 0.55);
 const WOOD = stuff('#6b4c2e', FAB.bois, 0.5);
+const SOOT = new THREE.Color('#17120e');
 const GLASS = stuff('#12100c', FAB.verre);
 const TEAM: Stuff = { c: '#c4c4c4', f: FAB.toile, r: 0.4, team: true };
 
@@ -49,12 +61,6 @@ export const PARTS = ['pelvis', 'torso', 'head', 'armL', 'armR', 'foreL', 'foreR
 export type Part = (typeof PARTS)[number];
 export const TOOLS = ['marteau', 'cle', 'chalumeau', 'burette', 'pelle'] as const;
 export type Tool = (typeof TOOLS)[number];
-
-/** De la suie en taches, plus sombre dans les creux. */
-export const grime = (light = 1, amount = 0.5) => (p: V3) => {
-  const n = Math.sin(p[0] * 61 + p[1] * 37) * Math.sin(p[2] * 53 - p[1] * 29) * 0.5 + 0.5;
-  return light * (1 - amount * 0.45 * n);
-};
 
 /** Rayon du buste à cette hauteur : les lanières le suivent. */
 export const CHEST: Ring[] = [[-0.03, 0.15, 0.108, 0, 0, 2.3], [0.06, 0.152, 0.112, 0, 0, 2.3], [0.16, 0.17, 0.122, 0, 0.004, 2.4], [0.26, 0.188, 0.132, 0, 0.008, 2.5], [0.34, 0.19, 0.128, 0, 0.002, 2.5], [0.405, 0.165, 0.108, 0, -0.006, 2.3], [0.445, 0.11, 0.085, 0, -0.008, 2.1], [0.475, 0.07, 0.068, 0, -0.004, 2]];
@@ -83,166 +89,70 @@ export function strap(s: Sculpt, points: [angle: number, y: number][], wide: num
   s.grid(rows, { ...mat, r: 0.5 });
 }
 
+/** Le bassin, sa ceinture, et ce qu'on y pend. */
 function pelvis(kind: number) {
   const s = new Sculpt().stout(1.16, 1, 1.24);
-  s.loft([[-0.1, 0.09, 0.085, 0, -0.005], [-0.06, 0.142, 0.108, 0, -0.006, 2.4], [0, 0.162, 0.118, 0, -0.006, 2.5], [0.06, 0.156, 0.112, 0, -0.002, 2.4], [0.12, 0.148, 0.106]], TROUSERS, 14, 0.012, grime(0.8));
-  // Ceinture large, boucle, sacoches.
-  s.loft([[0.055, 0.168, 0.124, 0, 0, 2.4], [0.1, 0.168, 0.124, 0, 0, 2.4]], HIDE2, 14);
-  s.box(0.052, 0.042, 0.014, BRASS, [0.012, 0.078, 0.127]);
-  s.box(0.05, 0.09, 0.085, HIDE, [0.178, 0.02, 0.02], [0, 0, 0.12]);
-  s.box(0.054, 0.034, 0.09, HIDE2, [0.182, 0.058, 0.02], [0, 0, 0.12]);
-  s.box(0.09, 0.08, 0.045, HIDE, [-0.075, 0.022, -0.135], [-0.1, 0.2, 0]);
-  // Outils passés dans la ceinture, un chiffon qui pend.
-  s.bar([-0.176, 0.1, -0.02], [-0.186, -0.13, -0.035], 0.009, STEEL, 0.009, 6);
+  s.loft([[-0.11, 0.07, 0.066, 0, -0.005], [-0.07, 0.136, 0.104, 0, -0.008, 2.3], [-0.01, 0.158, 0.118, 0, -0.01, 2.4], [0.06, 0.153, 0.112, 0, -0.004, 2.4], [0.12, 0.146, 0.106]], TROUSERS, 15, 0.03, greasy(0.3));
+  s.loft([[0.052, 0.163, 0.121, 0, 0, 2.4], [0.056, 0.168, 0.126, 0, 0, 2.4], [0.1, 0.168, 0.126, 0, 0, 2.4], [0.104, 0.163, 0.121, 0, 0, 2.4]], HIDE2, 16);
+  if (!Sculpt.rough && !Sculpt.mid) s.box(0.05, 0.042, 0.009, BRASS, [0.012, 0.078, 0.128]);
+  s.at([0.168, 0.06, 0.03], [0, 1.35, 0], () => pouch(s, 0.085, 0.11, 0.042, HIDE, HIDE2, BRASS));
+  s.at([-0.07, 0.06, -0.122], [0, 3.6, 0], () => pouch(s, 0.09, 0.09, 0.042, HIDE, HIDE2, BRASS));
+  // Une clé passée dans la ceinture, un chiffon qui pend.
+  s.bar([-0.176, 0.1, -0.02], [-0.186, -0.13, -0.035], 0.008, STEEL, 0.008, 6);
   s.box(0.03, 0.026, 0.06, STEEL, [-0.175, 0.112, -0.02]);
-  s.loft([[-0.12, 0.03, 0.008, 0.07, -0.118], [-0.04, 0.026, 0.012, 0.075, -0.128], [0.06, 0.012, 0.012, 0.07, -0.124]], kind === 1 ? RAG : CANVAS, 6, 0.06);
-  if (kind === 0 || kind === 2) {
-    // Bas du tablier de cuir : court, pour s'agenouiller.
-    const rows = [0.09, 0.0, -0.09, -0.17].map((y, r) => Array.from({ length: 10 }, (_, i): V3 => {
-      const back = i >= 5;
-      const a = ((back ? 9 - i : i) / 4 - 0.5) * (1.75 - r * 0.12);
-      const out = 0.13 + r * 0.008 - (back ? 0.01 : 0);
-      return [Math.sin(a) * (out + 0.035), y - (back ? 0 : 0) + Math.sin(i * 2.1) * 0.004, Math.cos(a) * out];
-    })).reverse();
-    s.grid(rows, HIDE, grime(0.95, 0.8));
-  }
+  s.loft([[-0.14, 0.034, 0.006, 0.07, -0.124], [-0.06, 0.028, 0.009, 0.075, -0.13], [0.06, 0.012, 0.012, 0.07, -0.124]], kind === 1 ? RAG : CANVAS, 8, 0.12, soiled(-0.14, 0.05, 0.4));
+  // Le bas du tablier de cuir : court, pour s'agenouiller.
+  if (kind === 0 || kind === 2) hang(s, -0.92, 0.92, [[0.1, 0.17, 0.13], [0.0, 0.182, 0.14], [-0.17, 0.19, 0.155]], HIDE, { flutes: 5, depth: 0.012, rag: 0.008, dust: 0.4, thick: 0.007 });
   return s.done();
 }
 
 function torso(kind: number) {
   const s = new Sculpt().stout(1.14, 1, 1.26);
-  const suit = [SUIT, SUIT2, SUIT3, SUIT][kind];
-  s.loft(CHEST, suit, 16, 0.014, (p) => grime(p[1] < 0.05 ? 0.85 : 1)(p));
-  // Cou.
-  s.loft([[0.42, 0.058, 0.062, 0, 0.0], [0.5, 0.054, 0.058, 0, 0.012], [0.55, 0.055, 0.06, 0, 0.02]], SKIN, 10, 0, () => 0.62);
+  s.loft(CHEST, CLOTH[kind], 17, 0.04, greasy(0.5));
+  nape(s, SKIN);
+  // Un col de toile, sauf sous un foulard.
+  if (kind !== 2) hang(s, 0.42, Math.PI * 2 - 0.42, [[0.425, 0.118, 0.098, 0, -0.004], [0.455, 0.09, 0.086, 0, 0.002], [0.495, 0.084, 0.09, 0, 0.004]], CLOTH[kind], { flutes: 3, depth: 0.004, rag: 0.002, dust: 0, thick: 0.007 });
   if (kind === 0) {
-    // Bavette du tablier, tenue par une lanière au cou.
-    const rows = [-0.02, 0.08, 0.2, 0.31].map((y, r) => {
-      const wide = 1.0 - r * 0.13;
-      const line = Array.from({ length: 5 }, (_, i) => (i / 4 - 0.5) * 2 * wide);
-      return [...line.map((a) => onChest(a, y, 0.02)), ...line.reverse().map((a) => onChest(a, y, 0.008))];
-    });
-    s.grid(rows, HIDE, grime(1, 0.8));
-    for (const e of [-1, 1]) strap(s, [[e * 0.56, 0.3], [e * 0.75, 0.38], [e * 1.2, 0.445], [e * 2.4, 0.44], [e * 2.9, 0.3], [e * 2.4, 0.02]], 0.03, HIDE2);
-    s.box(0.05, 0.045, 0.012, HIDE2, [0.04, 0.17, 0.153], [-0.05, 0.25, 0]);
-    s.bar([0.045, 0.16, 0.162], [0.047, 0.235, 0.158], 0.006, STEEL, 0.006, 6);
+    // Bavette du tablier, tenue par une lanière au cou ; un mètre et une pointe dans la poche.
+    hang(s, -0.92, 0.92, [[-0.02, 0.172, 0.133], [0.1, 0.18, 0.142, 0, 0.004], [0.23, 0.2, 0.15, 0, 0.008], [0.32, 0.196, 0.142]], HIDE, { flutes: 4, depth: 0.006, rag: 0, dust: 0.15, thick: 0.008 });
+    for (const e of [-1, 1]) strap(s, [[e * 0.56, 0.3], [e * 0.75, 0.38], [e * 1.2, 0.445], [e * 2.4, 0.44], [e * 2.9, 0.3], [e * 2.4, 0.02]], 0.03, HIDE2, 0.016);
+    const [x, , z] = onChest(0.3, 0.17, 0.026);
+    s.box(0.075, 0.07, 0.01, HIDE2, [x, 0.17, z], [-0.05, 0.25, 0]);
+    if (!Sculpt.rough) for (const [d, m] of [[-0.016, BARE], [0.012, WOOD]] as const) s.bar([x + d, 0.16, z + 0.004], [x + d * 1.2, 0.235 + d, z + 0.002], 0.005, m, 0.005, 6);
   }
   if (kind === 1) {
     // Deux bouteilles dans le dos : le gaz et l'oxygène du chalumeau.
-    for (const [x, m, h] of [[0.062, RED, 0.4], [-0.062, GREY, 0.36]] as const) {
-      s.loft([[0, 0.052, 0.052, x, -0.185], [0.03, 0.058, 0.058, x, -0.185], [h - 0.05, 0.058, 0.058, x, -0.185], [h, 0.026, 0.026, x, -0.185], [h + 0.03, 0.018, 0.018, x, -0.185]], m, 12);
-      s.loft([[h + 0.02, 0.016, 0.016, x, -0.185], [h + 0.062, 0.016, 0.016, x, -0.185]], BRASS, 8);
-      s.bar([x - 0.024, h + 0.052, -0.185], [x + 0.024, h + 0.052, -0.185], 0.009, BRASS, 0.009, 6);
+    for (const [x, m, h] of [[0.064, RED, 0.4], [-0.064, GREY, 0.36]] as const) {
+      s.loft([[-0.02, 0.044, 0.044, x, -0.19], [-0.01, 0.055, 0.055, x, -0.19], [0.01, 0.059, 0.059, x, -0.19], [h - 0.06, 0.059, 0.059, x, -0.19], [h - 0.025, 0.05, 0.05, x, -0.19], [h, 0.03, 0.03, x, -0.19], [h + 0.02, 0.019, 0.019, x, -0.19]], m, 14);
+      s.loft([[h + 0.015, 0.02, 0.02, x, -0.19], [h + 0.062, 0.016, 0.016, x, -0.19]], BRASS, 9);
+      s.bar([x - 0.026, h + 0.052, -0.19], [x + 0.026, h + 0.052, -0.19], 0.008, BRASS, 0.008, 6);
     }
-    for (const y of [0.08, 0.28]) s.loft([[y, 0.126, 0.064, 0, -0.185, 3], [y + 0.022, 0.126, 0.064, 0, -0.185, 3]], HIDE2, 12);
-    s.box(0.2, 0.34, 0.02, BLACK, [0, 0.19, -0.128]);
-    for (const e of [-1, 1]) strap(s, [[e * 2.6, 0.3], [e * 2.2, 0.42], [e * 1.2, 0.442], [e * 0.6, 0.38], [e * 0.62, 0.24], [e * 1.1, 0.12], [e * 2.2, 0.06]], 0.036, HIDE2);
-    // Le tuyau passe sur l'épaule droite et rejoint la ceinture.
-    s.run([[-0.062, 0.4, -0.185], [-0.13, 0.42, -0.17], [-0.19, 0.3, -0.13], [-0.2, 0.14, -0.06], [-0.18, 0.02, 0.05]], 0.0085, RED, 6);
-    s.loft([[0.43, 0.095, 0.085, 0, -0.002], [0.49, 0.088, 0.088, 0, 0.01]], suit, 12, 0.03);
+    for (const y of [0.05, 0.28]) s.loft([[y, 0.13, 0.066, 0, -0.19, 3], [y + 0.024, 0.13, 0.066, 0, -0.19, 3]], BLACK, 14);
+    s.box(0.2, 0.36, 0.016, BLACK, [0, 0.18, -0.132]);
+    for (const e of [-1, 1]) strap(s, [[e * 2.6, 0.3], [e * 2.2, 0.42], [e * 1.2, 0.442], [e * 0.6, 0.38], [e * 0.62, 0.24], [e * 1.1, 0.12], [e * 2.2, 0.06]], 0.036, HIDE2, 0.01);
+    // Le tuyau passe sous le bras et rejoint la ceinture.
+    s.run([[-0.064, 0.4, -0.19], [-0.13, 0.42, -0.17], [-0.19, 0.3, -0.13], [-0.2, 0.14, -0.06], [-0.18, 0.02, 0.05]], 0.0085, stuff('#2a1c16', FAB.cuir), 6);
   }
   if (kind === 2) {
-    // Veste de cuir ouverte sur la toile, foulard serré.
-    for (const e of [-1, 1]) {
-      const rows = CHEST.slice(0, 7).map(([y]) => {
-        const line = Array.from({ length: 6 }, (_, i) => e * (0.34 + (i / 5) * 1.35));
-        const out = line.map((a) => onChest(a, y, 0.016)), back = line.map((a) => onChest(a, y, 0.003)).reverse();
-        return e > 0 ? [...out, ...back] : [...out, ...back].reverse();
-      });
-      s.grid(rows, HIDE2, grime(1, 0.7));
-    }
-    strap(s, [[-2.4, 0.42], [-1.2, 0.44], [-0.5, 0.36], [0.4, 0.2], [1.3, 0.06], [2.4, 0.03]], 0.04, HIDE);
-    s.loft([[0.425, 0.085, 0.082, 0, 0.002], [0.455, 0.1, 0.096, 0, 0.006], [0.49, 0.082, 0.086, 0, 0.014], [0.515, 0.066, 0.072, 0, 0.016]], RAG, 11, 0.06, grime(0.95));
-    s.loft([[0.3, 0.02, 0.01, 0.03, 0.142], [0.38, 0.026, 0.014, 0.028, 0.128], [0.45, 0.018, 0.016, 0.02, 0.1]], RAG, 6, 0.08);
+    // Veste de cuir ouverte sur la toile, foulard serré, une bandoulière.
+    const coat: Ring[] = [[-0.05, 0.168, 0.128], [0.05, 0.166, 0.126], [0.16, 0.184, 0.136, 0, 0.004], [0.27, 0.201, 0.146, 0, 0.008], [0.35, 0.2, 0.14], [0.41, 0.172, 0.118, 0, -0.006], [0.45, 0.112, 0.094, 0, -0.008]];
+    hang(s, 0.36, Math.PI * 2 - 0.36, coat, HIDE2, { flutes: 5, depth: 0.007, rag: 0.003, dust: 0.25, thick: 0.009 });
+    strap(s, [[-2.4, 0.42], [-1.2, 0.44], [-0.5, 0.36], [0.4, 0.2], [1.3, 0.06], [2.4, 0.03]], 0.04, HIDE, 0.02);
+    swathe(s, RAG, { y: 0.435, rx: 0.08, rz: 0.08, turns: 2, thick: 0.024, front: 0.016, seed: 3 });
   }
   if (kind === 3) {
     // Bretelles, et une couverture roulée en travers du dos.
-    for (const e of [-1, 1]) strap(s, [[e * 0.62, 0.0], [e * 0.55, 0.2], [e * 0.62, 0.37], [e * 1.2, 0.443], [e * 2.3, 0.42], [e * 2.75, 0.2], [e * 2.8, 0.0]], 0.032, HIDE);
-    s.at([0, 0.2, -0.17], [0, 0, 1.25], () => {
-      s.loft([[-0.2, 0.05, 0.05], [-0.19, 0.058, 0.058], [0.19, 0.058, 0.058], [0.2, 0.05, 0.05]], CANVAS, 10, 0.03, grime(1, 0.8));
-      for (const y of [-0.11, 0.11]) s.loft([[y - 0.012, 0.063, 0.063], [y + 0.012, 0.063, 0.063]], HIDE2, 10);
+    for (const e of [-1, 1]) strap(s, [[e * 0.62, 0.0], [e * 0.55, 0.2], [e * 0.62, 0.37], [e * 1.2, 0.443], [e * 2.3, 0.42], [e * 2.75, 0.2], [e * 2.8, 0.0]], 0.032, HIDE, 0.008);
+    s.at([0, 0.2, -0.175], [0, 0, 1.25], () => {
+      s.loft([[-0.205, 0.03, 0.03], [-0.2, 0.055, 0.055], [-0.1, 0.061, 0.061], [0, 0.063, 0.063], [0.1, 0.061, 0.061], [0.2, 0.055, 0.055], [0.205, 0.03, 0.03]], CANVAS, 13, 0.05, greasy(0.4));
+      for (const y of [-0.11, 0.11]) s.loft([[y - 0.012, 0.064, 0.064], [y + 0.012, 0.064, 0.064]], HIDE2, 12);
     });
-    s.loft([[0.43, 0.098, 0.088, 0, -0.002], [0.485, 0.085, 0.086, 0, 0.008]], suit, 12, 0.03);
   }
-  // Brassard à la couleur du bord : cousu à l'épaule du torse, pour qu'on sache de quelle machine il est.
-  s.box(0.052, 0.07, 0.006, TEAM, onChest(0.72, 0.3, kind === 2 ? 0.02 : 0.012), [0, 0.72, 0]);
   return s.done();
 }
 
-/** Une tête d'homme, creusée et bosselée à partir d'un œuf. Origine à la base du cou ; visage vers +Z. */
-export function skull(s: Sculpt, old: number, hat: boolean) {
-  if (Sculpt.rough) {
-    // De loin : un œuf, une barbe sombre, un nez.
-    s.loft([[0.035, 0.032, 0.036, 0, 0.055], [0.075, 0.06, 0.078, 0, 0.032], [0.13, 0.073, 0.092, 0, 0.02], [0.2, 0.072, 0.092, 0, 0.016], [0.24, 0.05, 0.066, 0, 0.012]], SKIN, 12, 0, (p) => (p[1] < 0.09 ? 0.5 : 0.95));
-    s.box(0.026, 0.05, 0.03, SKIN, [0, 0.13, 0.115]);
-    return;
-  }
-  const [R, S] = [18, 22];
-  const g = (x: number, w: number) => Math.exp(-(x * x) / (w * w));
-  const rows: V3[][] = [];
-  const dark = new THREE.Color('#2a1712'), red = new THREE.Color('#7a3a2c'), beard = new THREE.Color('#3b2a22'), soot = new THREE.Color('#1c1512');
-  const tints: [number, THREE.Color, number][][] = [];
-  for (let r = 0; r <= R; r++) {
-    const t = r / R;
-    // Du menton (0) au sommet (1).
-    const y = 0.035 + 0.225 * (0.5 - 0.5 * Math.cos(Math.PI * t));
-    const h = (y - 0.035) / 0.225;
-    // Largeur et profondeur : mâchoire carrée, tempes, puis le crâne se referme.
-    const wide = 0.074 * Math.min(1, Math.sqrt(Math.max(0, 1 - ((h - 0.56) / 0.56) ** 4)) * (0.84 + 0.18 * h));
-    const deep = 0.092 * Math.sqrt(Math.max(0, 1 - Math.abs((h - 0.6) / 0.6) ** 3.2));
-    // Sous un couvre-chef, le crâne se tasse : rien ne perce.
-    const under = hat ? 1 - 0.14 * THREE.MathUtils.smoothstep(h, 0.72, 0.86) : 1;
-    const row: V3[] = [];
-    const tint: [number, THREE.Color, number][] = [];
-    for (let i = 0; i < S; i++) {
-      // Plus de points sur le visage que sur la nuque.
-      const u = (i / S) * 2 - 1;
-      const a = Math.PI * (u * 0.62 + 0.38 * u ** 3);
-      const [sn, cs] = [Math.sin(a), Math.cos(a)];
-      const soft = (q: number) => Math.sign(q) * Math.abs(q) ** 0.86;
-      let x = soft(sn) * wide * under;
-      let z = soft(cs) * deep * under + 0.018 + (h < 0.45 ? (cs < 0 ? (0.45 - h) * 0.09 : 0.004) : 0);
-      const f = Math.max(0, cs);
-      const face = f ** 0.7;
-      const ax = Math.abs(a);
-      let out = 0;
-      out += 0.016 * g(h - 0.665, 0.045) * g(ax - 0.3, 0.42); // arcade
-      out -= 0.019 * g(h - 0.575, 0.055) * g(ax - 0.42, 0.2); // orbite
-      out += 0.01 * g(h - 0.47, 0.06) * g(ax - 0.68, 0.24); // pommette
-      out -= 0.013 * g(h - 0.32, 0.09) * g(ax - 0.76, 0.22); // joue creuse
-      out += 0.022 * g(h - 0.42, 0.055) * g(ax, 0.24) + 0.019 * g(h - 0.5, 0.09) * g(ax, 0.16); // nez
-      out += 0.009 * g(h - 0.41, 0.03) * g(ax - 0.17, 0.08); // narines
-      out += 0.006 * g(h - 0.285, 0.03) * g(ax, 0.3) + 0.006 * g(h - 0.215, 0.028) * g(ax, 0.26); // lèvres
-      out -= 0.01 * g(h - 0.25, 0.018) * g(ax, 0.34); // bouche
-      out += 0.018 * g(h - 0.1, 0.08) * g(ax, 0.36); // menton
-      out += 0.014 * g(h - 0.16, 0.1) * g(ax - 1.1, 0.32); // angle de la mâchoire
-      out -= 0.004 * g(h - 0.36, 0.07) * g(ax - 0.36, 0.09) * old; // ride
-      x += sn * out * face;
-      z += cs * out * face;
-      row.push([x, y, z]);
-      const light = 1 - 0.6 * g(h - 0.58, 0.05) * g(ax - 0.42, 0.22) - 0.6 * g(h - 0.25, 0.02) * g(ax, 0.32) - 0.5 * g(h - 0.385, 0.025) * g(ax, 0.2) - 0.3 * g(h - 0.32, 0.09) * g(ax - 0.76, 0.2) - (h < 0.08 ? 0.3 : 0);
-      const stubble = 0.72 * g(h - 0.13, 0.17) * (ax < 1.35 ? 1 : ax < 1.7 ? 0.6 : 0.25);
-      const eye = g(h - 0.575, 0.02) * g(ax - 0.42, 0.1);
-      const blush = 0.35 * (g(h - 0.44, 0.06) * g(ax, 0.2) + g(h - 0.45, 0.06) * g(ax - 0.8, 0.2));
-      const smear = 0.4 * g(Math.sin(a * 5 + h * 21 + old * 3), 0.45) * (h > 0.3 ? 1 : 0.3);
-      tint.push(eye > 0.3 ? [light, dark, 0.8] : stubble > 0.1 ? [light, beard, stubble] : blush > 0.12 ? [light, red, blush] : [light, soot, smear]);
-    }
-    rows.push(row);
-    tints.push(tint);
-  }
-  s.grid(rows, SKIN, (_p, r, i) => tints[r][i]);
-  for (const e of [-1, 1]) {
-    // Œil : un éclat sous l'arcade, paupière lourde. Oreille.
-    s.loft([[0.1585, 0.004, 0.003, e * 0.031, 0.0865], [0.1625, 0.0105, 0.0055, e * 0.031, 0.0865], [0.167, 0.006, 0.004, e * 0.031, 0.0865]], stuff('#8d8073'), 8, 0, () => 0.55);
-    s.box(0.0058, 0.0065, 0.002, stuff('#0d0a08'), [e * 0.0305, 0.163, 0.0922]);
-    s.bar([e * 0.016, 0.1685, 0.0925], [e * 0.047, 0.166, 0.0835], 0.0058, SKIN, 0.005, 6, 0.55);
-    s.bar([e * 0.012, 0.1805, 0.1085], [e * 0.052, 0.183, 0.093], 0.0068, HAIR, 0.0045, 6, 0.8);
-    s.at([e * 0.075, 0.155, 0.01], [0.1, e * -0.35, e * -0.12], () => s.loft([[-0.024, 0.004, 0.007], [-0.01, 0.007, 0.011], [0.01, 0.009, 0.016], [0.022, 0.005, 0.01]], SKIN, 8, 0, () => 0.8));
-  }
-}
-
 /** Calotte : ce qui couvre le crâne à partir d'une hauteur. */
-export const dome = (y: number, k: number, front = 0): Ring[] => [[y, 0.077 * k, 0.096 * k, 0, 0.018 + front], [y + 0.035, 0.0785 * k, 0.098 * k, 0, 0.016], [y + 0.065, 0.07 * k, 0.088 * k, 0, 0.012], [y + 0.088, 0.048 * k, 0.062 * k, 0, 0.008], [y + 0.099, 0.018 * k, 0.024 * k, 0, 0.004]];
+const dome = (y: number, k: number, front = 0): Ring[] => [[y, 0.077 * k, 0.096 * k, 0, 0.012 + front], [y + 0.03, 0.0785 * k, 0.098 * k, 0, 0.01], [y + 0.056, 0.07 * k, 0.088 * k, 0, 0.007], [y + 0.076, 0.048 * k, 0.062 * k, 0, 0.004], [y + 0.086, 0.018 * k, 0.024 * k, 0, 0.002]];
 
 export function goggles(s: Sculpt, y: number, z: number, tilt: number) {
   s.at([0, y, z], [tilt, 0, 0], () => {
@@ -255,131 +165,117 @@ export function goggles(s: Sculpt, y: number, z: number, tilt: number) {
   });
 }
 
+/** Une vraie tête d'homme (garment.ts), et ce qu'il a dessus. */
 function head(kind: number) {
-  const s = new Sculpt().stout(1.2);
-  skull(s, kind === 3 ? 1 : 0.4, true);
-  if (kind === 0) {
-    // Casquette de toile cirée, lunettes remontées dessus.
-    s.loft([[0.196, 0.082, 0.101, 0, 0.018], [0.214, 0.084, 0.103, 0, 0.018]], HIDE2, 16);
-    s.loft([[0.21, 0.084, 0.103, 0, 0.018], [0.235, 0.098, 0.115, 0, 0.012], [0.258, 0.094, 0.11, 0, 0.006], [0.274, 0.06, 0.075, 0, 0.002]], SUIT3, 14, 0.02, grime(1, 0.9));
-    s.at([0, 0.2, 0.105], [0.32, 0, 0], () => s.loft([[-0.004, 0.066, 0.05, 0, 0.012, 2.6], [0.004, 0.066, 0.05, 0, 0.012, 2.6]], HIDE2, 14));
-    goggles(s, 0.236, 0.118, -0.35);
-    s.loft([[0.222, 0.0955, 0.1125, 0, 0.013], [0.24, 0.0985, 0.1155, 0, 0.012]], HIDE2, 16);
-  }
+  const s = new Sculpt().stout(1.12);
   if (kind === 1) {
-    // Masque de soudeur baissé : une plaque pliée, une fente de verre noir. On ne voit pas son visage.
-    s.loft(dome(0.182, 1.05), HIDE2, 14, 0.01);
-    s.loft([[0.196, 0.0865, 0.106, 0, 0.018], [0.222, 0.087, 0.107, 0, 0.017]], BLACK, 16);
-    const rows = [0.0, 0.045, 0.1, 0.16, 0.205, 0.228].map((y, r) => {
-      const wide = [0.052, 0.076, 0.09, 0.094, 0.09, 0.078][r], far = [0.128, 0.14, 0.147, 0.147, 0.139, 0.12][r];
-      const line = Array.from({ length: 7 }, (_, i) => (i / 6 - 0.5) * 2);
+    // Masque de soudeur baissé : une plaque pliée, une fente de verre noir. On ne voit de lui que la nuque et la mâchoire.
+    s.loft([[0.045, 0.045, 0.05, 0, 0.03], [0.08, 0.063, 0.078, 0, 0.018], [0.13, 0.071, 0.09, 0, 0.008], [0.19, 0.073, 0.093, 0, 0.005], [0.225, 0.06, 0.078, 0, 0.003]], SKIN, 14, 0, (p) => (p[2] < 0 && p[1] > 0.085 ? [0.8, new THREE.Color('#1f1813'), 0.92] : 0.42));
+    s.loft(dome(0.176, 1.045), HIDE2, 15, 0.02, greasy(0.4));
+    s.loft([[0.186, 0.0835, 0.103, 0, 0.012], [0.19, 0.0855, 0.105, 0, 0.012], [0.21, 0.0855, 0.105, 0, 0.011], [0.214, 0.0835, 0.103, 0, 0.011]], BLACK, 16);
+    const n = Sculpt.rough ? 5 : Sculpt.mid ? 7 : 13;
+    const rows = [0.004, 0.02, 0.05, 0.1, 0.155, 0.2, 0.222, 0.228].map((y, r) => {
+      const wide = [0.04, 0.058, 0.074, 0.084, 0.087, 0.083, 0.07, 0.06][r], far = [0.118, 0.13, 0.137, 0.139, 0.136, 0.128, 0.115, 0.104][r];
+      const line = Array.from({ length: n }, (_, i) => (i / (n - 1) - 0.5) * 2);
       const point = (q: number, off: number): V3 => [q * (wide - off), y, 0.03 + (far - 0.03 - off) * (1 - Math.abs(q) ** 2.6)];
-      return [...line.map((q) => point(q, 0)), ...line.reverse().map((q) => point(q, 0.006))];
+      return [...line.map((q) => point(q, 0)), ...line.reverse().map((q) => point(q, 0.005))];
     });
-    s.grid(rows, BLACK, undefined, [0.4, 0.23]);
-    s.box(0.112, 0.05, 0.016, STEEL, [0, 0.163, 0.147]);
-    s.box(0.094, 0.032, 0.006, GLASS, [0, 0.163, 0.1545]);
+    s.grid(rows, SCORCHED, (p) => [1, SOOT, 0.5 * Math.max(0, Math.sin(p[0] * 47 + p[1] * 31) * Math.sin(p[1] * 53 - p[0] * 23))]);
+    // L'arête du pli, et l'ourlet du bas.
+    if (!Sculpt.rough) s.run([[-0.056, 0.018, 0.102], [-0.03, 0.006, 0.122], [0, 0.003, 0.124], [0.03, 0.006, 0.122], [0.056, 0.018, 0.102]], 0.0042, SCORCHED, 6);
+    s.box(0.108, 0.05, 0.014, STEEL, [0, 0.157, 0.135]);
+    s.box(0.09, 0.032, 0.006, GLASS, [0, 0.157, 0.1415]);
     for (const e of [-1, 1]) {
-      s.at([e * 0.09, 0.19, 0.03], [0, 0, Math.PI / 2], () => s.loft([[-0.012, 0.015, 0.015], [0.012, 0.015, 0.015]], BRASS, 10));
-      for (const [y, z] of [[0.06, 0.107], [0.115, 0.121]]) s.box(0.01, 0.01, 0.006, STEEL, [e * 0.052, y, z], [0, e * 0.75, 0]);
+      s.at([e * 0.086, 0.188, 0.028], [0, 0, Math.PI / 2], () => s.loft([[-0.01, 0.014, 0.014], [0.01, 0.014, 0.014]], BRASS, 10));
+      if (!Sculpt.rough && !Sculpt.mid) for (const y of [0.05, 0.1]) s.at([e * 0.056, y, y > 0.07 ? 0.1065 : 0.0985], [Math.PI / 2, 0, e * -0.95], () => s.turned([[0, 0.0055], [0.003, 0.0048], [0.0045, 0.0025]], STEEL, 8));
     }
+    return s.done();
+  }
+  face(s, SKIN, HAIR, [0.5, 0, 0.3, 1][kind], true, [0.7, 0, 0.45, 0.6][kind]);
+  if (kind === 0) {
+    // Casquette de toile cirée, avachie, lunettes remontées dessus.
+    s.loft([[0.188, 0.0785, 0.099, 0, 0.012], [0.192, 0.081, 0.1015, 0, 0.012], [0.212, 0.082, 0.1025, 0, 0.012], [0.216, 0.08, 0.1, 0, 0.012]], HIDE2, 16);
+    s.loft([[0.208, 0.08, 0.1, 0, 0.012], [0.222, 0.092, 0.112, 0, 0.008], [0.24, 0.095, 0.113, 0, 0.004], [0.255, 0.083, 0.099, 0.003, 0.002], [0.263, 0.05, 0.062, 0.004, 0.002]], SUIT3, 15, 0.045, soiled(0.19, 0.27, 0.35));
+    s.at([0, 0.193, 0.098], [0.3, 0, 0], () => s.loft([[-0.0035, 0.066, 0.05, 0, 0.01, 2.5], [0.0035, 0.066, 0.05, 0, 0.01, 2.5]], HIDE2, 15));
+    s.loft([[0.214, 0.09, 0.11, 0, 0.009], [0.217, 0.0935, 0.1135, 0, 0.009], [0.229, 0.0965, 0.1155, 0, 0.007], [0.232, 0.094, 0.113, 0, 0.007]], HIDE2, 16);
+    goggles(s, 0.226, 0.115, -0.3);
   }
   if (kind === 2) {
-    // Serre-tête de cuir à oreillettes, lunettes sur les yeux, menton mal rasé.
-    s.loft(dome(0.178, 1.07), HIDE, 16, 0.008, grime(1, 0.8));
+    // Serre-tête de cuir à oreillettes, lunettes sur les yeux.
+    s.loft(dome(0.172, 1.045), HIDE, 16, 0.02, greasy(0.5));
     for (const e of [-1, 1]) {
-      s.at([e * 0.0785, 0.135, 0.008], [0, 0, e * 0.06], () => s.loft([[-0.06, 0.006, 0.018], [-0.03, 0.011, 0.032], [0.02, 0.013, 0.042], [0.05, 0.01, 0.048]], HIDE, 10));
-      s.bar([e * 0.072, 0.082, 0.012], [e * 0.03, 0.036, 0.055], 0.006, HIDE2, 0.006, 6);
+      s.at([e * 0.0745, 0.14, 0.0], [0, 0, e * 0.05], () => s.loft([[-0.062, 0.004, 0.012], [-0.04, 0.008, 0.026], [0, 0.0105, 0.036], [0.04, 0.0095, 0.042]], HIDE, 11, 0.02));
+      if (!Sculpt.rough) s.run([[e * 0.074, 0.085, 0.002], [e * 0.066, 0.055, 0.026], [e * 0.03, 0.032, 0.058], [0, 0.028, 0.066]], 0.0045, HIDE2, 6);
     }
-    goggles(s, 0.165, 0.112, 0.02);
-    s.loft([[0.157, 0.0865, 0.1, 0, 0.012], [0.175, 0.0865, 0.1, 0, 0.012]], HIDE2, 16);
+    goggles(s, 0.157, 0.108, 0.02);
+    s.loft([[0.148, 0.0795, 0.1, 0, 0.01], [0.151, 0.0815, 0.102, 0, 0.01], [0.164, 0.0815, 0.102, 0, 0.01], [0.167, 0.0795, 0.1, 0, 0.01]], HIDE2, 16);
   }
   if (kind === 3) {
-    // Crâne ras, demi-masque à cartouches : celui qui travaille dans la fumée.
-    s.loft(dome(0.187, 1.012), HAIR, 16, 0, () => 0.8);
-    s.at([0, 0.088, 0.108], [Math.PI / 2 + 0.12, 0, 0], () => s.loft([[-0.03, 0.047, 0.046], [-0.006, 0.044, 0.041], [0.014, 0.032, 0.03], [0.024, 0.02, 0.018]], BOOT, 12));
-    s.at([0, 0.082, 0.13], [Math.PI / 2 + 0.1, 0, 0], () => s.loft([[0, 0.017, 0.017], [0.012, 0.017, 0.017]], BRASS, 10));
+    // Bonnet de laine roulé, demi-masque à cartouches : celui qui travaille dans la fumée.
+    s.loft([[0.196, 0.077, 0.097, 0, 0.01], [0.225, 0.078, 0.098, 0, 0.006], [0.252, 0.066, 0.083, 0, 0.0], [0.27, 0.042, 0.054, 0, -0.006], [0.277, 0.016, 0.02, 0, -0.008]], WOOL, 16, 0.02, greasy(0.4));
+    s.loft([[0.176, 0.0775, 0.0985, 0, 0.012], [0.18, 0.083, 0.104, 0, 0.012], [0.192, 0.086, 0.107, 0, 0.011], [0.206, 0.084, 0.105, 0, 0.01], [0.21, 0.078, 0.099, 0, 0.01]], WOOL, 16, 0.03, greasy(0.4));
+    s.at([0, 0.09, 0.1], [Math.PI / 2 + 0.12, 0, 0], () => s.loft([[-0.03, 0.044, 0.043], [-0.006, 0.041, 0.039], [0.014, 0.031, 0.03], [0.024, 0.019, 0.018]], BOOT, 13));
+    s.at([0, 0.084, 0.122], [Math.PI / 2 + 0.1, 0, 0], () => s.loft([[0, 0.016, 0.016], [0.011, 0.016, 0.016]], BRASS, 10));
     for (const e of [-1, 1]) {
-      s.at([e * 0.05, 0.068, 0.112], [Math.PI / 2 + 0.2, 0, e * -0.75], () => {
-        s.loft([[-0.006, 0.026, 0.026], [0.03, 0.026, 0.026]], GREY, 12);
-        s.loft([[0.028, 0.02, 0.02], [0.034, 0.02, 0.02]], BLACK, 10);
+      s.at([e * 0.046, 0.07, 0.104], [Math.PI / 2 + 0.2, 0, e * -0.75], () => {
+        s.loft([[-0.006, 0.024, 0.024], [0.028, 0.024, 0.024]], GREY, 13);
+        s.loft([[0.026, 0.019, 0.019], [0.031, 0.019, 0.019]], BLACK, 11);
       });
-      s.run([[e * 0.044, 0.1, 0.1], [e * 0.079, 0.118, 0.04], [e * 0.066, 0.13, -0.04], [0, 0.132, -0.078]], 0.0055, HIDE2, 6);
+      if (!Sculpt.rough) s.run([[e * 0.04, 0.1, 0.098], [e * 0.0745, 0.118, 0.04], [e * 0.071, 0.128, -0.04], [0, 0.13, -0.09]], 0.005, HIDE2, 6);
     }
-    s.loft([[0.196, 0.0785, 0.0985, 0, 0.018], [0.21, 0.0785, 0.0985, 0, 0.017]], RAG, 16, 0.02);
   }
   return s.done();
 }
 
 /** `e` : 1 à gauche, -1 à droite. */
 function arm(kind: number, e: number) {
-  const s = new Sculpt().stout(1.28, 1, 1.28);
-  const cloth = [SUIT, SUIT2, HIDE2, SUIT][kind];
-  s.loft([[0.055, 0.03, 0.035, -e * 0.012], [0.04, 0.062, 0.062, -e * 0.012], [0, 0.074, 0.074, 0], [-0.06, 0.068, 0.07], [-0.14, 0.057, 0.061, 0, -0.002], [-0.22, 0.052, 0.054], [-0.285, 0.05, 0.053], [-0.31, 0.036, 0.04]], cloth, 11, 0.03, grime());
-  s.loft([[-0.165, 0.0625, 0.066, 0, -0.002], [-0.115, 0.0665, 0.07, 0, -0.002]], TEAM, 11, 0.01, grime(1, 0.8));
+  const s = new Sculpt().stout(1.24, 1, 1.24);
+  upperArm(s, e, kind === 2 ? HIDE2 : CLOTH[kind], 1.02);
+  // Le brassard dit de quelle machine il est.
+  armband(s, -0.115, 0.06, 0.065, Sculpt.rough ? 0.09 : 0.055, TEAM, e * 1.3, e > 0);
   return s.done();
 }
 function fore(kind: number) {
-  const s = new Sculpt().stout(1.36, 1, 1.36);
-  if (kind === 3) {
-    // Manche retroussée, avant-bras nu et noirci.
-    s.loft([[0.03, 0.036, 0.038], [0, 0.056, 0.058], [-0.05, 0.057, 0.058], [-0.066, 0.05, 0.05]], SUIT, 11, 0.03, grime());
-    s.loft([[-0.04, 0.043, 0.046], [-0.1, 0.044, 0.047], [-0.17, 0.034, 0.038], [-0.24, 0.028, 0.032]], SKIN, 10, 0.01, grime(0.8, 1.1));
-  } else s.loft([[0.03, 0.036, 0.038], [0, 0.051, 0.054], [-0.06, 0.05, 0.053], [-0.13, 0.043, 0.046], [-0.2, 0.038, 0.04]], [SUIT, SUIT2, HIDE2, SUIT][kind], 11, 0.03, grime());
-  // Gant de cuir à manchette.
-  s.loft([[-0.15, 0.052, 0.054], [-0.157, 0.053, 0.055], [-0.2, 0.043, 0.045], [-0.235, 0.034, 0.037], [-0.265, 0.03, 0.036]], GLOVE, 11, 0.015, grime(1, 0.9));
-  s.loft([[-0.205, 0.0425, 0.0445], [-0.221, 0.039, 0.0415]], HIDE2, 11);
+  const s = new Sculpt().stout(1.32, 1, 1.32);
+  if (kind !== 3) return lowerArm(s, kind === 2 ? HIDE2 : CLOTH[kind], GLOVE, HIDE2, BRASS, 1.02).done();
+  // Manche retroussée en bourrelet, avant-bras nu et noirci, gant court.
+  s.loft([[0.034, 0.03, 0.033], [0.012, 0.05, 0.053, 0, -0.003], [-0.02, 0.054, 0.057], [-0.036, 0.059, 0.062], [-0.056, 0.059, 0.062], [-0.068, 0.05, 0.052]], SUIT, 13, 0.06, greasy(0.4));
+  s.loft([[-0.25, 0.026, 0.031], [-0.2, 0.031, 0.036], [-0.14, 0.041, 0.044], [-0.09, 0.045, 0.048, 0, 0.003], [-0.05, 0.042, 0.045]], SKIN, 14, 0, (p) => [0.9, SOOT, 0.55 * THREE.MathUtils.clamp(Math.sin(p[1] * 63 + p[0] * 40) * Math.sin(p[2] * 71 - p[1] * 29) * 1.5 - 0.1, 0, 1)]);
+  s.loft([[-0.268, 0.0265, 0.0305], [-0.24, 0.032, 0.0355], [-0.215, 0.0375, 0.041], [-0.21, 0.0385, 0.042]], GLOVE, 13, 0.02);
   return s.done();
 }
-/** Le poing fermé sur un manche qui file vers +Z. */
+/** Le poing fermé sur un manche qui file vers +Z : le même gant que les mains du capitaine, taillé plus gros. */
 function hand(e: number) {
-  const s = new Sculpt().stout(1.26);
-  // La paume regarde le corps : vers +X à droite.
-  s.at([0, 0, 0], [0, 0, 0], () => {
-    s.loft([[0.01, 0.026, 0.03], [-0.02, 0.027, 0.036, -0.002], [-0.055, 0.021, 0.045, -0.01, 0.002, 2.6], [-0.085, 0.017, 0.046, -0.016, 0.002, 2.8], [-0.1, 0.01, 0.04, -0.018, 0.002, 2.6]], GLOVE, 11, 0.01, grime(1, 0.9));
-    [-0.033, -0.011, 0.011, 0.032].forEach((z, i) => {
-      const k = [0.92, 1, 1.02, 0.96][i], r = 0.0122;
-      s.run([[-0.021, -0.086, z], [-0.019, -0.086 - 0.036 * k, z], [0.012, -0.086 - 0.041 * k, z], [0.024, -0.086, z + 0.002]], r, GLOVE, 5, 0.95);
-      s.box(0.012, 0.017, 0.018, HIDE2, [-0.0265, -0.1, z], [0, 0, 0.1]);
-    });
-    s.run([[0.006, -0.03, 0.03], [0.026, -0.062, 0.05], [0.034, -0.094, 0.046], [0.02, -0.116, 0.036]], 0.0138, GLOVE, 6);
+  const s = new Sculpt().stout(1.2);
+  if (Sculpt.mid) s.at([0, 0, 0], [0, 0, 0], () => {
+    // À dix pas : une paume, quatre doigts pliés, un pouce.
+    s.loft([[0.02, 0.028, 0.03], [-0.02, 0.027, 0.034, -0.002], [-0.055, 0.021, 0.044, -0.01, 0.002, 2.6], [-0.09, 0.017, 0.046, -0.016, 0.002, 2.8], [-0.1, 0.01, 0.04, -0.018, 0.002, 2.6]], GLOVE, 10, 0, greasy(0.4));
+    [-0.033, -0.011, 0.011, 0.032].forEach((z, i) => s.run([[-0.023, -0.092, z], [-0.021, -0.128 - 0.004 * (i % 3), z], [0.012, -0.134 - 0.003 * (i % 3), z], [0.024, -0.1, z]], 0.012, GLOVE, 6, 0.95));
+    s.run([[0.008, -0.02, 0.018], [0.03, -0.064, 0.04], [0.0325, -0.1, 0.0515], [0.0145, -0.1255, 0.053]], 0.0135, GLOVE, 7);
   }, [-e, 1, 1]);
+  if (Sculpt.mid) return s.done();
+  if (!Sculpt.rough) return glove(s, e, { thick: 0.0155, step: 0.0082, leather: GLOVE, fine: false }).done();
+  s.loft([[0.02, 0.028, 0.03], [-0.03, 0.028, 0.038, e * 0.002], [-0.08, 0.026, 0.047, e * 0.004, 0.004, 2.6], [-0.125, 0.026, 0.047, 0, 0.006, 2.6], [-0.15, 0.016, 0.038, 0, 0.006, 2.4]], GLOVE, 11, 0, greasy(0.4));
   return s.done();
 }
 function thigh(e: number) {
-  const s = new Sculpt().stout(1.38, 0.93, 1.34);
-  s.loft([[0.07, 0.04, 0.05], [0.045, 0.082, 0.09], [-0.02, 0.092, 0.1], [-0.12, 0.09, 0.096], [-0.24, 0.079, 0.084], [-0.35, 0.068, 0.072, 0, 0.004], [-0.43, 0.064, 0.069, 0, 0.004], [-0.475, 0.044, 0.05]], TROUSERS, 12, 0.022, grime());
-  if (e > 0) {
-    s.box(0.03, 0.12, 0.075, CANVAS, [0.083, -0.2, 0.0], [0, 0, 0.09]);
-    s.box(0.034, 0.03, 0.08, CANVAS, [0.087, -0.15, 0.0], [0, 0, 0.09]);
-  } else s.loft([[-0.2, 0.087, 0.092], [-0.165, 0.09, 0.096]], HIDE2, 12);
+  const s = new Sculpt().stout(1.34, 0.93, 1.3);
+  upperLeg(s, TROUSERS);
+  // Une poche cousue d'un côté, une sangle de l'autre.
+  if (e > 0) s.at([0.079, -0.13, 0.004], [0, 1.45, -0.06], () => pouch(s, 0.09, 0.13, 0.02, CANVAS, CANVAS, BRASS));
+  else s.loft([[-0.205, 0.081, 0.088, 0, 0.003], [-0.202, 0.0845, 0.0915, 0, 0.003], [-0.172, 0.0865, 0.0935, 0, 0.002], [-0.169, 0.083, 0.09, 0, 0.002]], HIDE2, 13);
   return s.done();
 }
 function shin() {
-  const s = new Sculpt().stout(1.45, 0.905, 1.4);
-  s.loft([[0.035, 0.045, 0.05], [0, 0.063, 0.069, 0, 0.004], [-0.06, 0.066, 0.073, 0, -0.004], [-0.14, 0.067, 0.076, 0, -0.012], [-0.2, 0.07, 0.074, 0, -0.01], [-0.225, 0.062, 0.066, 0, -0.006]], TROUSERS, 12, 0.028, grime(0.95));
-  // Genouillère de cuir, puis la tige des bottes et ses sangles.
-  s.loft([[0.055, 0.02, 0.012, 0, 0.066], [0.035, 0.044, 0.024, 0, 0.066], [-0.03, 0.05, 0.028, 0, 0.066], [-0.075, 0.034, 0.018, 0, 0.066]], HIDE, 10, 0, grime(1, 0.9));
-  s.loft([[-0.2, 0.066, 0.072, 0, -0.008], [-0.215, 0.07, 0.076, 0, -0.008], [-0.3, 0.056, 0.063, 0, -0.004], [-0.38, 0.049, 0.057], [-0.44, 0.052, 0.06]], BOOT, 12, 0.02);
-  for (const y of [-0.255, -0.34]) {
-    s.loft([[y - 0.011, y < -0.3 ? 0.056 : 0.066, y < -0.3 ? 0.063 : 0.0715, 0, -0.004], [y + 0.011, y < -0.3 ? 0.057 : 0.0675, y < -0.3 ? 0.064 : 0.073, 0, -0.004]], HIDE2, 12);
-    s.box(0.012, 0.024, 0.024, BRASS, [y < -0.3 ? 0.057 : 0.068, y, 0.008]);
-  }
+  const s = new Sculpt().stout(1.4, 0.905, 1.36);
+  lowerLeg(s, TROUSERS, BOOT, HIDE2, BRASS);
+  // Genouillère de cuir, bombée, tenue par une bride.
+  hang(s, -0.95, 0.95, [[0.052, 0.05, 0.064, 0, 0.004], [0.02, 0.066, 0.08, 0, 0.005], [-0.035, 0.069, 0.083, 0, 0.002], [-0.08, 0.063, 0.074, 0, 0.0]], HIDE, { edge: [0.2, 0.13], thick: 0.008, cols: Sculpt.rough ? 5 : Sculpt.mid ? 7 : 11, rag: 0, dust: 0.5 });
+  if (!Sculpt.rough) s.loft([[-0.02, 0.0665, 0.074, 0, -0.001], [-0.017, 0.069, 0.0765, 0, -0.001], [-0.004, 0.069, 0.0765, 0, 0], [-0.001, 0.0665, 0.074, 0, 0]], HIDE2, 13);
   return s.done();
 }
 /** Origine à la cheville ; la semelle est à `BONES.ankle` dessous. */
-function boot() {
-  const s = new Sculpt().stout(1.36, 1.12, 1.22);
-  s.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
-    // Le long de Z : talon, cou-de-pied, bout ferré.
-    s.loft([[-0.082, 0.03, 0.03, 0, 0.05], [-0.07, 0.044, 0.045, 0, 0.042], [-0.02, 0.048, 0.062, 0, 0.022], [0.04, 0.046, 0.05, 0, 0.036], [0.1, 0.051, 0.036, 0, 0.05], [0.15, 0.05, 0.03, 0, 0.056], [0.185, 0.038, 0.024, 0, 0.062], [0.2, 0.018, 0.014, 0, 0.066]], BOOT, 12, 0.008);
-    s.loft([[0.125, 0.0535, 0.034, 0, 0.0535, 2.2], [0.16, 0.0515, 0.0315, 0, 0.0565, 2.2], [0.192, 0.036, 0.024, 0, 0.0625], [0.205, 0.016, 0.013, 0, 0.066]], BLACK, 12);
-  });
-  // Semelle à crans, talon.
-  s.loft([[-0.1, 0.05, 0.14, 0, 0.062, 2.7], [-0.078, 0.054, 0.146, 0, 0.062, 2.7]], SOLE, 16);
-  s.box(0.09, 0.02, 0.07, SOLE, [0, -0.088, -0.045]);
-  return s.done();
-}
+const boot = () => workBoot(new Sculpt().stout(1.3, 1, 1.22), BOOT, SOLE, BLACK).done();
 
 /** Origine au creux du poing, manche vers +Z ; ce qui frappe regarde -Y. */
 const TOOL: Record<Tool, () => THREE.BufferGeometry> = {
@@ -393,14 +289,16 @@ const TOOL: Record<Tool, () => THREE.BufferGeometry> = {
   },
   cle: () => {
     const s = new Sculpt();
-    // Une clé à molette plus longue que son avant-bras.
-    s.box(0.02, 0.042, 0.62, STEEL, [0, 0, 0.17]);
-    s.box(0.024, 0.02, 0.4, BLACK, [0, 0, 0.14]);
-    s.at([0, 0, -0.16], [0, 0, Math.PI / 2], () => s.loft([[-0.013, 0.036, 0.036], [0.013, 0.036, 0.036]], STEEL, 10));
-    s.box(0.032, 0.1, 0.07, STEEL, [0, 0.008, 0.49]);
-    s.box(0.03, 0.03, 0.085, BARE, [0, 0.043, 0.555], [0.12, 0, 0]);
-    s.box(0.03, 0.028, 0.07, BARE, [0, -0.038, 0.55], [-0.05, 0, 0]);
-    s.at([0, -0.026, 0.47], [Math.PI / 2, 0, 0], () => s.loft([[-0.016, 0.02, 0.02], [0.016, 0.02, 0.02]], BRASS, 9));
+    // Une clé à molette plus longue que son avant-bras : un manche forgé, creusé sur ses plats, une mâchoire qui coulisse.
+    s.slab([[-0.014, -0.17], [0.014, -0.17], [0.016, 0.0], [0.021, 0.3], [0.03, 0.42], [-0.03, 0.42], [-0.021, 0.3], [-0.016, 0.0]], 0.017, FORGED);
+    for (const x of [-1, 1]) s.slab([[-0.008, -0.12], [0.008, -0.12], [0.012, 0.36], [-0.012, 0.36]], 0.0015, BLACK).at([x * 0.0088, 0, 0.12], [0, 0, 0], () => s.box(0.0014, 0.013, 0.4, BLACK, [0, 0, 0]));
+    s.at([0, 0, -0.185], [0, 0, Math.PI / 2], () => s.loft([[-0.0105, 0.031, 0.031], [-0.0085, 0.034, 0.034], [0.0085, 0.034, 0.034], [0.0105, 0.031, 0.031]], FORGED, 14));
+    s.at([0, 0, -0.187], [0, 0, Math.PI / 2], () => s.loft([[-0.0112, 0.014, 0.014], [0.0112, 0.014, 0.014]], BLACK, 10));
+    // La tête, d'une pièce avec la mâchoire du haut ; celle du bas a servi : ses mors brillent.
+    s.slab([[-0.03, 0.41], [-0.052, 0.46], [-0.05, 0.515], [0.012, 0.525], [0.022, 0.535], [0.026, 0.6], [0.05, 0.605], [0.066, 0.575], [0.066, 0.49], [0.045, 0.43], [0.03, 0.41]], 0.03, FORGED);
+    s.slab([[-0.055, 0.5], [-0.062, 0.575], [-0.05, 0.602], [-0.026, 0.6], [-0.022, 0.535], [0.0, 0.522], [-0.02, 0.49]], 0.024, FORGED);
+    for (const [y, e] of [[0.0245, 1], [-0.0245, -1]] as const) s.box(0.027, 0.003, 0.055, BARE, [0, y, 0.57], [e * 0.03, 0, 0]);
+    s.at([0, -0.036, 0.475], [Math.PI / 2, 0, 0], () => s.loft([[-0.016, 0.0165, 0.0165], [-0.013, 0.0185, 0.0185], [0.013, 0.0185, 0.0185], [0.016, 0.0165, 0.0165]], BRASS, 13));
     return s.done();
   },
   chalumeau: () => {
@@ -430,9 +328,9 @@ const TOOL: Record<Tool, () => THREE.BufferGeometry> = {
       s.bar([0, 0, -0.36], [0, 0, 0.5], 0.0145, WOOD, 0.0145, 8);
       s.bar([0, 0, 0.42], [0, -0.01, 0.6], 0.019, STEEL, 0.017, 8);
       s.at([0, -0.02, 0.7], [0.12, 0, 0], () => {
-        s.box(0.21, 0.012, 0.25, STEEL, [0, 0, 0]);
-        for (const x of [-1, 1]) s.box(0.012, 0.045, 0.22, STEEL, [x * 0.102, 0.02, -0.01]);
-        s.box(0.21, 0.05, 0.012, STEEL, [0, 0.02, -0.12]);
+        s.box(0.21, 0.012, 0.25, PAN, [0, 0, 0]);
+        for (const x of [-1, 1]) s.box(0.012, 0.045, 0.22, PAN, [x * 0.102, 0.02, -0.01]);
+        s.box(0.21, 0.05, 0.012, PAN, [0, 0.02, -0.12]);
       });
     });
     return s.done();
@@ -446,7 +344,12 @@ export const LOOKS = 4;
 const made = new Map<string, THREE.BufferGeometry>();
 const once = (name: string, make: () => THREE.BufferGeometry) => {
   const key = Sculpt.rough ? `${name}~` : Sculpt.mid ? `${name}-` : name;
-  return made.get(key) ?? made.set(key, make()).get(key)!;
+  const old = made.get(key);
+  // Commandée d'avance, mais pas encore taillée : celui qui la veut tout de suite la refait.
+  if (old && (Sculpt.tape || old.attributes.position)) return old;
+  const geo = make();
+  made.set(key, geo);
+  return geo;
 };
 
 /** La forme d'un morceau pour ce gaillard ; les mêmes servent partout. */
