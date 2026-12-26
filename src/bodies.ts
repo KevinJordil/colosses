@@ -781,7 +781,22 @@ function roues(yard: Yard, plan: Plan, team: string) {
   yard.part([0, 0, -7 * u], (b) => {
     // Quille, étrave et ancre qui traîne.
     const stem = Array.from({ length: 6 }, (_, i) => onHull(c, 0, 1, heel(1) + ((1 - heel(1)) * i) / 5));
-    b.tube(stem, [0.1 * u, 0.13 * u], CASTING, 10, 8);
+    b.ghost(() => b.tube(stem, [0.1 * u, 0.13 * u], CASTING, 10, 8));
+    b.trim((b) => {
+      // Une étrave est une barre forgée, plate sur les joues et usée au tranchant, que deux rangs de rivets tiennent au bordé.
+      const line = new THREE.CatmullRomCurve3(stem.map((p) => new THREE.Vector3(...p)));
+      const section: [number, number][] = [[-0.1, 0.24], [-0.115, 0.22], [-0.115, -0.02], [-0.1, -0.05], [-0.035, -0.13], [0.035, -0.13], [0.1, -0.05], [0.115, -0.02], [0.115, 0.22], [0.1, 0.24]];
+      const at = (t: number, x: number, z: number): V3 => {
+        const [p, way] = [line.getPointAt(t), line.getTangentAt(t)];
+        return [p.x + x * u, p.y - way.z * z * u, p.z + way.y * z * u];
+      };
+      for (let k = 0; k < section.length - 1; k++) b.shell([0, 1].map((e) => Array.from({ length: 13 }, (_, i) => at(i / 12, ...section[k + e]))), k === 4 ? STEEL : CASTING, true);
+      const n = Math.round(line.getLength() / (0.2 * m));
+      for (const s of [-1, 1]) for (let i = 1; i < n; i++) b.stud(0.022 * m, IRON, at(i / n, s * 0.115, i % 2 ? 0.06 : 0.16), [0, 0, (-s * Math.PI) / 2]);
+      // Le haut dépasse du plat-bord : une tête carrée et son anneau de remorque.
+      b.box(0.27 * u, 0.14 * u, 0.42 * u, CASTING, at(1, 0, 0.05));
+      b.add(new THREE.TorusGeometry(0.12 * u, 0.03 * u, 7, 16), STEEL, at(0.93, 0, -0.18), [0, Math.PI / 2, 0]);
+    });
     const spine = l * (car ? 0.8 : 0.98);
     b.box(0.2 * u, 0.2 * u, spine, CASTING, [0, c.keel - 0.04 * u, c.front - l * 0.01 - spine / 2]);
     // Le talon : une varangue ferme la coque là où l'étrave est coupée.
