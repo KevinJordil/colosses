@@ -289,6 +289,16 @@ export class Combat implements Piece {
     } else this.blows.set(key, { who, by, amount, at: spot, cause, zone, left: cause === 'choc' || cause === 'obus' ? 0 : 0.28 });
   }
 
+  /** Ce qu'un coup déjà pesé retire vraiment : l'acide, le blindage ouvert, et le genou à terre comptent. */
+  bleeds(f: Fighter, amount: number, cause: string) {
+    return this.knees.spare(f, amount * (this.of(f).corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1), cause);
+  }
+  /** Le même coup, avant qu'il parte : la part de sa vie qu'il coûterait à `who`. */
+  toll(who: Fighter, by: Fighter | null, amount: number, cause: string) {
+    if (!this.open(who) || (by && this.harmless(by.id))) return 0;
+    return Math.min(who.hull, this.bleeds(who, amount * (by ? forceOf(cause, by.evolution.size) : 1), cause)) / who.sturdy;
+  }
+
   /** Pousse une machine ; c'est son propriétaire qui la déplace. Mètres par seconde. */
   shove(who: Fighter, by: number, x: number, z: number, up = 0) {
     if (this.open(who) && !this.harmless(by)) this.stage.arena.tell('shove', { who: who.id, by, x, z, up });
@@ -392,8 +402,7 @@ export class Combat implements Piece {
     this.armour.strike(f, by, rough, cause, at);
     if (f === stage.arena.me) stage.shake(Math.min(0.5, 0.05 + rough * 3));
     if (!f.local) return;
-    const real = amount * (vital.corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1);
-    f.hull -= this.knees.spare(f, real, cause);
+    f.hull -= this.bleeds(f, amount, cause);
     if (f.hull <= 0) return this.die(f, by, cause);
     this.knees.check(f, by, cause);
     // Au même endroit, coup sur coup, ça finit par lâcher.

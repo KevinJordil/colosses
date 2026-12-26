@@ -97,7 +97,7 @@ legend { float: left; margin-right: 10px; padding: 0; color: var(--dim); font-si
   justify-items: center;
   pointer-events: none;
 }
-#level { display: grid; grid-template-columns: 58px 1fr 42px; align-items: center; width: min(380px, 100%); padding: 0 12px 9px; border: 1px solid var(--hair); border-top: 0; background: var(--pane); }
+#level { display: grid; grid-template-columns: 58px 1fr 42px; align-items: center; width: min(380px, 100%); padding: 7px 12px; border: 1px solid var(--hair); background: var(--pane); }
 #level b { color: var(--dim); font-family: var(--plaque); font-size: 15px; font-weight: 400; line-height: 12px; letter-spacing: 0.04em; white-space: nowrap; }
 #bar { height: 3px; background: #ffffff1c; }
 #bar i { display: block; height: 100%; width: 0; background: var(--hot); transition: width 0.3s; }
@@ -275,7 +275,7 @@ button.label.mark:hover:not(:disabled) { background: #0f0c0aee; }
 }
 @media (max-width: 700px) {
   /* La place du bouton Pause, à droite. */
-  #top #hull, #top #level { justify-self: start; width: calc(100% - 52px); }
+  #top #level { justify-self: start; width: calc(100% - 52px); }
   #marquee { width: auto; margin: max(18px, env(safe-area-inset-top)) 16px 0; }
   #marquee p { font-size: 15px; }
   #dock { grid-template-columns: minmax(0, 1fr); padding: 26px 12px max(12px, env(safe-area-inset-bottom)); }

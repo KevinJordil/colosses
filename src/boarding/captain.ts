@@ -51,8 +51,8 @@ export class Captain {
   shots: number = PISTOL.shots;
   /** Secondes de recharge qui restent. */
   loading = 0;
-  /** Le dernier coup porté : combien, quand, et s'il a tué. */
-  dealt = { amount: 0, since: 9, felled: false, kick: false };
+  /** Le dernier coup porté : quelle part de sa vie, sur cent, quand, et s'il a tué. */
+  dealt = { share: 0, since: 9, felled: false, kick: false };
   /** Le dernier coup reçu, et d'où il vient par rapport au regard. */
   taken = { since: 9, from: 0, amount: 0 };
   /** Secondes depuis qu'on n'a plus de corps ; 0 s'il est debout. */
@@ -447,7 +447,7 @@ export class Captain {
   }
 
   private wound(foe: Person, amount: number, way: THREE.Vector3, boot: boolean) {
-    this.dealt = { amount: Math.round(amount), since: 0, felled: foe.life - amount <= 0, kick: boot };
+    this.dealt = { share: Math.round((100 * amount) / foe.full), since: 0, felled: foe.life - amount <= 0, kick: boot };
     this.boarding.combat.stage.arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: this.me.id, amount: Math.round(amount), push: [way.x, way.z], heavy: true, boot });
   }
 

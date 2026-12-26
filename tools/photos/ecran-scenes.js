@@ -1,0 +1,101 @@
+// Les scènes où l'on juge l'écran : ma vie, la leur, ce qui va se passer. Injecté après plateau.js, photographié par ecran.mjs.
+(() => {
+  const { J, scenes, party, dress, put } = window.studio;
+  const ecrans = {};
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const KITS = {
+    chenilles1: { base: 'chenilles' }, roues1: { base: 'roues' }, pattes1: { base: 'pattes' },
+    chenilles2: { base: 'chenilles', forms: ['A'], pieces: ['canon', 'cheminees', 'pics'] },
+    roues2: { base: 'roues', forms: ['B'], pieces: ['reacteur', 'flammes', 'enseigne'] },
+    pattes2: { base: 'pattes', forms: ['A'], pieces: ['cloche', 'vigie', 'acide'] },
+    chenilles3: { base: 'chenilles', forms: ['A', 'B'], pieces: ['canon', 'donjon', 'wagon', 'pics', 'chaudiere'], shapes: ['machoires'] },
+    roues3: { base: 'roues', forms: ['A', 'A'], pieces: ['reacteur', 'avion', 'canon'], shapes: ['geantes'] },
+  };
+  const go = (seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += dt) J.step(dt); };
+  const key = (code, down = true) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: '' }));
+  const drop = () => { for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'Space']) key(c, false); };
+  /** Une partie déjà lancée, sans pilotes : chacun reste où on le pose. `kits` : le mien d'abord. */
+  const table = (kits) => {
+    drop();
+    if (J.view === 'seat') { J.setView('commander'); document.body.classList.remove('seated', 'locked'); document.querySelector('#seat').hidden = true; }
+    party(kits.map((k) => KITS[k].base));
+    J.bots.update = () => {};
+    go(1);
+    J.arena.fighters.forEach((f, i) => dress(f, KITS[kits[i]]));
+    // Le compte à rebours, et l'abri du départ.
+    go(9, 1 / 15);
+    for (const f of J.arena.fighters) J.combat.of(f).safe = 0;
+    return J.arena.fighters;
+  };
+  /** Pose l'adversaire à `gap` mètres bord à bord, dans la direction `turn` (0 : droit devant moi), tourné de `face` par rapport à moi. */
+  const facing = (me, foe, gap, turn = 0, face = Math.PI) => {
+    const { near } = J.combat, m = me.machine;
+    const d = gap + near.bulkOf(m) + near.bulkOf(foe.machine);
+    put(foe, m.position.x + Math.sin(m.yaw + turn) * d, m.position.z + Math.cos(m.yaw + turn) * d, m.yaw + face);
+  };
+  const share = (f, k) => { f.hull = f.sturdy * k; };
+
+  /** À distance de tir : on se regarde, les tourelles usent. */
+  ecrans.duel = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 34, 0.5, 2.2); share(me, 0.82); share(foe, 0.7); go(4); };
+  /** Une petite contre une énorme : leurs vies n'ont rien à voir. */
+  ecrans.petit_gros = () => { const [me, foe] = table(['roues1', 'chenilles3']); facing(me, foe, 26, 0.4, 2.4); go(4); };
+  /** On fonce dedans : que va-t-il se passer ? De face, de flanc, dans le dos. */
+  const charge = (kits, face, k = [0.8, 0.75]) => () => {
+    const [me, foe] = table(kits);
+    facing(me, foe, 40, 0, face); share(me, k[0]); share(foe, k[1]);
+    key('KeyW');
+    const { gapOf } = J.combat.near;
+    for (let t = 0; t < 12 && gapOf(me.machine, foe.machine) > 9 + me.machine.speed * 0.5; t += 1 / 30) J.step(1 / 30);
+    const note = `${gapOf(me.machine, foe.machine).toFixed(0)} m, ${me.machine.speed.toFixed(1)} m/s`;
+    return note;
+  };
+  ecrans.fonce_face = charge(['chenilles2', 'roues2'], Math.PI);
+  ecrans.fonce_flanc = charge(['chenilles2', 'roues2'], Math.PI / 2);
+  ecrans.fonce_dos = charge(['roues2', 'pattes2'], 0);
+  ecrans.fonce_gros = charge(['roues1', 'chenilles3'], Math.PI, [0.6, 1]);
+  /** L'instant d'après : le choc est donné. */
+  ecrans.choc = async () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 30, 0, Math.PI / 2); share(me, 0.8); share(foe, 0.75); key('KeyW'); let hit = false; const off = J.arena.on('hurt', (h) => { hit ||= h.cause === 'choc'; }); for (let t = 0; t < 12 && !hit; t += 1 / 30) J.step(1 / 30); go(0.35); off?.(); };
+  /** On tient la salve. */
+  ecrans.salve = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 30, 0.5, 0.3); J.combat.salvo.of(me).charge = 1; go(1.2); J.combat.salvo.of(me).charge = 1; key('KeyQ'); go(1.4); };
+  /** Elle vient de tomber. */
+  ecrans.salve_touche = () => { ecrans.salve(); key('KeyQ', false); go(2.1); };
+  /** Au poste de tir. */
+  ecrans.poste = () => { const [me, foe] = table(['pattes2', 'chenilles2']); facing(me, foe, 24, 0.2, 2.4); share(foe, 0.6); go(1); J.sit(); go(2); J.trigger?.(true); go(1.2); };
+  /** Je prends cher. */
+  ecrans.je_souffre = () => { const [me, foe] = table(['roues2', 'chenilles2']); facing(me, foe, 24, 2.4, -0.7); share(me, 0.62); go(1.5); J.combat.hurt(me, foe.id, 60, [0, 0, -2], 'obus'); go(0.45); };
+  ecrans.je_meurs = () => { const [me, foe] = table(['roues2', 'chenilles2']); facing(me, foe, 24, 0.6, 2.6); share(me, 0.36); share(foe, 0.8); go(1.5); };
+  ecrans.genoux = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 18, 0.4, 2.2); share(foe, 0.31); go(0.5); J.combat.hurt(foe, me.id, 40, [0, 0, 1], 'obus'); go(1.2); };
+  /** À quatre, tout le monde se tape. */
+  ecrans.quatre = () => { const [me, a, b, c] = table(['chenilles2', 'roues2', 'pattes2', 'roues1']); facing(me, a, 26, 0.3, 2.5); facing(me, b, 30, -0.7, 1.2); facing(me, c, 34, 1.1, 3); share(me, 0.55); share(a, 0.4); share(b, 0.85); go(4); };
+  /** Loin de tout : l'écran doit être calme. */
+  ecrans.calme = () => { table(['roues1', 'pattes1']); J.headTo(J.landmarks.list[2]); go(6); };
+  ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
+  /** Les trois états d'une machine abîmée. */
+  for (const [n, k] of [[100, 1], [72, 0.72], [48, 0.48], [22, 0.22]]) ecrans[`etat${n}`] = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 300, 0, 0); share(me, k); J.combat.of(me).calm = -99; go(5); share(me, k); go(0.1); };
+
+  // Le navigateur caché n'a pas de souris : on lui fait lire les règles d'un écran à souris, ou tactile.
+  if (!window.studio.pointer) {
+    const asked = matchMedia.bind(window);
+    window.matchMedia = (q) => (/hover|pointer/.test(q) ? { matches: /none|coarse/.test(q) === !!window.studio.finger, addEventListener() {}, removeEventListener() {} } : asked(q));
+    window.studio.pointer = () => {
+      const finger = !!window.studio.finger;
+      const visit = (rules) => { for (const r of rules) { if (r.media) { r.said ??= r.media.mediaText; if (/hover|pointer/.test(r.said)) r.media.mediaText = r.said.replace(/\((hover|pointer): (none|coarse)\)/g, finger ? '(min-width: 1px)' : '(max-width: 0px)').replace(/\((hover|pointer): (hover|fine)\)/g, finger ? '(max-width: 0px)' : '(min-width: 1px)'); } if (r.cssRules) visit(r.cssRules); } };
+      for (const s of document.styleSheets) visit(s.cssRules);
+    };
+  }
+  const pose = async (name, q) => {
+    if (!ecrans[name]) throw new Error('scène inconnue ; il y a : ' + Object.keys(ecrans).join(', '));
+    const parent = J.renderer.domElement.parentElement;
+    for (const p of ['width', 'height', 'right', 'bottom']) parent.style[p] = '';
+    if (J.quality.level !== q) J.quality.level = q;
+    window.studio.pointer();
+    dispatchEvent(new Event('resize'));
+    await wait(60);
+    const note = (await ecrans[name]()) ?? '';
+    // Les noms cherchent leur place quelques fois par seconde, en vrai temps ; les plaques finissent d'entrer.
+    for (let i = 0; i < 5; i++) { J.combat.board.update(1e-4); J.draw(); J.caption(); await wait(130); }
+    J.draw(); J.caption();
+    return note;
+  };
+  Object.assign(window.studio, { ecrans, pose, go, key, table, facing, share });
+})();

@@ -12,7 +12,7 @@ const GREASE = 16;
 const SMOKE = 6.5;
 const POOLS = 20;
 /** Vitesse à partir de laquelle un choc compte, en mètres par seconde. */
-const RAM_SPEED = 3.2;
+export const RAM_SPEED = 3.2;
 
 /** Tout ce qui se joue au contact : éperon, feu, acide, boulet, scie, graisse et fumée. */
 export class Close {
@@ -122,29 +122,46 @@ export class Close {
     }
   }
 
+  /** À quelle vitesse `a` arrive sur `b`, et la part qui vient d'elle. */
+  closing(a: Machine, b: Machine) {
+    const [dx, dz] = [b.position.x - a.position.x, b.position.z - a.position.z];
+    const d = Math.hypot(dx, dz) || 1;
+    const [nx, nz] = [dx / d, dz / d];
+    const own = (Math.sin(a.yaw) * nx + Math.cos(a.yaw) * nz) * a.speed;
+    return { nx, nz, d, own, speed: own - (Math.sin(b.yaw) * nx + Math.cos(b.yaw) * nz) * b.speed * 0.6 };
+  }
+
+  /** Secondes avant qu'un nouveau choc de `f` dans `foe` compte. */
+  rest(f: Fighter, foe: Fighter) {
+    return Math.max(0, 2.4 - (this.time - (this.rams.get(`${f.id}>${foe.id}`) ?? -9)));
+  }
+
+  /** Ce que coûte ce choc à cette vitesse : `blow` pour celui d'en face, `back` pour celui qui fonce. L'annonce à l'écran lit la même chose (foresee.ts). */
+  crash(f: Fighter, foe: Fighter, speed: number) {
+    const { combat } = this;
+    const [a, b] = [f.machine, foe.machine];
+    const horn = this.horn(a);
+    // Dans une machine ouverte, l'avant entre comme dans du beurre.
+    const blow = 1.25 * speed * massOf(a) ** 0.85 * horn * a.evolution.stats.bash * (combat.armour.open(foe) > 0 ? 1.6 : 1);
+    const spikes = b.evolution.pieces.has('herisson') ? 0.8 : 0;
+    // Le choc se rend à moitié, sauf derrière un éperon.
+    return { horn, blow: blow * combat.soft(b, a.position, a), back: 1.05 * speed * massOf(b) ** 0.85 * (0.45 / horn) + blow * spikes };
+  }
+
   /** Foncer dans quelqu'un : la masse et la vitesse décident, et on en prend aussi. */
   private ram(f: Fighter, foe: Fighter, gap: number) {
     const { combat } = this;
     const [a, b] = [f.machine, foe.machine];
     const touch = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z) - a.plan.handling.girth - b.plan.handling.girth;
     if (Math.min(gap, touch) > 1.6 || a.air > 2 || b.air > 2) return;
-    const key = `${f.id}>${foe.id}`;
-    if (this.time - (this.rams.get(key) ?? -9) < 2.4) return;
-    const [dx, dz] = [b.position.x - a.position.x, b.position.z - a.position.z];
-    const d = Math.hypot(dx, dz) || 1;
-    const [nx, nz] = [dx / d, dz / d];
-    const speed = (Math.sin(a.yaw) * nx + Math.cos(a.yaw) * nz) * a.speed - (Math.sin(b.yaw) * nx + Math.cos(b.yaw) * nz) * b.speed * 0.6;
+    if (this.rest(f, foe) > 0) return;
+    const { nx, nz, speed, own } = this.closing(a, b);
     // Celui qui recule ne percute personne : c'est l'autre qui s'en charge.
-    if (speed < RAM_SPEED || (Math.sin(a.yaw) * nx + Math.cos(a.yaw) * nz) * a.speed < 1.5) return;
-    this.rams.set(key, this.time);
-    const horn = this.horn(a);
-    // Dans une machine ouverte, l'avant entre comme dans du beurre.
-    const blow = 1.25 * speed * massOf(a) ** 0.85 * horn * a.evolution.stats.bash * (combat.armour.open(foe) > 0 ? 1.6 : 1);
-    const spikes = b.evolution.pieces.has('herisson') ? 0.8 : 0;
+    if (speed < RAM_SPEED || own < 1.5) return;
+    this.rams.set(`${f.id}>${foe.id}`, this.time);
+    const { horn, blow, back } = this.crash(f, foe, speed);
     const at = b.body.worldToLocal(this.between(a, b).clone());
-    combat.hurt(foe, f.id, blow * combat.soft(b, a.position, a), at, 'choc');
-    // Le choc se rend à moitié, sauf derrière un éperon.
-    const back = 1.05 * speed * massOf(b) ** 0.85 * (0.45 / horn) + blow * spikes;
+    combat.hurt(foe, f.id, blow, at, 'choc');
     combat.hurt(f, foe.id, back, a.body.worldToLocal(this.between(a, b).clone()), 'choc');
     const push = (speed * 1.1 * Math.sqrt(horn)) / Math.max(0.5, massOf(b) / massOf(a)) ** 0.7;
     combat.shove(foe, f.id, nx * push, nz * push, 5);
