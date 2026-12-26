@@ -24,13 +24,13 @@ const say = (e: Element, text: string) => {
   if (e.textContent !== text) e.textContent = text;
 };
 /** Mes gestes sur le pont. */
-const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'clé'], [['F'], 'coup de botte'], [['E'], 'vanne'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
+const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'marteau'], [['F'], 'coup de botte'], [['E'], 'vanne'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
 
 /** Tout ce que l'abordage écrit à l'écran : les câbles, les deux morals, mes armes, et le sort du vaincu. */
 export class Panel {
   readonly root = el('section');
   readonly fire = el('button', '', 'Pistolet');
-  readonly club = el('button', '', 'Clé');
+  readonly club = el('button', '', 'Marteau');
   readonly stick = el('div');
   onFate: (what: Fate, pieces?: PieceId[]) => void = () => {};
   private cast = el('div');
@@ -223,8 +223,8 @@ export class Panel {
     needle.style.opacity = wheel ? '1' : '0.25';
     dial.classList.toggle('good', !!wheel && wheel.since < 0.3 && wheel.good);
     dial.classList.toggle('miss', !!wheel && wheel.stall > 0);
-    const key = touch() ? 'Clé' : 'E';
-    say(dial.querySelector('b')!, !wheel ? `${key} : ${own ? 'refermer ta vanne' : 'empoigner le volant'}` : wheel.stall > 0 ? 'Bloqué !' : `${key} quand l’aiguille passe dans le laiton`);
+    const key = touch() ? 'Marteau' : 'E';
+    say(dial.querySelector('b')!, !wheel ? `${key} : ${own ? 'refermer ta vanne' : 'empoigner le volant'}` : wheel.stall > 0 ? 'Bloqué !' : `${key} : pousse dans le laiton`);
     say(dial.querySelector('span')!, !wheel ? (own ? 'Tourne en rythme pour la refermer vite' : 'Seul, tourne en rythme : elle s’ouvre deux fois plus vite') : wheel.streak > 1 ? `${wheel.streak} tours d’affilée` : '');
   }
 

@@ -99,3 +99,5 @@
   };
   Object.assign(window.studio, { ecrans, pose, go, key, table, facing, share });
 })();
+// Le cadran de la vanne, avec l'interface.
+(() => { const { ecrans, scenes } = window.studio; if (ecrans) for (const n of ['vanne', 'vanne_mienne']) ecrans[n] = () => scenes[n](); })();
