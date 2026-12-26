@@ -10,6 +10,8 @@ interface Particle {
   p: THREE.Vector3;
   v: THREE.Vector3;
   color: THREE.Color;
+  /** Poussière : le sens où elle s'étire, et de combien. */
+  along: THREE.Vector3;
   size: number;
   grow: number;
   opacity: number;
@@ -38,6 +40,10 @@ export interface Puff {
   life: number;
   /** Une boule d'explosion : le feu rentre dans les plis et la suie gagne. */
   ball?: boolean;
+  /** Hauteur d'un plancher, au-dessus du sable : elle s'y pose sans y dessiner un trait. */
+  floor?: number;
+  /** Poussière ou fumée laissée par une course : le sens et la force de l'étirement, en x et z. */
+  along?: [number, number];
 }
 
 const TILE = 256;
@@ -183,6 +189,9 @@ const FRAGMENT = /* glsl */ `
       float tile = floor(seed * 3.999);
       vec4 s = texture2D(map, (vec2(mod(tile, 2.0), floor(tile * 0.5)) + clamp(uv, 0.006, 0.994)) * 0.5);
       float thick = s.a * (0.5 + 0.65 * n.r + 0.35 * n.a);
+      // Tout s'éteint dans le cercle inscrit, mesuré avant les remous : le bord du carré ne se voit jamais, même grossi ou tourné.
+      float hem = 1.0 - smoothstep(0.42 + 0.4 * n.g, 0.96, length(q));
+      if (hem < 0.004) discard;
       if (kind == ${BALL}) {
         // Tout brûle d'abord ; puis la suie gagne sur les bosses et le feu ne luit plus que dans les plis.
         // Du remous fin dans le feu : sans lui, chaque bouffée fait un pétale lisse.
@@ -191,9 +200,9 @@ const FRAGMENT = /* glsl */ `
         float churn = (m.r - 0.5) + (m.g - 0.5) * 0.7;
         thick *= 1.0 + churn * 1.1;
         thick *= 1.0 - smoothstep(0.55, 1.05, length(q) - churn * 0.35);
-        float body = smoothstep(0.02 + t * 0.35, 0.7 + t * 0.25, thick) * vAlpha * smoothstep(-0.12, 0.3, vAbove);
+        float body = smoothstep(0.02 + t * 0.35, 0.7 + t * 0.25, thick) * vAlpha * hem * smoothstep(-0.12, 0.3, vAbove);
         if (body < 0.004) discard;
-        float heat = clamp(1.15 - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
+        float heat = clamp(1.15 + 0.4 * uPlain - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
         vec2 g = s.rg * 2.0 - 1.0;
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         vec3 soot = vColor * (uGlare * smoothstep(-0.4, 1.0, dot(N, vSunView)) * 0.6 + uAbove) * mix(0.3, 1.0, s.b);
@@ -208,7 +217,7 @@ const FRAGMENT = /* glsl */ `
         if (uPlain < 0.5) lick = texture2D(uDetail, vec2(vUv.x * 0.5, vUv.y * 0.19 - t * 0.2) + seed * 3.3).r * 0.62 + texture2D(uDetail, vec2(vUv.x * 0.9, vUv.y * 0.34 - t * 0.35) + seed * 1.7).g * 0.38;
         float core = max(0.0, 1.0 - dot(q, q));
         thick = core * smoothstep(0.24, 0.72, lick + 0.12 * core) * (0.6 + 0.6 * s.a);
-        float body = smoothstep(0.02 + t * 0.3, 0.42 + t * 0.35, thick);
+        float body = smoothstep(0.02 + t * 0.3, 0.42 + t * 0.35, thick) * hem;
         if (body * vAlpha < 0.004) discard;
         float heat = clamp(thick * (1.55 - t * 1.15), 0.0, 1.0);
         // Rouge sombre au bord, orange, puis jaune au cœur ; à peine transparent, sinon dix flammes font une tache blanche.
@@ -226,16 +235,25 @@ const FRAGMENT = /* glsl */ `
         float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);
         a *= 1.5 - 0.5 * a;
         // Elle se pose sur le sable sans y dessiner un trait.
-        a *= smoothstep(-0.1, 0.55, vAbove);
+        a *= smoothstep(-0.1, 0.55, vAbove) * hem;
         if (a < 0.004) discard;
-        vec2 g = (s.rg * 2.0 - 1.0) * (1.0 - 0.35 * t);
+        // La vapeur et la poudre laissent passer le jour : relief très doux. La suie, elle, l'arrête.
+        float pale = smoothstep(0.08, 0.45, vColor.g);
+        vec2 g = (s.rg * 2.0 - 1.0) * (1.0 - 0.35 * t) * (1.0 - 0.62 * pale);
+        float nook = mix(s.b, 0.72, 0.6 * pale);
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         // Un nuage n'a pas d'ombre franche : la lumière y rentre et en ressort.
         float lit = dot(N, vSunView);
-        float direct = smoothstep(-0.4, 0.95, lit) * mix(0.14, 1.0, s.b * s.b) * 0.8;
+        float direct = smoothstep(-0.4, 0.95, lit) * mix(0.14, 1.0, nook * nook) * 0.8;
         float through = pow(max(dot(normalize(vEye), vSunView), 0.0), 6.0) * (1.0 - a) * 0.8;
-        vec3 ambient = mix(uBelow, uAbove, dot(N, vUpView) * 0.5 + 0.5) * mix(0.5, 1.1, s.b);
-        rgb = vColor * (uGlare * (direct + through) * (1.0 - 0.55 * uStorm) + ambient);
+        vec3 ambient = mix(uBelow, uAbove, dot(N, vUpView) * 0.5 + 0.5) * mix(0.5, 1.1, nook);
+        vec3 tone = vColor;
+        if (kind == 1) {
+          // Du sable en l'air prend la couleur du sable au soleil, et s'y perd en vieillissant.
+          tone = mix(vColor, vec3(0.62, 0.44, 0.27), 0.35 + 0.45 * t);
+          direct = mix(direct, 0.62, 0.55 + 0.3 * t);
+        }
+        rgb = tone * (uGlare * (direct + through) * (1.0 - 0.55 * uStorm) + ambient);
         rgb = (rgb * vClear + vVeil) * a;
         cover = a;
       }
@@ -321,10 +339,17 @@ export class Particles {
             vec2 flat2 = position.xy * size;
             off = mix(off, side * flat2.x * 0.72 + dir * flat2.y * 1.45, lean);
           }
-        } else if (kind == ${SAND}) {
+        } else if (kind == ${SAND} || kind == ${SMOKE}) {
           // La poussière roule au ras du sol : plus large que haute.
           vec2 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy;
-          off -= up * dot(off, up) * 0.38;
+          if (kind == ${SAND}) off -= up * dot(off, up) * 0.38;
+          // Et couchée le long de la course, à surface égale.
+          vec2 run = (viewMatrix * vec4(aWay.xyz, 0.0)).xy;
+          float drawn = length(run);
+          if (drawn > 0.01) {
+            run /= drawn;
+            off = (off + run * dot(off, run) * drawn) / sqrt(1.0 + drawn);
+          }
         }
         settle(at, off, size, aAt.w);
       }`));
@@ -332,7 +357,7 @@ export class Particles {
       camera.getWorldPosition(this.eye);
       gauge(scene);
     };
-    this.pool = Array.from({ length: count }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), color: new THREE.Color(), size: 0, grow: 0, opacity: 0, gravity: 0, spin: 0, seed: 0, kind: 0, ground: 0, age: 1, life: 1, live: false, far: 0 }));
+    this.pool = Array.from({ length: count }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), color: new THREE.Color(), along: new THREE.Vector3(), size: 0, grow: 0, opacity: 0, gravity: 0, spin: 0, seed: 0, kind: 0, ground: 0, age: 1, life: 1, live: false, far: 0 }));
   }
 
   emit(at: THREE.Vector3, v: [number, number, number], o: Puff) {
@@ -346,6 +371,7 @@ export class Particles {
     q.p.copy(at);
     q.v.set(...v);
     q.color.set(o.color);
+    q.along.set(o.along?.[0] ?? 0, 0, o.along?.[1] ?? 0);
     q.size = size;
     q.grow = o.grow ?? 0;
     q.opacity = o.opacity ?? 1;
@@ -354,7 +380,7 @@ export class Particles {
     q.seed = Math.random();
     q.age = 0;
     q.life = life;
-    q.ground = heightAt(at.x, at.z);
+    q.ground = Math.max(heightAt(at.x, at.z), o.floor ?? -Infinity);
     if (heat < 0.5) {
       q.color.multiplyScalar(o.power ?? 1);
       // Même la suie renvoie un peu de soleil : sans ça, c'est un trou noir découpé dans l'image.
@@ -405,6 +431,25 @@ export class Particles {
       this.emit(p.copy(at).addScaledVector(way, r * 0.5), [way.x * v + any(r) + WIND.x, way.y * v + any(r) + 0.6, way.z * v + any(r) + WIND.y], { color: i % 3 ? '#cabfae' : '#8d8172', size: r * (0.12 + Math.random() * 0.12), grow: r * (heavy ? 0.4 + Math.random() * 0.7 : 0.6), opacity: heavy ? 0.2 + Math.random() * 0.28 : 0.28, life: (heavy ? 1.6 : 0.7) * (0.5 + Math.random() * 0.8) });
     }
     if (heavy) this.spark(p.copy(at).addScaledVector(way, r * 0.4), 12, '#ffb35c', r * 2.4);
+  }
+
+  /**
+   * Le sillage d'une roue ou d'une chenille : beaucoup de petites bouffées pâles et inégales, semées entre deux appuis et couchées
+   * dans le sens de la course. Pas plus de surface à l'écran qu'avec trois grosses, mais une traînée au lieu d'une file de boules.
+   */
+  wake(foot: THREE.Vector3, yaw: number, speed: number, width: number, amount: number) {
+    const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
+    const go = Math.min(1, Math.abs(speed) / 11);
+    const back = -Math.sign(speed || 1);
+    const { p } = this;
+    // Une part de bouffée se joue au sort.
+    for (let i = Math.random(); i < amount; i++) {
+      const [far, wide, big] = [Math.random() * width * (0.5 + 1.6 * go) * back, (Math.random() - 0.5) * width * 0.9, Math.random() ** 2];
+      const v = (0.3 + Math.random()) * (0.8 + 1.4 * go);
+      this.emit(p.set(foot.x + dx * far + dz * wide, foot.y + width * (0.04 + 0.12 * Math.random()), foot.z + dz * far - dx * wide), [
+        dx * back * v * go + dz * wide * 0.6 + WIND.x * 1.6, (0.15 + Math.random() * 0.9) * (0.4 + go), dz * back * v * go - dx * wide * 0.6 + WIND.y * 1.6,
+      ], { color: '#b48a5c', size: width * (0.12 + Math.random() * 0.16), grow: width * (0.35 + big * 1.1), opacity: 0.16 + 0.24 * Math.random() * (1.2 - big), life: 0.9 + Math.random() * 1.7, along: [dx * (0.3 + go * 1.5), dz * (0.3 + go * 1.5)] });
+    }
   }
 
   /** Un souffle : éclair, boule de feu qui noircit, sable chassé en couronne, gerbe de terre et de ferraille rouge. `r` : rayon en mètres. */
@@ -494,9 +539,10 @@ export class Particles {
       tint[o + 1] = q.color.g;
       tint[o + 2] = q.color.b;
       tint[o + 3] = q.seed;
-      way[o] = q.v.x;
-      way[o + 1] = q.v.y;
-      way[o + 2] = q.v.z;
+      const go = q.kind === SAND || q.kind === SMOKE ? q.along : q.v;
+      way[o] = go.x;
+      way[o + 1] = go.y;
+      way[o + 2] = go.z;
       way[o + 3] = t;
     }
     for (const a of Object.values(data)) {

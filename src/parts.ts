@@ -101,7 +101,8 @@ function around(top: number, bottom: number, h: number, sides: number, soft: [bo
   // La largeur se mesure le long de la pente : le milieu d'un fond bombé, presque plat, n'est pas un ruban d'un centimètre.
   const wide = Math.hypot(h, top - bottom);
   return (i, u, v, out) => {
-    if (i < side) return edged(out, u * girth, v * wide + (soft[0] ? FAR : 0), -girth, wide + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
+    // Mesuré depuis le bord franc : sur deux octets, mille mètres plus deux centimètres font mille mètres, et l'arête grésille.
+    if (i < side) return edged(out, u * girth, soft[0] ? (soft[1] ? 4 + v * wide : (1 - v) * wide) : v * wide, -girth, soft[0] || soft[1] ? FAR : wide);
     const upper = top > 0 && i < side + sides * 3;
     const r = upper ? top : bottom;
     const k = i - side - (upper || top <= 0 ? 0 : sides * 3);

@@ -45,13 +45,18 @@ soil.onBeforeCompile = (shader) => {
     .replace('uniform vec3 diffuse;', /* glsl */ `uniform vec3 diffuse;
       uniform sampler2D uOre; uniform float uOreSpan; uniform sampler2D uZones; uniform sampler2D uRoads; uniform vec3 uGround;
       uniform sampler2D uRipples; uniform sampler2D uPebbles; uniform sampler2D uLit; uniform sampler2D uRuts; uniform vec3 uRutsAt;
-      vec3 rutAt(vec2 p) { return texture2D(uRuts, p / uRutsAt.z).rgb; }
-      ${COMMON.replace('varying vec3 vLn;', '')}`)
+            ${COMMON.replace('varying vec3 vLn;', '')}`)
     .replace(
       '#include <color_fragment>',
       /* glsl */ `
       vec2 xz = vLp.xz;
       float away = length(vViewPosition);
+      // Ce qui n'existe qu'ici ou là (roche, sel, bitume, ornières) n'est lu que là où il pèse. Dans une branche, la carte graphique
+      // ne sait plus à quelle distance on lit : on lui donne le pas d'un pixel, mesuré avant.
+      vec3 stepX = dFdx(vLp), stepY = dFdy(vLp);
+      #define AT(map, k, o) textureGrad(map, xz * k + o, stepX.xz * k, stepY.xz * k)
+      #define TA(map, k, o) textureGrad(map, xz.yx * k + o, stepX.zx * k, stepY.zx * k)
+      #define LESS 0.004
       // Le relief vu de près : sa pente, le plein soleil et les creux, lus dans une carte et non sur les triangles.
       // Au loin, le maillage est large : on lit la carte aussi floue que lui, sinon la crête des falaises fait des créneaux.
       vec4 lay = textureLod(uLit, ((xz + uGround.x) / uGround.y + 0.5) / (uGround.z + 1.0), clamp(log2(max(away, 1.0) / 170.0), 0.0, 3.2));
@@ -107,15 +112,16 @@ soil.onBeforeCompile = (shader) => {
       float calm = smoothstep(0.62, 0.36, fine.r * 0.35 + broad.g * 0.65);
       float ridged = loose * (1.0 - slip) * (1.0 - crust * 0.8) * mix(0.35, 1.0, calm) * (1.0 - zone.b * 0.7);
       float swell = loose * (1.0 - slip) * (1.0 - crust * 0.6) * (0.35 + 0.65 * patches) * (1.0 - zone.b * 0.8);
-      float buried = smoothstep(0.1, 0.5, texture2D(uOre, xz / uOreSpan + 0.5).r);
+      float ore = texture2D(uOre, xz / uOreSpan + 0.5).r;
+      float buried = smoothstep(0.1, 0.5, ore);
       vec2 tilt = (small.rg * 2.0 - 1.0) * 1.15 * ridged + (long4.rg * 2.0 - 1.0) * 0.62 * swell;
       // Les gros grains se rassemblent sur les crêtes ; le creux des rides garde une poussière plus sombre.
       earth *= 1.0 + (small.b - 0.45) * 0.11 * ridged + (long4.b - 0.45) * 0.05 * swell;
-      {
+      if (slip > LESS) {
         vec2 down = slope / max(steep, 0.001);
         // Seize directions fixes, mêlées deux à deux : en suivant la pente point par point, la texture s'enroule autour des bosses comme du bois.
         float turn = atan(down.y, down.x) * 2.5464791, near = floor(turn), between = smoothstep(0.25, 0.75, turn - near);
-        vec2 across = dFdx(xz), along = dFdy(xz);
+        vec2 across = stepX.xz, along = stepY.xz;
         vec4 tongue = vec4(0.0), thread = vec4(0.0);
         for (int k = 0; k < 2; k++) {
           float aim = (near + float(k)) * 0.3926991;
@@ -137,29 +143,37 @@ soil.onBeforeCompile = (shader) => {
       float rough = 0.95;
       float stoneH = 0.0;
       vec3 crag = vec3(0.0);
-      {
+      if (cliff > LESS) {
         // Deux faces fixes plutôt que l'axe de la pente : il tourne d'un point à l'autre, et la roche prenait un air de bois veiné.
         vec2 face = pow(abs(slope), vec2(3.0)) + 1e-5;
         face /= face.x + face.y;
-        #define WALL(k, o) (texture2D(uDetail, (vLp.zy + o.zy) * k) * face.x + texture2D(uDetail, (vLp.xy + o.xy) * k + 0.37) * face.y)
+        // La face presque de profil ne pèse rien : on ne la lit pas.
+        face = max(face - 0.03, 0.0);
+        face /= face.x + face.y;
+        #define WALL(name, k) vec4 name = vec4(0.0); { const vec2 K = k; if (face.x > 0.0) name += textureGrad(uDetail, vLp.zy * K, stepX.zy * K, stepY.zy * K) * face.x; if (face.y > 0.0) name += textureGrad(uDetail, vLp.xy * K + 0.37, stepX.xy * K, stepY.xy * K) * face.y; }
         const vec3 O = vec3(0.0);
-        vec4 s0 = WALL(vec2(0.021, 0.033), O);
-        vec4 s1 = WALL(vec2(0.11, 0.19), O);
-        vec4 s2 = WALL(vec2(0.53, 0.71), O);
+        WALL(s0, vec2(0.021, 0.033))
+        WALL(s1, vec2(0.11, 0.19))
+        WALL(s2, vec2(0.53, 0.71))
+        WALL(curtain, vec2(0.06, 0.011))
+        WALL(s3, vec2(2.1, 2.6))
+        WALL(slab, vec2(0.075, 0.05))
         // Des bancs presque plats, qui ondulent à peine : trop de courbes, et la paroi a l'air pétrie.
         float layer = vLp.y * 0.42 + (textureLod(uDetail, vLp.zy * 0.013, 4.0).r * face.x + textureLod(uDetail, vLp.xy * 0.013 + 0.37, 4.0).r * face.y) * 1.5 + s1.r * 0.1;
-        float band = texture2D(uDetail, vec2(layer * 0.11, far.r * 0.2)).g * 0.7 + s1.r * 0.3;
+        // Leur pas suit la hauteur, et un peu le reste.
+        vec2 stride = vec2(abs(stepX.y) * 0.42 + length(stepX.xz) * 0.05, abs(stepY.y) * 0.42 + length(stepY.xz) * 0.05);
+        #define BANK(k, v) textureGrad(uDetail, vec2(layer * k, v), vec2(stride.x * k, 0.0), vec2(stride.y * k, 0.0))
+        float band = BANK(0.11, far.r * 0.2).g * 0.7 + s1.r * 0.3;
         vec3 stone = mix(vec3(0.125, 0.066, 0.04), vec3(0.255, 0.148, 0.09), smoothstep(0.3, 0.7, band));
-        stone = mix(stone, vec3(0.33, 0.235, 0.155), smoothstep(0.6, 0.74, texture2D(uDetail, vec2(layer * 0.043, 0.7)).r) * 0.8);
+        stone = mix(stone, vec3(0.33, 0.235, 0.155), smoothstep(0.6, 0.74, BANK(0.043, 0.7).r) * 0.8);
         // Le vernis du désert coule en rideaux sombres.
-        stone *= 1.0 - 0.3 * smoothstep(0.52, 0.78, WALL(vec2(0.06, 0.011), O).r * 0.6 + s1.g * 0.2 + s0.g * 0.2);
-        vec4 s3 = WALL(vec2(2.1, 2.6), O);
+        stone *= 1.0 - 0.3 * smoothstep(0.52, 0.78, curtain.r * 0.6 + s1.g * 0.2 + s0.g * 0.2);
         float crack = smoothstep(0.8, 1.0, s1.a) * 0.3 + smoothstep(0.8, 0.96, s2.a) * 0.3;
         // Entre deux bancs, un joint creux et sombre ; en travers, des fentes qui découpent la pierre en blocs.
-        float sheet = texture2D(uDetail, vec2(layer * 0.19, 0.13)).g;
+        float sheet = BANK(0.19, 0.13).g;
         float sharp = 0.05 + 0.0014 * away;
         float bedding = (1.0 - smoothstep(0.0, sharp, abs(sheet - 0.52 + (s2.r - 0.5) * 0.07))) * smoothstep(0.35, 0.6, s1.g * 0.6 + s0.g * 0.4) * (1.0 - smoothstep(60.0, 220.0, away));
-        float split = smoothstep(0.84, 0.97, WALL(vec2(0.075, 0.05), O).a) * (1.0 - smoothstep(90.0, 260.0, away));
+        float split = smoothstep(0.84, 0.97, slab.a) * (1.0 - smoothstep(90.0, 260.0, away));
         stone *= (0.56 + 0.42 * s2.g + 0.42 * s3.g) * (1.0 - 0.5 * crack) * (1.0 - 0.5 * bedding) * (1.0 - 0.5 * split);
         earth = mix(earth, stone, cliff);
         // Le relief de la paroi : des bancs durs qui débordent, des joints verticaux, des bosses larges.
@@ -172,23 +186,24 @@ soil.onBeforeCompile = (shader) => {
         #define RELIEF(o) (LUMP(o) * 2.3 + smoothstep(0.42, 0.6, BED(o.y)) * 0.75 + smoothstep(0.36, 0.56, JOINT(o)) * 0.55)
         const vec3 OX = vec3(1.0, 0.0, 1.0);
         const vec3 OY = vec3(0.0, 1.0, 0.0);
-        float r0 = RELIEF(O);
+        float bed0 = BED(0.0), joint0 = JOINT(O);
+        float r0 = LUMP(O) * 2.3 + smoothstep(0.42, 0.6, bed0) * 0.75 + smoothstep(0.36, 0.56, joint0) * 0.55;
         vec3 ex = OX * e;
         vec3 ey = OY * e;
         vec2 rise = vec2(RELIEF(ex) - r0, RELIEF(ey) - r0) / e;
         // Sous un banc et dans un joint, l'ombre reste ; sur l'arête, la pierre est usée et claire.
-        float ledge = smoothstep(0.42, 0.6, BED(0.0));
-        float seam = 1.0 - smoothstep(0.38, 0.5, JOINT(O));
+        float ledge = smoothstep(0.42, 0.6, bed0);
+        float seam = 1.0 - smoothstep(0.38, 0.5, joint0);
         earth *= mix(1.0, (0.78 + 0.34 * ledge) * (1.0 - 0.22 * seam) * (1.0 - 0.3 * clamp(rise.y, 0.0, 1.0)), cliff);
         rise *= min(1.0, 0.7 / max(length(rise), 1e-3));
         stoneH += (s2.g * 0.15 + s3.g * 0.05 - bedding * 0.1 - split * 0.14) * cliff * (1.0 - smoothstep(20.0, 80.0, away));
         crag = (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * (1.0 - smoothstep(300.0, 800.0, away));
       }
       // Le lac de sel : des plaques, leurs bourrelets, et la poussière qui les ternit.
-      {
-        vec4 cell = texture2D(uDetail, xz * 0.031 + 0.17 + (fine.rg - 0.5) * 0.012);
+      if (salt > LESS) {
+        vec4 cell = AT(uDetail, 0.031, 0.17 + (fine.rg - 0.5) * 0.012);
         float rib = smoothstep(0.7, 0.93, cell.a);
-        float net = smoothstep(0.74, 0.94, texture2D(uDetail, xz * 0.21).a);
+        float net = smoothstep(0.74, 0.94, AT(uDetail, 0.21, 0.0).a);
         vec3 white = mix(vec3(0.5, 0.445, 0.37), vec3(0.76, 0.725, 0.66), smoothstep(0.28, 0.72, broad.r * 0.6 + fine.r * 0.4));
         white *= 0.86 + 0.2 * grain.g;
         white = mix(white, white * vec3(0.74, 0.7, 0.66), net * 0.5);
@@ -201,16 +216,22 @@ soil.onBeforeCompile = (shader) => {
       // Du gravier, là où le vent n'a laissé que lui.
       float stony = clamp(crust * 1.15 + buried * 0.6 + zone.a * 0.55 * (1.0 - cliff) + zone.b * 0.25 + smoothstep(0.62, 0.78, broad.a) * 0.25 * loose, 0.0, 1.0) * (1.0 - salt) * (1.0 - tar);
       float near = 1.0 - smoothstep(26.0, 75.0, away);
-      vec4 stones = texture2D(uPebbles, xz * 0.25 + bend * 0.3);
-      vec4 stones2 = texture2D(uPebbles, mat2(0.8, -0.6, 0.6, 0.8) * xz * 0.097);
-      float bit = stones.b * smoothstep(0.0, 0.45, stony - stones.a * 0.55) * near;
-      float bit2 = stones2.b * smoothstep(0.1, 0.5, stony - stones2.a * 0.5);
+      vec4 stones = vec4(0.0), stones2 = vec4(0.0);
+      float bit = 0.0, bit2 = 0.0;
+      if (stony * near > LESS) {
+        stones = AT(uPebbles, 0.25, bend * 0.3);
+        bit = stones.b * smoothstep(0.0, 0.45, stony - stones.a * 0.55) * near;
+      }
+      if (stony > 0.1) {
+        const mat2 askew = mat2(0.8, -0.6, 0.6, 0.8);
+        stones2 = textureGrad(uPebbles, askew * xz * 0.097, askew * stepX.xz * 0.097, askew * stepY.xz * 0.097);
+        bit2 = stones2.b * smoothstep(0.1, 0.5, stony - stones2.a * 0.5);
+      }
       earth = mix(earth, mix(vec3(0.13, 0.095, 0.072), vec3(0.42, 0.335, 0.25), stones2.a) * (0.8 + 0.4 * grain.g), bit2 * 0.8);
       earth = mix(earth, mix(vec3(0.15, 0.105, 0.075), vec3(0.45, 0.35, 0.25), stones.a), bit * 0.85);
       tilt = mix(tilt, (stones.rg * 2.0 - 1.0) * 1.3, bit) + (stones2.rg * 2.0 - 1.0) * 0.75 * bit2;
 
       // Le métal enfoui : sable noirci de rouille, semé d'éclats qui brillent. Il disparaît là où on a gratté.
-      float ore = texture2D(uOre, xz / uOreSpan + 0.5).r;
       float seam = smoothstep(0.16, 0.62, ore * (0.5 + 1.0 * fine.r));
       earth = mix(earth, mix(vec3(0.062, 0.044, 0.037), vec3(0.165, 0.082, 0.048) * (1.0 - 0.45 * zone.b), smoothstep(0.3, 0.7, fine.a)), seam * (0.76 - 0.3 * zone.b));
       // Des bouts de tôle et des boulons, couchés de travers : ternes, un sur six accroche encore la lumière.
@@ -236,8 +257,8 @@ soil.onBeforeCompile = (shader) => {
       earth = mix(earth, mix(scrap * (0.75 + 0.5 * fine.g), vec3(0.34, 0.33, 0.31), glint), fleck * 0.92);
 
       // Les vieilles routes : bitume gris de soleil, fendu, dont le bord part en miettes sous le sable.
-      {
-        float rift = min(1.0, smoothstep(0.78, 0.9, texture2D(uDetail, xz * 0.047 + 0.6).a) + 0.6 * smoothstep(0.82, 0.94, texture2D(uDetail, xz.yx * 0.13).a));
+      if (tar > LESS) {
+        float rift = min(1.0, smoothstep(0.78, 0.9, AT(uDetail, 0.047, 0.6).a) + 0.6 * smoothstep(0.82, 0.94, TA(uDetail, 0.13, 0.0).a));
         vec3 asphalt = mix(vec3(0.085, 0.08, 0.076), vec3(0.155, 0.143, 0.13), fine.g * 0.6 + grain.g * 0.4) * (0.8 + 0.45 * broad.g);
         // Les ornières, polies par les pneus.
         asphalt *= 1.0 - 0.16 * (smoothstep(1.4, 0.5, abs(off - 3.4)));
@@ -254,11 +275,15 @@ soil.onBeforeCompile = (shader) => {
       // Les ornières : un fond tassé et plus sombre, des bourrelets de sable remué, la marque des crampons.
       vec2 apart = abs(xz - uRutsAt.xy) / uRutsAt.z;
       float fresh = (1.0 - smoothstep(0.38, 0.46, max(apart.x, apart.y))) * (1.0 - tar * 0.86) * (1.0 - cliff * 0.7);
-      vec3 rut = rutAt(xz) * fresh;
-      float px = max(0.1, away * 0.0016);
-      const vec3 DEEP = vec3(-0.3, 0.15, -0.055);
-      float rh = dot(rut, DEEP);
-      vec2 cut = (vec2(dot(rutAt(xz + vec2(px, 0.0)), DEEP), dot(rutAt(xz + vec2(0.0, px)), DEEP)) * fresh - rh) / px;
+      vec3 rut = vec3(0.0);
+      vec2 cut = vec2(0.0);
+      if (fresh > LESS) {
+        #define RUT(o) textureGrad(uRuts, (xz + o) / uRutsAt.z, stepX.xz / uRutsAt.z, stepY.xz / uRutsAt.z).rgb
+        rut = RUT(vec2(0.0)) * fresh;
+        float px = max(0.1, away * 0.0016);
+        const vec3 DEEP = vec3(-0.3, 0.15, -0.055);
+        cut = (vec2(dot(RUT(vec2(px, 0.0)), DEEP), dot(RUT(vec2(0.0, px)), DEEP)) * fresh - dot(rut, DEEP)) / px;
+      }
       float turned = max(rut.r, rut.g);
       tilt *= 1.0 - turned * 0.85;
       earth *= 1.0 - (0.2 * rut.r + 0.16 * rut.b) + 0.06 * rut.g;
@@ -267,9 +292,10 @@ soil.onBeforeCompile = (shader) => {
 
       // Le grain : visible seulement de tout près.
       float close = 1.0 - smoothstep(4.0, 22.0, away);
-      vec4 dustGrain = texture2D(uPebbles, xz * 1.7);
-      earth *= 1.0 + ((dustGrain.a - 0.5) * 0.34 * close + (grain.g - 0.5) * 0.16 + (fine.g - 0.5) * 0.12) * (1.0 - tar * 0.5);
-      tilt += (vec2(dustGrain.a, texture2D(uPebbles, xz.yx * 1.7 + 0.5).a) - 0.5) * 0.3 * close * loose;
+      vec2 dustGrain = vec2(0.5);
+      if (close > 0.0) dustGrain = vec2(AT(uPebbles, 1.7, 0.0).a, TA(uPebbles, 1.7, 0.5).a);
+      earth *= 1.0 + ((dustGrain.x - 0.5) * 0.34 * close + (grain.g - 0.5) * 0.16 + (fine.g - 0.5) * 0.12) * (1.0 - tar * 0.5);
+      tilt += (dustGrain - 0.5) * 0.3 * close * loose;
 
       // Des voiles de sable filent au ras du sol.
       float veil = texture2D(uDetail, vec2(blow.x * 0.0065 - uTime * 0.16, blow.y * 0.035)).r * texture2D(uDetail, vec2(blow.x * 0.017 - uTime * 0.31, blow.y * 0.08 + 0.4)).g;

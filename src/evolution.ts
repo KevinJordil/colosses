@@ -179,21 +179,24 @@ export class Evolution {
   /** Tirages déjà faits : le tout premier est du pur hasard. */
   drawn = 0;
 
-  /** Combien de fois la ferraille compte pour grandir. Le poids, lui, n'y gagne rien. */
+  /** Combien de fois la ferraille compte pour grandir : plus vite tant qu'on n'a pas retrouvé ce qu'on avait avant d'être détruit. */
   get haste() {
-    if (this.scrap < this.arrears) return REVANCHE.back;
-    return this.bully && this.scrap < this.bully.weight * REVANCHE.near ? REVANCHE.behind : 1;
+    return this.scrap < this.arrears ? REVANCHE.back : 1;
+  }
+  /** Loin derrière le premier, on ramasse plus : du poids pour de vrai, jusqu'à l'avoir de nouveau en vue. */
+  get windfall() {
+    return this.bully?.far ? REVANCHE.gain : 1;
   }
 
   gain(scrap: number, family?: Family, points = 1) {
-    const won = scrap * this.stats.greed;
+    const won = scrap * this.stats.greed * this.windfall;
     this.scrap += won * this.haste;
     this.earned += won;
     if (family) this.finds[family] += points;
     this.advance();
   }
 
-  /** Ferraille reprise telle quelle, sans bonus ; elle aide quand même à rattraper son retard. */
+  /** Ferraille reprise telle quelle, sans bonus : elle ne se multiplie pas de main en main. Elle aide quand même à rattraper son retard. */
   recover(scrap: number) {
     this.scrap += scrap * this.haste;
     this.earned += scrap;
