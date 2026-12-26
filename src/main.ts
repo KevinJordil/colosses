@@ -864,7 +864,7 @@ const dust = (p: THREE.Vector3, amount: number, size: number, speed: number, col
   for (let i = 0; i < amount; i++) {
     const a = Math.random() * Math.PI * 2;
     const v = speed * (0.5 + Math.random() * 0.6);
-    particles.emit(point.set(p.x + Math.cos(a) * size, p.y + size * 0.4, p.z + Math.sin(a) * size), [Math.cos(a) * v + WIND.x * 3, speed * Math.random() * 0.4, Math.sin(a) * v + WIND.y * 3], { color, size, grow: size * 3.6, opacity: 0.4, life: 1.4 + Math.random() * 1.6 });
+    particles.emit(point.set(p.x + Math.cos(a) * size, p.y + size * 0.4, p.z + Math.sin(a) * size), [Math.cos(a) * v + WIND.x * 3, speed * Math.random() * 0.4, Math.sin(a) * v + WIND.y * 3], { color, size: size * (0.6 + Math.random() * 0.7), grow: size * (2 + Math.random() * 2.6), opacity: 0.18 + Math.random() * 0.26, life: 1.4 + Math.random() * 1.6 });
   }
 };
 rival.onStep = (foot, width, length) => {
@@ -1015,7 +1015,9 @@ function attend(f: Fighter) {
   };
   m.onStep = (foot, width, length, yaw = m.yaw) => {
     terrain.print(foot, yaw, width, length);
-    if (camera.position.distanceTo(foot) < 200) dust(foot, m.plan.size + 1, width * 0.32, 2 + width);
+    if (camera.position.distanceTo(foot) > 200) return;
+    if (m.plan.base === 'pattes') dust(foot, m.plan.size + 1, width * 0.32, 2 + width);
+    else particles.wake(foot, yaw, m.speed, width, 0.8 + 0.4 * m.plan.size);
   };
   m.onClang = (p, big) => particles.spark(p, big ? 14 : 18, '#ffb35c', 6 * m.plan.u);
   m.onSpark = (p, big) => particles.spark(p, big ? 8 : 3, '#ffb35c', 4 * Math.sqrt(m.plan.u));
@@ -1296,7 +1298,8 @@ function connect() {
   player.onStep = (foot, width, length, yaw = player.yaw) => {
     terrain.print(foot, yaw, width, length);
     const { size } = player.plan;
-    dust(foot, stomps ? 6 + size * 3 : 2 + size, width * 0.32, 2 + width);
+    if (stomps) dust(foot, 6 + size * 3, width * 0.32, 2 + width);
+    else particles.wake(foot, yaw, player.speed, width, 1.6 + 0.5 * size);
     if (stomps) shake = Math.max(shake, 0.05 * (size - 1));
   };
   player.onClang = (p, big) => {
@@ -1608,6 +1611,7 @@ hud.onDeal = (offers, cards) => showcase.deal(quality.grade.plain ? [] : offers,
 
 const bodyPoint = (p: THREE.Vector3) => at.copy(p).applyMatrix4(player.body.matrixWorld);
 let smoke = 0;
+let vent = 0;
 let blown = 0;
 let plumes = 0;
 let dredged = 0;
@@ -1615,13 +1619,21 @@ const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
   const { u } = player.plan;
-  smoke += dt * (6 + Math.abs(player.speed) * 0.7);
+  // Un fil, pas une file de boules : semée sur le chemin fait depuis l'image d'avant, inégale, et couchée par la course.
+  const go = Math.min(1, Math.abs(player.speed) / 14);
+  const [runX, runZ] = [Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt];
+  smoke += dt * (7 + Math.abs(player.speed) * 2.2);
   while (smoke > 1) {
     smoke--;
     const vents = player.exhausts;
     const k = u * 0.32;
-    vents[Math.floor(Math.random() * vents.length)].getWorldPosition(at);
-    particles.emit(at, [jitter(1.6) + WIND.x * (2 + storm * 9), (3 + Math.random() * 3) * (0.4 + k), jitter(1.6) + WIND.y * (2 + storm * 9)], { color: Math.random() < 0.7 ? '#1b1613' : '#352b24', size: k, grow: 6.5 * k, opacity: 0.5, life: 2 + Math.random() * 1.6 });
+    // Chacune son tour : au hasard, une cheminée crache par paquets.
+    vents[++vent % vents.length].getWorldPosition(at);
+    const late = Math.random();
+    at.x -= runX * late;
+    at.z -= runZ * late;
+    const big = Math.random();
+    particles.emit(at, [jitter(1.6) + WIND.x * (2 + storm * 9) + Math.sin(player.yaw) * player.speed * 0.25, (3 + Math.random() * 3) * (0.4 + k), jitter(1.6) + WIND.y * (2 + storm * 9) + Math.cos(player.yaw) * player.speed * 0.25], { color: Math.random() < 0.7 ? '#1b1613' : '#352b24', size: k * (0.6 + big * 0.5), grow: (3.4 - 1.2 * go + big * 3) * k, opacity: (0.52 - 0.2 * go) * (0.6 + Math.random() * 0.6), life: 1.4 + Math.random() * 1.9, along: [Math.sin(player.yaw) * go * 1.3, Math.cos(player.yaw) * go * 1.3] });
     if (Math.random() < 0.14) particles.emit(at, [0, 7 * k, 0], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
   }
   // Voiles de sable qui passent au ras du sol, et devant l'objectif quand ça souffle.

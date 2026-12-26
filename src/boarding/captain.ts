@@ -636,8 +636,8 @@ export class Captain {
         const to = foe ? this.boarding.other(foe, this.me).machine.position : this.me.machine.position;
         const [dx, dz] = [to.x - a.x, to.z - a.z];
         const n = Math.hypot(dx, dz) || 1;
-        // En retrait et au-dessus : on voit le pont, et par où l'on ressort.
-        b.set(a.x - (dx / n) * 3.2 * tall, a.y + 3.4 * tall, a.z - (dz / n) * 3.2 * tall);
+        // À l'aplomb du mur, au-dessus : on voit le pont et par où l'on ressort, pas le dos des tôles.
+        b.set(a.x - (dx / n) * 0.5 * tall, a.y + 3.9 * tall, a.z - (dz / n) * 0.5 * tall);
         camera.position.lerp(b, 1 - Math.exp(-dt * 3.2));
         this.look.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - this.look.yaw), Math.cos(Math.atan2(dx, dz) - this.look.yaw)) * (1 - Math.exp(-dt * 3));
         this.look.pitch += (-0.55 - this.look.pitch) * (1 - Math.exp(-dt * 3));

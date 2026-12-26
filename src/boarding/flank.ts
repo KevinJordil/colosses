@@ -439,9 +439,9 @@ export class Flank {
     this.helm.updateWorldMatrix(true, false);
     const p = this.helm.localToWorld(q0.set(0, -0.2 * tall / MAN, 0)), n = q1.set(0, 1, 0).transformDirection(this.helm.matrixWorld);
     const any = (k: number) => (Math.random() - 0.5) * k;
-    for (let i = 0; i < (good ? 5 : 16); i++) {
+    for (let i = 0; i < (good ? 4 : 13); i++) {
       const v = good ? 0.5 : 1.6 + Math.random() * 2.2;
-      stage.particles.emit(p, [n.x * v + any(good ? 1.6 : 0.8), n.y * v + (good ? 1.1 : 0.5) + any(0.6), n.z * v + any(good ? 1.6 : 0.8)], { color: '#e6dfd3', size: 0.03 * tall, grow: (good ? 0.35 : 0.5) * tall, opacity: good ? 0.22 : 0.3, life: 0.35 + Math.random() * 0.4 });
+      stage.particles.emit(p, [n.x * v + any(good ? 1.6 : 0.8), n.y * v + (good ? 1.1 : 0.5) + any(0.6), n.z * v + any(good ? 1.6 : 0.8)], { color: '#e6dfd3', size: 0.03 * tall, grow: (good ? 0.45 : 0.55) * tall, opacity: good ? 0.1 : 0.2, life: 0.35 + Math.random() * 0.4, floor: this.floor.at[1] });
     }
     if (!good) stage.particles.spark(p, 6, '#ffcf8a', 3);
   }
@@ -453,16 +453,16 @@ export class Flank {
     if (open && !this.wide) {
       // Elle lâche : le sifflet hurle, les joints fusent tout autour.
       const p = this.leaf.localToWorld(this.nozzle.clone());
-      for (let i = 0; i < 46; i++) stage.particles.emit(p, [any(5), 5 + Math.random() * 8, any(5)], { color: '#ece6da', size: 0.2 * tall, grow: 2.4 * tall, opacity: 0.5, life: 0.8 + Math.random() * 1.1 });
+      for (let i = 0; i < 46; i++) stage.particles.emit(p, [any(5), 5 + Math.random() * 8, any(5)], { color: '#ece6da', size: 0.2 * tall, grow: 2.4 * tall, opacity: 0.5, life: 0.8 + Math.random() * 1.1, floor: this.floor.at[1] });
       this.helm.updateWorldMatrix(true, false);
       const g = this.helm.localToWorld(new THREE.Vector3(0, -0.24 * tall / MAN, 0));
-      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; stage.particles.emit(g, [Math.cos(a) * 3.4, 0.6 + Math.random() * 1.6, Math.sin(a) * 3.4], { color: '#ece6da', size: 0.05 * tall, grow: 0.8 * tall, opacity: 0.32, life: 0.4 + Math.random() * 0.4 }); }
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; stage.particles.emit(g, [Math.cos(a) * 3.4, 0.6 + Math.random() * 1.6, Math.sin(a) * 3.4], { color: '#ece6da', size: 0.05 * tall, grow: 0.8 * tall, opacity: 0.32, life: 0.4 + Math.random() * 0.4, floor: this.floor.at[1] }); }
       stage.shake(0.3, p);
     }
     this.wide = open;
     if (Math.random() > dt * rate) return;
     const p = this.leaf.localToWorld(this.nozzle.clone());
-    stage.particles.emit(p, [WIND.x * 0.6 + any(1), 4 + Math.random() * 3, WIND.y * 0.6 + any(1)], { color: '#ddd5c8', size: 0.14 * tall, grow: 1.3 * tall, opacity: 0.45, life: 0.9 });
+    stage.particles.emit(p, [WIND.x * 0.6 + any(1), 4 + Math.random() * 3, WIND.y * 0.6 + any(1)], { color: '#ddd5c8', size: 0.14 * tall, grow: 1.3 * tall, opacity: 0.45, life: 0.9, floor: this.floor.at[1] });
   }
 
   dispose() {

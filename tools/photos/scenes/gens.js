@@ -157,6 +157,8 @@
     J.assault.show?.(J.camera);
     return `${note} volant ${captain.wheel ? 'tenu' : 'lâché'}, ouverture ${b.grip[side].toFixed(2)}${extra ?? ''}`;
   };
+  // Tombé : ce que l'on voit en attendant de ressortir.
+  scenes.capitaine_tombe = seize('mine', 0.3, ({ go, u }) => { u.life = 0; go(1.6); });
   scenes.volant_vient = seize('his', 0.3, ({ go }) => go(0.28));
   scenes.volant_prise = seize('his', 0.3, ({ go }) => go(1.1));
   scenes.volant_tour = seize('his', 0.3, ({ go, push }) => { go(1); push(true); go(0.2); });
@@ -167,12 +169,17 @@
   const outside = (dx, dy, dz, whose = 'his') => seize(whose, 0.3, ({ go, push, u, captain }) => {
     go(1); push(true); go(0.22);
     J.units.look.inside = null;
+    // Le tour n'est pas passé par l'arène : on le note à sa place.
+    const { ties } = J.assault; ties.cranked.set(J.arena.me.id, ties.time); go(0.05);
+    // Les curieux s'écartent de l'objectif.
+    for (const o of J.units.all) if (o !== u && o.p.distanceTo(u.p) < 4 * u.tall) o.p.y -= 30;
+    for (let k = 0; k < 40; k++) J.units.look.inside = null, J.units.look.update(1 / 60, J.units.time + k / 60);
     const h = captain.helm, t = u.tall;
     if (captain.arms) captain.arms.group.visible = false;
     const eye = h.stand.clone().addScaledVector(h.right, dx * t).setY(h.stand.y + dy * t);
     eye.addScaledVector(h.out.clone().setY(0).normalize(), dz * t);
     J.camera.position.copy(eye); J.camera.lookAt(h.at.x, h.at.y - 0.05 * t, h.at.z); J.camera.updateMatrixWorld();
-    J.units.look.update(1 / 600, J.units.time);
+    J.units.look.update(1 / 600, J.units.time + 0.68);
   });
   scenes.volant_dehors = outside(1.5, 0.9, 0.9);
   scenes.volant_dehors2 = outside(-1.7, 0.7, 0.1);

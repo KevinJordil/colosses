@@ -530,13 +530,24 @@ export class Combat implements Piece {
     const hurt = BREACH.filter((at) => share <= at).length;
     vital.ache += ([0, 0.3, 0.65, 1][hurt] - vital.ache) * Math.min(1, dt * 1.6);
     machine.limpBy(vital.ache, f.id % 2 ? 1 : -1);
-    vital.smoke += dt * [0, 10, 15, 20][hurt];
+    // En course, plus de bouffées et plus pâles, semées sur le chemin fait et couchées par lui : une traînée, pas une file de boules.
+    const go = Math.min(1, Math.abs(machine.speed) / 14);
+    const [sin, cos] = [Math.sin(machine.yaw), Math.cos(machine.yaw)];
+    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 2 * go);
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);
       if (!this.wounds.leak(machine, from, p)) spot(from);
       const dark = hurt > 1 && from > 1;
-      puff(dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', (hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75, 4 + 2 * u, 2.6);
+const late = Math.random() * machine.speed * dt;
+      const [size, big] = [(hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75, Math.random()];
+      p.x -= sin * late;
+      p.z -= cos * late;
+      const drag = machine.speed * 0.22;
+      particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2 + sin * drag, (4 + 2 * u) * (0.75 + Math.random() * 0.5), WIND.y * 3 + (Math.random() - 0.5) * 2 + cos * drag], {
+        color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size: size * (0.7 + 0.6 * big), grow: size * (3.4 - 1.2 * go + 2.2 * big),
+        opacity: (0.8 - 0.45 * go) * (0.55 + 0.45 * Math.random()), life: 1.7 + 1.4 * Math.random(), along: [sin * go * 1.3, cos * go * 1.3],
+      });
     }
     const flames = [0, 0, 7, 26][hurt] + (vital.burning > 0 ? 34 : 0);
     if (Math.random() < dt * flames) {
