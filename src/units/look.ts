@@ -341,8 +341,10 @@ export class Look {
     this.troupe.draw(u, pose, color, close, away, this.time);
     color.copy(tint);
     if (u.alive && u.abroad && u.mode !== Mode.sand) {
-      v.set(u.p.x, u.p.y + u.tall * 1.55 + Math.sin(this.time * 5 + u.id) * 0.08 * u.tall, u.p.z);
-      this.mark.put(m.compose(v, quat.setFromAxisAngle(UP, this.time * 2), s.setScalar(u.tall / MODEL)), tint, false);
+      // De près, on voit bien qui c'est : il se fait petit.
+      const k = THREE.MathUtils.clamp(away / (16 * u.tall), 0.45, 1);
+      v.set(u.p.x, u.p.y + u.tall * 1.55 + Math.sin(this.time * 2 + u.id) * 0.03 * u.tall, u.p.z);
+      this.mark.put(m.compose(v, quat.setFromEuler(e.set(0.07 * Math.sin(this.time * 1.7 + u.id), this.time * 0.5, 0.07 * Math.cos(this.time * 1.3 + u.id))), s.setScalar((u.tall / MODEL) * k)), tint, false);
     }
     this.tie(u, close);
   }

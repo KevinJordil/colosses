@@ -91,7 +91,7 @@ export const RIXE = {
    * Sur un pont, être plus gros ou plus nombreux aide, sans décider à soi seul : les coups du plus faible portent mieux.
    * `might`, `crew` : part de l'écart de force et de nombre qu'on lui rend ; `least`, `most` : bornes.
    */
-  even: { might: 0.92, crew: 0.5, least: 0.6, most: 1.9 },
+  even: { might: 0.92, crew: 0.85, least: 0.5, most: 2.4 },
   /**
    * Traverser une passerelle sous les balles coûte cher : ceux qui abordent tapent un peu plus fort, et leur moral encaisse mieux.
    * Contre une machine à genoux, puis contre une machine debout. Au-delà de `crowd` personnes de chaque côté, les passerelles sont encore plus meurtrières.
@@ -99,7 +99,7 @@ export const RIXE = {
   daring: { blow: [1.14, 1.15], loss: [0.86, 0.76], crowd: 5 },
   /** Perdre tout son équipage coûte ça ; à partager entre eux. Au moins tant de gens comptés, pour qu'un seul mort ne décide pas. */
   crew: 26,
-  least: 3,
+  least: 4,
   /** Un matelot tombé ressort une fois par la trappe, après tant de secondes, avec cette part de ses forces. */
   again: 11,
   groggy: 0.7,

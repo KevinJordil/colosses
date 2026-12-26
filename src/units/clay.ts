@@ -102,8 +102,16 @@ const frame = () => {
 };
 const lid = () => new Clay(true).box(1.06, 0.08, 1.06, '#ffffff', [0, 0.05, 0.53], undefined, 1).box(0.3, 0.1, 0.12, DARK, [0, 0.12, 0.9]).done();
 
-/** Le fanion au-dessus de ceux qui sont chez l'ennemi : une pointe qui les montre du doigt. */
-const mark = () => new Clay().add(new THREE.ConeGeometry(0.34, 0.6, 4), '#ffffff', [0, 0, 0], [Math.PI, 0, 0], 3).done();
+/** Au-dessus de ceux qui sont chez l'ennemi : un fil à plomb. La pointe de laiton les montre du doigt, l'émail dit de quel bord ils sont. */
+const mark = () => {
+  const turn = (points: [number, number][]) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  return new Clay(true)
+    .add(turn([[0, -0.36], [0.035, -0.32], [0.165, -0.06], [0.175, -0.02]]), '#b8873a', [0, 0, 0])
+    .add(turn([[0.175, -0.02], [0.2, -0.01], [0.2, 0.17], [0.175, 0.18]]), '#ffffff', [0, 0, 0], undefined, 1)
+    .add(turn([[0.175, 0.18], [0.15, 0.22], [0.06, 0.26], [0.05, 0.31], [0, 0.32]]), '#b8873a', [0, 0, 0])
+    .add(new THREE.TorusGeometry(0.055, 0.018, 5, 10), '#b8873a', [0, 0.36, 0])
+    .done();
+};
 
 export const SCULPT = { mark, sack, hook, rope, frame, lid };
 

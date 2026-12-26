@@ -45,11 +45,16 @@ export function layout(long: number, deep: number, tall: number) {
   return { planks, blocks, door: { x: back + 0.8 * tall, z: 0.3 * long }, valve: { x: back + 0.75 * tall, z: -0.3 * long } };
 }
 
-/** Tout se décide ici, une fois, chez celui qui aborde : où se posent les machines, et le plancher entre elles. */
-export function settle(a: Machine, v: Machine, blocks: readonly Obstacle[]): { berths: [Berth, Berth]; floor: Floor } {
+/** Les cotes du plancher entre ces deux machines : on les connaît dès qu'elles se cherchent. */
+export function span(a: Machine, v: Machine) {
   const tall = ((TALL[a.plan.size] + TALL[v.plan.size]) / 2) * RIXE.scale;
   const long = THREE.MathUtils.clamp(1.1 * Math.min(a.plan.l, v.plan.l), FLOOR.least * tall, FLOOR.most * tall);
-  const [deep, gap] = [FLOOR.deep * tall, FLOOR.gap * tall];
+  return { long, deep: FLOOR.deep * tall, gap: FLOOR.gap * tall, tall };
+}
+
+/** Tout se décide ici, une fois, chez celui qui aborde : où se posent les machines, et le plancher entre elles. */
+export function settle(a: Machine, v: Machine, blocks: readonly Obstacle[]): { berths: [Berth, Berth]; floor: Floor } {
+  const { long, deep, gap, tall } = span(a, v);
   const { yaw } = v;
   const right = [Math.cos(yaw), -Math.sin(yaw)];
   const side = Math.sign((a.position.x - v.position.x) * right[0] + (a.position.z - v.position.z) * right[1]) || 1;

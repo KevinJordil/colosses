@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Half } from '../half';
 import type { V3 } from '../parts';
 import { seeded } from '../random';
-import { follow, type Field } from './blend';
+import { trace, type Field } from './blend';
 import { FAB } from './fabric';
 
 // L'atelier où l'on taille les gens, leurs habits et leurs outils : toile à plis, cuir, tôle aux arêtes cassées, corde.
@@ -51,8 +51,17 @@ function size(p: number[]) {
   const [lo, hi] = span(p);
   return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
+/** Un travail à faire : d'un trait, ou par bouchées s'il est long. */
+export type Task = () => void | Generator<void, void>;
+/** Le mène au bout tout de suite. */
+export function through(task: Task) {
+  const long = task();
+  if (long) while (!long.next().done);
+}
+
 /** Une forme finie : ses bornes, et pas une normale vide. Un triangle réduit à rien n'en a pas, et une seule suffit à brûler toute l'image. */
 export function sound(geo: THREE.BufferGeometry) {
+  if (Sculpt.tape) return Sculpt.later(() => void sound(geo)), geo;
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   const n = geo.attributes.normal.array;
@@ -83,9 +92,43 @@ export class Sculpt {
   static mid = false;
   /** Vu à un bras de distance : deux fois plus de facettes. */
   static close = false;
+  /**
+   * Quand on taille d'avance (ahead.ts), rien ne se fait : chaque coup de ciseau est noté ici, dans l'ordre, et donné plus tard.
+   * Les formes rendues sont vides jusque-là.
+   */
+  static tape: Task[] | null = null;
   private lumps: Lump[] = [];
   private m = new THREE.Matrix4();
   private rng = seeded(7);
+
+  /** Tout de suite, ou à la suite de ce qui est noté. */
+  static later(task: Task) {
+    if (!Sculpt.tape) return through(task);
+    const { rough, mid, close } = Sculpt;
+    Sculpt.tape.push(() => {
+      const was = [Sculpt.rough, Sculpt.mid, Sculpt.close];
+      [Sculpt.rough, Sculpt.mid, Sculpt.close] = [rough, mid, close];
+      try {
+        return task();
+      } finally {
+        [Sculpt.rough, Sculpt.mid, Sculpt.close] = was;
+      }
+    });
+  }
+  /** Un coup de ciseau, là où l'on est. */
+  private cut(task: Task) {
+    const { m } = this;
+    Sculpt.later(() => {
+      const now = this.m;
+      this.m = m;
+      try {
+        return task();
+      } finally {
+        this.m = now;
+      }
+    });
+    return this;
+  }
 
   /** Tout ce que dessine `draw` est déplacé d'autant. */
   at(pos: V3, rot: V3, draw: () => void, scale: V3 = [1, 1, 1]) {
@@ -97,10 +140,10 @@ export class Sculpt {
   }
 
   /** De quoi poser des points un à un dans une nouvelle forme de cette matière. */
-  private pen(mat: Stuff) {
+  private pen(mat: Stuff, tone: number) {
     const lump: Lump = { p: [], n: [], c: [], s: [], e: [], t: [] };
     this.lumps.push(lump);
-    const base = new THREE.Color(mat.c).multiplyScalar(0.9 + this.rng() * 0.2);
+    const base = new THREE.Color(mat.c).multiplyScalar(0.9 + tone * 0.2);
     const normal = new THREE.Matrix3().getNormalMatrix(this.m);
     const [p, n, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Color()];
     const { m } = this;
@@ -120,7 +163,12 @@ export class Sculpt {
   }
 
   /** Une grille de points fermée en rond. Une cassure nette du profil reste une arête. */
-  grid(rows: V3[][], mat: Stuff, shade?: Shade, edge?: [number, number]) {
+  grid(rows: V3[][] | (() => Generator<void, V3[][]>), mat: Stuff, shade?: Shade, edge?: [number, number]) {
+    const tone = this.rng();
+    return this.cut(() => this.knit(typeof rows === 'function' ? rows() : rows, mat, this.pen(mat, tone), this.m.determinant() < 0, shade, edge));
+  }
+  private *knit(from: V3[][] | Generator<void, V3[][]>, mat: Stuff, put: ReturnType<Sculpt['pen']>, flip: boolean, shade?: Shade, edge?: [number, number]): Generator<void, void> {
+    const rows = Array.isArray(from) ? from : yield* from;
     const [R, S] = [rows.length, rows[0].length];
     const P = rows.map((row) => row.map((q) => new THREE.Vector3(...q)));
     const [a, b, b2] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -152,8 +200,7 @@ export class Sculpt {
       const n = r ? over[from][i] : under[from][i];
       under[r][i].copy(n), over[r][i].copy(n);
     }
-    const put = this.pen(mat);
-    const flip = this.m.determinant() < 0;
+    if (R * S > 400) yield;
     const said = rows.map((row, r) => row.map((q, i) => shade?.(q, r, i) ?? 1));
     const e: [number, number, number, number] = [0, 0, 0, 0];
     const drop = (r: number, i: number, around: number, top: boolean) => {
@@ -170,13 +217,16 @@ export class Sculpt {
       const [low, high] = [P[r][i].distanceToSquared(P[r][(i + 1) % S]) > 1e-8, P[r + 1][i].distanceToSquared(P[r + 1][(i + 1) % S]) > 1e-8];
       if (low) for (const [q, w] of flip ? [q0, q2, q1] : [q0, q1, q2]) drop(q, w, w, q > r);
       if (high) for (const [q, w] of flip ? [q0, q3, q2] : [q0, q2, q3]) drop(q, w, w, q > r);
+      if ((r * S + i) % 200 === 199) yield;
     }
-    return this;
   }
 
   /** Une forme montée anneau par anneau le long de Y, bouchée aux deux bouts. `fold` : plis de la toile. */
   loft(rings: Ring[], mat: Stuff, sides = 12, fold = 0, shade?: Shade, open = false) {
-    const phase = this.rng() * 6;
+    const [phase, tone] = [this.rng() * 6, this.rng()];
+    return this.cut(() => this.mount(rings, mat, sides, fold, phase, tone, shade, open));
+  }
+  private mount(rings: Ring[], mat: Stuff, sides: number, fold: number, phase: number, tone: number, shade: Shade | undefined, open: boolean) {
     sides = Math.min(sides, Math.round(4.6 + 110 * Math.max(...rings.map((q) => Math.min(q[1], q[2])))));
     if (Sculpt.rough) sides = Math.max(5, Math.ceil(sides * 0.5));
     else sides = Math.round(sides * (Sculpt.close ? 2.4 : Sculpt.mid ? 0.85 : 1.6));
@@ -249,7 +299,7 @@ export class Sculpt {
       : shade;
     // Les bouchons ont leur propre arête, nette.
     const girth = Math.PI * 2 * Math.max(...rings.map((q) => (q[1] + q[2]) / 2));
-    return this.grid(rows, mat, said, (mat.f ?? 0) > 0 || mat.f === FAB.corde ? [girth, Math.abs(rings[rings.length - 1][0] - rings[0][0])] : undefined);
+    return this.knit(rows, mat, this.pen(mat, tone), this.m.determinant() < 0, said, (mat.f ?? 0) > 0 || mat.f === FAB.corde ? [girth, Math.abs(rings[rings.length - 1][0] - rings[0][0])] : undefined);
   }
 
   /** Une petite pièce tournée, sans rien ajouter à ses anneaux : boulon, douille, impact. Il y en a des centaines. */
@@ -272,12 +322,16 @@ export class Sculpt {
       for (let i = 1; i < points.length; i++) this.bar(points[i - 1], points[i], r, mat, r, sides, light, i > 1 && i < points.length - 1);
       return this;
     }
+    const tone = this.rng();
+    return this.cut(() => this.pull(points, r, mat, sides, light, closed, most, tone));
+  }
+  private pull(points: V3[], r: number, mat: Stuff, sides: number, light: number, closed: boolean, most: number, tone: number) {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'centripetal');
     const long = curve.getLength();
     const steps = Math.min(most, Math.max(points.length * (Sculpt.mid ? 1 : 2), Math.min(points.length * (Sculpt.close ? 9 : Sculpt.mid ? 2 : 4), Math.round(long / (r * (Sculpt.close ? 0.9 : Sculpt.mid ? 3.4 : 1.8))))));
     const { tangents, normals, binormals } = curve.computeFrenetFrames(steps, closed);
     const around = Sculpt.mid ? Math.max(4, Math.round(sides * 0.7)) : Math.max(sides, Math.round(sides * (Sculpt.close ? 1.8 : 1.15)));
-    const put = this.pen(mat);
+    const put = this.pen(mat, tone);
     const flip = this.m.determinant() < 0;
     const girth = Math.PI * 2 * r;
     const [p, n] = [new THREE.Vector3(), new THREE.Vector3()];
@@ -298,7 +352,6 @@ export class Sculpt {
       put(spots[k], out, light, mat.r ?? 0);
       for (const j of order) put(spot(j), out, light, mat.r ?? 0);
     }
-    return this;
   }
 
   /** Une boîte. De près, ses arêtes sont cassées ; si elle est en cuir ou en toile, elle est rembourrée. */
@@ -308,10 +361,11 @@ export class Sculpt {
       const [x, z] = [w / 2, d / 2];
       this.loft([[-h / 2, x - b, z - b, 0, 0, 5], [-h / 2 + b * 0.35, x - b * 0.3, z - b * 0.3, 0, 0, 5], [-h / 2 + b * 1.2, x, z, 0, 0, 5], [h / 2 - b * 1.2, x, z, 0, 0, 5], [h / 2 - b * 0.35, x - b * 0.3, z - b * 0.3, 0, 0, 5], [h / 2, x - b, z - b, 0, 0, 5]], mat, 12, 0, (p) => light * (0.72 + 0.28 * Math.min(1, (p[1] / h + 0.5) * 1.6)));
     });
-    return this.at(pos, rot, () => this.block(w, h, d, mat, light));
+    const tone = this.rng();
+    return this.at(pos, rot, () => void this.cut(() => this.block(w, h, d, mat, light, tone)));
   }
-  private block(w: number, h: number, d: number, mat: Stuff, light: number) {
-    const put = this.pen(mat);
+  private block(w: number, h: number, d: number, mat: Stuff, light: number, tone: number) {
+    const put = this.pen(mat, tone);
     const flip = this.m.determinant() < 0;
     const half = [w / 2, h / 2, d / 2];
     const least = Math.min(w, h, d);
@@ -343,11 +397,14 @@ export class Sculpt {
       const corner = [[half[0], half[1] - cut, half[2] - cut], [half[0] - cut, half[1], half[2] - cut], [half[0] - cut, half[1] - cut, half[2]]];
       for (const k of (x * y * z < 0) !== flip ? [0, 2, 1] : [0, 1, 2]) put(p.set(x * corner[k][0], y * corner[k][1], z * corner[k][2]), n, light, rub, (mat.f ?? 0) > 0 ? [0, 0, 1, 1] : undefined);
     }
-    return this;
   }
 
   /** Une plaque découpée d'épaisseur `t` (le long de X) ; `points` : son contour en (y, z). `keen` : tranchant, l'arête est affûtée. */
   slab(points: [number, number][], t: number, mat: Stuff, keen = 0) {
+    const tone = this.rng();
+    return this.cut(() => this.plank(points, t, mat, keen, tone));
+  }
+  private plank(points: [number, number][], t: number, mat: Stuff, keen: number, tone: number) {
     let area = 0;
     points.forEach(([y, z], i) => {
       const [y2, z2] = points[(i + 1) % points.length];
@@ -366,11 +423,11 @@ export class Sculpt {
       return [y + (ny / l) * cut * k, z + (nz / l) * cut * k];
     });
     const faces = THREE.ShapeUtils.triangulateShape(inner.map(([y, z]) => new THREE.Vector2(y, z)), []);
-    const put = this.pen(mat);
+    const put = this.pen(mat, tone);
     const flip = this.m.determinant() < 0;
     const [p, n, q] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const metal = (mat.f ?? 0) > 0;
-    const rub = metal ? mat.r ?? 0 : 0.62;
+    const rub = metal ? mat.r ?? 0 : Math.min(0.62, (mat.r ?? 0) + 0.3);
     let [lo, hi] = [[1e9, 1e9], [-1e9, -1e9]];
     for (const [y, z] of ring) lo = [Math.min(lo[0], y), Math.min(lo[1], z)], hi = [Math.max(hi[0], y), Math.max(hi[1], z)];
     for (const s of [-1, 1]) {
@@ -397,22 +454,31 @@ export class Sculpt {
       if (cut) for (const s of [-1, 1]) quad([[s * x0, c], [s * x1, a], [s * x1, b], [s * x0, d]], 1, rub, true);
       if (!keen) quad([[-x1, a], [-x1, b], [x1, b], [x1, a]], 0.9, mat.r ?? 0, false);
     }
-    return this;
   }
 
   /** Une forme fondue d'un seul tenant (blend.ts). `others` : ce qui lui fait de l'ombre. */
   blob(field: Field, lo: V3, hi: V3, step: number, mat: Stuff, shade?: (p: V3, light: number, n: V3) => number | [number, THREE.Color, number, number?], others?: Field) {
-    const { p, n, ao } = follow(field, lo, hi, Sculpt.mid ? step * 1.75 : step, others);
-    const put = this.pen(mat);
-    const flip = this.m.determinant() < 0;
+    const tone = this.rng();
+    return this.cut(() => this.melted(this.pen(mat, tone), this.m.determinant() < 0, trace(field, lo, hi, Sculpt.mid ? step * 1.75 : step, others), mat, shade));
+  }
+  /** C'est long : par bouchées. */
+  private *melted(put: ReturnType<Sculpt['pen']>, flip: boolean, tracing: ReturnType<typeof trace>, mat: Stuff, shade?: (p: V3, light: number, n: V3) => number | [number, THREE.Color, number, number?]): Generator<void, void> {
+    const { p, n, ao, tri } = yield* tracing;
     const [at, to] = [new THREE.Vector3(), new THREE.Vector3()];
-    for (let k = 0; k < ao.length; k += 3) for (const j of flip ? [k, k + 2, k + 1] : [k, k + 1, k + 2]) {
-      at.fromArray(p, j * 3), to.fromArray(n, j * 3);
-      const s = shade?.(at.toArray() as V3, ao[j], to.toArray() as V3) ?? ao[j];
-      if (typeof s === 'number') put(at, to, s, mat.r ?? 0);
-      else put(at, to, s[0], s[3] ?? mat.r ?? 0, undefined, s[1], s[2]);
+    const said: (number | [number, THREE.Color, number, number?])[] = [];
+    for (let i = 0; i < ao.length; i++) {
+      said.push(shade?.([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], ao[i], [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]) ?? ao[i]);
+      if (i % 400 === 0) yield;
     }
-    return this;
+    for (let k = 0; k < tri.length; k += 3) {
+      for (const j of flip ? [k, k + 2, k + 1] : [k, k + 1, k + 2]) {
+        const i = tri[j], s = said[i];
+        at.fromArray(p, i * 3), to.fromArray(n, i * 3);
+        if (typeof s === 'number') put(at, to, s, mat.r ?? 0);
+        else put(at, to, s[0], s[3] ?? mat.r ?? 0, undefined, s[1], s[2]);
+      }
+      if (k % 1500 === 0) yield;
+    }
   }
 
   /** Des points de couture le long d'un tracé. */
@@ -427,7 +493,7 @@ export class Sculpt {
   /** Tout ce qui suit est épaissi : il faut le lire de loin. De près, les vraies proportions reviennent. */
   stout(x: number, y = x, z = x) {
     const k = Sculpt.rough ? 1 : 0.4;
-    this.m.makeScale(1 + (x - 1) * k, 1 + (y - 1) * k, 1 + (z - 1) * k);
+    this.m = new THREE.Matrix4().makeScale(1 + (x - 1) * k, 1 + (y - 1) * k, 1 + (z - 1) * k);
     return this;
   }
 
@@ -436,17 +502,20 @@ export class Sculpt {
    * de loin, dans les ombres et dans la passe de profondeur, on s'arrête avant les boulons.
    */
   mesh(material: THREE.Material, cells = 1) {
-    const all = this.lumps.map((l) => { const [lo, hi] = span(l.p); return { l, mid: (lo[2] + hi[2]) / 2, big: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) }; });
-    const [from, to] = all.reduce(([a, b], { mid }) => [Math.min(a, mid), Math.max(b, mid)], [1e9, -1e9]);
     const group = new THREE.Group();
-    for (let c = 0; c < cells; c++) {
-      const lumps = all.filter(({ mid }) => Math.min(cells - 1, Math.floor(((mid - from) / (to - from || 1)) * cells)) === c).sort((a, b) => b.big - a.big);
-      if (lumps.length) group.add(this.cell(lumps, material));
-    }
+    Sculpt.later(() => this.split(group, material, cells));
     return group;
   }
-  private cell(lumps: { l: Lump; big: number }[], material: THREE.Material) {
-    this.lumps = lumps.map(({ l }) => l);
+  private *split(group: THREE.Group, material: THREE.Material, cells: number): Generator<void, void> {
+    const all = this.lumps.map((l) => { const [lo, hi] = span(l.p); return { l, mid: (lo[2] + hi[2]) / 2, big: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) }; });
+    const [from, to] = all.reduce(([a, b], { mid }) => [Math.min(a, mid), Math.max(b, mid)], [1e9, -1e9]);
+    for (let c = 0; c < cells; c++) {
+      const lumps = all.filter(({ mid }) => Math.min(cells - 1, Math.floor(((mid - from) / (to - from || 1)) * cells)) === c).sort((a, b) => b.big - a.big);
+      yield;
+      if (lumps.length) group.add(yield* this.cell(lumps, material));
+    }
+  }
+  private *cell(lumps: { l: Lump; big: number }[], material: THREE.Material): Generator<void, THREE.Mesh> {
     const ends: number[] = [];
     let total = 0;
     for (const { l } of lumps) ends.push((total += l.p.length / 3));
@@ -456,7 +525,10 @@ export class Sculpt {
       while (a < b) { const m = (a + b) >> 1; if (lumps[m].big >= least) a = m + 1; else b = m; }
       return a ? ends[a - 1] : 0;
     };
-    const geo = sound(this.done());
+    const geo = new THREE.BufferGeometry();
+    yield* pour(geo, lumps.map(({ l }) => l));
+    yield;
+    sound(geo);
     const m = new THREE.Mesh(geo, material);
     const spot = new THREE.Vector3();
     const [inShadow, inDepth] = [upTo(0.38), upTo(0.8)];
@@ -472,28 +544,27 @@ export class Sculpt {
     return m;
   }
 
+  /** La forme finie. */
   done() {
-    if (Sculpt.rough || Sculpt.mid) this.lumps = this.lumps.filter((l) => size(l.p) > (Sculpt.mid ? 0.045 : 0.13));
     const geo = new THREE.BufferGeometry();
-    const join = (k: keyof Lump, size: number) => {
-      const out = new (k === 'p' || k === 't' ? Float32Array : Half)(this.lumps.reduce((s, l) => s + l[k].length, 0));
-      let at = 0;
-      for (const l of this.lumps) {
-        out.set(l[k], at);
-        at += l[k].length;
-      }
-      return new THREE.BufferAttribute(out, size);
-    };
-    geo.setAttribute('position', join('p', 3));
-    geo.setAttribute('normal', join('n', 3));
-    geo.setAttribute('color', join('c', 3));
-    geo.setAttribute('aSurf', join('s', 4));
-    geo.setAttribute('aEdge', join('e', 4));
-    geo.setAttribute('aTint', join('t', 1));
-    // De loin, loom.ts laisse tomber les plus petites formes.
-    geo.userData.counts = this.lumps.map((l) => l.p.length / 3);
+    Sculpt.later(() => pour(geo, Sculpt.rough || Sculpt.mid ? this.lumps.filter((l) => size(l.p) > (Sculpt.mid ? 0.045 : 0.13)) : this.lumps));
     return geo;
   }
+}
+/** Verse ces formes, bout à bout, dans les tableaux de `geo`. */
+function* pour(geo: THREE.BufferGeometry, lumps: Lump[]): Generator<void, void> {
+  const total = lumps.reduce((s, l) => s + l.p.length / 3, 0);
+  const made = ([['position', 'p', 3], ['normal', 'n', 3], ['color', 'c', 3], ['aSurf', 's', 4], ['aEdge', 'e', 4], ['aTint', 't', 1]] as const).map(([name, k, size]) => [name, k, size, new (k === 'p' || k === 't' ? Float32Array : Half)(total * size)] as const);
+  for (const [, k, , out] of made) {
+    let at = 0, last = 0;
+    for (const l of lumps) {
+      out.set(l[k], at);
+      if ((at += l[k].length) - last > 60000) last = at, yield;
+    }
+  }
+  for (const [name, , size, out] of made) geo.setAttribute(name, new THREE.BufferAttribute(out, size));
+  // De loin, loom.ts laisse tomber les plus petites formes.
+  geo.userData.counts = lumps.map((l) => l.p.length / 3);
 }
 const WHITE = new THREE.Color(1, 1, 1);
 /** Un anneau qui casse doucement entre ses voisins : on l'arrondit ; un ressaut voulu (ourlet, manchette) reste. */

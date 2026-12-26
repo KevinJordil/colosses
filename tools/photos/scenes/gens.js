@@ -6,7 +6,7 @@
    * Des gens debout dans le sable. Chacun : [métier, geste, instant du geste, x, z, cap, plus]. `plus.pace` : il marche, en tailles par seconde.
    * Rend le milieu du groupe. `turn` : d'où l'œil les regarde, par rapport au soleil.
    */
-  const pose = (list, { tall = 1.8, long = 1.6, turn = 0.7 } = {}) => {
+  const pose = (list, { tall = 1.8, long = 1.6, turn = 0.7, mode = 3 } = {}) => {
     party(['roues', 'pattes']); run(0.5);
     const { units, arena } = J;
     const f = arena.me, foe = arena.fighters[1];
@@ -20,11 +20,11 @@
     const [s, c] = [Math.sin(face), Math.cos(face)];
     const crowd = list.map(([kind, act, beat, x, z, yaw, more = {}], i) => {
       const u = new Person(900 + i, kind, more.foe ? foe : f, 100, 100, 1, tall);
-      u.mode = more.mode ?? 0;
+      u.mode = more.mode ?? mode;
       u.act = ACT[act];
       u.load = more.load ?? 0;
       const goal = { x: mid.x + c * x + s * z, z: mid.z - s * x + c * z };
-      return { u, act, beat, pace: more.pace ?? 0, yaw: face + yaw, goal, up: more.up ?? 0 };
+      return { u, act, beat, pace: more.pace ?? 0, yaw: face + yaw, goal, up: more.up ?? 0, host: more.host ?? -1 };
     });
     let t = units.time;
     const steps = Math.round(long * 60);
@@ -35,7 +35,7 @@
         const { u } = o;
         const back = left * o.pace * tall;
         const [x, z] = [o.goal.x - Math.sin(o.yaw) * back, o.goal.z - Math.cos(o.yaw) * back];
-        u.at.x = x; u.at.z = z; u.at.y = J.heightAt(x, z) + o.up; u.at.host = -1;
+        u.at.x = x; u.at.z = z; u.at.y = J.heightAt(x, z) + o.up; u.at.host = o.host;
         u.p.set(x, u.at.y, z);
         u.yaw = u.face = o.yaw;
         u.beat = Math.max(0, o.beat - left);
@@ -65,8 +65,65 @@
   scenes.gens_action = shot([['tireur', 'shoot', 0.4, -3.2, 0, 1.2], ['abordeur', 'hit', 0.12, -1.4, 0.2, 0.9], ['pillard', 'loot', 1, 0.1, 0.4, 0.5, { load: 40 }], ['mecano', 'fix', 1, 1.6, 0.4, -0.5], ['capitaine', 'shoot', 0.4, 3.1, 0, -0.9]], 7.6, 0.9, 36, 0.8);
   scenes.gens_marche = shot([['tireur', 'walk', 1, -2.9, 0, 0.9, { pace: 0.9 }], ['abordeur', 'run', 1, -1.2, 0, 0.9, { pace: 2.2 }], ['pillard', 'run', 1, 0.5, 0.2, 0.9, { pace: 2.1, load: 60 }], ['mecano', 'walk', 1, 1.8, 0, 0.9, { pace: 0.8 }], ['capitaine', 'run', 1, 3.2, 0, 0.9, { pace: 2.4 }]], 7.6, 0.7, 36, 0.85);
   scenes.gens_chute = shot([['tireur', 'down', 0.4, -3.2, 0, 1.4], ['abordeur', 'smash', 0.25, -1.5, 0, 0.9], ['pillard', 'dead', 1.2, 0.2, 0.3, 1.1], ['mecano', 'smash', 0.05, 1.7, 0, -0.6], ['capitaine', 'leap', 0.4, 3.1, 0, -1, { mode: 1, up: 0.5 }]], 7.6, 1.1, 36, 0.8);
+  /** Les quatre gaillards du bord, sur le sable, tels qu'on les voit sur les machines. */
+  scenes.gens_bord = () => {
+    const { mid, face } = pose([]);
+    const man = J.player.crew.men[0], Cast = man.cast.constructor, Figure = man.figure.constructor;
+    const old = J.scene.getObjectByName('gaillards'); old?.removeFromParent();
+    const group = Object.assign(new THREE.Group(), { name: 'gaillards' });
+    J.scene.add(group);
+    const tools = ['marteau', 'chalumeau', 'burette', 'pelle'];
+    let tris = [];
+    for (const [row, back] of [[0, 0], [1, Math.PI]]) for (let i = 0; i < 4; i++) {
+      const cast = new Cast(i, [tools[i]], J.arena.me.color), f = Figure.of(1.8);
+      cast.group.visible = true;
+      f.tool = tools[i]; f.held = 1;
+      const [x, z] = [(i - 1.5) * 1.15 + row * 0.5, -row * 1.5];
+      const p = V(mid.x + Math.cos(face) * x + Math.sin(face) * z, mid.z - Math.sin(face) * x + Math.cos(face) * z);
+      p.y = J.heightAt(p.x, p.z);
+      f.place = (foot, q) => { q.y = J.heightAt(q.x, q.z); return true; };
+      f.put(p, face + back + 0.3 - i * 0.2);
+      for (let k = 0; k < 60; k++) f.update(1 / 60);
+      cast.draw(f); group.add(cast.group);
+      if (!row) tris.push(Math.round(cast.meshes.reduce((s, m) => s + m.geometry.attributes.position.count / 3, 0)));
+    }
+    eye(mid.clone().setY(mid.y + 0.95), 6.2, face, 0.35, 34);
+    return 'triangles ' + tris.join(' ');
+  };
+  /** Le même équipage chez lui : on se met à quelques pas d'un homme sorti. */
+  scenes.gens_machine = async () => {
+    party(['chenilles', 'roues']); run(1);
+    const f = J.arena.me;
+    dress(f, KITS.chenilles3); run(5);
+    const { crew } = f.machine;
+    // Le relevé du pont prend du vrai temps : on le fait d'un trait.
+    for (const _ of crew.footing.survey());
+    crew.settle(); run(24);
+    crew.group.updateMatrixWorld(true);
+    const out = crew.men.filter((m) => m.out && m.below <= 0).map((m) => crew.group.localToWorld(m.figure.pos.clone()));
+    if (!out.length) return 'PERSONNE DEHORS';
+    // L'homme le mieux dégagé, vu du côté où rien ne le cache.
+    const ray = new THREE.Raycaster(), solid = [];
+    f.machine.root.updateMatrixWorld(true);
+    f.machine.root.traverse((o) => { if (o.isMesh && !crew.group.getObjectById(o.id)) solid.push(o); });
+    let best = null;
+    for (const p of out) for (let i = 0; i < 16; i++) for (const up of [1.2, 3, 5]) {
+      const from = V(p.x, p.y + 0.6, p.z), to = V(p.x + Math.sin(i * 0.3927) * 7, p.y + 0.9 + up, p.z + Math.cos(i * 0.3927) * 7);
+      ray.set(from, to.clone().sub(from).normalize()); ray.near = 0; ray.far = 9;
+      // Dans les deux sens : une tôle ne se touche que par devant.
+      const hits = ray.intersectObjects(solid, false).map((h) => h.distance);
+      ray.set(to, from.clone().sub(to).normalize());
+      const free = Math.min(9, ...hits, ...ray.intersectObjects(solid, false).filter((h) => h.distance < to.distanceTo(from)).map((h) => to.distanceTo(from) - h.distance));
+      const score = free + Math.cos(i * 0.3927 - sunAt()) * 1.5 - up * 0.2;
+      if (!best || score > best.score) best = { score, p, a: i * 0.3927, up };
+    }
+    eye(best.p.clone().setY(best.p.y + 0.8), 7, best.a, best.up, 34);
+    return `${out.length} dehors sur ${crew.men.length}`;
+  };
   /** Deux camps mêlés, comme on les voit d'en haut en jouant. */
-  scenes.gens_loin = shot(Array.from({ length: 24 }, (_, i) => [FIVE[i % 4], ['idle', 'walk', 'shoot', 'hit'][i % 4], 0.4, ((i * 7) % 12) - 6, ((i * 5) % 9) - 4, i * 1.3, { foe: i % 2 > 0, load: 20, pace: i % 4 === 1 ? 1 : 0 }]), 38, 26, 40, 0.8, { tall: 2.2 });
+  scenes.gens_loin = shot(Array.from({ length: 24 }, (_, i) => [FIVE[i % 4], ['idle', 'walk', 'shoot', 'hit'][i % 4], 0.4, ((i * 7) % 12) - 6, ((i * 5) % 9) - 4, i * 1.3, { foe: i % 2 > 0, load: 20, host: 90, pace: i % 4 === 1 ? 1 : 0 }]), 38, 26, 40, 0.8, { tall: 2.2, mode: 0 });
+  /** Ce qui flotte au-dessus de ceux qui sont chez l'ennemi. */
+  scenes.gens_plomb = shot([['tireur', 'idle', 1, -1.6, 0, 0.3, { host: 90 }], ['abordeur', 'idle', 1, 0, 0, 0.2, { foe: true, host: 90 }], ['mecano', 'idle', 1, 1.6, 0, 0, { host: 90 }]], 8, 0.8, 38, 1.5, { mode: 0 });
   /** À la première personne : on refait vivre les mains image par image, sans rien changer à la partie. */
   const fists = (key, after, turn = 0, pitch = null) => () => {
     const note = assault(3)();

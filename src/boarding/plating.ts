@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Sculpt } from '../crew/sculpt';
 import { COMMON, weathered } from '../materials';
 import { seeded } from '../random';
 import type { Block } from './floor';
@@ -17,47 +18,56 @@ function traces(long: number, deep: number, blocks: Block[], paths: [number, num
   if (known) return known;
   const [w, h] = [Math.ceil(deep * FINE), Math.ceil(long * FINE)];
   const field = new Float32Array(w * h * 4);
-  const rng = seeded(4177);
-  /** Une tache ronde aux bords mangés. */
-  const splat = (channel: number, x: number, z: number, r: number, amount: number, ragged = 0.35) => {
-    const phase = rng() * 9;
-    const [cx, cz] = [(x + deep / 2) * FINE, (z + long / 2) * FINE];
-    const reach = r * (1 + ragged) * FINE;
-    for (let j = Math.max(0, Math.floor(cz - reach)); j < Math.min(h, cz + reach); j++) for (let i = Math.max(0, Math.floor(cx - reach)); i < Math.min(w, cx + reach); i++) {
-      const [dx, dz] = [i + 0.5 - cx, j + 0.5 - cz];
-      const a = Math.atan2(dz, dx);
-      const edge = r * FINE * (1 + ragged * (Math.sin(a * 3 + phase) * 0.5 + Math.sin(a * 7 + phase * 2.3) * 0.3 + Math.sin(a * 2 - phase) * 0.2));
-      const d = Math.hypot(dx, dz) / Math.max(edge, 0.5);
-      const k = (j * w + i) * 4 + channel;
-      field[k] = Math.max(field[k], amount * Math.max(0, Math.min(1, (1 - d) * 2.2)));
+  const bytes = new Uint8Array(w * h * 4);
+  const texture = new THREE.DataTexture(bytes, w, h, THREE.RGBAFormat);
+  // C'est long : par bouchées, et la tôle reste propre en attendant.
+  Sculpt.later(function* () {
+    const rng = seeded(4177);
+    /** Une tache ronde aux bords mangés. */
+    const splat = (channel: number, x: number, z: number, r: number, amount: number, ragged = 0.35) => {
+      const phase = rng() * 9;
+      const [cx, cz] = [(x + deep / 2) * FINE, (z + long / 2) * FINE];
+      const reach = r * (1 + ragged) * FINE;
+      for (let j = Math.max(0, Math.floor(cz - reach)); j < Math.min(h, cz + reach); j++) for (let i = Math.max(0, Math.floor(cx - reach)); i < Math.min(w, cx + reach); i++) {
+        const [dx, dz] = [i + 0.5 - cx, j + 0.5 - cz];
+        const a = Math.atan2(dz, dx);
+        const edge = r * FINE * (1 + ragged * (Math.sin(a * 3 + phase) * 0.5 + Math.sin(a * 7 + phase * 2.3) * 0.3 + Math.sin(a * 2 - phase) * 0.2));
+        const d = Math.hypot(dx, dz) / Math.max(edge, 0.5);
+        const k = (j * w + i) * 4 + channel;
+        field[k] = Math.max(field[k], amount * Math.max(0, Math.min(1, (1 - d) * 2.2)));
+      }
+    };
+    // Les pas : d'une porte à une passerelle, toujours par le même chemin.
+    for (const path of paths) for (let k = 1; k < path.length; k++) {
+      const [[x0, z0], [x1, z1]] = [path[k - 1], path[k]];
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.22);
+      for (let i = 0; i <= n; i++) yield, splat(0, x0 + ((x1 - x0) * i) / n + (rng() - 0.5) * 0.3, z0 + ((z1 - z0) * i) / n + (rng() - 0.5) * 0.3, 0.42 + rng() * 0.2, 0.55 + rng() * 0.45);
     }
-  };
-  // Les pas : d'une porte à une passerelle, toujours par le même chemin.
-  for (const path of paths) for (let k = 1; k < path.length; k++) {
-    const [[x0, z0], [x1, z1]] = [path[k - 1], path[k]];
-    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.22);
-    for (let i = 0; i <= n; i++) splat(0, x0 + ((x1 - x0) * i) / n + (rng() - 0.5) * 0.3, z0 + ((z1 - z0) * i) / n + (rng() - 0.5) * 0.3, 0.42 + rng() * 0.2, 0.55 + rng() * 0.45);
-  }
-  for (const o of blocks) {
-    // Autour de chaque meuble le sable s'amasse, l'huile coule des fûts et de la vanne.
-    for (let i = 0; i < 26; i++) {
-      const s = rng() * 4;
-      const [u, v] = s < 1 ? [-1, s * 2 - 1] : s < 2 ? [1, s * 2 - 3] : s < 3 ? [s * 2 - 5, -1] : [s * 2 - 7, 1];
-      splat(3, o.x + (u * o.w) / 2, o.z + (v * o.l) / 2, 0.1 + rng() * 0.22, 0.9);
+    for (const o of blocks) {
+      // Autour de chaque meuble le sable s'amasse, l'huile coule des fûts et de la vanne.
+      for (let i = 0; i < 26; i++) {
+        const s = rng() * 4;
+        const [u, v] = s < 1 ? [-1, s * 2 - 1] : s < 2 ? [1, s * 2 - 3] : s < 3 ? [s * 2 - 5, -1] : [s * 2 - 7, 1];
+        yield;
+        splat(3, o.x + (u * o.w) / 2, o.z + (v * o.l) / 2, 0.1 + rng() * 0.22, 0.9);
+      }
+      if (o.kind === 'futs' || o.kind === 'vanne') for (let i = 0; i < 6; i++) splat(1, o.x + o.w * (0.3 + rng() * 0.8), o.z + (rng() - 0.5) * o.l * 1.2, 0.14 + rng() * 0.42, 0.6 + rng() * 0.4);
     }
-    if (o.kind === 'futs' || o.kind === 'vanne') for (let i = 0; i < 6; i++) splat(1, o.x + o.w * (0.3 + rng() * 0.8), o.z + (rng() - 0.5) * o.l * 1.2, 0.14 + rng() * 0.42, 0.6 + rng() * 0.4);
-  }
-  for (let i = 0; i < 16; i++) splat(1, (rng() - 0.5) * deep, (rng() - 0.5) * long, 0.04 + rng() ** 3 * 0.5, 0.4 + rng() * 0.5);
-  for (let i = 0; i < 40; i++) splat(1, (rng() - 0.5) * deep, (rng() - 0.5) * long, 0.03 + rng() * 0.05, 0.9, 0.1);
-  for (let i = 0; i < 5; i++) {
-    const [x, z] = [(rng() - 0.35) * deep * 0.9, (rng() - 0.5) * long * 0.9];
-    const r = 0.45 + rng() * 0.75;
-    splat(2, x, z, r, 1, 0.3);
-    for (let j = 0; j < 9; j++) { const a = rng() * 6.3, d = r * (0.8 + rng() * 0.9); splat(2, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.08 + rng() * 0.16, 0.7); }
-  }
-  // Le vent pousse le sable contre la charnière.
-  for (let i = 0; i < 90; i++) splat(3, -deep / 2 + rng() ** 2 * 0.5, (rng() - 0.5) * long, 0.15 + rng() * 0.35, 0.5 + rng() * 0.5);
-  const texture = new THREE.DataTexture(Uint8Array.from(field, (v) => Math.min(1, v) * 255), w, h, THREE.RGBAFormat);
+    for (let i = 0; i < 16; i++, yield) splat(1, (rng() - 0.5) * deep, (rng() - 0.5) * long, 0.04 + rng() ** 3 * 0.5, 0.4 + rng() * 0.5);
+    for (let i = 0; i < 40; i++) splat(1, (rng() - 0.5) * deep, (rng() - 0.5) * long, 0.03 + rng() * 0.05, 0.9, 0.1);
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = [(rng() - 0.35) * deep * 0.9, (rng() - 0.5) * long * 0.9];
+      const r = 0.45 + rng() * 0.75;
+      yield;
+      splat(2, x, z, r, 1, 0.3);
+      for (let j = 0; j < 9; j++) { const a = rng() * 6.3, d = r * (0.8 + rng() * 0.9); splat(2, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.08 + rng() * 0.16, 0.7); }
+    }
+    // Le vent pousse le sable contre la charnière.
+    for (let i = 0; i < 90; i++, i % 8 || (yield)) splat(3, -deep / 2 + rng() ** 2 * 0.5, (rng() - 0.5) * long, 0.15 + rng() * 0.35, 0.5 + rng() * 0.5);
+    yield;
+    for (let i = 0; i < field.length; i++) bytes[i] = Math.min(1, field[i]) * 255;
+    texture.needsUpdate = true;
+  });
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;

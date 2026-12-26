@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { grit } from '../materials';
-import { PARTS, shape, toolShape, type Tool } from './body';
+import { PARTS, Sculpt, shape, toolShape, type Tool } from './body';
 import type { Figure } from './figure';
 
 const white = new THREE.Color(1, 1, 1);
@@ -16,8 +16,14 @@ export class Cast {
 
   constructor(look: number, tools: readonly Tool[], team: string) {
     const paint = new THREE.Color(team);
-    for (const part of PARTS) if (part !== 'tool') this.meshes.push(this.mesh(shape(part, look), paint));
-    for (const t of tools) this.tools.set(t, this.mesh(toolShape(t), white));
+    // On ne les voit jamais de tout près : la taille moyenne suffit, et les boulons tombent les premiers (loom.ts).
+    Sculpt.mid = true;
+    try {
+      for (const part of PARTS) if (part !== 'tool') this.meshes.push(this.mesh(shape(part, look), paint));
+      for (const t of tools) this.tools.set(t, this.mesh(toolShape(t), white));
+    } finally {
+      Sculpt.mid = false;
+    }
   }
 
   private mesh(from: THREE.BufferGeometry, paint: THREE.Color) {
@@ -63,11 +69,10 @@ function painted(g: THREE.BufferGeometry, paint: THREE.Color) {
   const old = known.get(key);
   if (old) return old;
   const out = raw.slice();
-  for (let i = 0; i < tint.length; i++) if (tint[i]) {
-    out[i * 3] *= paint.r * 0.62;
-    out[i * 3 + 1] *= paint.g * 0.62;
-    out[i * 3 + 2] *= paint.b * 0.62;
-  }
+  // La même vieille teinture que ceux qui abordent : passée, jamais fluo.
+  const grey = 0.3 * paint.r + 0.55 * paint.g + 0.15 * paint.b;
+  const dye = [paint.r, paint.g, paint.b].map((c) => (grey + (c - grey) * 0.78) * 0.5);
+  for (let i = 0; i < tint.length; i++) if (tint[i]) for (let k = 0; k < 3; k++) out[i * 3 + k] *= dye[k];
   known.set(key, out);
   return out;
 }

@@ -17,6 +17,7 @@ bash run.sh jeu-1 lot1.json lot1.jsonl 5470 8
 # 4. On lit.
 python lire.py lot1.jsonl         # voies, bases, duels
 python lire_morts.py lot1.jsonl   # ce que coûte une mort, et qui en revient
+python lire_versions.py lot.jsonl # deux versions des règles sur les mêmes parties ; un duel sans destruction ni machine à genoux est jugé sur son dernier abordage
 python lire_kites.py lot1.jsonl   # un tireur qui harcèle de loin (jobs.kites)
 ```
 

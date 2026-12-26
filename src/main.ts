@@ -63,6 +63,7 @@ import { Loom } from './loom';
 import { air, OVERLAY, WIND } from './materials';
 import { mode } from './modes';
 import { Ore } from './ore';
+import { flush, potter } from './ahead';
 import { warm } from './warm';
 import { Showcase } from './showcase';
 import { cardName, startQuality, type Grade } from './quality';
@@ -2267,6 +2268,8 @@ scene.matrixWorldAutoUpdate = false;
 const nap = new Nap();
 function draw() {
   renderer.info.reset();
+  // Les gens, les gants et les planchers de l'abordage se taillent d'avance, par petits morceaux.
+  potter(choosing);
   film.uniforms.time.value = time;
   lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
   sky.position.copy(camera.position);
@@ -2353,5 +2356,5 @@ function caption() {
   }
 }
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { composer, depthPass, beauty, loom, herd, rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { flush, composer, depthPass, beauty, loom, herd, rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 
