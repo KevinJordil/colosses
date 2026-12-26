@@ -40,3 +40,12 @@ bash tools/simulations/abordages.sh http://127.0.0.1:5290/ abordages.jsonl 400 4
 - Chaque ligne du tableau donne : combien d'abordages, la part gagnée par celui qui attaque, la durée, et comment ça s'est fini (moral, vanne, temps).
 - Avec une douzaine d'abordages par cas, le hasard pèse encore une quinzaine de points : en jouer trente avant de trancher.
 - Les deux capitaines sont des robots. Un joueur qui vise bien et tourne bien son volant fait mieux.
+
+## Deux joueurs en ligne
+
+`a_deux.sh` lance le vrai serveur et deux navigateurs : un salon, une partie, puis un abordage. Il compare ce que voient les deux écrans et signale les erreurs. À lancer avant chaque mise en ligne.
+
+```bash
+# dossier du jeu construit en mode development, durée de jeu en secondes
+bash tools/simulations/a_deux.sh /tmp/copie 40
+```
