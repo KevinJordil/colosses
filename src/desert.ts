@@ -134,9 +134,10 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
         gritMetal *= 1.0 - loose;
         gritHeight = mix(gritHeight, g2.g * 0.012 + g1.g * 0.012, loose);
         // Au ras du sol, le ciel ne descend plus : le contact s'assombrit.
-        coat *= mix(0.6 + 0.4 * wn.y * wn.y, 1.0, smoothstep(0.0, 0.32, above + 0.05));
+        coat *= mix(mix(0.6 + 0.4 * wn.y * wn.y, 1.0, drowned), 1.0, smoothstep(0.0, 0.32, above + 0.05));
       }
-      diffuseColor.rgb = coat * mix(0.55, 1.0, vSurf.z);`)
+      float airy = max(vSurf.z, bed);
+      diffuseColor.rgb = coat * mix(0.55, 1.0, airy);`)
       // Noyé, il prend la pente de la dune : sa forme ne se devine plus sous le sable.
       .replace('#include <lights_physical_fragment>', `if (bed > 0.01) {
         vec2 e = vec2(0.6, 0.0);
@@ -144,6 +145,11 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
         normal = normalize(mix(normal, (viewMatrix * vec4(slope, 0.0)).xyz, bed * 0.92));
       }
       #include <lights_physical_fragment>`)
+      // Sous le sable, plus de recoin : il reçoit le jour comme la dune autour.
+      .replace('indirectDiffuse *= vSurf.z * vSurf.z;', 'indirectDiffuse *= airy * airy;')
+      .replace('indirectSpecular *= vSurf.z * vSurf.z;', 'indirectSpecular *= airy * airy;')
+      .replace('mix(0.5, 1.0, vSurf.z)', 'mix(0.5, 1.0, airy)')
+      .replace('mix(0.35, 1.0, vSurf.z)', 'mix(0.35, 1.0, airy)')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         float lit = sunAt(vStand.xz, above);
         reflectedLight.directDiffuse *= lit; reflectedLight.directSpecular *= lit;`);
