@@ -1,6 +1,6 @@
 import type { Family, Size } from '../evolution';
 import { pick, wobble, type Rng } from '../random';
-import { BLACK, BRICKS, CONCRETE, girder, GLASS, jag, letters, PAINTS, pane, PAPERS, pile, post, railing, REBAR, rebars, STEEL, TAR, WOOD, wreck, ZINC } from './bits';
+import { BLACK, BRICKS, CONCRETE, girder, GLASS, jag, letters, PAINTS, pane, PAPERS, pile, post, railing, REBAR, rebars, shorn, STEEL, TAR, WOOD, wreck, ZINC } from './bits';
 import { place, type Mason } from './mason';
 import { stuff, type Stuff } from './matter';
 
@@ -129,12 +129,46 @@ function immeuble(b: Mason, rng: Rng): Blueprint {
       const holes: [number, number, number, number][] = stairs
         ? f ? [[1.9, 0.5, 1.5, 0.5], [1.9, 1.25, 1.5, 0.5], [1.9, 2, 1.5, 0.5]] : [[1.5, 0, 2.3, 2.4]]
         : balcony ? [[0.55, 0.02, 2.1, 2.25], [3.6, 0.95, 1.2, 1.3]] : [[0.7, 0.95, 1.6, 1.35], [3.1, 0.95, 1.6, 1.35]];
-      b.at(place(-bay / 2 + 0.02, 0.015, 0), () => {
-        b.wall(bay - 0.04, fh - 0.03, 0.22, holes, stairs || (f === 0 && near > 0) ? accent : paint, inside);
+      // Rien ne reste pareil d'un étage à l'autre : un panneau a brûlé, un autre a été repeint, un troisième pend ou n'a plus que son bas.
+      const lot = rng();
+      const coat = stairs || (f === 0 && near > 0) ? accent : lot < 0.16 ? { ...paint, wear: 0.95 } : lot < 0.24 ? raw : lot < 0.31 ? { ...paint, k: 0.6 + rng() * 0.4 } : { ...paint, wear: paint.wear + wobble(rng) * 0.24 };
+      const hurt = stairs ? 1 : rng();
+      const slack = hurt > 0.12 && hurt < 0.19 ? 0.05 + rng() * 0.09 : 0;
+      if (hurt < 0.12) {
+        // La moitié du panneau est tombée dans la rue.
+        const [l, r] = rng() < 0.5 ? [0.5 + rng(), 2.2 + rng()] : [2.2 + rng(), 0.5 + rng()];
+        b.at(place(-bay / 2 + 0.02, 0.015, 0), () => shorn(b, bay - 0.04, fh - 0.03, 0.2, coat, l, r));
+        rebars(b, [-bay / 2 + 0.3, fh - 0.1, 0], [bay / 2 - 0.3, fh - 0.1, 0], [0, -1, 0.5], 8, 0.8);
+      } else b.at(place(-bay / 2 + 0.02, 0.015, 0, 0, slack, slack * wobble(rng)), () => {
+        b.wall(bay - 0.04, fh - 0.03, 0.22, holes, coat, inside);
         for (const [hx, hy, hw, hh] of holes) if (hh > 0.6) b.at(place(hx, hy, -0.03), () => pane(b, hw, hh, frame));
         // Appuis de fenêtre : une ligne d'ombre qui donne l'échelle.
         if (!stairs) for (const [hx, hy, hw] of holes) if (hy > 0.5) b.box(hw + 0.24, 0.09, 0.3, raw, [hx + hw / 2, hy - 0.045, 0.14], undefined, 'z');
+        if (stairs) return;
+        for (const [hx, hy, hw, hh] of holes) {
+          const what = rng();
+          // Volets : un battant sur deux est resté, souvent par un seul gond.
+          if (hy > 0.5 && what < 0.3) for (const s of [-1, 1]) if (rng() < 0.62) {
+            const hung = rng() < 0.35 ? wobble(rng) * 0.35 : 0;
+            b.at(place(hx + (s < 0 ? 0 : hw), hy + hh, 0.13, s * (0.1 + rng() * 0.5), 0, hung), () => {
+              b.box(hw / 2, hh, 0.04, WOOD, [(s * hw) / 4, -hh / 2, 0]);
+              for (const y of [0.2, 0.8]) b.box(hw / 2 - 0.04, 0.09, 0.07, WOOD, [(s * hw) / 4, -hh * y, 0], undefined, 'zxX');
+            });
+          } else if (hy > 0.5 && what < 0.42) {
+            // Un climatiseur rouillé, son tuyau.
+            b.box(0.75, 0.5, 0.34, stuff('acier', '#8b8475', 0.8), [hx + hw / 2, hy - 0.45, 0.3], [0, 0, wobble(rng) * 0.12]);
+            b.tube(0.19, 0.19, 0.02, BLACK, [hx + hw / 2 + 0.12, hy - 0.45, 0.48], [Math.PI / 2, 0, 0], 12);
+            b.beam([hx + hw / 2 - 0.3, hy - 0.6, 0.2], [hx + hw / 2 - 0.36, hy - 1.7, 0.14], 0.035, BLACK, 4);
+          } else if (what > 0.88) b.beam([hx + hw / 2, hy - 0.05, 0.16], [hx + hw / 2 + wobble(rng) * 0.4, hy - 0.8 - rng(), 0.14], 0.02, BLACK, 3);
+        }
+        // Le coin d'un panneau a cassé : le vide, et les fers.
+        if (rng() < 0.16) rebars(b, [0.1, fh - 0.2, 0.05], [0.9, fh - 0.12, 0.05], [0, -0.6, 1], 5, 0.5);
       });
+      if (stairs && rng() < 0.9) {
+        // La descente d'eau : un tronçon par étage, avec des manques.
+        b.tube(0.07, 0.07, fh + 0.05, ZINC, [bay / 2 - 0.22, fh / 2, 0.2], [0, 0, wobble(rng) * 0.02], 8, false);
+        b.box(0.24, 0.05, 0.12, iron, [bay / 2 - 0.22, fh * 0.8, 0.16]);
+      }
       if (stairs && !f) {
         b.box(3.4, 0.2, 1.8, raw, [0.1, 2.62, 0.9], [0.05, 0, wobble(rng) * 0.05], 'z');
         for (const s of [-1, 1]) b.beam([0.1 + s * 1.45, 0, 1.6], [0.1 + s * 1.45, 2.55, 1.6], 0.12, iron, 6);
@@ -541,7 +575,7 @@ function station(b: Mason, rng: Rng): Blueprint {
       }
       b.tube(0.62, 0.62, 0.5, raw, [x, 0.1, 0], undefined, 12);
     }, -1, [i ? 1 : -1, 0]));
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.piece('plancher', () => b.at(place(0, h, 0, 0, 0, sag), () => {
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.piece('plancher', () => b.at(place(0, h + (i === 3 && s > 0 ? -0.05 : 0), 0, 0, i === 3 && s > 0 ? 0.3 : 0, sag), () => {
       const [cw, x] = [w / 4, -w / 2 + ((i + 0.5) * w) / 4];
       b.box(cw - 0.02, 0.1, d / 2, ZINC, [x, 0.62, (s * d) / 4], undefined, 'xX');
       // Faux plafond : la moitié des lames manque.
@@ -555,12 +589,25 @@ function station(b: Mason, rng: Rng): Blueprint {
     b.piece('sol', () => {
       for (const x of [-3.6, 3.6]) b.box(4.6, 0.3, 1.3, raw, [x, -0.02, 0]);
       for (const [x, fell] of [[-5.1, 0], [-2.2, 0.5], [2.2, 0], [5.1, 0]]) b.at(place(x, 0.12, 0, wobble(rng) * 0.1, 0, fell * 1.2 + wobble(rng) * 0.05), () => {
-        b.box(0.8, 1.5, 0.55, stuff('acier', livery, 0.6), [0, 0.76, 0]);
-        b.box(0.82, 0.5, 0.57, stuff('acier', '#a59c8a', 0.6), [0, 1.35, 0]);
-        b.box(0.5, 0.28, 0.6, BLACK, [0, 1.36, 0]);
-        b.beam([0.42, 1.2, 0], [0.62, 0.3, 0.2], 0.05, BLACK, 4);
-        b.beam([0.62, 0.3, 0.2], [0.5, 0.75, 0.3], 0.05, BLACK, 4);
+        // Une pompe d'autrefois : épaules rondes, cadran, globe cassé.
+        const shoulder = [0, 0.9, 1.35, 1.58, 1.68].map((y, r) => Array.from({ length: 13 }, (_, k): [number, number, number] => {
+          const a = (k / 12) * 6.2832;
+          const w = [0.41, 0.39, 0.38, 0.3, 0.02][r];
+          const soft = (v: number) => Math.sign(v) * Math.abs(v) ** 0.45;
+          return [soft(Math.sin(a)) * w, y, soft(Math.cos(a)) * w * 0.66];
+        }));
+        b.skin(shoulder, stuff('acier', livery, 0.72));
+        b.box(0.62, 0.46, 0.03, stuff('acier', '#a59c8a', 0.7), [0, 1.2, 0.255]);
+        b.box(0.44, 0.26, 0.04, BLACK, [0, 1.24, 0.262]);
+        b.box(0.5, 0.6, 0.02, stuff('acier', '#6b6154', 0.85), [0.02, 0.5, 0.262], [0, 0, wobble(rng) * 0.08]);
+        b.tube(0.08, 0.08, 0.1, iron, [0, 1.72, 0], undefined, 10);
+        if (rng() < 0.6) b.tube(0.17, 0.12, 0.26, stuff('verre', '#b0a890', 0.4), [0, 1.9, 0], undefined, 12, false, [0.4, 4.6], true);
+        const hose: [number, number, number][] = [[0.4, 1.3, 0.05], [0.58, 0.9, 0.1], [0.66, 0.35, 0.2], [0.6, 0.06, 0.34], [0.72, 0.03, 0.7 + rng() * 0.5]];
+        for (let k = 1; k < hose.length; k++) b.beam(hose[k - 1], hose[k], 0.045, BLACK, 5);
+        b.box(0.05, 0.05, 0.28, iron, [0.72, 0.05, 0.95], [0, rng(), 0]);
       });
+      // Bornes au bout des îlots : l'une a été couchée.
+      for (const x of [-6.1, -1.2, 1.2, 6.1]) b.tube(0.09, 0.09, 1.1, iron, [x, 0.45, 0], rng() < 0.3 ? [wobble(rng), 0, 0.9] : [wobble(rng) * 0.08, 0, wobble(rng) * 0.08], 9);
       wreck(b, [-3.4, 0.1, 2.2], 1.4, 0.04);
     });
   });
@@ -582,7 +629,23 @@ function station(b: Mason, rng: Rng): Blueprint {
       b.wall(cw, sh, 0.18, i === 1 ? [[0.3, 0, cw - 0.6, 2.7]] : [[0.25, 0.5, cw - 0.5, 2.2]], white);
       b.at(place(i === 1 ? 0.3 : 0.25, i === 1 ? 0 : 0.5, 0), () => pane(b, cw - (i === 1 ? 0.6 : 0.5), i === 1 ? 2.7 : 2.2, iron, 0.4 + rng() * 0.3));
     }), roofs[i], [0, 1]);
-    for (const s of [-1, 1]) b.piece('mur', () => b.box(0.2, sh, sd, white, [(s * sw) / 2, sh / 2, 0]), roofs[s > 0 ? 2 : 0], [s, 0]);
+    for (const s of [-1, 1]) b.piece('mur', () => b.at(place((s * sw) / 2, 0, (s * sd) / 2, (s * Math.PI) / 2), () => {
+      // D'un côté l'atelier et son rideau de fer forcé, de l'autre un mur aveugle dont l'enduit a lâché sur la brique.
+      const gate = s < 0;
+      b.wall(sd, sh, 0.2, gate ? [[1.5, 0, 2.6, 2.7]] : [[3.7, 1.7, 0.9, 0.6]], white);
+      if (gate) {
+        b.at(place(2.8, 2.7, 0.02, 0, -0.05, 0.03), () => b.box(2.56, 1.15, 0.05, stuff('tole', '#7b7466', 0.8, 1), [0, -0.55, 0]));
+        b.box(2.9, 0.34, 0.3, iron, [2.8, 2.86, 0.16]);
+        for (const x of [1.46, 4.14]) b.box(0.09, 2.7, 0.12, iron, [x, 1.35, 0.1]);
+        b.at(place(4.5, 0.2, 0.32, 0, -0.16, 0.05), () => b.box(1.5, 1.9, 0.05, stuff('tole', livery, 0.85, 1), [0, 0.95, 0]));
+      } else {
+        b.box(1.9, 1.35, 0.03, stuff('brique', BRICKS[1], 0.6, 0.2), [1.5, 0.75, 0.095], undefined, 'z');
+        b.at(place(3.7, 1.7, 0), () => pane(b, 0.9, 0.6, iron));
+        b.box(2.6, 0.95, 0.04, stuff('acier', livery, 0.88), [1.9, 2.45, 0.13], [0, 0, 0.05]);
+      }
+      b.tube(0.055, 0.055, sh, ZINC, [0.25, sh / 2, 0.17], [0, 0, 0.02], 8, false);
+      b.box(0.36, 0.05, 0.4, iron, [sd - 0.7, 3, 0.3], [0.3, 0, 0]);
+    }), roofs[s > 0 ? 2 : 0], [s, 0]);
     for (const s of [-1, 1]) b.piece('mur', () => b.at(place(s < 0 ? -sw / 2 : 0, 0, -sd / 2), () => b.wall(sw / 2, sh, 0.2, s > 0 ? [[2, 0, 1, 2.1]] : [[2, 1.6, 1.4, 0.8]], white)), roofs[s > 0 ? 2 : 0], [0, -1]);
     b.piece('toit', () => b.at(place(0, sh + 0.45, sd / 2 + 0.2), () => letters(b, 'ESSENCE', 1.05, stuff('acier', '#c0b49c', 0.45), 0.12)), roofs[1]);
     b.piece('sol', () => b.box(sw + 0.2, 3, sd + 0.2, raw, [0, -1.48, 0], undefined, 'y'));

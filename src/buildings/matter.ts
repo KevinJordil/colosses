@@ -18,15 +18,16 @@ const NOISE = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec4 vStuff; varying vec4 vFace; varying vec3 vTint; varying vec2 vHurt; varying float vFade; varying vec4 vLie; varying float vSpark; varying vec3 vStands;
 uniform highp sampler3D uHollow; uniform vec3 uHollowMin; uniform vec3 uHollowSize; uniform vec2 uWindward;
 vec4 tri(vec3 p, vec3 w) { return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z; }
-${FLOOR}
 ${SAND}
+${FLOOR}
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
 vec3 relief(vec3 pos, vec3 n, float h, float amount) {
   vec3 sx = dFdx(pos); vec3 sy = dFdy(pos);
   vec3 r1 = cross(sy, n); vec3 r2 = cross(n, sx);
   float det = dot(sx, r1);
-  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - amount * g);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) / max(abs(det), 1e-9);
+  // Une marche plus fine qu'un pixel donnerait un mur à pic, et des dents noires : la pente est bornée.
+  return normalize(n - amount * g / max(1.0, length(g) * 1.35));
 }`;
 
 /**
@@ -89,10 +90,10 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       hollow = mix(hollow, 0.9, vHurt.y);
       float open = clamp(hollow, 0.0, 1.0);
       // Le sable posé dessus vient d'ici : blanc sur le sel, roux dans les hautes dunes, noir à la Casse.
-      vec3 loose = mix(mix(mix(vec3(0.32, 0.208, 0.12), vec3(0.42, 0.185, 0.075), vLie.g), vec3(0.105, 0.068, 0.045), vLie.b * 0.8), vec3(0.66, 0.6, 0.5), vLie.r);
+      vec3 loose = sandAt(vStands.xz, vLie) * 0.92;
 
       vec3 base = vTint * (0.9 + 0.2 * luck);
-      vec3 coat = base; float rough = 0.92; float metal = 0.0; float high = 0.0;
+      vec3 coat = base; float rough = 0.92; float metal = 0.0; float high = 0.0; vec2 lean = vec2(0.0);
       // Rouille d'années de désert : calamine violette, brun terne, et l'orange seulement là où elle vient de se faire.
       vec3 rust = mix(vec3(0.046, 0.03, 0.026), vec3(0.108, 0.06, 0.039), smoothstep(0.24, 0.6, fine.a * 0.42 + fine.g * 0.3 + mid.a * 0.28));
       rust = mix(rust, vec3(0.195, 0.1, 0.05), smoothstep(0.52, 0.78, fine.r * 0.45 + mid.g * 0.35 + broad.g * 0.2) * 0.7);
@@ -113,7 +114,8 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         float hole = (1.0 - smoothstep(0.028, 0.045 + far * 0.7, length(t))) * (1.0 - smoothstep(0.02, 0.12, far)) * wall;
         float grainy = 0.78 + 0.3 * fine.g + 0.22 * (mid.r - 0.5) + 0.3 * (broad.r - 0.5);
         coat = base * grainy * (0.9 + 0.2 * tone * wall);
-        high = fine.g * 0.004 + fine.a * 0.003 - joint * 0.012 - hole * 0.02;
+        hole *= smoothstep(1.0, 1.6, min(span.x, span.y));
+        high = fine.g * 0.004 + fine.a * 0.003 - joint * 0.008 - hole * 0.012;
         coat *= 1.0 - 0.35 * joint - 0.6 * hole;
         float field = mid.r * 0.5 + fine.r * 0.24 + broad.g * 0.26;
         if (kind == 2) {
@@ -128,6 +130,12 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
           high = mix(0.006 + fine.g * 0.0015, fine.g * 0.005, gone);
           rough = mix(0.8, 0.95, gone);
         }
+        // La pièce a brûlé : la suie est montée du dessous de chaque ouverture, en langues.
+        if (kind == 2 && knob > 0.05) {
+          float soot = smoothstep(0.25, 0.75, vFace.y / max(span.y, 0.1) * 0.5 + 0.3 * mid.g + 0.35 * run.x) * knob * wall;
+          coat = mix(coat, vec3(0.026, 0.023, 0.021) + 0.03 * fine.g, soot * 0.9);
+          rough = mix(rough, 0.97, soot);
+        }
         // Éclats : l'enrobage a sauté, les aciers dessous rouillent.
         float spall = field + (wear - 0.5) * 0.3 + (1.0 - smoothstep(0.0, 0.3, edge)) * 0.12;
         float bare = smoothstep(0.715, 0.735 + fwidth(spall), spall) * (1.0 - 0.6 * smoothstep(0.5, 0.95, up3.y));
@@ -139,7 +147,7 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         vec2 rod = (1.0 - smoothstep(vec2(0.007), vec2(0.012 + far), gapTo)) * kept;
         float bar = max(rod.x, rod.y) * (1.0 - smoothstep(0.02, 0.1, far));
         coat = mix(coat, mix(stone, rust * 1.2, bar * 0.9), bare);
-        high -= smoothstep(0.7, 0.78, spall) * 0.03 * (1.0 - bar * 0.6 * bare);
+        high -= smoothstep(0.69, 0.79, spall) * 0.02 * (1.0 - bar * 0.6 * bare);
         // L'eau ne coule que là où elle trouve un passage : une coulure ici, rien sur trois mètres, puis deux ensemble.
         float way = smoothstep(0.5, 0.74, texture2D(uDetail, vec2(on.x * 0.057 + luck * 1.7, on.y * 0.004)).r);
         float thin = smoothstep(0.46, 0.74, texture2D(uDetail, vec2(on.x * 0.72, on.y * 0.011 + luck)).g);
@@ -224,8 +232,9 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       } else if (kind == 6) {
         // --- Verre sale : noir, brillant, poudré de sable.
         float dirt = smoothstep(0.35, 0.75, mid.r * 0.6 + broad.g * 0.4 + 0.15 * drip);
-        coat = mix(vec3(0.012, 0.018, 0.02), vec3(0.2, 0.15, 0.1), dirt * 0.72);
-        rough = mix(0.12, 0.8, dirt); metal = 0.0;
+        dirt = clamp(dirt + 0.75 * exp(-vFace.y / 0.35) * smoothstep(0.3, 0.6, fine.g), 0.0, 1.0);
+        coat = mix(vec3(0.012, 0.018, 0.02), vec3(0.24, 0.185, 0.125) * (0.7 + 0.5 * fine.g), 0.12 + dirt * 0.72);
+        rough = mix(0.16, 0.85, dirt); metal = 0.0;
       } else if (kind == 7) {
         // --- Papier peint ou peinture de chambre : rayures, lés décollés, traces de meubles.
         float strip = floor(on.x / 0.53);
@@ -256,18 +265,14 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         high = fine.g * 0.006 - veins * 0.02;
       } else if (kind == 12) {
         // --- Congère : le même sable que la dune, plus sombre au ras des murs.
-        vec4 wide = texture2D(uDetail, vRest.xz * 0.013 + 0.3);
         vec4 near2 = texture2D(uDetail, vRest.xz * 0.083);
         vec4 grain2 = texture2D(uDetail, vRest.zx * 0.61);
-        coat = sandAt(vRest.xz, vLie);
+        coat = duneAt(vRest.xz, vLie, length(up3.xz) / max(up3.y, 0.2), length(vViewPosition), lean);
         // Autour d'un métal, la rouille descend dans le sable avec la rosée ; luck dit combien.
-        float stain = smoothstep(0.4, 1.0, luck) * smoothstep(0.35, 0.6, near2.r * 0.5 + grain2.g * 0.3 + wide.g * 0.2);
-        coat = mix(coat, vec3(0.17, 0.078, 0.04), stain * 0.6);
-        coat *= (0.8 + 0.2 * near2.g + 0.18 * grain2.g) * (1.0 - 0.5 * knob);
-        float ripple = (sin(dot(vRest.xz, -uWindward) * 2.6 + wide.r * 26.0 + near2.r * 3.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.12, 0.5, far));
-        ripple *= 1.0 - vLie.r * 0.94;
-        coat *= 0.93 + 0.12 * ripple;
-        high = ripple * 0.03 + near2.g * 0.05 + grain2.g * 0.012;
+        float stain = smoothstep(0.4, 1.0, luck) * smoothstep(0.35, 0.6, near2.r * 0.5 + grain2.g * 0.3 + broad.g * 0.2);
+        coat = mix(coat, vec3(0.17, 0.078, 0.04), stain * 0.5);
+        // knob : à l’abri d'un mur ou d'un toit.
+        coat *= 1.0 - 0.6 * knob;
         rough = 0.96;
       } else if (kind == 13) {
         // --- Bronze et cuivre : brun sombre, mangé de vert-de-gris qui coule, doré sur les arêtes. La teinte donnée est celle du vert.
@@ -339,14 +344,15 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       coat = mix(coat, loose * (0.74 + 0.5 * fine.g), sandy);
       rough = mix(rough, 0.97, sandy); metal *= 1.0 - sandy;
       high = mix(high, fine.g * 0.004, settled * 0.8);
-      float above = still ? 99.0 : vStands.y - floorAt(vStands.xz);
+      float over = vStands.y - floorAt(vStands.xz);
+      float above = still ? 99.0 : over;
       if (above < 5.0) {
         // Le pied : noyé, puis fouetté par le sable, plus haut du côté du vent.
         vec4 g1 = texture2D(uDetail, vStands.xz * 0.17 + vStands.y * 0.11);
         vec4 g2 = texture2D(uDetail, (vStands.xz + vStands.y * vec2(0.7, -0.4)) * 0.8);
         float ragged = (g1.r - 0.5) * 1.1 + (g2.g - 0.5) * 0.5;
         float face = max(0.0, dot(up3.xz, uWindward));
-        vec3 here = sandAt(vStands.xz, vLie) * (0.8 + 0.2 * g1.g + 0.18 * g2.g);
+        vec3 here = loose * 1.087 * (0.8 + 0.2 * g1.g + 0.18 * g2.g);
         float lash = (1.0 - smoothstep(0.0, 1.1 + 2.6 * face, above + ragged * 1.4)) * (0.3 + 0.45 * face) * smoothstep(0.3, 0.62, fine.g * 0.6 + g2.r * 0.4);
         float lip = 0.05 + 0.3 * face + 0.45 * max(0.0, ragged);
         float drowned = 1.0 - smoothstep(lip * 0.5, lip + 0.03 + far, above);
@@ -361,11 +367,11 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       diffuseColor.rgb = coat; diffuseColor.a = vFade;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.08, 1.0);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(metal, 0.0, 1.0);')
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(-vViewPosition, normal, high, 1.0 - smoothstep(0.04, 0.5, far));')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(-vViewPosition, normal, high, 1.0 - smoothstep(0.04, 0.5, far));\nnormal = normalize(normal - (viewMatrix * vec4(lean.x, 0.0, lean.y, 0.0)).xyz * max(up3.y, 0.0));')
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
       float dim = mix(0.07, 1.0, open * open);
       reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim;
-      float reachable = smoothstep(0.1, 0.42, open);
+      float reachable = smoothstep(0.1, 0.42, open) * sunAt(vStands.xz, over);
       reflectedLight.directDiffuse *= reachable; reflectedLight.directSpecular *= reachable;`);
 };
 
