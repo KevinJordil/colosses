@@ -94,7 +94,7 @@ export const air = {
   uStorm: { value: 1 },
   uDensity: { value: 0.012 },
   uHaze: { value: new THREE.Color('#8a5f3a') },
-  uSun: { value: new THREE.Vector3(0.1, 0.32, 0.86).normalize() },
+  uSun: { value: new THREE.Vector3(0.1, 0.38, 0.86).normalize() },
   /** 1 : matières simplifiées, pour les petits ordinateurs. */
   uPlain: { value: 0 },
 };
@@ -109,8 +109,11 @@ uniform vec3 uHaze;
 uniform vec3 uSun;
 uniform float uPlain;
 vec3 hazeToward(vec3 dir, float n) {
-  float toward = max(dot(dir, uSun), 0.0);
-  return uHaze * (0.72 + 0.5 * n) + vec3(0.55, 0.27, 0.09) * pow(toward, 4.0) * (0.75 - 0.45 * uStorm);
+  float toward = dot(dir, uSun);
+  // Dos au soleil, l'air est plus froid ; face à lui, la poussière s'allume.
+  vec3 air0 = uHaze * (0.82 + 0.36 * n) * mix(vec3(0.74, 0.84, 1.0), vec3(1.0), clamp(smoothstep(-0.9, 0.5, toward) + uStorm, 0.0, 1.0));
+  toward = max(toward, 0.0);
+  return air0 + vec3(0.62, 0.4, 0.21) * (0.35 * toward * toward * toward + 0.5 * pow(toward, 14.0)) * (1.0 - 0.75 * uStorm);
 }
 vec3 throughDust(vec3 color, vec3 eye, vec3 ray) {
   float far = length(ray);
