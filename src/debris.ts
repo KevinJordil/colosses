@@ -454,9 +454,22 @@ export const debrisOf = (family: Family, kind: number) => SETS[family][kind].map
   return geo;
 });
 
-/** Le sable que le vent a poussé contre un débris : un petit dos rond, une queue derrière. Un mètre de rayon, même matière que les congères. */
+/**
+ * Le sable que le vent a poussé contre un débris : un dos rond du côté du vent, puis une longue queue qui s'effile derrière.
+ * Un mètre de rayon, même matière que les congères ; au milieu, il est taché de rouille.
+ */
+let hump: THREE.BufferGeometry | null = null;
 export function mounds(count: number) {
-  const [rings, sides] = [[0, 0.35, 0.62, 0.84, 1], 14];
+  hump ??= humped();
+  const mesh = new THREE.InstancedMesh(hump.clone(), loam(), count);
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  mesh.layers.set(OVERLAY);
+  mesh.renderOrder = -1;
+  return mesh;
+}
+function humped() {
+  const [rings, sides] = [[0, 0.24, 0.46, 0.66, 0.84, 1], 20];
   const total = 1 + (rings.length - 1) * (sides + 1);
   const pos = new Float32Array(total * 3);
   const normal = new Int8Array(total * 4);
@@ -464,23 +477,27 @@ export function mounds(count: number) {
   const high = (x: number, z: number) => {
     const lee = x * WIND.x + z * WIND.y;
     const across = x * WIND.y - z * WIND.x;
-    // Pointu sous le vent, large en face.
-    const d = Math.hypot(lee > 0 ? lee * 0.62 : lee * 1.15, across * (1 + 0.5 * Math.max(0, lee)));
-    return 0.3 * Math.max(0, 1 - d * d) ** 1.4 + 0.03 * Math.sin(x * 7 + z * 4) * (1 - d);
+    const back = Math.max(0, lee);
+    // Le dos, puis la queue : elle descend et se resserre.
+    const d = Math.hypot(lee > 0 ? lee * 0.5 : lee * 1.05, across * (0.95 + 0.55 * back));
+    const lumps = 1 + 0.16 * Math.sin(x * 5.1 + z * 3.3) + 0.12 * Math.sin(z * 7.7 - x * 2.9);
+    return 0.36 * Math.max(0, 1 - d * d) ** 1.7 * lumps;
   };
   const n = new THREE.Vector3();
   let v = 0;
   rings.forEach((q, j) => {
     for (let i = 0; i <= (j ? sides : 0); i++, v++) {
       const a = (i / sides) * TAU;
-      const far = q * 1.5;
+      const lee = Math.max(0, Math.sin(a) * WIND.x + Math.cos(a) * WIND.y);
+      const far = q * (1.06 + 0.98 * lee ** 2.2);
       const [x, z] = [Math.sin(a) * far, Math.cos(a) * far];
       const h = high(x, z);
-      pos.set([x, h - 0.02, z], v * 3);
-      n.set(high(x - 0.1, z) - high(x + 0.1, z), 0.2, high(x, z - 0.1) - high(x, z + 0.1)).normalize();
+      // Le bord plonge : ce qu'il recouvre à peine ne se voit pas au travers.
+      pos.set([x, h - 0.03 * q * q, z], v * 3);
+      n.set(high(x - 0.08, z) - high(x + 0.08, z), 0.16, high(x, z - 0.08) - high(x, z + 0.08)).normalize();
       normal.set([n.x * 127, n.y * 127, n.z * 127, 0], v * 4);
-      tint.set([255, 255, 255, q >= 1 ? 0 : THREE.MathUtils.smoothstep(h, 0.0, 0.13) * 255], v * 4);
-      kind.set([FINISH.sable, 128, 90, 255 * 0.28 * Math.max(0, 0.6 - q)], v * 4);
+      tint.set([255, 255, 255, q >= 1 ? 0 : THREE.MathUtils.smoothstep(h, 0.0, 0.055) * 255], v * 4);
+      kind.set([FINISH.sable, 128, 90 + 150 * Math.max(0, 1 - q * 1.35), 255 * 0.3 * Math.max(0, 0.55 - q)], v * 4);
       face.set([1, 1, 2, 2], v * 4);
     }
   });
@@ -495,10 +512,5 @@ export function mounds(count: number) {
   geo.setAttribute('aStuff', new THREE.BufferAttribute(kind, 4, true));
   geo.setAttribute('aFace', new THREE.BufferAttribute(face, 4));
   geo.setIndex(index);
-  const mesh = new THREE.InstancedMesh(geo, loam(), count);
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  mesh.layers.set(OVERLAY);
-  mesh.renderOrder = -1;
-  return mesh;
+  return geo;
 }
