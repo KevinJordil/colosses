@@ -9,7 +9,7 @@
     J.choose(false);
     J.begin({ seed, me: 0, minutes, seats: seats(bases) });
   };
-  const run = (seconds, dt = 1 / 20) => { for (let t = 0; t < seconds; t += dt) J.step(dt); };
+  const run = (seconds, dt = 1 / 20) => { for (let t = 0; t < seconds; t += dt) { J.step(dt); J.ruts?.press(J.renderer, J.arena.me.machine.position, t); } };
   /** Place l'œil à la main : distance, angle autour de la cible, hauteur, champ. */
   const eye = (target, away, turn, up, fov = 40, lookUp = 0) => {
     const c = J.camera;
@@ -99,8 +99,8 @@
   scenes.sel = bare(-420, 260, 60, 1, 5);
   scenes.tempete = () => { party(['chenilles', 'roues']); run(1); dress(J.arena.me, KITS.chenilles2); run(118, 0.1); J.setView('commander'); run(3); };
   const ZONES = {};
-  scenes.canyon = () => { party(['roues', 'pattes']); run(0.5); eye(V(-200, -690), 90, 1.2, 14, 55, 6); };
-  scenes.cargo = () => { party(['roues', 'pattes']); run(0.5); const g = J.terrain.group; const s = studio.ships?.[0]; eye(V(s?.x ?? 0, s?.z ?? 0), 90, 1, 14, 50, 8); };
+  scenes.canyon = () => { party(['roues', 'pattes']); run(0.5); eye(V(-173, -751, 14), 62, 1.9, 6, 60, 4); };
+  scenes.cargo = () => { party(['roues', 'pattes']); run(0.5); eye(V(-75, 1006, 6), 120, 2.4, 10, 50, 4); };
 
   // --- Les objets du désert
   const giant = (family, k) => () => {
@@ -185,4 +185,27 @@
     const p = me.machine.position;
     put(foe, p.x + 38, p.z + 16, 2.4); J.setView('commander'); run(5);
   };
+})();
+
+// Les ornières, de près et derrière chaque base.
+(() => {
+  const { scenes, J, party, run, dress, eye, THREE, V, sunAt } = window.studio;
+  for (const base of ['chenilles', 'roues', 'pattes']) scenes[`ornieres_${base}`] = () => {
+    party([base, 'roues']);
+    run(12);
+    const m = J.arena.me.machine;
+    const at = m.position.clone();
+    J.headTo(J.landmarks.list[2]);
+    run(8);
+    const back = Math.atan2(at.x - m.position.x, at.z - m.position.z);
+    eye(V(m.position.x + Math.sin(back) * 9, m.position.z + Math.cos(back) * 9), 20, back + 0.4, 9, 45);
+  };
+})();
+
+// Les cheminées de roche, le cratère et le bord du monde.
+(() => {
+  const { scenes, party, run, eye, V, J } = window.studio;
+  const see = (x, z, away, turn, up, fov = 52, look = 4) => () => { party(['roues', 'pattes']); run(0.5); eye(V(x, z, 8), away, turn, up, fov, look); };
+  scenes.falaise = see(0, -1330, 140, 0.3, 12);
+  scenes.bord = () => { party(['roues', 'pattes']); run(0.5); const p = J.arena.me.machine.position; eye(V(p.x * 1.5, p.z * 1.5, 10), 160, Math.atan2(-p.x, -p.z), 14, 50, 8); };
 })();

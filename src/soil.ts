@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { grainMaps, WAVES } from './grain';
 import { COMMON, oreMap, weathered } from './materials';
+import { rutMaps } from './ruts';
 
 /** Ce que le sol lit : hauteurs, zones et routes (ground.ts les remplit), et l'œil, qui décide du niveau de détail. */
 export const soilMaps = {
@@ -16,26 +17,35 @@ export const soilMaps = {
 /** Le sol : rides du vent qui bifurquent, gravier dans les creux, sable qui coule sur les pentes raides, et une matière par zone. */
 export const soil = new THREE.MeshStandardMaterial();
 soil.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, oreMap, soilMaps, grainMaps);
+  Object.assign(shader.uniforms, oreMap, soilMaps, grainMaps, rutMaps);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', /* glsl */ `#include <common>
       varying vec3 vLp;
       attribute vec3 aPatch;
       uniform highp sampler2D uHeights; uniform vec3 uGround; uniform vec3 uEye; uniform float uReach;
-      float tall(ivec2 c) { return texelFetch(uHeights, clamp(c, ivec2(0), ivec2(int(uGround.z))), 0).r; }`)
+      float tall(ivec2 c) { return texelFetch(uHeights, clamp(c, ivec2(0), ivec2(int(uGround.z))), 0).r; }
+      /** La hauteur vue de loin : la moyenne de la case, sinon les falaises se hérissent de dents. */
+      float seen(vec2 p, float cell) {
+        ivec2 c = ivec2(floor((p + uGround.x) / uGround.y + 0.5));
+        int r = int(cell / uGround.y * 0.34);
+        if (r < 1) return tall(c);
+        return tall(c) * 0.28 + (tall(c + ivec2(r, 0)) + tall(c - ivec2(r, 0)) + tall(c + ivec2(0, r)) + tall(c - ivec2(0, r))) * 0.12
+          + (tall(c + ivec2(r, r)) + tall(c - ivec2(r, r)) + tall(c + ivec2(r, -r)) + tall(c + ivec2(-r, r))) * 0.06;
+      }`)
     .replace('#include <beginnormal_vertex>', /* glsl */ `
       vec2 spot = aPatch.xy + position.xz * aPatch.z;
       // En approchant du niveau suivant, un point sur deux rejoint son voisin : ni couture, ni saut.
       float slide = clamp((distance(uEye.xz, spot) / (uReach * aPatch.z / uGround.y) - 0.8) / 0.18, 0.0, 1.0);
       vec2 mate = spot - fract(position.xz * 0.5) * 2.0 * aPatch.z;
       vec2 at = mix(spot, mate, slide);
-      float level = mix(tall(ivec2(floor((spot + uGround.x) / uGround.y + 0.5))), tall(ivec2(floor((mate + uGround.x) / uGround.y + 0.5))), slide);
+      float level = mix(seen(spot, aPatch.z), seen(mate, aPatch.z * 2.0), slide);
       vec3 objectNormal = vec3(0.0, 1.0, 0.0);`)
     .replace('#include <begin_vertex>', 'vec3 transformed = vec3(at.x, level, at.y);\nvLp = transformed;');
   shader.fragmentShader = shader.fragmentShader
     .replace('uniform vec3 diffuse;', /* glsl */ `uniform vec3 diffuse;
       uniform sampler2D uOre; uniform float uOreSpan; uniform sampler2D uZones; uniform sampler2D uRoads; uniform vec3 uGround;
-      uniform sampler2D uRipples; uniform sampler2D uPebbles; uniform sampler2D uLit;
+      uniform sampler2D uRipples; uniform sampler2D uPebbles; uniform sampler2D uLit; uniform sampler2D uRuts; uniform vec3 uRutsAt;
+      vec3 rutAt(vec2 p) { return texture2D(uRuts, p / uRutsAt.z).rgb; }
       ${COMMON.replace('varying vec3 vLn;', '')}`)
     .replace(
       '#include <color_fragment>',
@@ -68,7 +78,7 @@ soil.onBeforeCompile = (shader) => {
       float off = abs(road.r * 2.0 - 1.0) * 16.0;
       float tar = road.g * (1.0 - smoothstep(6.9, 7.3, off + (fine.r - 0.5) * 3.4 + (broad.g - 0.5) * 2.0 + (grain.r - 0.5) * 0.7));
       float drift = broad.r * 0.55 + fine.r * 0.33 + grain.r * 0.12 + smoothstep(3.0, 9.0, off) * 0.09;
-      tar *= 1.0 - smoothstep(0.5, 0.6, drift);
+      tar *= 1.0 - 0.96 * smoothstep(0.56, 0.66, drift);
       float cliff = smoothstep(0.55, 1.15, steep + (fine.r - 0.5) * 0.5 + (grain.r - 0.5) * 0.25) * smoothstep(0.05, 0.4, lie.a);
       float loose = (1.0 - salt * 0.94) * (1.0 - tar) * (1.0 - cliff);
 
@@ -87,17 +97,18 @@ soil.onBeforeCompile = (shader) => {
 
       // Les rides : petites partout où le sable est meuble, longues sur les étendues. Le vent tourne un peu d'un endroit à l'autre.
       vec2 bend = (vec2(broad.r, texture2D(uDetail, xz.yx * 0.009 + 0.7).r) - 0.5);
-      vec2 bent = blow + bend * vec2(11.0, 7.0) + (fine.rg - 0.5) * vec2(0.5, 0.3);
+      vec2 bent = blow + bend * vec2(8.0, 6.0) + (fine.rg - 0.5) * vec2(0.5, 0.3);
       vec4 small = texture2D(uRipples, bent / ${(WAVES * 0.42).toFixed(3)});
-      vec4 long4 = texture2D(uRipples, (blow + bend * 34.0).xy / ${(WAVES * 3.6).toFixed(3)} + 0.31);
+      vec4 long4 = texture2D(uRipples, (blow + bend * vec2(20.0, 26.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
       // Une pente raide coule : les rides s'y effacent, des langues de sable descendent.
       float slip = smoothstep(0.36, 0.6, steep) * loose;
       float calm = smoothstep(0.62, 0.36, fine.r * 0.35 + broad.g * 0.65);
       float ridged = loose * (1.0 - slip) * (1.0 - crust * 0.8) * mix(0.35, 1.0, calm) * (1.0 - zone.b * 0.7);
       float swell = loose * (1.0 - slip) * (1.0 - crust * 0.6) * (0.35 + 0.65 * patches) * (1.0 - zone.b * 0.8);
+      float buried = smoothstep(0.1, 0.5, texture2D(uOre, xz / uOreSpan + 0.5).r);
       vec2 tilt = (small.rg * 2.0 - 1.0) * 1.15 * ridged + (long4.rg * 2.0 - 1.0) * 0.62 * swell;
       // Les gros grains se rassemblent sur les crêtes ; le creux des rides garde une poussière plus sombre.
-      earth *= 1.0 + (small.b - 0.45) * 0.16 * ridged + (long4.b - 0.45) * 0.1 * swell;
+      earth *= 1.0 + (small.b - 0.45) * 0.11 * ridged + (long4.b - 0.45) * 0.05 * swell;
       {
         vec2 down = slope / max(steep, 0.001);
         vec2 fall = vec2(dot(xz, vec2(-down.y, down.x)), dot(xz, down));
@@ -115,22 +126,31 @@ soil.onBeforeCompile = (shader) => {
       earth = mix(earth, mix(vec3(0.27, 0.142, 0.09), vec3(0.37, 0.215, 0.135), fine.g), zone.a * 0.7 * (1.0 - tar));
       float rough = 0.95;
       float stoneH = 0.0;
+      vec3 crag = vec3(0.0);
       {
-        vec2 side = normalize(vec2(-slope.y, slope.x) + 1e-4);
-        vec2 wall = vec2(dot(xz, side), vLp.y);
-        vec4 s0 = texture2D(uDetail, wall * vec2(0.021, 0.033) + far.r * 0.4);
-        vec4 s1 = texture2D(uDetail, wall * vec2(0.11, 0.19));
-        vec4 s2 = texture2D(uDetail, wall * vec2(0.53, 0.71));
+        // Deux faces fixes plutôt que l'axe de la pente : il tourne d'un point à l'autre, et la roche prenait un air de bois veiné.
+        vec2 face = pow(abs(slope), vec2(3.0)) + 1e-5;
+        face /= face.x + face.y;
+        #define WALL(k, o) (texture2D(uDetail, (vLp.zy + o.zy) * k) * face.x + texture2D(uDetail, (vLp.xy + o.xy) * k + 0.37) * face.y)
+        const vec3 O = vec3(0.0);
+        vec4 s0 = WALL(vec2(0.021, 0.033), O);
+        vec4 s1 = WALL(vec2(0.11, 0.19), O);
+        vec4 s2 = WALL(vec2(0.53, 0.71), O);
         float layer = vLp.y * 0.42 + s0.r * 2.4;
         float band = texture2D(uDetail, vec2(layer * 0.11, far.r * 0.2)).g * 0.7 + s1.r * 0.3;
-        vec3 stone = mix(vec3(0.175, 0.088, 0.056), vec3(0.35, 0.196, 0.122), smoothstep(0.3, 0.7, band));
-        stone = mix(stone, vec3(0.45, 0.33, 0.235), smoothstep(0.6, 0.74, texture2D(uDetail, vec2(layer * 0.043, 0.7)).r) * 0.8);
+        vec3 stone = mix(vec3(0.15, 0.082, 0.05), vec3(0.32, 0.19, 0.115), smoothstep(0.3, 0.7, band));
+        stone = mix(stone, vec3(0.42, 0.31, 0.21), smoothstep(0.6, 0.74, texture2D(uDetail, vec2(layer * 0.043, 0.7)).r) * 0.8);
         // Le vernis du désert coule en rideaux sombres.
-        stone *= 1.0 - 0.4 * smoothstep(0.55, 0.75, texture2D(uDetail, wall * vec2(0.17, 0.009)).r * 0.7 + s1.g * 0.3);
+        stone *= 1.0 - 0.4 * smoothstep(0.55, 0.75, WALL(vec2(0.17, 0.009), O).r * 0.7 + s1.g * 0.3);
         float crack = smoothstep(0.7, 0.92, s1.a) * 0.7 + smoothstep(0.78, 0.94, s2.a) * 0.3;
         stone *= (0.72 + 0.5 * s2.g) * (1.0 - 0.55 * crack);
         earth = mix(earth, stone, cliff);
-        stoneH = (s1.r * 1.5 + s1.g * 0.35 + s2.g * 0.12 + smoothstep(0.35, 0.65, band) * 0.9 - crack * 0.5) * cliff;
+// Le relief de la paroi, mesuré dans la carte : une dérivée d'écran y ferait une trame.
+        float e = clamp(away * 0.004, 0.1, 1.6);
+        vec4 sx = WALL(vec2(0.11, 0.19), vec3(e, 0.0, e));
+        vec4 sy = WALL(vec2(0.11, 0.19), vec3(0.0, e, 0.0));
+        const vec4 BUMP = vec4(1.7, 0.4, 0.0, -0.6);
+        crag = (vec3(face.y, 0.0, face.x) * dot(sx - s1, BUMP) + vec3(0.0, 1.0, 0.0) * dot(sy - s1, BUMP)) / e * cliff * (1.0 - smoothstep(220.0, 600.0, away));
       }
       // Le lac de sel : des plaques, leurs bourrelets, et la poussière qui les ternit.
       {
@@ -147,7 +167,7 @@ soil.onBeforeCompile = (shader) => {
       }
 
       // Du gravier, là où le vent n'a laissé que lui.
-      float stony = clamp(crust * 1.15 + zone.a * 0.55 * (1.0 - cliff) + zone.b * 0.25 + smoothstep(0.62, 0.78, broad.a) * 0.25 * loose, 0.0, 1.0) * (1.0 - salt) * (1.0 - tar);
+      float stony = clamp(crust * 1.15 + buried * 0.6 + zone.a * 0.55 * (1.0 - cliff) + zone.b * 0.25 + smoothstep(0.62, 0.78, broad.a) * 0.25 * loose, 0.0, 1.0) * (1.0 - salt) * (1.0 - tar);
       float near = 1.0 - smoothstep(26.0, 75.0, away);
       vec4 stones = texture2D(uPebbles, xz * 0.25 + bend * 0.3);
       vec4 stones2 = texture2D(uPebbles, mat2(0.8, -0.6, 0.6, 0.8) * xz * 0.097);
@@ -193,11 +213,25 @@ soil.onBeforeCompile = (shader) => {
         float paint = (1.0 - smoothstep(0.1, 0.16, off)) * smoothstep(0.52, 0.56, road.b) + (1.0 - smoothstep(0.08, 0.14, abs(off - 6.2)));
         asphalt = mix(asphalt, vec3(0.44, 0.41, 0.35), paint * smoothstep(0.6, 0.42, grain.r * 0.4 + fine.r * 0.3 + broad.g * 0.3) * 0.85);
         // Une peau de sable traîne partout sur la chaussée.
-        asphalt = mix(asphalt, earth, 0.16 + 0.5 * smoothstep(0.38, 0.52, drift));
+        asphalt = mix(asphalt, earth, 0.14 + 0.5 * smoothstep(0.42, 0.58, drift));
         earth = mix(earth, asphalt, tar);
         rough = mix(rough, 0.86, tar);
         stoneH += (grain.g * 0.02 - rift * 0.09) * tar;
       }
+
+      // Les ornières : un fond tassé et plus sombre, des bourrelets de sable remué, la marque des crampons.
+      vec2 apart = abs(xz - uRutsAt.xy) / uRutsAt.z;
+      float fresh = (1.0 - smoothstep(0.38, 0.46, max(apart.x, apart.y))) * (1.0 - tar * 0.86) * (1.0 - cliff * 0.7);
+      vec3 rut = rutAt(xz) * fresh;
+      float px = max(0.1, away * 0.0016);
+      const vec3 DEEP = vec3(-0.3, 0.15, -0.055);
+      float rh = dot(rut, DEEP);
+      vec2 cut = (vec2(dot(rutAt(xz + vec2(px, 0.0)), DEEP), dot(rutAt(xz + vec2(0.0, px)), DEEP)) * fresh - rh) / px;
+      float turned = max(rut.r, rut.g);
+      tilt *= 1.0 - turned * 0.85;
+      earth *= 1.0 - (0.2 * rut.r + 0.16 * rut.b) + 0.06 * rut.g;
+      earth = mix(earth, earth * vec3(0.8, 0.75, 0.7), rut.r * salt * 0.8);
+      tilt += (vec2(grain.g, fine.g) - 0.5) * 0.5 * rut.g;
 
       // Le grain : visible seulement de tout près.
       float close = 1.0 - smoothstep(4.0, 22.0, away);
@@ -211,16 +245,16 @@ soil.onBeforeCompile = (shader) => {
       earth = mix(earth, vec3(0.47, 0.345, 0.225), veil);
       tilt *= 1.0 - veil * 0.6;
       diffuseColor.rgb = earth;
-      stoneH += seam * (fine.a * 0.3 + grain.a * 0.06) + fleck * 0.07;`,
+      stoneH *= 1.0 - smoothstep(60.0, 260.0, away);`,
     )
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(rough, 0.42, glint), 0.38, oily * 0.8);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = glint * 0.5;')
     .replace('#include <normal_fragment_maps>', /* glsl */ `
       // Les rides penchent la pente du terrain. Le vent les pousse : leur axe suit la même rotation.
       vec2 lean = wind * tilt.x + vec2(-wind.y, wind.x) * tilt.y;
-      normal = normalize((viewMatrix * vec4(normalize(relief - vec3(lean.x, 0.0, lean.y) * relief.y), 0.0)).xyz);
+      normal = normalize((viewMatrix * vec4(normalize(relief - vec3(lean.x + cut.x, 0.0, lean.y + cut.y) * relief.y - crag), 0.0)).xyz);
       normal = bumped(-vViewPosition, normal, stoneH, 1.0);`)
-    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse *= mix(0.04, 1.0, sunny);\nreflectedLight.directSpecular *= sunny;\nreflectedLight.indirectDiffuse *= 1.0 - 0.35 * hollow * loose;')
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse *= mix(0.04, 1.0, sunny) * (1.0 - 0.3 * rut.r * (1.0 - rut.g));\nreflectedLight.directSpecular *= sunny;\nreflectedLight.indirectDiffuse *= 1.0 - 0.35 * hollow * loose;')
     // Tout au loin, le plateau se perd dans la poussière avant que le sol ne s'arrête.
     .replace('#include <premultiplied_alpha_fragment>', /* glsl */ `
       vec3 sight = (vec4(vDustView, 0.0) * viewMatrix).xyz;
