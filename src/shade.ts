@@ -33,7 +33,7 @@ const GATHER = /* glsl */ `
     // La normale, prise du côté où la surface continue.
     vec3 l = p - pixel(me - ivec2(1, 0)), r = pixel(me + ivec2(1, 0)) - p;
     vec3 b = p - pixel(me - ivec2(0, 1)), t = pixel(me + ivec2(0, 1)) - p;
-    vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t));
+    vec3 n = normalize(cross(me.x > 0 && abs(l.z) < abs(r.z) ? l : r, me.y > 0 && abs(b.z) < abs(t.z) ? b : t));
     vec3 v = normalize(-p);
     p += n * far * 0.0025;
     vec2 cell = floor(gl_FragCoord.xy);
