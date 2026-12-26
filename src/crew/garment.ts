@@ -41,8 +41,8 @@ export function hang(s: Sculpt, from: number, to: number, rows: Ring[], mat: Stu
   const [low, high] = [up[0][0], up[up.length - 1][0]];
   const arc = Math.abs(to - from);
   const wide = Math.max(...up.map((r) => Math.max(r[1], r[2])));
-  const step = Sculpt.rough ? 0.16 : Sculpt.close ? 0.016 : 0.036;
-  cols ||= Math.max(4, Math.round(Sculpt.rough ? (arc * wide) / 0.12 : Math.max((arc * wide) / (Sculpt.close ? 0.012 : 0.024), arc * flutes * (Sculpt.close ? 2.2 : 0.95))));
+  const step = Sculpt.rough ? 0.16 : Sculpt.close ? 0.016 : Sculpt.mid ? 0.075 : 0.036;
+  cols ||= Math.max(4, Math.round(Sculpt.rough ? (arc * wide) / 0.12 : Math.max((arc * wide) / (Sculpt.close ? 0.012 : Sculpt.mid ? 0.05 : 0.024), arc * flutes * (Sculpt.close ? 2.2 : Sculpt.mid ? 0.6 : 0.95))));
   const n = Math.max(up.length, Math.round((high - low) / step) + 1);
   /** Le profil, arrondi entre ses cotes. */
   const ring = (y: number): number[] => {
@@ -216,7 +216,7 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
     return s.box(0.024, 0.045, 0.034, skin, [0, 0.135, 0.11]);
   }
   const field = visage(old);
-  const [R, S] = Sculpt.close ? [64, 72] : [36, 42];
+  const [R, S] = Sculpt.close ? [64, 72] : Sculpt.mid ? [18, 22] : [36, 42];
   const mid: V3 = [0, 0.135, 0.02];
   const [hue, blood, soot] = [new THREE.Color('#241a14'), new THREE.Color('#7d3a2a'), new THREE.Color('#17120e')];
   const g = (x: number, w: number) => Math.exp(-(x * x) / (w * w));
