@@ -56,6 +56,8 @@ interface Tale {
 
 /** Tout ce que le combat retient d'une machine, en plus de sa coque. */
 export class Vital {
+  /** De combien elle boite, à l'image. */
+  ache = 0;
   /** Secondes depuis le dernier coup reçu, et qui l'a donné. */
   calm = 99;
   by = NOBODY;
@@ -501,20 +503,22 @@ export class Combat implements Piece {
     };
     const puff = (color: string, size: number, rise: number, life: number) => particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2, rise, WIND.y * 3 + (Math.random() - 0.5) * 2], { color, size, grow: size * 4.5, opacity: 0.8, life });
     const burst = this.wounds.update(dt, machine, share, this.stage.time);
-    if (burst) for (let i = 0; i < 2; i++) if (this.wounds.leak(machine, burst, p)) {
+    if (burst) for (let i = 0; i < 3; i++) if (this.wounds.leak(machine, burst, p)) {
       particles.spark(p, 26, '#ffb35c', 9 * Math.sqrt(u));
       this.shards.throw(p, 5, 8, 0.42 * u ** 0.7);
       puff('#1a1512', 0.8 * u ** 0.75, 5 + u, 2.2);
     }
     // Aux trois quarts, un filet gris ; à la moitié, une fumée noire et des flammèches ; au quart, elle brûle. Toujours par les trous.
     const hurt = BREACH.filter((at) => share <= at).length;
-    vital.smoke += dt * [0, 6, 12, 18][hurt];
+    vital.ache += ([0, 0.3, 0.65, 1][hurt] - vital.ache) * Math.min(1, dt * 1.6);
+    machine.limpBy(vital.ache, f.id % 2 ? 1 : -1);
+    vital.smoke += dt * [0, 10, 15, 20][hurt];
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);
       if (!this.wounds.leak(machine, from, p)) spot(from);
       const dark = hurt > 1 && from > 1;
-      puff(dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#8b8178', (hurt > 2 ? 0.6 : dark ? 0.5 : 0.3) * u ** 0.75, 4 + 2 * u, 2.6);
+      puff(dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', (hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75, 4 + 2 * u, 2.6);
     }
     const flames = [0, 0, 7, 26][hurt] + (vital.burning > 0 ? 34 : 0);
     if (Math.random() < dt * flames) {
