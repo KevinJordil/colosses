@@ -9,8 +9,8 @@ export const ZINC = metal('#90979a', 0.5, 'zinc');
 export const BURNT = metal('#4a4745', 0.5, 'burnt');
 export const STEEL = metal('#8b8d8f', 0.45, 'bare');
 /** Minium de coque, noir de marine, crème de paquebot. */
-export const MINIUM = metal('#7d3022', 0.52);
-export const TAR = metal('#20262c', 0.5);
+export const MINIUM = metal('#6e2e20', 0.56);
+export const TAR = metal('#2a2e31', 0.52);
 export const CREAM = metal('#a89f86', 0.6);
 /** Calorifuge vert-de-gris des chaudières. */
 export const LAGGING = metal('#46544d', 0.52);
@@ -24,6 +24,29 @@ const smooth = (t: number) => {
 /** Pas des rivets pour une pièce de cette taille. */
 export const pitchOf = (size: number) => THREE.MathUtils.clamp(size * 0.1, 0.075, 0.42);
 
+/** Un écrou sur sa rondelle, et le bout du filetage qui dépasse. Vers +Y, posé en 0. */
+export function nut(b: Batch, r: number, mat: Mat = IRON) {
+  b.cyl(r * 1.55, r * 1.6, r * 0.22, STEEL, [0, r * 0.11, 0], 'y', 12);
+  b.cyl(r * 1.02, r * 1.12, r * 0.85, mat, [0, r * 0.62, 0], 'y', 6);
+  b.cyl(r * 0.52, r * 0.58, r * 0.5, STEEL, [0, r * 1.2, 0], 'y', 8);
+}
+
+/** Un morceau de tôle courbe boulonné sur un corps rond d'axe Y : une réparation. Angles en radians, depuis +Z vers +X. */
+export function doubler(b: Batch, r: (y: number) => number, y0: number, y1: number, a0: number, a1: number, thick: number, mat: Mat) {
+  const point = (a: number, y: number, out: number): V3 => [Math.sin(a) * (r(y) + out), y, Math.cos(a) * (r(y) + out)];
+  const n = Math.max(3, Math.round((a1 - a0) / 0.16));
+  b.shell([y0, y1].map((y) => Array.from({ length: n + 1 }, (_, i) => point(a0 + ((a1 - a0) * i) / n, y, thick))), riveted(mat, -pitchOf(r(y0)) * 0.8));
+  // La tranche de la tôle, qui accroche la lumière et fait une ombre.
+  for (const [y, up] of [[y0, false], [y1, true]] as const) {
+    const [low, high] = [0, thick].map((out) => Array.from({ length: n + 1 }, (_, i) => point(a0 + ((a1 - a0) * i) / n, y, out)));
+    b.shell(up ? [high, low] : [low, high], mat);
+  }
+  for (const [a, far] of [[a0, false], [a1, true]] as const) {
+    const [low, high] = [0, thick].map((out) => [y0, y1].map((y) => point(a, y, out)));
+    b.shell(far ? [low, high] : [high, low], mat);
+  }
+}
+
 /** Corps de chaudière d'axe Y : viroles emboîtées et rivetées, fonds bombés. */
 export function drum(b: Batch, r: number, length: number, mat: Mat, ends: Mat = CASTING, courses = Math.max(2, Math.round(length / (r * 1.1)))) {
   const h = length / courses;
@@ -35,6 +58,25 @@ export function drum(b: Batch, r: number, length: number, mat: Mat, ends: Mat = 
   for (const s of [-1, 1]) {
     b.lathe([[r * 1.03, -0.05 * r], [r * 1.03, 0.06 * r], [r * 0.9, 0.13 * r], [r * 0.55, 0.23 * r], [0, 0.27 * r]], riveted(ends, 0), [0, (s * length) / 2, 0], s > 0 ? [0, 0, 0] : [Math.PI, 0, 0], 28);
   }
+  b.trim((b, rng) => {
+    const t = THREE.MathUtils.clamp(r * 0.014, 0.006, 0.02);
+    // Un couvre-joint à chaque virole, une couture en long décalée d'une virole à l'autre, et des pièces rapportées là où ça a percé.
+    for (let i = 0; i < courses; i++) {
+      const y = -length / 2 + i * h;
+      if (i) b.lathe([[r * 0.97, -r * 0.07], [r + t, -r * 0.07], [r + t, r * 0.07], [r * 0.97, r * 0.07]], riveted(mat, -p), [0, y, 0], [0, 0, 0], 28);
+      const a = rng() * 6.28;
+      const k = r * (i % 2 ? 0.975 : 1);
+      b.box(r * 0.13, h * 0.86, t * 2, riveted(mat, -p), [Math.sin(a) * k, y + h / 2, Math.cos(a) * k], [0, a, 0]);
+      if (rng() < 0.75) {
+        const [at, wide, low, tall] = [rng() * 6.28, 0.25 + rng() * 0.35, y + h * (0.14 + rng() * 0.3), h * (0.24 + rng() * 0.24)];
+        doubler(b, () => k, low, low + tall, at, at + wide, t * 1.4, pick(rng, [mat, mat, RUSTY, ends, ZINC]));
+      }
+    }
+    for (const s of [-1, 1]) for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      b.cyl(r * 0.022, r * 0.026, r * 0.035, ends, [Math.sin(a) * r * 0.965, s * (length / 2 + r * 0.105), Math.cos(a) * r * 0.965], s > 0 ? [0, 0, 0] : [Math.PI, 0, 0], 6);
+    }
+  });
 }
 
 /** Porte ronde de foyer, face vers +Y : verrous tout autour, volant au milieu. */
@@ -244,6 +286,21 @@ export function hullPlating(b: Batch, c: Slice, side: number, plate: number, str
     );
     b.shell(grid, riveted(mat, to - from < 0.1 ? 0 : plate), true);
   }
+}
+
+/** Une tôle rapportée sur la coque : `t`, `s` son coin, puis sa taille dans ces mêmes unités. */
+export function hullPatch(b: Batch, c: Slice, side: number, t: number, s: number, dt: number, ds: number, thick: number, mat: Mat, pitch: number) {
+  const [cols, rows] = [4, 3];
+  const grid = (out: number) => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => {
+    const p = onHull(c, side, t + (dt * (side > 0 ? j : cols - 1 - j)) / (cols - 1), s + (ds * i) / (rows - 1));
+    return [p[0] + side * out, p[1], p[2]] as V3;
+  }));
+  const [skin, wall] = [grid(thick), grid(-thick)];
+  b.shell(skin, riveted(mat, -pitch));
+  b.shell([wall[0], skin[0]], mat);
+  b.shell([skin[rows - 1], wall[rows - 1]], mat);
+  b.shell([skin.map((r) => r[0]), wall.map((r) => r[0])], mat, true);
+  b.shell([skin.map((r) => r[cols - 1]), wall.map((r) => r[cols - 1])], mat, true);
 }
 
 /** Couples de la coque à un endroit donné. */

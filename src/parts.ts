@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
-import type { Rng } from './random';
+import { seeded, type Rng } from './random';
 
 /** Les métaux que le shader sait distinguer. */
 export const FINISH = { painted: 1, cast: 2, zinc: 3, brass: 4, burnt: 5, bare: 6 } as const;
@@ -125,7 +125,8 @@ function mold(key: string, make: () => THREE.BufferGeometry) {
   let geo = molds.get(key);
   if (!geo) {
     if (molds.size > 3000) molds.clear();
-    molds.set(key, (geo = make().toNonIndexed()));
+    geo = make();
+    molds.set(key, (geo = geo.index ? geo.toNonIndexed() : geo));
   }
   return geo;
 }
@@ -211,7 +212,7 @@ function pour(shape: Cast, from: THREE.BufferGeometry, out: Pour, at: number) {
     normal[o + 2] = nz / long;
   }
   // Où est le haut, vu de cette face : c'est de là que coule la rouille. Rangé avec la finition, en huitaines.
-  if (finish) for (let i = at; i < at + count; i += 3) {
+  if (finish || shape.turning) for (let i = at; i < at + count; i += 3) {
     const [q, t] = [i * 4, i * 3];
     const lay = shape.turning ? TURNING : uphill(aEdge[q + 4] - aEdge[q], aEdge[q + 5] - aEdge[q + 1], aEdge[q + 8] - aEdge[q], aEdge[q + 9] - aEdge[q + 1], position[t + 4] - position[t + 1], position[t + 7] - position[t + 1]);
     for (let c = 0; c < 12; c += 4) surf[q + c] += lay * 8;
@@ -294,6 +295,8 @@ export class Batch {
   frame = new THREE.Matrix4();
   /** À mettre avant de dessiner une pièce qui roule sur le sol : ni dessus ni dessous, du sable partout. */
   turning = false;
+  /** Rivures, pièces rapportées, durites : ce qui ne fait que se voir. Tiré à part, et ignoré de tout ce qui mesure la machine. */
+  private fringe: Batch | null = null;
 
   constructor(private rng: Rng) {}
 
@@ -324,6 +327,14 @@ export class Batch {
     this.shapes = list.map((source) => ({ source, matrix: null, k: 1, finish: 0, rust: 0, plate: 0, color: ink('#ffffff'), shade: 1 }));
   }
 
+  /** Dessine du détail sans rien changer aux règles : ni le tirage au sort, ni le relief où se posent les pièces et les gens. */
+  trim(draw: (b: Batch, rng: Rng) => void) {
+    const fringe = (this.fringe ??= new Batch(seeded(9137 + this.shapes.length * 31)));
+    fringe.frame = this.frame;
+    fringe.turning = this.turning;
+    draw(fringe, fringe.rng);
+  }
+
   at(matrix: THREE.Matrix4, draw: () => void) {
     const before = this.frame;
     this.frame = before.clone().multiply(matrix);
@@ -351,7 +362,24 @@ export class Batch {
     }, plain ? [w, h, d] : undefined);
   }
 
+  /** Bloc aux flancs en pente : `kx` et `kz` disent ce qui reste de la largeur et de la profondeur en haut. */
+  wedge(w: number, h: number, d: number, kx: number, kz: number, mat: Mat, pos: V3, rot?: V3) {
+    const faces: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    this.push(mold(`coin|${kx}|${kz}`, () => {
+      const geo = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+      const at = geo.getAttribute('position');
+      for (let i = 0; i < at.count; i++) if (at.getY(i) > 0) at.setXYZ(i, at.getX(i) * kx, 0.5, at.getZ(i) * kz);
+      geo.computeVertexNormals();
+      return geo;
+    }), mat, placed(pos, rot), (i, u, v, out) => {
+      const face = faces[Math.floor(i / 6)];
+      edged(out, u * face[0], v * face[1], face[0], face[1]);
+    }, [w, h, d]);
+  }
+
   cyl(top: number, bottom: number, h: number, mat: Mat, pos: V3, axis: 'x' | 'y' | 'z' | V3 = 'y', sides = 12) {
+    // Six ou huit pans, c'est voulu ; au-delà c'est du rond, et un gros rond ne montre pas ses pans.
+    if (sides > 8 && Math.max(top, bottom) * Math.cbrt(Math.abs(this.frame.determinant())) > 0.07) sides = sides < 14 ? 16 : sides < 20 ? 22 : sides < 30 ? 30 : sides;
     const plain = bottom > 0 && top >= 0 && h > 0;
     const slim = plain ? top / bottom : 0;
     this.push(plain ? mold(`${slim}|${sides}`, () => new THREE.CylinderGeometry(slim, 1, 1, sides)) : new THREE.CylinderGeometry(top, bottom, h, sides), mat, placed(pos, typeof axis === 'string' ? AXIS[axis] : axis), around(top, bottom, h, sides), plain ? [bottom, h, bottom] : undefined);
@@ -586,6 +614,13 @@ export class Batch {
     if (!this.stencils.empty) {
       const mesh = this.stencils.build(decals);
       mesh.layers.set(OVERLAY);
+      group.add(mesh);
+    }
+    if (this.fringe?.shapes.length) {
+      const mesh = new THREE.Mesh(this.fringe.geometry(shade), grit);
+      // Le relief d'une machine se lit sur ce qui porte `aSurf` : ce détail-là répond qu'il n'en a pas.
+      mesh.geometry.hasAttribute = (name) => name !== 'aSurf' && name in mesh.geometry.attributes;
+      mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }
     return group;

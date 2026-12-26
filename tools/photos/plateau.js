@@ -200,9 +200,9 @@
     eye(at, view * k, sunAt() + turn, up, fov);
   };
   scenes.pres_chaudiere = near('chenilles2', { y: 0.3, k: 0.42, up: 2.5 });
-  scenes.pres_chenille = near('chenilles1', { x: 0.55, y: -0.5, k: 0.45, up: 1.2 });
-  scenes.pres_gueule = near('chenilles1', { z: 0.4, k: 0.55, up: 1 });
-  scenes.pres_roue = near('roues2', { x: 0.6, y: -0.4, z: 0.3, k: 0.4, up: 0.8 });
+  scenes.pres_chenille = near('chenilles1', { x: 0.55, y: -0.3, k: 0.5, up: 1.2, turn: 1.1 });
+  scenes.pres_gueule = near('chenilles1', { z: 0.4, k: 0.6, up: 1.4, turn: 1.7 });
+  scenes.pres_roue = near('roues2', { x: 0.6, y: -0.4, z: 0.3, k: 0.45, up: 1.4, turn: -0.9 });
   scenes.pres_coque = near('roues2', { x: 0, y: 0.1, z: -0.2, k: 0.45, up: 1.2, turn: -0.6 });
   scenes.pres_cabane = near('roues1', { y: 0.7, z: 0, k: 0.4, up: 1.4 });
   scenes.pres_patte = near('pattes2', { x: 0.9, y: -0.2, z: 0.2, k: 0.42, up: 1.2 });

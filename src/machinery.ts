@@ -3,8 +3,8 @@ import { DECALS } from './materials';
 import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type Mat, type V3 } from './parts';
 import { pick, wobble, type Rng } from './random';
 
-export const RUBBER = matte('#141414');
-export const BRASS = metal('#96713a', 0.4, 'brass');
+export const RUBBER = matte('#1c1b1a');
+export const BRASS = metal('#80613a', 0.4, 'brass');
 export const CHROME = metal('#9a9c9e', 0.26, 'bare');
 export const TOOTH = metal('#8d8c88', 0.62, 'bare');
 

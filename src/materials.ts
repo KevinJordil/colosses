@@ -317,7 +317,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         float x = (fract(along / pitch) - 0.5) * pitch;
         float t = away / (reach * (0.15 + luck * luck));
         float wide = pitch * (0.1 + 0.16 * fract(luck * 17.0)) * (1.0 - 0.45 * min(t, 1.0));
-        return step(0.42, luck) * exp(-t * 2.2) * (1.0 - smoothstep(wide * 0.3, wide, abs(x))) * step(0.0, away);
+        return step(0.42, luck) * exp(-t * 1.7) * (1.0 - smoothstep(wide * 0.3, wide, abs(x))) * step(0.0, away);
       }`,
     )
     .replace(
@@ -433,11 +433,16 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       leak = max(leak, run * 0.55 * smoothstep(0.35, 0.7, broad.r * 0.6 + mid.r * 0.4));
 
       // --- La rouille : presque noire quand elle est vieille, orange là où elle travaille
-      vec3 rust = mix(vec3(0.03, 0.0155, 0.0105), vec3(0.115, 0.047, 0.021), smoothstep(0.2, 0.75, worn.a * 0.45 + fine.g * 0.3 + mid.a * 0.25));
-      rust = mix(rust, vec3(0.235, 0.1, 0.036), smoothstep(0.56, 0.8, fine.r * 0.45 + mid.g * 0.35 + worn.a * 0.2) * 0.5);
+      // Le vieux fer est d'un brun presque uni : les écarts francs se font en grand et en coulées, pas en mouchetis.
+      float rustAge = mid.r * 0.42 + broad.g * 0.28 + fine.g * 0.14 + worn.a * 0.16;
+      vec3 rust = mix(vec3(0.034, 0.0185, 0.0135), vec3(0.098, 0.047, 0.026), smoothstep(0.32, 0.68, rustAge));
+      rust = mix(rust, vec3(0.175, 0.08, 0.035), smoothstep(0.6, 0.78, mid.g * 0.4 + mid.a * 0.3 + fine.r * 0.3) * 0.32);
+      rust *= 1.0 - 0.45 * run;
       vec3 steel = vec3(0.4, 0.395, 0.385) * (0.72 + 0.45 * fine.g);
       float chipSoft = 0.018 + fwidth(worn.r) * 0.8;
-      float cluster = 0.3 + 1.4 * smoothstep(0.34, 0.66, broad.r * 0.55 + mid.r * 0.45);
+      float cluster = 0.35 + 1.3 * smoothstep(0.34, 0.66, broad.r * 0.55 + mid.r * 0.45);
+      /** Le bord d'une tôle rouille d'abord ; le milieu garde sa peinture. */
+      float rim = small < 900.0 ? exp(-min(edge, vSurf.w > 0.0 ? min(min(sheet.x, cell.x - sheet.x), min(sheet.y, cell.y - sheet.y)) : 1e3) / clamp(small * 0.09, 0.02, 0.16)) : 0.2;
       vec3 base = diffuseColor.rgb;
       vec3 coat;
       float gritRough;
@@ -447,7 +452,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       float bright = clamp(rub + scratch * 0.6, 0.0, 1.0);
       if (finish == 1) {
         // Vieille peinture : passée au soleil, farinée ; elle saute par écailles et le fer dessous rouille.
-        float cover = (decay * decay * decay * 0.8 + 0.01) * cluster;
+        float cover = (decay * decay * decay * (0.62 + 0.3 * smoothstep(0.7, 1.0, decay)) + 0.008) * cluster + rim * 0.3 * decay * decay;
         cover += rub * (0.18 + 0.55 * decay) + (ring * 0.5 + lap) * 0.22 * decay + seam * 0.3 + hollow * 0.1 * decay + leak * 0.12;
         cover = min(cover, 0.97);
         float flaked = smoothstep(1.0 - cover - chipSoft, 1.0 - cover + chipSoft, worn.r);
@@ -471,15 +476,15 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         gritHeight += -0.0022 * primer - 0.002 * flaked + flaked * rusted * worn.a * 0.004;
       } else if (finish == 2) {
         // Fonte : grenue, d'un brun de vieille graisse, piquée ; polie là où ça frotte.
-        float cover = min((decay * decay * 0.75 + 0.03) * cluster + ring * 0.2 + hollow * 0.18 + leak * 0.2, 0.95);
+        float cover = min((decay * decay * decay * 0.75 + 0.02) * cluster + rim * 0.2 * decay + ring * 0.2 + hollow * 0.12 + leak * 0.25, 0.95);
         float bloom = smoothstep(1.0 - cover - 0.16, 1.0 - cover + 0.16, worn.r * 0.55 + worn.a * 0.2 + fine.r * 0.25 + 0.06);
-        coat = base * (0.75 + 0.5 * fine.g) * (0.72 + 0.56 * mid.r);
-        coat = mix(coat, coat * vec3(1.25, 0.98, 0.76) + vec3(0.012, 0.007, 0.004), smoothstep(0.3, 0.75, mid.a * 0.5 + broad.g * 0.5));
+        coat = base * (0.84 + 0.32 * fine.g) * (0.66 + 0.68 * mid.r);
+        coat = mix(coat, coat * vec3(1.05, 0.9, 0.76) + vec3(0.006, 0.0035, 0.002), smoothstep(0.3, 0.75, mid.a * 0.5 + broad.g * 0.5));
         coat = mix(coat, rust, bloom * 0.85);
         // Graisse au creux des assemblages : noire et luisante.
-        float grease = smoothstep(0.45, 0.8, hollow * 0.9 + mid.g * 0.3) * (1.0 - bloom);
-        coat = mix(coat, vec3(0.012, 0.011, 0.01), grease * 0.6);
-        gritRough = mix(0.5 + 0.26 * fine.g, 0.93, bloom) - 0.22 * grease;
+        float grease = smoothstep(0.42, 0.8, hollow * 0.8 + mid.r * 0.4 + mid.g * 0.15) * (1.0 - bloom);
+        coat = mix(coat, vec3(0.012, 0.011, 0.01), grease * 0.7);
+        gritRough = mix(0.48 + 0.24 * fine.g, 0.93, bloom) - 0.24 * grease;
         gritMetal = 0.55 * (1.0 - bloom);
         coat = mix(coat, steel * 0.95, bright * 0.8);
         gritRough = mix(gritRough, 0.33, bright * 0.8);
@@ -544,7 +549,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       // --- Ce qui se dépose
       if (isMetal) {
         // La rouille coule plus sombre qu'elle ne naît.
-        float ooze = smoothstep(0.06, 0.55, leak) * (0.22 + 0.62 * decay) * (finish == 4 || finish == 6 ? 0.35 : 0.85);
+        float ooze = smoothstep(0.05, 0.42, leak) * (0.35 + 0.6 * decay) * (finish == 4 || finish == 6 ? 0.35 : 0.85);
         coat = mix(coat, mix(vec3(0.05, 0.022, 0.012), vec3(0.14, 0.06, 0.025), worn.a), ooze);
         gritMetal *= 1.0 - ooze;
         gritRough = mix(gritRough, 0.85, ooze);
@@ -559,11 +564,13 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       // Le sable : posé en couche mince sur le dessus, chassé des arêtes, ramassé dans les creux ; et tout ce que les roues projettent.
       float lie = turning ? 0.0 : smoothstep(0.35, 0.95, up3.y);
       float patch2 = mid.r * 0.24 + mid.g * 0.24 + fine.g * 0.2 + worn.a * 0.12 + broad.g * 0.2;
-      float settled = lie * clamp(0.4 + (patch2 - 0.5) * 2.0 + hollow * 0.6 - bright * 0.35 - stud * 0.25 + (ring + lap) * 0.15, 0.04, 0.88);
+      float settled = lie * clamp(0.36 + (patch2 - 0.5) * 2.0 + hollow * 0.6 - bright * 0.35 - stud * 0.25 + (ring + lap) * 0.15, 0.04, 0.88);
       float thrown = exp(-max(vHigh, 0.0) * 0.9);
-      float film = (0.06 + 0.24 * thrown + 0.2 * hollow + (turning ? 0.05 : 0.0)) * (0.1 + 1.9 * smoothstep(0.32, 0.7, mid.g * 0.3 + fine.g * 0.3 + mid.r * 0.25 + worn.a * 0.15)) * (1.0 - bright * 0.85);
+      float film = (0.045 + 0.22 * thrown + 0.17 * hollow + (turning ? 0.03 : 0.0)) * (0.3 + 1.4 * smoothstep(0.3, 0.7, mid.r * 0.45 + mid.g * 0.2 + fine.g * 0.2 + broad.g * 0.15)) * (1.0 - bright * 0.85);
       float sandy = 1.0 - (1.0 - settled) * (1.0 - clamp(film, 0.0, 0.8));
-      if (!isMetal) sandy = clamp(sandy * 1.15 + 0.05, 0.0, 0.85);
+      // Un pneu garde le sable entre ses crampons ; dessus, il se nettoie en roulant.
+      if (!isMetal && turning) sandy = clamp(0.1 + 1.25 * smoothstep(0.18, 0.62, hollow) * (0.45 + 0.9 * mid.r) + 0.3 * (fine.g - 0.5), 0.04, 0.8);
+      if (!isMetal && !turning) sandy = clamp(sandy * 1.15 + 0.05, 0.0, 0.85);
       coat = mix(coat, vec3(0.33, 0.238, 0.152) * (0.7 + 0.5 * fine.g), sandy);
       gritHeight = mix(gritHeight, gritHeight * 0.6 + fine.g * 0.003, settled);
       gritRough = mix(gritRough, 0.96, sandy);
