@@ -1,5 +1,7 @@
 import { pick, wobble, type Rng } from '../random';
 import type { V3 } from '../parts';
+import { shard } from './rubble';
+import { car, type Skin } from './car';
 import { place, type Mason } from './mason';
 import { stuff, type Stuff } from './matter';
 
@@ -87,7 +89,7 @@ export function pile(b: Mason, rx: number, rz: number, h: number, count: number,
     const r = Math.sqrt(rng());
     const y = h * (1 - r) * (0.4 + rng() * 0.6);
     const s = (0.35 + rng() ** 2 * 1.5) * (0.6 + h * 0.22);
-    b.box(s * (0.8 + rng()), s * (0.16 + rng() * 0.4), s * (0.6 + rng() * 0.6), pick(rng, m), [Math.sin(a) * r * rx, y, Math.cos(a) * r * rz], [wobble(rng) * 0.7, rng() * 6.28, wobble(rng) * 0.7]);
+    b.at(place(Math.sin(a) * r * rx, y, Math.cos(a) * r * rz, rng() * 6.28, wobble(rng) * 0.7, wobble(rng) * 0.7), () => shard(b, s * (0.8 + rng()), s * (0.16 + rng() * 0.4), s * (0.6 + rng() * 0.6), pick(rng, m)));
     if (i % 5 === 0) b.bar([Math.sin(a) * r * rx, y, Math.cos(a) * r * rz], [wobble(rng), 0.8, wobble(rng)], 1 + rng(), REBAR);
   }
 }
@@ -96,21 +98,13 @@ export function pile(b: Mason, rx: number, rz: number, h: number, count: number,
 export function wreck(b: Mason, at: V3, yaw: number, lean = 0) {
   const { rng } = b;
   const paint = stuff('acier', pick(rng, ['#7a4b32', '#5d6a6c', '#8a7a55', '#6b3428', '#777a72']), 0.72);
-  b.at(place(at[0], at[1], at[2], yaw, wobble(rng) * 0.05, lean), () => {
-    b.box(1.75, 0.5, 4.1, paint, [0, 0.52, 0]);
-    b.box(1.66, 0.12, 1.15, paint, [0, 0.82, 1.42], [0.09, 0, 0]);
-    // Montants et toit : on voit au travers.
-    for (const x of [-0.72, 0.72]) {
-      b.beam([x * 1.08, 0.76, 0.95], [x, 1.36, 0.3], 0.07, paint, 4);
-      b.beam([x * 1.08, 0.76, -0.4], [x, 1.36, -0.35], 0.08, paint, 4);
-      b.beam([x * 1.08, 0.78, -1.75], [x, 1.36, -1.15], 0.08, paint, 4);
-    }
-    b.box(1.5, 0.06, 1.5, paint, [0, 1.38, -0.42], [wobble(rng) * 0.06, 0, wobble(rng) * 0.05]);
-    b.box(1.5, 0.3, 1.9, BLACK, [0, 0.72, -0.4], undefined, 'y');
-    if (rng() < 0.5) b.box(1.6, 0.06, 0.9, paint, [0, 0.95, -1.75], [-0.5, 0, 0]);
-    for (const x of [-0.78, 0.78]) for (const z of [-1.3, 1.3]) if (rng() < 0.75) b.tube(0.3, 0.3, 0.2, BLACK, [x, 0.3, z], [0, 0, Math.PI / 2], 9);
-    b.box(1.5, 0.14, 0.05, STEEL, [0, 0.5, 2.06]);
-  });
+  const mats: Record<Skin, Stuff> = { paint, rust: REBAR, dark: BLACK, rubber: BLACK, iron: STEEL, cloth: stuff('tissu', '#5b4a3c', 0.8) };
+  b.at(place(at[0], at[1], at[2], yaw, wobble(rng) * 0.05, lean), () => car({
+    shell: (grid, skin) => b.skin(grid, mats[skin]),
+    box: (w, h, d, skin, pos, rot) => b.box(w, h, d, mats[skin], pos, rot),
+    rod: (from, to, r, skin) => b.beam(from, to, r * 2, mats[skin], 5),
+    wheel: (r, w, skin, pos) => b.tube(r, r, w, mats[skin], pos, [0, 0, Math.PI / 2], 14),
+  }, rng));
 }
 
 /** Un profilé en I, d'un point à un autre, l'âme dans le plan vertical. */
@@ -152,6 +146,16 @@ export function letters(b: Mason, text: string, h: number, m: Stuff, deep = 0.16
       for (const [x0, y0, x1, y1] of GLYPHS[ch]) b.beam([x0 * w, (y0 * h) / 2, 0], [x1 * w, (y1 * h) / 2, 0], deep, m, 4, h * 0.13);
     });
   });
+}
+
+/** Un panneau de façade dont il ne reste qu'un morceau : bord en dents, fers à nu. Coin bas gauche en 0. */
+export function shorn(b: Mason, w: number, h: number, thick: number, m: Stuff, left: number, right: number) {
+  const { rng } = b;
+  const n = 8;
+  const edge = Array.from({ length: n + 1 }, (_, i): [number, number] => [(i / n) * w, Math.min(h, Math.max(0.15, left + (right - left) * (i / n) + wobble(rng) * 0.42))]);
+  // Le contour se dessine à plat, puis se dresse.
+  b.at(place(0, 0, thick / 2, 0, Math.PI / 2), () => b.slab([[0, 0], [w, 0], ...edge.reverse()].map(([x, y]): [number, number] => [x, -y]), thick, m, 0));
+  for (const [x, y] of edge) if (y < h - 0.1 && rng() < 0.7) b.bar([x, y - 0.05, 0], [wobble(rng) * 0.4, 1, 0.3 + wobble(rng) * 0.6], 0.3 + rng() * 0.8, REBAR, 0.014);
 }
 
 export const jag = (rng: Rng, amount: number) => (rng() - 0.5) * 2 * amount;
