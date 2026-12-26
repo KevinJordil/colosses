@@ -2266,7 +2266,7 @@ function draw() {
   film.uniforms.time.value = time;
   lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
   sky.position.copy(camera.position);
-  terrain.look(camera);
+  terrain.look(camera, view === 'deck');
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
   settle(scene);

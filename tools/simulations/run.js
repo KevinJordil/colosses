@@ -169,6 +169,7 @@
     R.men = [a, b].map((f) => ({ id: f.id, base: f.base, hull: +(f.hull / f.sturdy).toFixed(2), alive: f.alive }));
   };
 
+  let played = 0;
   const errors = []; addEventListener('error', (e) => errors.push(e.message));
   for (;;) {
     const job = await (await fetch('/next', { method: 'POST' })).json();
@@ -179,6 +180,8 @@
     R.errors = errors.splice(0).slice(0, 3); R.faults = [...(J.faults?.entries?.() ?? [])].slice(0, 5).map(String);
     const done = R; R = null;
     await fetch('/done', { method: 'POST', body: JSON.stringify(done) });
+    // Une page qui enchaîne trop de parties garde des restes en mémoire : on repart d'une page neuve.
+    if (++played >= 10) return location.reload();
   }
   document.title = 'fini';
 })();

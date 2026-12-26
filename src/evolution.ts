@@ -425,7 +425,7 @@ export class Evolution {
     const blind = !this.drawn++ && !only;
     const luck = [...PATH_IDS].map((id) => ({ id, k: blind ? rng() : 0 })).sort((a, b) => a.k - b.k).map(({ id }) => id);
     const { bully } = this;
-    const foe = blind || only || !bully?.path ? null : { name: bully.name, path: bully.path };
+    const foe = blind || only || !REVANCHE.against || !bully?.path ? null : { name: bully.name, path: bully.path };
     // Bien engagé dans une voie, elle offre deux de ses cartes ; sinon, trois voies différentes.
     const wants = only ? [...HEARTS[only], ...HEARTS[only], ...HEARTS[only]].slice(0, 3) : blind ? luck.slice(0, 3) : n[main] >= STEPS[0] ? [main, rng() < 0.5 ? main : second, other] : [main, second, other];
     // Une combinaison possible passe toujours en premier, à la place d'une carte de sa voie si elle y est.

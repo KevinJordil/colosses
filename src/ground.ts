@@ -134,6 +134,11 @@ export class Ground {
     this.mesh.add(drawn);
   }
 
+  /** Vrai sur le pont d'une machine : il cache presque tout le sable, qui se dessine alors après lui. */
+  set hidden(under: boolean) {
+    this.mesh.children[0].renderOrder = under ? 1 : -1;
+  }
+
   /** À appeler juste avant de dessiner, une fois la caméra à sa place : choisit les carreaux. */
   look(camera: THREE.PerspectiveCamera) {
     camera.updateMatrixWorld();

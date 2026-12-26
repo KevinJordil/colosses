@@ -72,6 +72,12 @@
   ecrans.melee = () => { const [me, a, b, c] = table(['chenilles2', 'roues2', 'pattes2', 'roues1']); facing(me, a, 14, 0, 2.5); facing(me, b, 13, -0.75, 1.2); facing(me, c, 13, 0.7, 3); share(me, 0.7); share(a, 0.45); share(b, 0.85); share(c, 0.6); go(3); };
   /** Loin de tout : l'écran doit être calme. */
   ecrans.calme = () => { table(['roues1', 'pattes1']); J.headTo(J.landmarks.list[2]); go(6); };
+  /** Le moment de choisir : trois pièces, dont une contre celui qui domine ; trois transformations ; deux façons de grandir. */
+  const deal = (kit, offers) => async () => { const [me, foe] = table([kit, 'roues3']); facing(me, foe, 60, 0.4, 2.2); me.evolution.offers = offers; J.choice.show(true); for (let i = 0; i < 90; i++) { go(1 / 60, 1 / 60); J.draw(); await wait(30); } const r = document.querySelector('#offers').getBoundingClientRect(); return `table de ${Math.round(r.top)} à ${Math.round(r.bottom)}`; };
+  const piece = (id, against) => ({ kind: 'piece', id, ...(against ? { against: { name: 'Bertille', path: against } } : {}) });
+  ecrans.cartes = deal('pattes2', [piece('grandroue'), piece('phare', 'bolide'), piece('helice')]);
+  ecrans.cartes_formes = deal('roues2', ['ville', 'foreuse', 'voiles'].map((id) => ({ kind: 'shape', id })));
+  ecrans.cartes_grandir = deal('chenilles1', ['A', 'B'].map((form) => ({ kind: 'form', form })));
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
   /** Les trois états d'une machine abîmée. */
   for (const [n, k] of [[100, 1], [72, 0.72], [48, 0.48], [22, 0.22]]) ecrans[`etat${n}`] = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 300, 0, 0); share(me, k); J.combat.of(me).calm = -99; go(5); share(me, k); go(0.1); };
@@ -123,6 +129,54 @@
       const span = (k) => `${Math.min(...d.map((o) => o[k])).toFixed(2)} à ${Math.max(...d.map((o) => o[k])).toFixed(2)}`;
       const beats = d.filter((o, i) => i && i < d.length - 1 && Math.abs(o.roll) > Math.abs(d[i - 1].roll) && Math.abs(o.roll) >= Math.abs(d[i + 1].roll) && Math.abs(o.roll) > 3.5).length;
       said.push(`${kit} ${a}/${b} : gîte en plus ${span('roll')} degrés, hauteur ${span('y')} m, ${beats} à-coups en 5 s, écart de trajet ${Math.max(...d.map((o) => o.off)).toFixed(2)} m`);
+    }
+    return said.join('\n');
+  };
+  /** Ce que coûtent les plaies à dessiner : quatre machines à bout, avec et sans. */
+  ecrans.cout = () => {
+    ecrans.melee();
+    for (const f of J.arena.fighters) share(f, 0.2);
+    go(1.5);
+    const { info } = J.renderer, auto = info.autoReset;
+    const count = () => { info.autoReset = false; info.reset(); J.draw(); info.autoReset = auto; return [info.render.calls, info.render.triangles]; };
+    const seen = [...J.combat.wounds.bodies.values()].flatMap((w) => w.parts.flatMap((p) => [p.torn, p.fire]));
+    const avec = count(); seen.forEach((m) => { m.visible = false; });
+    const sans = count(); seen.forEach((m) => { m.visible = true; });
+    return `avec ${avec}, sans ${sans} (appels, triangles)`;
+  };
+  /** Les cartes sur la table, en plein duel. */
+  ecrans.cartes = async () => { ecrans.duel(); document.querySelector('#next').click(); go(2); J.choice.show(true); go(3); await wait(3500); };
+  /** Les annonces du haut, toutes à la fois : on les force, pour voir si elles se marchent dessus. */
+  ecrans.annonces = () => {
+    ecrans.duel();
+    const raid = document.querySelector('#raid');
+    raid.hidden = false; raid.className = 'danger'; raid.textContent = 'Rouille t’aborde : 3 à bord !';
+    J.hud.note('La moitié de ta coque est partie', 9);
+    const boxes = ['#level', '#voie', '#ranks', '#raid', '#note', '#hint', '#hooked', '#chart', '#pause'].map((q) => [q, document.querySelector(q)]).filter(([, o]) => o && !o.hidden && getComputedStyle(o).visibility !== 'hidden' && o.getBoundingClientRect().width > 0).map(([q, o]) => [q, o.getBoundingClientRect()]);
+    const bad = [];
+    boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, t]) => { const [w, h] = [Math.min(r.right, t.right) - Math.max(r.left, t.left), Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)]; if (w > 1 && h > 1) bad.push(`${a}/${b} ${w.toFixed(0)}x${h.toFixed(0)}`); }));
+    return `vus : ${boxes.map(([q]) => q).join(' ')} ; se recouvrent : ${bad.join(', ') || 'aucun'}`;
+  };
+  /** La salve : « jusqu'à » annoncé, contre ce qu'elle retire vraiment à une cible arrêtée, de flanc puis de dos. */
+  ecrans.promesses_salve = () => {
+    const said = [];
+    const { arena } = J, { board } = J.combat, hear = arena.hear;
+    for (const [kits, face, worn] of [[['chenilles2', 'roues2'], Math.PI / 2, 0], [['chenilles2', 'roues2'], 0, 0], [['chenilles3', 'roues1'], Math.PI / 2, 0], [['roues2', 'pattes2'], Math.PI / 2, 0.9]]) {
+      const [me, foe] = table(kits);
+      facing(me, foe, 30, 0.5, face); J.combat.salvo.of(me).charge = 1; go(1.2); J.combat.salvo.of(me).charge = 1;
+      if (worn) J.combat.armour.of(foe).worn = worn;
+      let vow = 0, lost = 0, hits = 0, back = 0;
+      arena.hear = function (type, data, from) {
+        const f = type === 'hurt' && data.who === foe.id && foe, was = foe.hull;
+        hear.call(this, type, data, from);
+        if (f && board.ledger.last.blow === 'salve') { hits++; back += board.ledger.last.back ? 1 : 0; lost += (was - Math.max(0, foe.hull)) / foe.sturdy; }
+      };
+      key('KeyQ');
+      for (let i = 0; i < 75; i++) { J.step(1 / 30); vow = board.foresee.salvo?.share ?? vow; }
+      key('KeyQ', false);
+      go(5);
+      delete arena.hear; drop();
+      said.push(`${kits.join(' > ')}${worn ? ' (blindage usé)' : ''} : annoncé jusqu'à ${(vow * 100).toFixed(1)}, perdu ${(lost * 100).toFixed(1)}, ${hits} obus au but sur ${J.combat.salvo.weight(me).n}, dont ${back} dans le dos`);
     }
     return said.join('\n');
   };

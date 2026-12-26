@@ -109,3 +109,10 @@ body.no-seat:not(.dealing) #controls { display: block; }
   #gauges:has(.slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden])) :is(.photo, svg.photo) { width: 42px; margin: 0; }
   #gauges:has(.slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden]) ~ .slot:not([hidden])) small { max-width: 142px; overflow: hidden; text-overflow: ellipsis; }
 }
+/* Téléphone couché, cartes ouvertes : l'équipage laisse sa place, sinon le titre sort par le haut et le menu mord sur la troisième carte. */
+@media (max-height: 500px) and (min-width: 701px) {
+  .dealing #crew, .dealing.brawl #crew { display: none; }
+  .dealing #hull { margin-top: 0; }
+  .dealing #bottom { row-gap: 4px; }
+  #offers h2 .aside { display: none; }
+}
