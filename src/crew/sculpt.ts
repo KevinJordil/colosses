@@ -41,11 +41,23 @@ interface Lump {
   t: number[];
 }
 
-/** Plus grande cote d'une forme, en mètres. */
-function size(p: number[]) {
+/** La boîte d'une forme, et sa plus grande cote, en mètres. */
+function span(p: number[]) {
   const [lo, hi] = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]];
   for (let i = 0; i < p.length; i++) [lo[i % 3], hi[i % 3]] = [Math.min(lo[i % 3], p[i]), Math.max(hi[i % 3], p[i])];
+  return [lo, hi];
+}
+function size(p: number[]) {
+  const [lo, hi] = span(p);
   return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+/** Une forme finie : ses bornes, et pas une normale vide. Un triangle réduit à rien n'en a pas, et une seule suffit à brûler toute l'image. */
+export function sound(geo: THREE.BufferGeometry) {
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  const n = geo.attributes.normal.array;
+  for (let i = 0; i < n.length; i += 3) if (!(n[i] ** 2 + n[i + 1] ** 2 + n[i + 2] ** 2 > 0.1)) n[i] = n[i + 2] = 0, n[i + 1] = 1;
+  return geo;
 }
 const hard = (m: Stuff) => (m.f ?? 0) > 0 || m.f === FAB.acier || m.f === FAB.laiton || m.f === FAB.verre;
 const isCloth = (m: Stuff) => m.f === FAB.toile || m.f === FAB.laine || m.f === FAB.cuir;
@@ -67,6 +79,8 @@ export function plis(a: number, y: number, phase: number) {
 export class Sculpt {
   /** Pour ceux qu'on voit de loin : moitié moins de côtés, et les petites pièces tombent. */
   static rough = false;
+  /** Entre les deux : à dix pas, moins de facettes, sans les rivets ni les coutures. */
+  static mid = false;
   /** Vu à un bras de distance : deux fois plus de facettes. */
   static close = false;
   private lumps: Lump[] = [];
@@ -165,11 +179,11 @@ export class Sculpt {
     const phase = this.rng() * 6;
     sides = Math.min(sides, Math.round(4.6 + 110 * Math.max(...rings.map((q) => Math.min(q[1], q[2])))));
     if (Sculpt.rough) sides = Math.max(5, Math.ceil(sides * 0.5));
-    else sides = Math.round(sides * (Sculpt.close ? 2.4 : 1.6));
+    else sides = Math.round(sides * (Sculpt.close ? 2.4 : Sculpt.mid ? 0.85 : 1.6));
     const soft = isCloth(mat);
     // Assez d'anneaux pour que les plis aient du relief.
     if (!Sculpt.rough && soft && fold > 0) {
-      const step = Sculpt.close ? 0.009 : 0.02;
+      const step = Sculpt.close ? 0.009 : Sculpt.mid ? 0.045 : 0.02;
       const dense: Ring[] = [];
       for (let k = 1; k < rings.length; k++) {
         const [p, q] = [rings[k - 1], rings[k]];
@@ -186,7 +200,7 @@ export class Sculpt {
     if (full[0][0] > full[full.length - 1][0]) full.reverse();
     // Une arête de métal n'est jamais vive : elle est cassée, et c'est là que l'acier brille.
     const worn = new Set<number>();
-    if (!Sculpt.rough && hard(mat)) {
+    if (!Sculpt.rough && !Sculpt.mid && hard(mat)) {
       const out: Ring[] = [full[0]];
       for (let k = 1; k < full.length - 1; k++) {
         const [p, q, w] = [full[k - 1], full[k], full[k + 1]];
@@ -260,9 +274,9 @@ export class Sculpt {
     }
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'centripetal');
     const long = curve.getLength();
-    const steps = Math.min(most, Math.max(points.length * 2, Math.min(points.length * (Sculpt.close ? 9 : 4), Math.round(long / (r * (Sculpt.close ? 0.9 : 1.8))))));
+    const steps = Math.min(most, Math.max(points.length * (Sculpt.mid ? 1 : 2), Math.min(points.length * (Sculpt.close ? 9 : Sculpt.mid ? 2 : 4), Math.round(long / (r * (Sculpt.close ? 0.9 : Sculpt.mid ? 3.4 : 1.8))))));
     const { tangents, normals, binormals } = curve.computeFrenetFrames(steps, closed);
-    const around = Math.max(sides, Math.round(sides * (Sculpt.close ? 1.8 : 1.15)));
+    const around = Sculpt.mid ? Math.max(4, Math.round(sides * 0.7)) : Math.max(sides, Math.round(sides * (Sculpt.close ? 1.8 : 1.15)));
     const put = this.pen(mat);
     const flip = this.m.determinant() < 0;
     const girth = Math.PI * 2 * r;
@@ -301,7 +315,7 @@ export class Sculpt {
     const flip = this.m.determinant() < 0;
     const half = [w / 2, h / 2, d / 2];
     const least = Math.min(w, h, d);
-    const cut = Sculpt.rough ? 0 : Math.min(least * 0.22, Sculpt.close ? 0.0018 : 0.004);
+    const cut = Sculpt.rough || Sculpt.mid ? 0 : Math.min(least * 0.22, Sculpt.close ? 0.0018 : 0.004);
     const rub = (mat.f ?? 0) < 0 ? 0.62 : mat.r ?? 0;
     const [p, n] = [new THREE.Vector3(), new THREE.Vector3()];
     const sizes = [w, h, d];
@@ -341,7 +355,7 @@ export class Sculpt {
     });
     const ring = area < 0 ? [...points].reverse() : points;
     const S = ring.length;
-    const cut = Sculpt.rough ? 0 : keen || Math.min(t * 0.24, Sculpt.close ? 0.0016 : 0.003);
+    const cut = Sculpt.rough || Sculpt.mid ? 0 : keen || Math.min(t * 0.24, Sculpt.close ? 0.0016 : 0.003);
     // Le contour rentré de `cut`, pour casser l'arête.
     const inner = ring.map(([y, z], i): [number, number] => {
       const [a, b] = [ring[(i + S - 1) % S], ring[(i + 1) % S]];
@@ -388,7 +402,7 @@ export class Sculpt {
 
   /** Une forme fondue d'un seul tenant (blend.ts). `others` : ce qui lui fait de l'ombre. */
   blob(field: Field, lo: V3, hi: V3, step: number, mat: Stuff, shade?: (p: V3, light: number, n: V3) => number | [number, THREE.Color, number, number?], others?: Field) {
-    const { p, n, ao } = follow(field, lo, hi, step, others);
+    const { p, n, ao } = follow(field, lo, hi, Sculpt.mid ? step * 1.75 : step, others);
     const put = this.pen(mat);
     const flip = this.m.determinant() < 0;
     const [at, to] = [new THREE.Vector3(), new THREE.Vector3()];
@@ -403,7 +417,7 @@ export class Sculpt {
 
   /** Des points de couture le long d'un tracé. */
   stitch(points: V3[], mat: Stuff, step = 0.0075, r = 0.0009) {
-    if (Sculpt.rough) return this;
+    if (Sculpt.rough || Sculpt.mid) return this;
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
     const n = Math.max(1, Math.round(curve.getLength() / step));
     for (let i = 0; i < n; i++) this.bar(curve.getPointAt((i + 0.15) / n).toArray() as V3, curve.getPointAt((i + 0.75) / n).toArray() as V3, r, mat, r, 5);
@@ -417,9 +431,21 @@ export class Sculpt {
     return this;
   }
 
-  /** Un objet du décor : ses grosses formes d'abord. De loin et dans les ombres, on s'arrête avant les boulons. */
-  mesh(material: THREE.Material) {
-    const lumps = this.lumps.map((l) => ({ l, big: size(l.p) })).sort((a, b) => b.big - a.big);
+  /**
+   * Un objet du décor, en `cells` tronçons le long de Z : ce qui est derrière moi n'est pas dessiné. Dans chacun, les grosses formes d'abord :
+   * de loin, dans les ombres et dans la passe de profondeur, on s'arrête avant les boulons.
+   */
+  mesh(material: THREE.Material, cells = 1) {
+    const all = this.lumps.map((l) => { const [lo, hi] = span(l.p); return { l, mid: (lo[2] + hi[2]) / 2, big: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) }; });
+    const [from, to] = all.reduce(([a, b], { mid }) => [Math.min(a, mid), Math.max(b, mid)], [1e9, -1e9]);
+    const group = new THREE.Group();
+    for (let c = 0; c < cells; c++) {
+      const lumps = all.filter(({ mid }) => Math.min(cells - 1, Math.floor(((mid - from) / (to - from || 1)) * cells)) === c).sort((a, b) => b.big - a.big);
+      if (lumps.length) group.add(this.cell(lumps, material));
+    }
+    return group;
+  }
+  private cell(lumps: { l: Lump; big: number }[], material: THREE.Material) {
     this.lumps = lumps.map(({ l }) => l);
     const ends: number[] = [];
     let total = 0;
@@ -430,22 +456,24 @@ export class Sculpt {
       while (a < b) { const m = (a + b) >> 1; if (lumps[m].big >= least) a = m + 1; else b = m; }
       return a ? ends[a - 1] : 0;
     };
-    const m = new THREE.Mesh(this.done(), material);
+    const geo = sound(this.done());
+    const m = new THREE.Mesh(geo, material);
     const spot = new THREE.Vector3();
-    const inShadow = upTo(0.16);
+    const [inShadow, inDepth] = [upTo(0.3), upTo(0.4)];
     m.castShadow = m.receiveShadow = true;
-    m.onBeforeShadow = () => m.geometry.setDrawRange(0, inShadow);
-    m.onAfterShadow = () => m.geometry.setDrawRange(0, total);
-    m.onBeforeRender = (_r, _s, camera) => {
-      const scale = m.matrixWorld.getMaxScaleOnAxis();
-      const far = Math.max(0, spot.setFromMatrixPosition(m.matrixWorld).distanceTo(camera.position) / scale - 14);
-      m.geometry.setDrawRange(0, far < 6 ? total : upTo(far * 0.0035));
+    m.onBeforeShadow = () => geo.setDrawRange(0, inShadow);
+    m.onAfterShadow = () => geo.setDrawRange(0, total);
+    m.onBeforeRender = (_r, _s, camera, _g, seen) => {
+      if (!seen.colorWrite) return geo.setDrawRange(0, inDepth);
+      // Trois pixels : plus petit que ça, un boulon ne se voit pas.
+      const far = geo.boundingBox!.distanceToPoint(m.worldToLocal(spot.copy(camera.position)));
+      geo.setDrawRange(0, far < 3 ? total : upTo(far * 0.0042));
     };
     return m;
   }
 
   done() {
-    if (Sculpt.rough) this.lumps = this.lumps.filter((l) => size(l.p) > 0.13);
+    if (Sculpt.rough || Sculpt.mid) this.lumps = this.lumps.filter((l) => size(l.p) > (Sculpt.mid ? 0.045 : 0.13));
     const geo = new THREE.BufferGeometry();
     const join = (k: keyof Lump, size: number) => {
       const out = new (k === 'p' || k === 't' ? Float32Array : Half)(this.lumps.reduce((s, l) => s + l[k].length, 0));

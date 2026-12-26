@@ -36,7 +36,7 @@ const some = (draws: Draw[], rest: Omit<Sort, 'draw'>): Sort[] => draws.map((dra
 const SORTS: Record<'rock' | 'pebble' | 'small' | 'middle' | 'wood' | 'grass' | 'poor' | 'shrub', Sort[]> = {
   rock: some(ROCKS, { size: [0.3, 1.9, 3], sink: 0.16, flat: 0.6, pile: 1.5 }),
   pebble: [{ draw: PEBBLES, size: [0.8, 1.7, 1], sink: 0.01, flat: 1 }],
-  small: some(SMALL, { size: [0.8, 2.1, 1.8], sink: 0, flat: 0.9 }),
+  small: some(SMALL, { size: [0.8, 1.7, 1.8], sink: 0, flat: 0.9 }),
   middle: some(MIDDLE, { size: [0.8, 1.9, 3], sink: 0.07, flat: 0.8, pile: 0.95 }),
   wood: [{ draw: DEADWOOD, size: [0.6, 1.6, 2], sink: 0.05, flat: 1, pile: 0.8 }],
   grass: [{ draw: 'drinn', size: [0.7, 1.5, 1.5], sink: 0, flat: 0.3, pile: 0.8 }, { draw: 'chaume', size: [0.7, 1.4, 1], sink: 0, flat: 0.4, pile: 0.6 }],
@@ -227,7 +227,7 @@ export class Scree implements Part {
         const b = new Batch(rng);
         sort.draw(b, rng);
         const mesh = new THREE.InstancedMesh(b.geometry(), grit, most);
-        mesh.geometry.userData.coarse = 4.6;
+        mesh.geometry.userData.coarse = 7;
         mesh.castShadow = mesh.receiveShadow = true;
         this.group.add(mesh);
         stocks.set(sort, { sort, pool: new Pool(mesh.instanceMatrix, mesh), metal });

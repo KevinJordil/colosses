@@ -395,10 +395,10 @@ export class Composer {
     const root = STEPS[this.strain][bar];
     const bass = low(root + climb) - 12 < 26 ? low(root + climb) : low(root + climb) - 12;
     // La roue tourne : une quinte qui ne s'arrête jamais, et l'air par-dessus.
-    out.push({ at: 0, on: 'vielle', note: 38 + SCALE[climb], force: 0.5, long: 3.96, side: 0.15, rise: 0.08 }, { at: 0, on: 'vielle', note: 45 + (climb ? SCALE[climb] : 0), force: 0.42, long: 3.96, side: 0.15, rise: 0.08 });
+    out.push({ at: 0, on: 'vielle', note: 38 + SCALE[climb], force: 0.42, long: 3.96, side: 0.15, rise: 0.08 }, { at: 0, on: 'vielle', note: 45 + (climb ? SCALE[climb] : 0), force: 0.36, long: 3.96, side: 0.15, rise: 0.08 });
     out.push(...this.reel(JIGS[this.strain][bar], 'vielle', 0.92, 0, -0.15));
     out.push(...this.trot('chien', warm ? 'x.xx.xx.xx.x' : 'x..x.xx..x.x', 0.5 + 0.2 * heat, 38, 0.2));
-    out.push(...this.trot('pieds', warm ? 'x..o..x..o..' : 'x.....x.....', 0.8), ...this.trot('bidon', ['..x..x..x.xx', '..x..xx.x..x', '..x..x..xxx.', 'x.xx.xx.x.xx'][bar], 0.62, bar % 2 ? 52 : 45, 0.45));
+    out.push(...this.trot('pieds', warm ? 'x..x..x..x.o' : 'x..o..x..o..', 0.82), ...this.trot('bidon', ['..x..x..x.xx', '..x..xx.x..x', '..x..x..xxx.', 'x.xx.xx.x.xx'][bar], 0.62, bar % 2 ? 52 : 45, 0.45));
     out.push(...this.trot('chaine', '..o..o..o..o', 0.4, 0, -0.5));
     out.push({ at: 0, on: 'basse', note: bass, force: 0.75, long: 1.8 }, { at: 2, on: 'basse', note: bass, force: 0.68, long: warm ? 0.9 : 1.8 });
     if (warm) out.push({ at: 3, on: 'basse', note: bass, force: 0.6, long: 0.9 });
@@ -413,7 +413,7 @@ export class Composer {
     if (hot) {
       out.push(...this.trot('fouet', '...x.....x..', 0.62), { at: 1, on: 'ho', note: 50, force: 0.7, long: 1, side: -0.4 });
       // Les gorges tiennent la note qui monte : quand elle retombe, c'est qu'on a repris la vanne.
-      for (const [note, side] of [[38, 0], [45, -0.5], [50, 0.5]]) out.push({ at: 0, on: 'choeur', note: note + SCALE[climb], force: 0.72, long: 3.95, side, rise: 0.25 });
+      for (const [note, side] of [[38, 0], [45, -0.5], [50, 0.5]]) out.push({ at: 0, on: 'choeur', note: note + SCALE[climb], force: note < 40 ? 0.5 : 0.74, long: 3.95, side, rise: 0.25 });
       if (bar === 2) out.push({ at: 0, on: 'montee', note: 38 + SCALE[climb], force: 0.55, long: 7.8 });
       if (bar === 3) out.push(...this.trot('fut', '......o.oxxx', 0.75, 43, 0.3));
     } else if (bar === 3 && warm) out.push(...this.trot('fut', '.........oxx', 0.6, 43, 0.3));

@@ -213,7 +213,7 @@ const FRAGMENT = /* glsl */ `
         cover *= 0.6;
       } else {
         // Le bord s'effiloche : pas de contour, et jamais deux bouffées aussi denses.
-        float rim = 1.0 - smoothstep(mix(0.42, 0.02, smoothstep(0.15, 0.7, t)), 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
+        float rim = 1.0 - smoothstep(mix(0.26, 0.02, smoothstep(0.1, 0.6, t)), 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
         thick *= mix(0.25, 1.0, rim);
         float eat = mix(0.0, 0.34, t * t);
         float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);

@@ -33,11 +33,13 @@ export const HOLE = matte('#0b0908');
 
 /** Tôle arrachée puis froissée : bords en dents, plis nets. `curl` : de combien elle s'enroule. */
 export function leaf(b: Batch, rng: Rng, w: number, h: number, curl: number, mat: Mat, fold = 0.12, back = mat) {
-  const [nx, ny] = [6, 5];
+  const [nx, ny] = [8, 5];
   const [f1, f2] = [rng() * 6, rng() * 6];
-  const jag = Array.from({ length: nx + 1 }, () => 1 - rng() * 0.32);
+  // Une longue déchirure en haut, un bas presque droit, et les côtés mordus.
+  const jag = Array.from({ length: nx + 1 }, (_, i) => 1 - 0.13 - 0.13 * Math.sin(i * 0.7 + f1) - rng() * 0.12);
+  const bite = Array.from({ length: ny + 1 }, () => [1 - rng() ** 2 * 0.14, 1 - rng() ** 2 * 0.14]);
   const grid = Array.from({ length: ny + 1 }, (_, j) => Array.from({ length: nx + 1 }, (_, i): V3 => {
-    const [u, v] = [i / nx - 0.5, (j / ny) * (j > ny - 2 ? jag[i] : 1) - 0.5];
+    const [u, v] = [(i / nx - 0.5) * bite[j][i > nx / 2 ? 1 : 0], (j / ny) * (1 + (jag[i] - 1) * (j / ny) ** 2) - 0.5];
     const a = u * curl;
     const x = curl > 0.05 ? (Math.sin(a) / curl) * w : u * w;
     const z = curl > 0.05 ? ((1 - Math.cos(a)) / curl) * w : 0;
@@ -142,8 +144,10 @@ export function pipe(b: Batch, points: V3[], r: number, mat: Mat, flanged = true
 
 /** Part de cloche, de dôme ou de cuve : une coque ronde épaisse, cassée en travers. */
 export function shard(b: Batch, rng: Rng, r: number, h: number, arc: number, mat: Mat, inner: Mat, thick = 0.09, flare = 0.35) {
-  const [rows, cols] = [6, 10];
-  const teeth = Array.from({ length: cols + 1 }, () => rng() * 0.3);
+  const [rows, cols] = [7, 18];
+  // Une grande cassure en biais, puis des dents.
+  const [slant, f] = [wobble(rng) * 0.22, rng() * 6];
+  const teeth = Array.from({ length: cols + 1 }, (_, i) => Math.max(0, 0.14 + slant * (i / cols - 0.5) + 0.09 * Math.sin(i * 0.8 + f) + rng() * 0.13));
   const face = (d: number, turn: boolean) => Array.from({ length: rows + 1 }, (_, j) => Array.from({ length: cols + 1 }, (_, n): V3 => {
     const i = turn ? cols - n : n;
     const t = (j / rows) * (1 - teeth[i]);
@@ -181,6 +185,39 @@ export function crumbs(b: Batch, rng: Rng, n: number, mats: Mat[]) {
   }
 }
 export const lay = (b: Batch, pos: V3, rot: V3, draw: () => void) => b.at(placed(pos, rot), draw);
+
+/** Moyeu de fonte, axe Y : portée usinée, nervures, couronne de goujons dont certains ont cassé, et des bouts de rayons arrachés. */
+function hub(b: Batch, rng: Rng, r: number) {
+  b.lathe([[r * 0.3, -r * 0.62], [r * 0.46, -r * 0.62], [r * 0.5, -r * 0.56], [r * 0.52, -r * 0.2], [r * 0.94, -r * 0.15], [r, -r * 0.1], [r, r * 0.08], [r * 0.95, r * 0.13], [r * 0.6, r * 0.15], [r * 0.52, r * 0.22], [r * 0.49, r * 0.64], [r * 0.43, r * 0.7], [r * 0.3, r * 0.7]], IRON, [0, 0, 0], [0, 0, 0], 24);
+  for (const s of [-1, 1]) {
+    b.cyl(r * 0.31, r * 0.31, 0.01, HOLE, [0, s * r * (s > 0 ? 0.66 : 0.58), 0], 'y', 20);
+    b.add(new THREE.TorusGeometry(r * 0.52, r * 0.025, 5, 26), OLD, [0, s * r * 0.42, 0], [Math.PI / 2, 0, 0]);
+  }
+  // L'arbre a cassé dedans.
+  b.cyl(r * 0.2, r * 0.23, r * 0.9, ZINC, [r * 0.03, r * 0.5, 0], [0.07, 0, 0.05], 14);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU;
+    lay(b, [0, 0, 0], [0, a, 0], () => {
+      // Nervure triangulaire entre le fût et la couronne.
+      for (const s of [-1, 1]) b.beam([0, s * r * 0.44, r * 0.52], [0, s * r * 0.15, r * 0.88], r * 0.075, IRON);
+      for (const s of [-1, 1]) for (const k of [-1, 1]) b.shell([[[k * r * 0.03, s * r * 0.13, r * 0.5], [k * r * 0.03, s * r * 0.13, r * 0.88]], [[k * r * 0.03, s * r * 0.44, r * 0.5], [k * r * 0.03, s * r * 0.42, r * 0.53]]], IRON, true, true);
+    });
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = ((i + 0.5) / 14) * TAU;
+    const [x, z] = [Math.sin(a) * r * 0.82, Math.cos(a) * r * 0.82];
+    if (rng() < 0.22) { b.cyl(r * 0.032, r * 0.032, r * 0.012, HOLE, [x, r * 0.142, z], 'y', 8); continue; }
+    b.cyl(r * 0.046, r * 0.046, r * 0.06, ZINC, [x, r * 0.18, z], [0, rng(), 0], 6);
+    b.cyl(r * 0.022, r * 0.022, r * 0.11, OLD, [x, r * 0.2, z], 'y', 6);
+  }
+  for (const a of [0.4, 1.3, 2.9, 4.4]) {
+    const long = r * (0.2 + rng() * 0.5);
+    lay(b, [Math.sin(a) * r, -r * 0.01, Math.cos(a) * r], [0, a, 0], () => {
+      b.box(r * 0.3, r * 0.05, long, CREAM, [0, r * 0.06, long / 2], [wobble(rng) * 0.2, 0, wobble(rng) * 0.1]);
+      b.box(r * 0.05, r * 0.16, long * 0.8, CREAM, [0, -r * 0.03, long * 0.4]);
+    });
+  }
+}
 
 // --- Les morceaux de chaque géant --------------------------------------------------
 
@@ -265,9 +302,7 @@ const WHEEL: Piece[] = [
     // Rayon et son moyeu.
     joist(b, [[-1.3, -0.2, 0], [0, 0.12, 0.1], [0.9, 0.3, 0.05]], 0.24, CREAM);
     lay(b, [1, 0.26, 0.05], [0.3, 0, 1.2], () => {
-      b.cyl(0.42, 0.42, 0.16, IRON, [0, 0, 0], 'y', 20);
-      b.cyl(0.24, 0.24, 0.44, OLD, [0, 0, 0], 'y', 14);
-      for (let i = 0; i < 7; i++) b.cyl(0.04, 0.04, 0.24, ZINC, [Math.sin(i * 0.898) * 0.33, 0, Math.cos(i * 0.898) * 0.33], 'y', 6);
+      hub(b, rng, 0.42);
     });
     crumbs(b, rng, 5, [CREAM, OLD]);
   },
@@ -286,8 +321,12 @@ const ROCKET: Piece[] = [
     // Panneau de peau, avec ses lisses dessous.
     lay(b, [0, 0.12, 0], [-1.12, 0.1, 0.12], () => {
       leaf(b, rng, 2.2, 1.6, 0.95, SKIN, 0.06, SKIN_BACK);
-      for (const x of [-0.7, -0.25, 0.2, 0.65]) b.beam([x, -0.72, x * x * 0.42 - 0.09], [x + wobble(rng) * 0.05, 0.62, x * x * 0.42 - 0.09], 0.055, SKIN_BACK);
-      for (const y of [-0.5, 0.15]) b.beam([-0.95, y, 0.28], [0.95, y, 0.28], 0.05, OLD);
+      for (const x of [-0.7, -0.25, 0.2, 0.65]) {
+        const z = x * x * 0.216 - 0.13;
+        b.beam([x, -0.72, z], [x + wobble(rng) * 0.05, 0.5, z], 0.05, SKIN_BACK);
+        for (let i = 0; i < 9; i++) b.cyl(0.011, 0.011, 0.012, ZINC, [x, -0.7 + i * 0.13, x * x * 0.216 + 0.012], 'z', 6);
+      }
+      for (const y of [-0.5, 0.15]) for (let i = 0; i < 6; i++) b.beam([-0.96 + i * 0.32, y, (-0.96 + i * 0.32) ** 2 * 0.216 - 0.18], [-0.64 + i * 0.32, y, (-0.64 + i * 0.32) ** 2 * 0.216 - 0.18], 0.05, OLD);
     });
     crumbs(b, rng, 6, [SKIN, BURNT]);
   },
@@ -497,7 +536,7 @@ function humped() {
       n.set(high(x - 0.08, z) - high(x + 0.08, z), 0.16, high(x, z - 0.08) - high(x, z + 0.08)).normalize();
       normal.set([n.x * 127, n.y * 127, n.z * 127, 0], v * 4);
       tint.set([255, 255, 255, q >= 1 ? 0 : THREE.MathUtils.smoothstep(h, -0.004, 0.02) * 255], v * 4);
-      kind.set([FINISH.sable, 128, 90 + 100 * Math.max(0, 1 - q * 1.35), 255 * 0.3 * Math.max(0, 0.55 - q)], v * 4);
+      kind.set([FINISH.sable, 0, 90 + 40 * Math.max(0, 1 - q * 1.35), 255 * 0.3 * Math.max(0, 0.55 - q)], v * 4);
       face.set([1, 1, 2, 2], v * 4);
     }
   });

@@ -82,8 +82,12 @@ function progress(card: HTMLElement, { path, from, to, opens }: Advice) {
   const said = el('span');
   const next = nextTier(path, to);
   if (opens) said.append('Ouvre le palier ', el('b', '', tiers[opens - 1].name), ' : ', ...keyed(lower(tiers[opens - 1].what)));
-  else if (next) said.append(`Encore ${next.left} pour le palier `, el('b', '', next.name), ' : ', ...keyed(lower(next.what)));
-  else said.append(`${name} est au complet : elle te renforce encore`);
+  else if (next) {
+    // Au téléphone, la place manque : le nom du palier suffit tant que la carte ne l'ouvre pas.
+    const then = el('span', 'then');
+    then.append(' : ', ...keyed(lower(next.what)));
+    said.append(`Encore ${next.left} pour le palier `, el('b', '', next.name), then);
+  } else said.append(`${name} est au complet : elle te renforce encore`);
   foot.append(rivets(from, to - from), said);
   card.append(foot);
 }

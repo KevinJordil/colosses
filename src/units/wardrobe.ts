@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cock, drum, DRUM, hammer, BORE, MUZZLE as MOUTH, revolver } from '../crew/arsenal';
 import { CHEST, goggles, onChest, PARTS, Sculpt, shape, strap, stuff, toolShape, type Ring, type Stuff } from '../crew/body';
+import { sound } from '../crew/sculpt';
 import { armband, face, greasy, hang, lowerArm, lowerLeg, nape, pouch, soiled, swathe, upperArm, upperLeg } from '../crew/garment';
 import { FAB } from '../crew/fabric';
 import { FINISH, type V3 } from '../parts';
@@ -132,7 +133,7 @@ const flap = (mat: Stuff, long = 0.2) => (e: number) => {
 
 /** Un feutre à bord souple, gondolé par la chaleur ; sa calotte est pincée. */
 function hat(s: Sculpt) {
-  const n = Sculpt.rough ? 12 : 34;
+  const n = Sculpt.rough ? 12 : Sculpt.mid ? 20 : 34;
   const ring = (k: number, y: number, warp = 0): V3[] => Array.from({ length: n }, (_, i) => {
     const a = (-i / n) * Math.PI * 2, [c, d] = [Math.cos(a), Math.sin(a)];
     // Relevé sur les côtés, rabattu devant et derrière, mou partout.
@@ -424,7 +425,7 @@ const pillard: Outfit = {
     });
     for (const e of [-1, 1]) s.run([[e * 0.03, 0.115, 0.118], [e * 0.068, 0.12, 0.066], [e * 0.076, 0.13, 0]], 0.0062, HIDE2, 6);
     // La capuche elle-même : elle bâille devant, s'affaisse derrière, ses plis partent du menton.
-    const n = Sculpt.rough ? 9 : 25;
+    const n = Sculpt.rough ? 9 : Sculpt.mid ? 13 : 25;
     const shell: [y: number, rx: number, rz: number, cz: number, gap: number][] = [[-0.035, 0.094, 0.1, 0.002, 0.62], [0.0, 0.098, 0.113, 0.008, 0.7], [0.05, 0.1, 0.122, 0.014, 0.76], [0.1, 0.101, 0.128, 0.016, 0.76], [0.15, 0.1, 0.132, 0.016, 0.72], [0.195, 0.095, 0.132, 0.016, 0.62], [0.232, 0.082, 0.124, 0.014, 0.44], [0.258, 0.062, 0.104, 0.008, 0.26], [0.275, 0.036, 0.074, -0.006, 0.12], [0.281, 0.01, 0.034, -0.026, 0.05]];
     s.grid(shell.map(([y, rx, rz, cz, gap], r) => {
       const line = (k: number) => Array.from({ length: n }, (_, i): V3 => {
@@ -475,7 +476,7 @@ const pillard: Outfit = {
       const w = ((a % 6.2832) + 6.2832) % 6.2832, body = THREE.MathUtils.smoothstep(0.7 - y, 0, 0.2);
       return [mix(3) + Math.sin(a) * (mix(1) + off + lump(w, y) * body), y, mix(4) + Math.cos(a) * (mix(2) + off + lump(w, y) * body)];
     };
-    const [R, S] = Sculpt.rough ? [9, 12] : [30, 40];
+    const [R, S] = Sculpt.rough ? [9, 12] : Sculpt.mid ? [14, 18] : [30, 40];
     const skin = Array.from({ length: R + 1 }, (_, r) => {
       const y = -0.12 + (0.92 * r) / R;
       return Array.from({ length: S }, (_, i): V3 => {
@@ -601,7 +602,9 @@ const capitaine: Outfit = {
         const out = line.map((a, i) => onChest(a, y, 0.036 - i * 0.003)), back = line.map((a) => onChest(a, y, 0.016)).reverse();
         return e > 0 ? [...out, ...back] : [...out, ...back].reverse();
       });
-      s.grid(rows, TEAM, soiled(0.0, 0.5, 0.25));
+      // Le revers est du drap du manteau, usé jusqu'à la trame ; il n'en reste de couleur qu'un liseré.
+      s.grid(rows, signal(0, 1) ? TEAM : HIDE2, soiled(0.0, 0.5, 0.35));
+      if (!Sculpt.rough) s.run([0.115, 0.17, 0.25, 0.33, 0.39, 0.425].map((y, r) => onChest(e * (0.11 + r * 0.045 + [0.03, 0.2, 0.42, 0.62, 0.68, 0.5][r]), y, 0.034)), 0.0062, TEAM, 6);
     }
     collar(s, COAT, 0.62, 0.535);
     // Le baudrier et le ceinturon.
@@ -673,11 +676,11 @@ export const PISTOL: V3 = [0, -MOUTH * 1.12, -BORE * 1.12];
 
 const made = new Map<string, THREE.BufferGeometry>();
 /** Un homme entier fondu en une seule forme : `aPart` dit à quel morceau appartient chaque sommet. */
-export function dress(kind: Trade, rough: boolean): THREE.BufferGeometry {
-  const key = `${kind}${rough}`;
+export function dress(kind: Trade, sight: 'near' | 'mid' | 'far'): THREE.BufferGeometry {
+  const key = `${kind}${sight}`;
   const old = made.get(key);
   if (old) return old;
-  Sculpt.rough = rough;
+  Sculpt.rough = sight === 'far', Sculpt.mid = sight === 'mid';
   try {
     const outfit = OUTFITS[kind];
     const parts = LIMBS.flatMap((limb, i) => {
@@ -689,9 +692,10 @@ export function dress(kind: Trade, rough: boolean): THREE.BufferGeometry {
       return [g];
     });
     const geo = mergeGeometries(parts);
+    sound(geo);
     made.set(key, geo);
     return geo;
   } finally {
-    Sculpt.rough = false;
+    Sculpt.rough = Sculpt.mid = false;
   }
 }
