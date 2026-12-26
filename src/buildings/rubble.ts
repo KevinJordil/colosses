@@ -9,16 +9,25 @@ import { REBAR } from './bits';
 import { place, type Mason } from './mason';
 import { matter, type Stuff } from './matter';
 
-/** Un bloc cassé : une boîte dont les coins ont sauté, à moitié prise dans le tas. */
+/** Une boîte dont chaque coin a pris un coup : plus un angle droit, plus deux faces pareilles. */
+export function shard(b: Mason, w: number, h: number, d: number, stone: Stuff, rough = 0.3) {
+  const { rng } = b;
+  const c = Array.from({ length: 8 }, (_, i): V3 => {
+    const cut = rng() < 0.3 ? 0.62 : 1;
+    return [(i & 1 ? 0.5 : -0.5) * w * cut * (1 - rng() * rough), (i & 2 ? 0.5 : -0.5) * h * (1 - rng() * rough * 0.7), (i & 4 ? 0.5 : -0.5) * d * cut * (1 - rng() * rough)];
+  });
+  for (const [p, q, r, s] of [[4, 5, 7, 6], [1, 0, 2, 3], [5, 1, 3, 7], [0, 4, 6, 2], [6, 7, 3, 2]]) b.quad(c[p], c[q], c[r], c[s], stone);
+}
+/** Un bloc cassé, à moitié pris dans le tas. */
 export function lump(b: Mason, [x, y, z]: V3, s: number, stones: Stuff[]) {
   const { rng } = b;
   const stone = pick(rng, stones);
   b.at(place(x, y, z, rng() * 6.28, wobble(rng) * 0.5, wobble(rng) * 0.5), () => {
     const flat = rng() < 0.55;
     const [w, h, d] = [s * (0.9 + rng()), s * (flat ? 0.22 : 0.6 + rng() * 0.3), s * (0.7 + rng() * 0.7)];
-    b.box(w, h, d, stone, [0, 0, 0], undefined, 'y');
-    if (rng() < 0.6) b.box(w * 0.5, h * 0.9, d * 0.7, stone, [w * 0.42, -h * 0.1, d * 0.2], [0, 0.5 + rng(), wobble(rng) * 0.3], 'y');
-    if (s > 0.9 && rng() < 0.5) for (let i = 0; i < 3; i++) b.bar([w * 0.5, 0, wobble(rng) * d * 0.4], [1, 0.3 + rng() * 0.5, wobble(rng) * 0.5], 0.5 + rng() * 0.8, REBAR);
+    shard(b, w, h, d, stone);
+    if (rng() < 0.6) b.at(place(w * 0.42, -h * 0.1, d * 0.2, 0.5 + rng(), 0, wobble(rng) * 0.3), () => shard(b, w * 0.55, h * 0.9, d * 0.7, stone));
+    if (s > 0.8 && rng() < 0.5) for (let i = 0; i < 3; i++) b.bar([w * 0.4, 0, wobble(rng) * d * 0.4], [1, 0.3 + rng() * 0.5, wobble(rng) * 0.5], 0.5 + rng() * 0.8, REBAR);
   });
 }
 /** Un fer tordu planté dans les gravats. */

@@ -11,10 +11,12 @@ const SIZED = new THREE.Vector3();
 /** Une tête de vis : six pans et un dessus. Le dessous ne se voit jamais. */
 const HEX = new THREE.CylinderGeometry(0.86, 1, 1, 6, 1, true).toNonIndexed();
 const HEAD = (() => {
-  const top = new THREE.CircleGeometry(0.86, 6, Math.PI / 6).rotateX(-Math.PI / 2).translate(0, 0.5, 0).toNonIndexed();
+  // Le dessus en quatre triangles : il y en a des milliers.
+  const top = new THREE.CircleGeometry(0.86, 6, Math.PI / 6).rotateX(-Math.PI / 2).translate(0, 0.5, 0);
+  top.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
   const geo = new THREE.BufferGeometry();
   for (const name of ['position', 'normal']) {
-    const [a, b] = [HEX, top].map((g) => g.getAttribute(name).array as Float32Array);
+    const [a, b] = [HEX, top.toNonIndexed()].map((g) => g.getAttribute(name).array as Float32Array);
     const all = new Float32Array(a.length + b.length);
     all.set(a);
     all.set(b, a.length);
@@ -60,10 +62,19 @@ const CLAWS = [[0.16, 0.14, 0.24], [-0.12, 0.24, 0.32], [0.05, 0.5, 0.6]].map(([
 /** Couleurs d'un lit de braises : `x`, `z` de -1 à 1. */
 function smoulder(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute, spots: Float32Array, power: number, a: number, b: number, round: boolean) {
   const color = ink as THREE.BufferAttribute;
+  // Des charbons tassés : chacun sa chaleur, et le feu qui passe dans les fentes.
+  const rng = seeded(Math.round((a * 97 + b) * 1000));
+  const coals = Array.from({ length: 30 }, () => [rng() * 2.4 - 1.2, rng() * 2.4 - 1.2, rng()]);
   for (let i = 0; i < color.count; i++) {
     const [x, z] = [spots[i * 2], spots[i * 2 + 1]];
+    let [near, next, own] = [9, 9, 0];
+    for (const [cx, cz, hot] of coals) {
+      const g = Math.hypot(x - cx, z - cz);
+      if (g < near) [near, next, own] = [g, near, hot];
+      else if (g < next) next = g;
+    }
     const d = round ? Math.min(1, Math.hypot(x, z)) : Math.max(Math.abs(x), Math.abs(z)) ** 3;
-    const lump = 0.5 + 0.5 * Math.sin(x * 9 + a + Math.sin(z * 7 + b) * 1.6) * Math.sin(z * 8 + b + Math.sin(x * 6 + a) * 1.4);
+    const lump = Math.max(own ** 1.6 * 0.8, 1 - THREE.MathUtils.smoothstep(next - near, 0, 0.13));
     const k = Math.min(power, 2.4) * (0.1 + 0.7 * lump * lump) * (1 - 0.85 * d * d);
     // Plus c'est chaud, plus ça tire au jaune.
     color.setXYZ(i, color.getX(i) * k, color.getY(i) * k * (0.6 + 0.7 * lump * (1 - d)), color.getZ(i) * k * 0.7);
@@ -122,27 +133,27 @@ export class Smith extends Batch {
       return;
     }
     const round = sides <= 8 ? sides : Math.max(sides, r > 0.3 * u ? 26 : r > 0.12 * u ? 18 : sides);
-    const tube = h > r * 0.9 && r > 0.085 * u && thin > r * 0.6;
+    const tube = h > r * 0.9 && r > 0.1 * u && thin > r * 0.6;
     super.cyl(top, bottom, h, mat.m && !mat.p && tube ? { ...mat, p: -Math.min(0.11 * u, r * 0.5) } : mat, pos, axis, round);
     if (!mat.m || sides <= 8) return;
     this.extra((kit) => this.along(kit, pos, axis, () => {
       if (tube) {
         const lip = Math.min(0.05 * u, h * 0.09);
         const out = Math.min(0.045 * u, r * 0.22);
-        const n = r > 0.3 * u ? 12 : 8;
+        const n = r > 0.45 * u ? 12 : r > 0.25 * u ? 8 : 6;
         for (const s of [-1, 1]) {
           const at = s > 0 ? top : bottom;
-          kit.cyl(at + out, at + out, lip, IRON, [0, (s * (h - lip)) / 2, 0], 'y', round);
-          if (r > 0.13 * u) bolts(kit, n, at + out * 0.45, Math.min(0.02 * u, out * 0.5), s * (h / 2 - lip), -s);
+          kit.cyl(at + out, at + out, lip, IRON, [0, (s * (h - lip)) / 2, 0], 'y', Math.min(round, 20));
+          if (r > 0.15 * u) bolts(kit, n, at + out * 0.45, Math.min(0.02 * u, out * 0.5), s * (h / 2 - lip), -s);
         }
         // Le couvre-joint de la virole : une tôle roulée a toujours une couture.
         if (r > 0.17 * u && top === bottom) {
           const a = this.own() * Math.PI * 2;
           kit.box(0.075 * u, h - lip * 2, 0.02 * u, { ...mat, p: -0.05 * u }, [Math.sin(a) * r, 0, Math.cos(a) * r], [0, a, 0]);
         }
-      } else if (r > 0.15 * u && h < r * 0.7) {
+      } else if (r > 0.17 * u && h < r * 0.7) {
         const size = Math.min(0.026 * u, r * 0.09);
-        for (const s of [-1, 1]) bolts(kit, r > 0.4 * u ? 12 : 8, (s > 0 ? top : bottom) - size * 1.7, size, (s * h) / 2, s);
+        for (const s of [-1, 1]) bolts(kit, r > 0.45 * u ? 12 : r > 0.25 * u ? 8 : 6, (s > 0 ? top : bottom) - size * 1.7, size, (s * h) / 2, s);
       }
     }));
   }
@@ -209,8 +220,8 @@ export class Smith extends Batch {
         // Une durite a des colliers ; un tuyau de fer, des brides accolées.
         if (!mat.m) return kit.cyl(wide * 1.16, wide * 1.16, wide * 0.5, BOLT, [0, 0, 0], 'y', 10);
         const lip = wide * 0.24;
-        for (const s of i && !last ? [-1, 1] : [0]) kit.cyl(wide * 1.42, wide * 1.42, lip, IRON, [0, s * lip * 0.62, 0], 'y', 14);
-        if (wide > 0.05 * u) bolts(kit, 6, wide * 1.23, wide * 0.11, lip * (i && !last ? 1.12 : 0.5));
+        for (const s of i && !last && wide > 0.085 * u ? [-1, 1] : [0]) kit.cyl(wide * 1.42, wide * 1.42, lip, IRON, [0, s * lip * 0.62, 0], 'y', wide > 0.08 * u ? 14 : 8);
+        if (wide > 0.085 * u) bolts(kit, 6, wide * 1.23, wide * 0.11, lip * (i && !last ? 1.12 : 0.5));
       });
     }));
   }
@@ -281,7 +292,7 @@ export class Smith extends Batch {
     const flat = source.type === 'CylinderGeometry' && !p.openEnded && p.radiusTop === p.radiusBottom && p.height < p.radiusTop * 0.3;
     if (!flat || p.radiusTop < 0.08 * this.u) return super.shine(source, color, Math.min(power, 3.2), pos, rot);
     const { radiusTop: r, height } = p;
-    const disc = new THREE.RingGeometry(0, r, 28, 7).rotateX(-Math.PI / 2).translate(0, height / 2, 0).toNonIndexed();
+    const disc = new THREE.RingGeometry(0, r, 34, 10).rotateX(-Math.PI / 2).translate(0, height / 2, 0).toNonIndexed();
     const at = disc.getAttribute('position');
     // Relevé avant que `shine` ne déplace le disque.
     const spots = Float32Array.from({ length: at.count * 2 }, (_, i) => (i % 2 ? at.getZ(i >> 1) : at.getX(i >> 1)) / r);

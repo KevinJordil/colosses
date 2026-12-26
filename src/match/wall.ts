@@ -115,7 +115,13 @@ function canvas() {
     c.fillStyle = g;
     c.fillRect(x - r, y - r, r * 2, r * 2);
   };
-  for (let i = 0; i < 90; i++) blot(rng() * w, rng() * h, 12 + rng() ** 2 * 90, i % 3 ? '66,50,34' : '225,205,170', 0.05 + rng() * 0.16);
+  for (let i = 0; i < 90; i++) blot(rng() * w, rng() * h, 12 + rng() ** 2 * 90, i % 3 ? '66,50,34' : '225,205,170', 0.08 + rng() * 0.2);
+  // Le bas et le bout ont traîné partout.
+  const wear = c.createLinearGradient(0, 0, w, h);
+  wear.addColorStop(0.3, 'rgba(84,62,40,0)');
+  wear.addColorStop(1, 'rgba(84,62,40,0.6)');
+  c.fillStyle = wear;
+  c.fillRect(0, 0, w, h);
   for (let i = 0; i < 9; i++) blot(rng() * w, rng() * h, 6 + rng() * 22, '22,17,13', 0.35 + rng() * 0.35);
   // La crasse coule depuis la hampe et les coutures.
   for (let i = 0; i < 60; i++) {
@@ -140,8 +146,15 @@ function canvas() {
     c.translate(x, y);
     c.rotate(t);
     c.fillStyle = 'rgba(96,80,62,0.55)';
-    c.fillRect(-a / 2, -b / 2, a, b);
-    c.strokeRect(-a / 2 + 3, -b / 2 + 3, a - 6, b - 6);
+    const cut = (m: number) => {
+      c.beginPath();
+      for (const [px, py] of [[-0.5, -0.42], [0.1, -0.5], [0.52, -0.38], [0.46, 0.3], [0.3, 0.52], [-0.44, 0.46]]) c.lineTo(px * (a - m), py * (b - m));
+      c.closePath();
+    };
+    cut(0);
+    c.fill();
+    cut(7);
+    c.stroke();
     c.restore();
   }
   // Le grain du tissage.
@@ -153,6 +166,7 @@ function canvas() {
   c.putImageData(px, 0, 0);
   // Trous et accrocs : du vide.
   c.globalCompositeOperation = 'destination-out';
+  c.fillStyle = '#000';
   c.setLineDash([]);
   for (let i = 0; i < 17; i++) {
     const [x, y, r] = [w * (0.18 + rng() * 0.8), rng() * h, 2 + rng() ** 3 * 17];
@@ -207,6 +221,8 @@ export class Banner {
     }
     this.rest = (p.array as Float32Array).slice();
     this.cloth = new THREE.Mesh(g, weathered(new THREE.MeshStandardMaterial({ map: canvas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.8 }), 'banner'));
+    // Hors de la passe de profondeur : elle ne connaît pas les trous.
+    this.cloth.layers.set(OVERLAY);
     this.group.add(pole, yard, this.cloth);
     this.group.traverse((o) => o instanceof THREE.Mesh && (o.castShadow = true));
     this.group.visible = false;
@@ -221,7 +237,7 @@ export class Banner {
     if (this.shade !== leader.color) {
       this.shade = leader.color;
       // La teinture a passé : on reconnaît l'équipe, on ne la lit plus en fluo.
-      this.cloth.material.color.set(leader.color).lerp(DIRT, 0.27);
+      this.cloth.material.color.set(leader.color).offsetHSL(0.02, -0.26, -0.13).lerp(DIRT, 0.25);
     }
     const k = 1.15 * plan.u ** 0.75;
     this.group.position.set(-Math.sin(yaw) * plan.l * 0.36, plan.h * 0.5, -Math.cos(yaw) * plan.l * 0.36).add(body.position);
@@ -234,7 +250,7 @@ export class Banner {
       const t = this.time;
       // Lourde : de grandes ondes lentes, des plis en biais qui partent du haut de la hampe, et un claquement au bout.
       const slant = x * 2.1 + (y - 3.1) * 1.3;
-      p.setZ(i, (Math.sin(slant - t * 4.3) * 0.2 + Math.sin(slant * 2.3 - t * 6.1 + y * 2) * 0.075) * Math.min(1, x * 0.7) + Math.sin(x * 7 - t * 13) * 0.018 * x);
+      p.setZ(i, (Math.sin(slant - t * 4.3) * 0.2 + Math.sin(slant * 2.3 - t * 6.1 + y * 2) * 0.075) * Math.min(1, x * 0.7) + Math.sin(x * 7 - t * 13 + y * 3) * 0.03 * x);
       p.setY(i, y - x * x * 0.055 - (3.95 - y) * x * 0.02 + Math.sin(slant * 0.9 - t * 3.7) * 0.05 * x);
       p.setX(i, x * (0.955 + 0.03 * Math.cos(slant * 2 - t * 8)));
     }
@@ -247,7 +263,7 @@ export class Banner {
       this.at.copy(this.group.position);
       this.at.y += plan.h * 0.3;
       const far = Math.min(2.2, 0.8 + this.at.distanceTo(camera.position) / 260);
-      this.tint.set(leader.color).lerp(SOOTY, 0.34 + Math.random() * 0.2);
+      this.tint.set(leader.color).offsetHSL(0, -0.25, 0).lerp(SOOTY, 0.34 + Math.random() * 0.2);
       particles.emit(this.at, [WIND.x * 7 + Math.random() - 0.5, 30 + Math.random() * 8, WIND.y * 7 + Math.random() - 0.5], { color: `#${this.tint.getHexString()}`, size: 0.8 * far * Math.sqrt(plan.u), grow: 6.5 * far, opacity: 0.4 + Math.random() * 0.14, life: 7 });
     }
   }

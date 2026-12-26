@@ -4,8 +4,10 @@ import { Batch, DARK, IRON, metal, placed, RUSTY } from '../parts';
 import { Line } from '../perch';
 import { seeded } from '../random';
 import { CASTING, MINIUM, STEEL } from '../relics';
-import { Flank } from './flank';
+import { Flank, rim, type Rim } from './flank';
 import { reachOf } from './floor';
+import type { Person } from '../units/person';
+import { Act, Mode } from '../units/kinds';
 import type { Boarding, Bout, Cast, Tie } from './session';
 import { CAST, RIXE } from './tuning';
 
@@ -85,7 +87,39 @@ export class Ties {
   private works = new Map<Bout, Works>();
   private time = 0;
 
-  constructor(private boarding: Boarding) {}
+  /** Qui tenait un volant, et quand il l'a poussé pour la dernière fois. */
+  private cranked = new Map<number, number>();
+  private hold = rim();
+
+  constructor(private boarding: Boarding) {
+    const { arena } = boarding.combat.stage;
+    arena.on('tour', ({ by, of, side, good }) => {
+      this.cranked.set(of, this.time);
+      for (const [b, w] of this.works) if (b.by.id === by && !b.end) w.flanks[side]?.shove(boarding.combat.stage, good);
+    });
+    boarding.units.look.helm = (u) => this.helm(u);
+  }
+
+  /** Le volant de cette vanne ; rien si on ne la dessine pas. */
+  rim(b: Bout, side: 0 | 1, out: Rim) {
+    return this.works.get(b)?.flanks[side]?.rim(out) ?? null;
+  }
+  /** Le volant que tient cette personne, vue de dehors. Une seule à la fois : la plus proche. */
+  private helm(u: Person) {
+    if (u.mode !== Mode.deck || !u.alive) return null;
+    const turning = (o: Person) => o.act === Act.smash || (o.kind === 'capitaine' && this.time - (this.cranked.get(o.owner.id) ?? -9) < 1.7 && (o.act === Act.hit || o.act === Act.idle));
+    if (!turning(u)) return null;
+    for (const b of this.boarding.bouts) for (const side of [0, 1] as const) {
+      if (b.end || u.at.host !== (side ? b.who : b.by).id) continue;
+      const { units } = this.boarding;
+      const spot = units.where(b.valves[side], b3), far = u.p.distanceTo(spot);
+      if (far > 1.9 * u.tall || !this.rim(b, side, this.hold)) continue;
+      const mine = u.kind === 'capitaine' ? 0 : far;
+      if (units.all.some((o) => o !== u && o.alive && o.mode === Mode.deck && o.at.host === u.at.host && turning(o) && (o.kind === 'capitaine' ? 0 : o.p.distanceTo(spot)) < mine)) return null;
+      return this.hold;
+    }
+    return null;
+  }
 
   begin() {
     for (const r of this.ropes.values()) this.toss(r);
@@ -209,7 +243,7 @@ export class Ties {
         stage.shake(0.35, a);
         if (!i) this.boarding.cry('passerelle', a, b);
       }
-      if (!b.end) flank.steam(stage, b.leaking[i] ? 60 : b.grip[i] * 24, dt);
+      if (!b.end) flank.steam(stage, b.leaking[i] ? 60 : b.grip[i] * 24, dt, b.leaking[i]);
     }
     for (const [i, g] of w.gangways.entries()) {
       // Elles se redressent d'abord, et rentrent avec le plancher : jamais de passerelle seule en l'air.

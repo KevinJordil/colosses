@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { car, type Skin } from './buildings/car';
 import { AREAS, lieOf, newLie, PLAY_RADIUS } from './areas';
 import { setOf } from './debris';
+import { fallen } from './lines';
 import { plate } from './machinery';
 import { grit } from './materials';
-import { Batch, DARK, IRON, matte, metal, placed, RUSTY } from './parts';
+import { Batch, DARK, IRON, matte, metal, placed, RUSTY, type Mat } from './parts';
 import { seeded, wobble, type Rng } from './random';
 import { gradeAt, heightAt } from './relief';
 import { roadAt, ROADS } from './roads';
@@ -68,6 +70,18 @@ const HEAPS: ((b: Batch, rng: Rng) => void)[] = [
   },
 ];
 
+/** Trois teintes de carrosserie mortes au soleil. */
+const COATS = [metal('#6f6a5c', 0.72), metal('#4f5f66', 0.74), metal('#7b4a36', 0.8), metal('#84764f', 0.74), metal('#5c4a3c', 0.92)];
+export const CARS = COATS.map((paint, kind) => (b: Batch, rng: Rng) => {
+  const mats: Record<Skin, Mat> = { paint, rust: RUSTY, dark: DARK, rubber: matte('#211e1c'), iron: metal('#6b675f', 0.6, 'zinc'), cloth: matte('#4d4136') };
+  car({
+    shell: (grid, skin) => b.shell(grid, mats[skin], true),
+    box: (w, h, d, skin, at, rot) => b.box(w, h, d, mats[skin], at, rot),
+    rod: (from, to, r, skin) => b.tube([from, to], [r], mats[skin], 1, 6),
+    wheel: (r, w, skin, at) => b.cyl(r, r, w, mats[skin], at, 'x', 16),
+  }, rng, kind);
+});
+
 export class Wayside implements Part {
   readonly group = new THREE.Group();
   private things: Thing[] = [];
@@ -81,6 +95,10 @@ export class Wayside implements Part {
     const rng = seeded(613);
     this.plantPoles(rng);
     this.spreadHeaps(rng);
+    this.leaveCars(seeded(977));
+    // Le sixième pylône de la ligne est par terre, en trois tronçons.
+    const lying = seeded(978);
+    ([[88, 336, 1.5], [101, 339, 1.75], [114, 337, 1.35]] as const).forEach(([x, z, yaw], i) => this.cast((b, r) => fallen(b, r, i), lying, [this.stand(x, z, [-gradeAt(x, z, Math.sin(yaw), Math.cos(yaw)), yaw, 0], 1, 0.3)], 4, false));
     this.group.name = 'wayside';
     const litter = stage.scene.getObjectByName(LITTER);
     if (litter) this.group.add(litter);
@@ -120,18 +138,52 @@ export class Wayside implements Part {
       const lean = gradeAt(x, z, 1, 0);
       spots[Math.floor(rng() * HEAPS.length)].push(this.stand(x, z, [gradeAt(x, z, 0, 1) * -1, rng() * 6.283, lean], 0.9 + rng() ** 2 * 1.1, 0.3));
     }
-    spots.forEach((list, i) => this.cast(HEAPS[i], rng, list, 2.2, false));
+    spots.forEach((list, i) => this.cast(HEAPS[i], rng, list, 2.2, false, 2));
+  }
+
+  /** Les voitures abandonnées : le long des routes, le nez dans le sable, et par paquets à la Casse. */
+  private leaveCars(rng: Rng) {
+    const spots: THREE.Matrix4[][] = CARS.map(() => []);
+    const lie = newLie();
+    const leave = (x: number, z: number, yaw: number) => {
+      if (Math.hypot(x, z) > PLAY_RADIUS - 40 || lieOf(x, z, lie).gash > 0.05 || lie.rock > 0.5 || roadAt(x, z) > 0.2) return;
+      const over = rng() < 0.1 ? Math.PI : 0;
+      // Couchée dans la pente, et d'un bout plus enfoncée que de l'autre.
+      const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+      const pitch = -gradeAt(x, z, s, c) + wobble(rng) * 0.12;
+      const roll = gradeAt(x, z, c, -s) + wobble(rng) * 0.14 + over;
+      const scale = 1.12 + rng() * 0.12;
+      spots[Math.floor(rng() * CARS.length)].push(this.stand(x, z, [pitch, yaw, roll], scale, over ? -0.95 : 0.18 + rng() ** 2 * 0.5));
+    };
+    ROADS.forEach(({ points }) => {
+      for (let i = 4; i < points.length - 4; i += 6) {
+        if (rng() < 0.55) continue;
+        const [[x0, z0], [x1, z1]] = [points[i - 1], points[i + 1]];
+        const yaw = Math.atan2(x1 - x0, z1 - z0);
+        const side = (rng() < 0.5 ? 1 : -1) * (12.6 + rng() ** 2 * 11);
+        leave(points[i][0] + Math.cos(yaw) * side, points[i][1] - Math.sin(yaw) * side, yaw + (rng() < 0.6 ? wobble(rng) * 0.5 : rng() * 6.28));
+      }
+    });
+    const { x: cx, z: cz, r } = AREAS.find((a) => a.id === 'casse')!;
+    for (let n = 0; n < 26; n++) {
+      const [a, d] = [rng() * 6.283, Math.sqrt(rng()) * r * 0.85];
+      const [x, z, yaw] = [cx + Math.sin(a) * d, cz + Math.cos(a) * d, rng() * 6.28];
+      const row = 1 + Math.floor(rng() * 3.5);
+      for (let k = 0; k < row; k++) leave(x + Math.cos(yaw) * k * 2.7, z - Math.sin(yaw) * k * 2.7, yaw + wobble(rng) * 0.25);
+    }
+    spots.forEach((list, i) => this.cast(CARS[i], rng, list, 1.5, false, 2.6));
   }
 
   private stand(x: number, z: number, turn: [number, number, number], scale: number, sunk: number) {
     return new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - sunk, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(turn[0], turn[1], turn[2], 'YXZ')), new THREE.Vector3(scale, scale, scale));
   }
 
-  private cast(draw: (b: Batch, rng: Rng) => void, rng: Rng, spots: THREE.Matrix4[], r: number, pole: boolean) {
+  private cast(draw: (b: Batch, rng: Rng) => void, rng: Rng, spots: THREE.Matrix4[], r: number, pole: boolean, coarse = 1) {
     if (!spots.length) return;
     const b = new Batch(rng);
     draw(b, rng);
     const mesh = new THREE.InstancedMesh(b.geometry(), grit, spots.length);
+    mesh.geometry.userData.coarse = coarse;
     mesh.castShadow = mesh.receiveShadow = true;
     spots.forEach((stood, slot) => {
       mesh.setMatrixAt(slot, stood);

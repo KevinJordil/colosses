@@ -77,6 +77,14 @@ export class Hollow {
     this.sweep();
   }
 
+  /** Combien de ciel voit ce point, de 0 à 1. */
+  open(x: number, y: number, z: number) {
+    const [nx, ny, nz] = this.n;
+    const [i, j, k] = [((x - this.min.x) / this.size.x) * nx, ((y - this.min.y) / this.size.y) * ny, ((z - this.min.z) / this.size.z) * nz].map(Math.floor);
+    if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) return 1;
+    return (this.texture.image.data as Uint8Array)[i + nx * (j + ny * k)] / 255;
+  }
+
   private clean = false;
   /** `gone` : morceaux qui ne font plus d'ombre. Sans rien : bâtiment intact. */
   sweep(gone?: (bit: number) => boolean) {

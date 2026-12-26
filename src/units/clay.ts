@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Half } from '../half';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { grit } from '../materials';
 import { FINISH, type V3 } from '../parts';
@@ -19,7 +20,7 @@ class Clay {
     const g = geo.index ? geo.toNonIndexed() : geo;
     const uv = g.getAttribute('uv');
     const n = g.getAttribute('position').count;
-    const edges = new Float32Array(n * 4).fill(FAR);
+    const edges = new Half(n * 4).fill(FAR);
     for (let i = 0; i < n; i++) {
       const [a, b] = faces?.[Math.floor(i / 6)] ?? [FAR, FAR];
       edges.set(faces ? [uv.getX(i) * a, uv.getY(i) * b, a, b] : [FAR / 2, FAR / 2, FAR, FAR], i * 4);
@@ -27,11 +28,11 @@ class Clay {
     g.deleteAttribute('uv');
     g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...pos));
     const c = new THREE.Color(color);
-    const colors = new Float32Array(n * 3);
+    const colors = new Half(n * 3);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
     // Tôle peinte qui s'écaille, acier taché, ou toile poussiéreuse : la même matière que les machines.
     const [finish, rust] = tint === 1 ? (this.plated ? [FINISH.painted, 0] : [0, 0]) : METALS[color] ?? [0, 0];
-    const surf = new Float32Array(n * 4);
+    const surf = new Half(n * 4);
     for (let i = 0; i < n; i++) surf.set([finish, rust, 1, 0], i * 4);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
@@ -119,7 +120,11 @@ export function createCloth() {
         #ifdef USE_INSTANCING_COLOR
           // Au-dessus de 1, c'est l'éclair d'un coup reçu.
           vHot.y = max(0.0, max(instanceColor.r, max(instanceColor.g, instanceColor.b)) - 1.0);
-          if (aTint > 2.5 || (aTint > 0.5 && aTint < 1.5)) vColor.rgb *= instanceColor.rgb;
+          if (aTint > 2.5 || (aTint > 0.5 && aTint < 1.5)) {
+            // La teinture a pris le soleil : elle garde sa couleur, pas son éclat.
+            vec3 dye = min(instanceColor.rgb, vec3(1.0));
+            vColor.rgb *= mix(vec3(dot(dye, vec3(0.3, 0.55, 0.15))), dye, 0.85) * 0.72;
+          }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vHot;')

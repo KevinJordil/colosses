@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trunnion } from './fittings';
 import { BRASS, machinery, RUBBER } from './machinery';
 import { Batch, DARK, IRON, metal, placed, riveted, type Mat } from './parts';
 import type { Rng } from './random';
@@ -45,7 +46,8 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
     for (const y of [-1, 1]) b.box(0.34, 0.2, nose - rear, CASTING, [x + s * 0.12, beam + y * 0.95, (nose + rear) / 2]);
     // Réducteur du barbotin, au bout du longeron.
     b.cyl(1.15, 1.15, 0.42, CASTING, [x, sprocket[1], rear], 'x', 18);
-    b.cyl(0.62, 0.7, 0.3, BRASS, [x + s * 0.28, sprocket[1], rear], 'x', 12);
+    b.ghost(() => b.cyl(0.62, 0.7, 0.3, BRASS, [x + s * 0.28, sprocket[1], rear], 'x', 12));
+    b.at(placed([x + s * 0.21, sprocket[1], rear], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 1.05)));
     // Chaque galet pend sous le longeron par sa chape.
     for (const [z, y] of rollers) {
       b.box(0.26, beam - 0.9 - y + 0.5, 0.62, CASTING, [x, (beam - 0.9 + y - 0.5) / 2, z]);
@@ -65,7 +67,8 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
     // Le palier de l'arbre, à cheval sur le longeron.
     b.box(0.36, pivot.y - beam, 1.9, CASTING, [x, (pivot.y + beam) / 2, pivot.z]);
     b.cyl(0.95, 0.95, 0.52, CASTING, [x, pivot.y, pivot.z], 'x', 18);
-    b.cyl(0.66, 0.66, 0.6, BRASS, [x, pivot.y, pivot.z], 'x', 14);
+    b.ghost(() => b.cyl(0.66, 0.66, 0.6, BRASS, [x, pivot.y, pivot.z], 'x', 14));
+    b.at(placed([x + s * 0.26, pivot.y, pivot.z], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 0.9)));
   }
   b.trim((b) => {
     const gap = nose - rear;
@@ -98,13 +101,12 @@ export function trackShoe(b: Batch, width: number, pitch: number) {
   b.turning = true;
   // Semelle coulée, les bords cassés ; l'arête du crampon est polie par le sable, le reste garde sa crasse.
   const cast = metal('#3a3835', 0.6, 'cast');
-  b.box(width, 0.24, pitch * 0.9, cast, [0, 0.03, 0]);
+  b.box(width, 0.24, pitch * 0.9, riveted(cast, -0.5), [0, 0.03, 0]);
   for (const s of [-1, 1]) b.wedge(width * 0.09, 0.2, pitch * 0.8, 0.5, 0.86, cast, [s * width * 0.45, -0.16, 0], [Math.PI, 0, 0]);
   b.wedge(width * 1.01, 0.5, 0.36, 0.985, 0.42, metal('#85827c', 0.66, 'bare'), [0, -0.33, 0], [Math.PI, 0, 0]);
   // Charnières de part et d'autre, et les quatre têtes qui tiennent la semelle.
   for (const s of [-1, 1]) {
     b.cyl(0.15, 0.15, width * 0.2, IRON, [s * width * 0.3, 0.16, pitch * 0.45], 'x', 5);
-    for (const z of [-1, 1]) b.wedge(0.24, 0.13, 0.22, 0.8, 0.8, IRON, [s * width * 0.3, -0.15, z * pitch * 0.29], [Math.PI, 0, 0]);
     b.wedge(0.44, DEEP - 0.16, pitch * 0.32, 0.8, 0.5, STEEL, [s * HORN * width, (DEEP + 0.16) / 2, 0]);
   }
 }

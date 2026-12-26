@@ -40,6 +40,14 @@ export function wheel(b: Batch, rng: Rng, look: WheelLook, r: number, w: number,
       const k = i % 2 ? 1 : -1;
       b.beam([k * w * 0.34, Math.cos(a) * r * 0.14, Math.sin(a) * r * 0.14], [k * w * 0.16, Math.cos(a + 0.22) * r * 0.92, Math.sin(a + 0.22) * r * 0.92], r * 0.022, i % 7 ? CASTING : MINIUM, true);
     });
+    // Le bandage est fait de quatre tôles cintrées : un couvre-joint et ses rivets à chaque raccord, et le pied de chaque rai rivé dedans.
+    b.trim((b) => {
+      around(4, (a) => b.at(placed([0, Math.cos(a + 0.12) * r * 0.957, Math.sin(a + 0.12) * r * 0.957], [a + 0.12, 0, 0]), () => {
+        b.box(w * 0.82, r * 0.014, r * 0.12, RUSTY, [0, 0, 0]);
+        for (const z of [-1, 1]) for (let i = 0; i < 6; i++) b.stud(r * 0.009, STEEL, [(i / 5 - 0.5) * w * 0.7, r * 0.007, z * r * 0.04]);
+      }));
+      for (const k of [-1, 1]) around(30, (a) => b.at(placed([k * w * 0.505, Math.cos(a) * r * 0.915, Math.sin(a) * r * 0.915], [0, 0, (-k * Math.PI) / 2]), () => b.stud(r * 0.011, IRON, [0, 0, 0])));
+    });
     b.cyl(r * 0.17, r * 0.17, w * 0.95, CASTING, [0, 0, 0], 'x', 20);
     for (const k of [-1, 1]) b.cyl(r * 0.21, r * 0.21, w * 0.1, IRON, [k * w * 0.36, 0, 0], 'x', 20);
     b.cyl(r * 0.075, r * 0.1, w * 0.3, CASTING, [s * w * 0.6, 0, 0], [0, 0, (-s * Math.PI) / 2], 16);
@@ -81,7 +89,10 @@ export function wheel(b: Batch, rng: Rng, look: WheelLook, r: number, w: number,
     for (const k of [-1, 1]) {
       hoop(b, r * 0.97, r * 0.8, w * 0.06, CASTING, k * w * 0.5);
       around(5, (a) => b.cyl(r * 0.15, r * 0.15, 0.04, matte('#0b0b0c'), [k * w * 0.502, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5], 'x', 16));
-      b.cyl(r * 0.24, r * 0.3, w * 0.1, BRASS, [k * w * 0.53, 0, 0], [0, 0, (-k * Math.PI) / 2], 18);
+      b.cyl(r * 0.24, r * 0.3, w * 0.1, CASTING, [k * w * 0.53, 0, 0], [0, 0, (-k * Math.PI) / 2], 18);
+      around(8, (a) => b.at(placed([k * w * 0.575, Math.cos(a) * r * 0.19, Math.sin(a) * r * 0.19], [0, 0, (-k * Math.PI) / 2]), () => nut(b, r * 0.02)));
+      // Des goussets soudés entre le moyeu et la virole.
+      around(5, (a) => b.beam([k * w * 0.51, Math.cos(a + 0.63) * r * 0.26, Math.sin(a + 0.63) * r * 0.26], [k * w * 0.51, Math.cos(a + 0.63) * r * 0.81, Math.sin(a + 0.63) * r * 0.81], r * 0.05, RUSTY));
     }
   } else {
     // Roue motrice : boudin, rayons moulés, contrepoids en croissant.
@@ -91,7 +102,9 @@ export function wheel(b: Batch, rng: Rng, look: WheelLook, r: number, w: number,
     around(13, (a) => b.beam([0, Math.cos(a) * r * 0.16, Math.sin(a) * r * 0.16], [0, Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82], r * 0.06, MINIUM));
     for (let i = -3; i <= 3; i++) b.box(w * 0.5, r * 0.3, r * 0.2, MINIUM, [0, Math.cos(i * 0.2) * r * 0.68, Math.sin(i * 0.2) * r * 0.68], [i * 0.2, 0, 0]);
     b.cyl(r * 0.2, r * 0.2, w * 0.8, CASTING, [0, 0, 0], 'x', 20);
-    b.cyl(r * 0.1, r * 0.12, w * 0.2, BRASS, [s * w * 0.45, 0, 0], [0, 0, (-s * Math.PI) / 2], 14);
+    b.cyl(r * 0.1, r * 0.12, w * 0.2, CASTING, [s * w * 0.45, 0, 0], [0, 0, (-s * Math.PI) / 2], 16);
+    b.at(placed([s * w * 0.55, 0, 0], [0, 0, (-s * Math.PI) / 2]), () => nut(b, r * 0.055));
+    around(9, (a) => b.at(placed([s * w * 0.4, Math.cos(a) * r * 0.155, Math.sin(a) * r * 0.155], [0, 0, (-s * Math.PI) / 2]), () => b.stud(r * 0.018, STEEL, [0, 0, 0])));
   }
   if (rng() < 0.5) b.box(w * 0.05, r * 0.2, r * 0.13, ZINC, [s * w * 0.51, r * 0.5, 0]);
 }

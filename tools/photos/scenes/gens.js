@@ -51,6 +51,8 @@
     const { mid, face } = pose(list, o);
     J.camera.position.set(mid.x + Math.sin(face) * away, mid.y, mid.z + Math.cos(face) * away);
     eye(mid.clone().setY(mid.y + (lookUp ?? 1)), away, face + (o.side ?? 0), up, fov);
+    // Les habits fins ne sortent que si l'œil est déjà à sa place.
+    J.units.look.update(1 / 600, J.units.time);
   };
   const FIVE = ['tireur', 'abordeur', 'pillard', 'mecano', 'capitaine'];
   scenes.gens_rang = shot(FIVE.map((k, i) => [k, 'idle', 1, (i - 2) * 1.35, 0, 0.25 - i * 0.12, { load: 20 }]), 7.2, 0.35, 34, 0.95);
@@ -133,4 +135,45 @@
   scenes.poing_coup = alone('swing', 0.24);
   scenes.poing_recharge = alone('load', 0.95);
   scenes.poing_botte = alone('kick', 0.18);
+})();
+
+// Le volant de la vanne, instant par instant : la prise, le tour, le raté, grande ouverte, et vu de dehors.
+(() => {
+  const { J, scenes, assault, run } = window.studio;
+  const seize = (whose, grip, tale) => () => {
+    const note = assault(4.4)();
+    const { captain, session } = J.assault, b = session.of(J.arena.me);
+    if (!b || !captain.body) return note + ' SANS CAPITAINE';
+    const side = whose === 'his' ? 1 : 0, v = b.valves[side], u = captain.body;
+    for (const o of J.units.all) if (o !== u && o.alive) o.life = 1e6;
+    Object.assign(u.at, { host: v.host, deck: v.deck, x: v.x + 1.3 * u.tall, y: v.y, z: v.z + 0.35 * u.tall }); u.life = u.full;
+    b.grip[side] = grip;
+    run(0.1);
+    const p = J.units.where(v, u.p.clone()); captain.look.yaw = Math.atan2(p.x - u.p.x, p.z - u.p.z); captain.look.pitch = -0.3;
+    const go = (s) => { for (let k = 0; k < s * 60; k++) { J.step(1 / 60); captain.see(J.camera, 1 / 60); } };
+    const push = (good) => { const w = captain.wheel; if (!w) return; w.stall = 0; w.from = good ? 0 : 0.9; w.to = good ? 1 : 0.95; w.t = 0.3; captain.wish.turn = true; go(1 / 60); };
+    captain.wish.turn = true; go(1 / 60);
+    const extra = tale({ go, push, b, side, u, v, captain });
+    J.assault.show?.(J.camera);
+    return `${note} volant ${captain.wheel ? 'tenu' : 'lâché'}, ouverture ${b.grip[side].toFixed(2)}${extra ?? ''}`;
+  };
+  scenes.volant_vient = seize('his', 0.3, ({ go }) => go(0.28));
+  scenes.volant_prise = seize('his', 0.3, ({ go }) => go(1.1));
+  scenes.volant_tour = seize('his', 0.3, ({ go, push }) => { go(1); push(true); go(0.2); });
+  scenes.volant_reprise = seize('his', 0.3, ({ go, push }) => { go(1); push(true); go(0.62); });
+  scenes.volant_rate = seize('his', 0.3, ({ go, push }) => { go(1); push(false); go(0.16); });
+  scenes.volant_ouvert = seize('his', 0.88, ({ go, push }) => { go(1); push(true); go(0.45); });
+  scenes.volant_mien = seize('mine', 0.6, ({ go, push }) => { go(1); push(true); go(0.2); });
+  const outside = (dx, dy, dz, whose = 'his') => seize(whose, 0.3, ({ go, push, u, captain }) => {
+    go(1); push(true); go(0.22);
+    J.units.look.inside = null;
+    const h = captain.helm, t = u.tall;
+    if (captain.arms) captain.arms.group.visible = false;
+    const eye = h.stand.clone().addScaledVector(h.right, dx * t).setY(h.stand.y + dy * t);
+    eye.addScaledVector(h.out.clone().setY(0).normalize(), dz * t);
+    J.camera.position.copy(eye); J.camera.lookAt(h.at.x, h.at.y - 0.05 * t, h.at.z); J.camera.updateMatrixWorld();
+    J.units.look.update(1 / 600, J.units.time);
+  });
+  scenes.volant_dehors = outside(1.5, 0.9, 0.9);
+  scenes.volant_dehors2 = outside(-1.7, 0.7, 0.1);
 })();

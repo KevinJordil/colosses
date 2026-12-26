@@ -1,5 +1,6 @@
 import { areaAt } from '../areas';
 import type { Fighter } from '../arena';
+import type { Boarding } from '../boarding/session';
 import type { Buildings } from '../buildings/buildings';
 import type { Combat } from '../combat/combat';
 import type { Landmark } from '../landmarks';
@@ -10,6 +11,8 @@ import { PIECES } from '../pieces';
 import type { Part } from '../stage';
 import type { Units } from '../units/units';
 import { Bank } from './bank';
+import { Crashes } from './crash';
+import { boil, Fray } from './fray';
 import { gainOf, HUM, type ShotId } from './mix';
 import { Loop, Mixer, Spot, type Point, type Voice } from './mixer';
 import { Music } from './music';
@@ -29,7 +32,7 @@ const HURT = [0.3, 0.45];
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 /** Les coups qui font tinter la tôle ; les autres sont lourds, ou n'ont pas de bruit à eux. */
 const LIGHT = new Set(['balles', 'fusil']);
-const HEAVY = new Set(['choc', 'obus', 'souffle', 'effondrement', 'abordage']);
+const HEAVY = new Set(['obus', 'souffle', 'effondrement', 'abordage']);
 
 type Hook = (...args: never[]) => void;
 /** Ajoute un effet à une fonction de rappel déjà posée, sans la remplacer. */
@@ -73,6 +76,11 @@ export class Sound implements Part {
   rigs: Rigs | null = null;
   private wind!: Loop;
   private storm!: Loop;
+  private skim!: Loop;
+  private crashes: Crashes | null = null;
+  private fray: Fray | null = null;
+  /** Les abordages : branché par main. */
+  boarding: Boarding | null = null;
   private saw!: Loop;
   private wall!: Loop;
   private dunes!: Loop;
@@ -135,10 +143,16 @@ export class Sound implements Part {
   /** Branche la table sur ce contexte. Un contexte hors ligne marche aussi : c'est comme ça qu'on mesure. */
   open(ctx: BaseAudioContext) {
     this.rigs?.free();
+    this.crashes?.free();
+    this.fray?.free();
     const mixer = (this.mixer = new Mixer(ctx, this.bank));
-    this.rigs = new Rigs(mixer, this.combat);
+    const shot: Sound['shot'] = (id, options) => this.shot(id, options);
+    this.crashes = new Crashes(mixer, this.combat, this.buildings, shot);
+    this.fray = new Fray(mixer, this.units, shot);
+    this.rigs = new Rigs(mixer, this.combat, this.crashes.lost);
     this.wind = new Loop(mixer, mixer.bus('monde'), 0.6);
     this.storm = new Loop(mixer, mixer.bus('monde'), 0.6);
+    this.skim = new Loop(mixer, mixer.bus('monde'), 0.7);
     this.saw = new Loop(mixer, mixer.bus('action'), 0.1);
     // Le mur vient d'un côté : il a sa place dans l'oreille.
     this.front = new Spot(mixer, 'monde');
@@ -181,13 +195,15 @@ export class Sound implements Part {
   begin() {
     this.mixer?.clear();
     this.rigs?.stop();
-    if (this.mixer) for (const loop of [this.storm, this.saw, this.wall, this.dunes, this.aim]) loop.stop();
+    this.crashes?.stop();
+    this.fray?.stop();
+    if (this.mixer) for (const loop of [this.storm, this.skim, this.saw, this.wall, this.dunes, this.aim]) loop.stop();
     this.music?.clear();
     this.traces.clear();
     this.shells.clear();
     this.sinking.clear();
     [this.hurt, this.offered, this.phase, this.count, this.swerve, this.jammed, this.primed] = [false, '', '', 0, '', false, false];
-    [this.size, this.judged, this.locked, this.gorge, this.far] = [0, false, false, null, 9];
+    [this.size, this.judged, this.locked, this.gorge, this.far, this.old, this.flap] = [0, false, false, null, 9, 6, 3];
   }
 
   /** À dire à chaque image : le jeu est-il en pause ? */
@@ -220,6 +236,9 @@ export class Sound implements Part {
     if (stage.choosing || result) return place('accueil');
     if (phase === 'compte') return place('rien');
     if (!me.alive) return place('mort');
+    // Sur le pont, c'est un autre morceau ; il retombe dès que quelqu'un se rend.
+    const b = this.bout(me);
+    if (b) return b.end ? place('calme') : place('abordage', boil(b));
     const low = 1 - clamp(me.hull / me.sturdy);
     const at = me.machine.position;
     let [near, foes] = [Infinity, 0];
@@ -238,6 +257,12 @@ export class Sound implements Part {
     if (near < reach || titan < 90 || foes || low > 0.7) return place('danger', clamp(1 - near / reach + 0.5 * low + (foes ? 0.3 : 0)));
     return place('calme');
   }
+  /** L'abordage où je suis, s'il se joue pour de vrai. */
+  private bout(me: Fighter) {
+    const b = this.boarding?.of(me);
+    return b && !b.far ? b : null;
+  }
+
   private feeling: Mood = { place: 'rien', heat: 0, push: 0 };
   private sensed = -9;
 
@@ -271,6 +296,8 @@ export class Sound implements Part {
     const { choosing } = stage;
     const me = this.arena.me;
     this.ear(me);
+    // Les chocs d'abord : le moteur veut savoir contre quoi il pousse.
+    if (!choosing) this.crashes!.update(dt, !this.primed);
     this.rigs!.update(dt, choosing);
     this.air(dt, choosing);
     if (choosing) return;
@@ -283,14 +310,20 @@ export class Sound implements Part {
     this.clock(quiet);
     this.incoming();
     this.desert(me, dt);
+    this.fray!.update(dt, this.boarding, me, this.aboard);
   }
 
-  /** L'oreille est près de ma machine, un peu en retrait vers la caméra. Détruit, on écoute d'où l'on regarde. */
+  /** Suis-je debout sur un pont, dans la peau de mon capitaine ? */
+  private get aboard() {
+    return document.body.classList.contains('boarding');
+  }
+
+  /** L'oreille est près de ma machine, un peu en retrait vers la caméra. Détruit, ou debout sur un pont, on écoute d'où l'on regarde. */
   private ear(me: Fighter) {
     const { camera } = this.combat.stage;
     const { x, y, z } = camera.position;
     const p = me.machine.position;
-    const k = me.alive ? 0.7 : 0;
+    const k = me.alive && !this.aboard ? 0.7 : 0;
     const q = camera.quaternion;
     // La droite de l'image, à plat.
     const [rx, rz] = [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.z - q.w * q.y)];
@@ -321,6 +354,9 @@ export class Sound implements Part {
     // Entre deux parois, il siffle ; sur le lac de sel, rien ne l'arrête.
     const zone = this.zone === 'faille' || this.zone === 'cheminees' ? 1.3 : this.zone === 'sel' ? 1.12 : 1;
     this.wind.set('vent', gainOf(HUM.vent) * (0.55 + 0.5 * this.blow + 0.5 * storm) * (choosing ? 0.7 : 1) * (zone > 1 ? 1.2 : 1), (0.86 + 0.16 * this.blow + 0.2 * storm) * zone, dt);
+    // Le sable qui file au ras du sol, par bouffées : seulement quand le vent force.
+    const bare = this.zone === 'casse' || this.zone === 'port' ? 0.6 : 1;
+    this.skim.set('file', choosing ? 0 : gainOf(HUM.file) * bare * (0.25 + 1.5 * this.blow ** 2) * (1 + 3 * storm), 0.8 + 0.3 * this.blow + 0.15 * storm, dt);
     this.storm.set('tempete', force > 0.04 ? gainOf(HUM.tempete) * force ** 1.3 : 0, 0.86 + 0.24 * force, dt);
   }
 
@@ -343,10 +379,25 @@ export class Sound implements Part {
     if ((this.look -= dt) < 0) {
       this.look = 0.8;
       this.zone = areaAt(position.x, position.z)?.id ?? '';
+      this.mixer!.around(this.zone);
     }
     const calm = !document.body.classList.contains('brawl');
     const still = clamp(1 - Math.abs(me.machine.speed) / 9);
     this.dunes.set('chant', this.zone === 'dunes' ? gainOf(HUM.chant) * (0.5 + 0.5 * still) * (0.5 + this.blow) : 0, 0.94 + 0.1 * this.blow, dt);
+    // Dans la tempête, il y a toujours une tôle mal tenue.
+    const { storm } = this.combat.stage;
+    if (storm > 0.25 && (this.flap -= dt * storm) <= 0) {
+      this.flap = 1 + 3 * Math.random();
+      this.shot('bat', { at: { x: position.x + 8 * (Math.random() - 0.5), y: position.y + 4, z: position.z + 8 * (Math.random() - 0.5) }, gain: 0.5 + 0.7 * storm, rate: 0.8 + 0.4 * Math.random() });
+    }
+    // Les géants ne sont pas tout à fait morts : de près, on les entend travailler.
+    if ((this.old -= dt) <= 0) {
+      this.old = 5 + 9 * Math.random();
+      const ear = this.mixer!;
+      const near = this.combat.stage.landmarks.list.filter((l) => !l.taken && !l.asleep && ear.distance(l.at) < l.reach + 90);
+      const l = near[Math.floor(Math.random() * near.length)];
+      if (l && calm) this.shot('geant_dort', { at: { x: l.at.x, y: l.at.y + l.tall * 0.3, z: l.at.z }, gain: 0.55 + 0.15 * l.size, rate: [1.18, 1, 0.84][l.size - 1] * (0.94 + 0.12 * Math.random()) });
+    }
     if ((this.far -= dt) > 0) return;
     // À la Casse, il y en a partout.
     this.far = (this.zone === 'casse' ? 7 : 15) + 20 * Math.random();
@@ -356,6 +407,8 @@ export class Sound implements Part {
   }
   private look = 0;
   private far = 9;
+  private old = 6;
+  private flap = 3;
 
   /** Ce que fait chacun, du moment qu'on est à portée. */
   private moves(f: Fighter, dt: number, quiet: boolean) {
@@ -562,7 +615,8 @@ export class Sound implements Part {
       if (late === 0) this.shot(speed > 200 ? 'balle' : 'rafale', { at: from, rate: 0.94 + 0.12 * Math.random() });
     });
     also(bench.titan, 'onStep', (at) => this.shot('pas', { at, gain: 1.35, rate: 0.66 + 0.06 * Math.random() }));
-    arena.on('hurt', ({ who, amount, cause }) => {
+    arena.on('hurt', ({ who, by, amount, cause, zone }) => {
+      if (cause === 'choc') return this.crashes?.hurt(who, by, amount, zone === 'train');
       const at = spot(who);
       if (!at) return;
       const mine = who === arena.me.id;
@@ -593,6 +647,18 @@ export class Sound implements Part {
       this.shot('canon', { at, delay: warn, rate: clamp(1.25 - radius * 0.03, 0.7, 1.15) });
       // Le premier obus d'une bordée part presque sans prévenir : c'est à ça qu'on la reconnaît.
       if (warn > 0 && warn < 0.1) this.shot('bordee', { at, delay: warn, rate: clamp(1.22 - radius * 0.035, 0.75, 1.15) });
+    });
+    // L'abordage : on s'amarre, on se bat, quelqu'un se rend.
+    const mine = (by: number, who: number) => by === arena.me.id || who === arena.me.id;
+    arena.on('amarre', ({ by, who, far }) => void (mine(by, who) && !far && this.music?.cue('amarre')));
+    arena.on('reddition', ({ by, who, won }) => void (mine(by, who) && this.music?.cue(won === (by === arena.me.id) ? 'prise' : 'repousse')));
+    arena.on('wound', ({ unit, by, heavy, boot }) => {
+      const u = this.aboard && this.units.find(unit);
+      if (u) this.fray?.wound({ x: u.p.x, y: u.p.y, z: u.p.z }, { boot: !!boot, heavy, mine: by === arena.me.id });
+    });
+    arena.on('chute', ({ unit }) => {
+      const u = this.aboard && this.units.find(unit);
+      if (u) this.shot('tombe', { at: { x: u.p.x, y: u.p.y, z: u.p.z }, delay: 0.25 });
     });
     arena.on('reborn', ({ who }) => who === arena.me.id && this.shot('allumage'));
     arena.on('split', ({ who }) => this.shot('fente', { at: spot(who) }));

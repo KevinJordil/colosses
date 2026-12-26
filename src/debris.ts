@@ -481,7 +481,7 @@ function humped() {
     // Le dos, puis la queue : elle descend et se resserre.
     const d = Math.hypot(lee > 0 ? lee * 0.5 : lee * 1.05, across * (0.95 + 0.55 * back));
     const lumps = 1 + 0.16 * Math.sin(x * 5.1 + z * 3.3) + 0.12 * Math.sin(z * 7.7 - x * 2.9);
-    return 0.36 * Math.max(0, 1 - d * d) ** 1.7 * lumps;
+    return 0.25 * Math.max(0, 1 - d * d) ** 2.1 * lumps;
   };
   const n = new THREE.Vector3();
   let v = 0;
@@ -496,8 +496,8 @@ function humped() {
       pos.set([x, h - 0.03 * q * q, z], v * 3);
       n.set(high(x - 0.08, z) - high(x + 0.08, z), 0.16, high(x, z - 0.08) - high(x, z + 0.08)).normalize();
       normal.set([n.x * 127, n.y * 127, n.z * 127, 0], v * 4);
-      tint.set([255, 255, 255, q >= 1 ? 0 : THREE.MathUtils.smoothstep(h, 0.0, 0.055) * 255], v * 4);
-      kind.set([FINISH.sable, 128, 90 + 150 * Math.max(0, 1 - q * 1.35), 255 * 0.3 * Math.max(0, 0.55 - q)], v * 4);
+      tint.set([255, 255, 255, q >= 1 ? 0 : THREE.MathUtils.smoothstep(h, -0.004, 0.02) * 255], v * 4);
+      kind.set([FINISH.sable, 128, 90 + 100 * Math.max(0, 1 - q * 1.35), 255 * 0.3 * Math.max(0, 0.55 - q)], v * 4);
       face.set([1, 1, 2, 2], v * 4);
     }
   });

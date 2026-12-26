@@ -227,7 +227,7 @@ export class Scree implements Part {
         const b = new Batch(rng);
         sort.draw(b, rng);
         const mesh = new THREE.InstancedMesh(b.geometry(), grit, most);
-        mesh.geometry.userData.coarse = 2.2;
+        mesh.geometry.userData.coarse = 4.6;
         mesh.castShadow = mesh.receiveShadow = true;
         this.group.add(mesh);
         stocks.set(sort, { sort, pool: new Pool(mesh.instanceMatrix, mesh), metal });
@@ -287,20 +287,20 @@ export class Scree implements Part {
   }
   /** Ce qu'il y a de ferraille ici : les traînées, la Casse, le pied des géants. */
   private metal(x: number, z: number, lie: Lie) {
-    let k = smooth(this.stage.ore.wealth(x, z), 0.06, 0.45) * 0.8 + lie.scrap * 0.26;
+    let k = smooth(this.stage.ore.wealth(x, z), 0.06, 0.45) * 0.95 + lie.scrap * 0.34;
     for (const l of this.stage.landmarks.list) {
       if (l.asleep) continue;
       const d = Math.hypot(l.at.x - x, l.at.z - z) / l.reach;
       if (d < 2) k += 0.42 * smooth(d, 2, 0.75);
     }
-    return Math.min(0.85, k);
+    return Math.min(1, k);
   }
 
   private far(x: number, z: number, i: number, j: number) {
     if (roadAt(x, z) > 0.1) return null;
     const lie = lieOf(x, z, this.lie);
     const roll = chance(i, j, 3);
-    const which = Math.floor(chance(i, j, 10) * 16);
+    const which = Math.floor(chance(i, j, 10) * 1024);
     const stony = 0.13 + 0.42 * Math.max(lie.stacks, lie.pit, lie.bank) - 0.13 * Math.max(lie.salt, lie.dunes, lie.port);
     const green = this.green(x, z, lie) * 0.62;
     const metal = this.metal(x, z, lie) * 0.4;
@@ -314,8 +314,8 @@ export class Scree implements Part {
     if (roadAt(x, z) > 0.4) return null;
     const lie = lieOf(x, z, this.lie);
     const roll = chance(i, j, 3);
-    const which = Math.floor(chance(i, j, 10) * 16);
-    const metal = 0.006 * (1 - lie.salt * 0.7) + this.metal(x, z, lie) * 0.75;
+    const which = Math.floor(chance(i, j, 10) * 1024);
+    const metal = 0.006 * (1 - lie.salt * 0.7) + this.metal(x, z, lie) * 0.88;
     const stony = (0.05 + 0.3 * Math.max(lie.stacks, lie.pit, lie.bank)) * (1 - Math.max(lie.salt * 0.9, lie.dunes));
     const green = this.green(x, z, lie) * 0.3 + 0.012 * (1 - Math.max(lie.salt, lie.dunes));
     if (roll < metal) return { kind: chance(i, j, 12) < 0.84 ? ('small' as const) : ('middle' as const), which };
