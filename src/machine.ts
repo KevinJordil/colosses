@@ -157,7 +157,7 @@ class Rig {
       const low = this.slump;
       // Blessée, elle penche d'un côté et boite : à chaque tour, une roue, un galet ou une patte cède un peu.
       const { ache } = this;
-      this.gait += (m.speed * dt) / (1.5 * ride);
+      this.gait += (m.speed * dt) / (0.55 * ride);
       const dip = ache * Math.min(1, Math.abs(m.speed) / 3) * Math.max(0, Math.sin(this.gait)) ** 2;
       this.body.position.y -= (low * (this.drive.push ? 0.1 : 0.34) + dip * 0.05) * ride;
       this.body.rotation.set(pitch + rattle + low * 0.07 + dip * 0.02, m.yaw, roll - rattle + low * 0.06 + (ache * 0.05 + dip * 0.035) * this.lame, 'YXZ');
