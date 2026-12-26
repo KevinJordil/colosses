@@ -313,4 +313,11 @@
   scenes.pres_cuve = near('pattes1', { y: 0.4, k: 0.42, up: 1.5 });
   scenes.pres_geante = near('roues3', { x: 0.7, y: 0, z: 0.2, k: 0.5, up: 2 });
   scenes.pres_machoires = near('chenilles3', { y: 0.4, z: 0.3, k: 0.5, up: 3 });
+  // Ce que l'équipage trouve à bord : hommes, places où se tenir, échelles, postes. À comparer quand une forme change.
+  for (const kit of ['chenilles1', 'chenilles2', 'roues1', 'roues2', 'pattes1', 'pattes2']) scenes['ponts_' + kit] = () => {
+    scenes[kit](); run(12);
+    const { crew } = J.arena.me.machine, f = crew.footing;
+    for (const _ of f.survey());
+    return `${crew.men.length} hommes, ${f.nodes.length} places, ${f.ladders.length} échelles, ${f.posts.length} postes, ${f.hatches.length} trappes`;
+  };
 })();
