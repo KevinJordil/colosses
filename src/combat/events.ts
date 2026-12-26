@@ -13,6 +13,8 @@ declare module '../arena' {
     shell: { by: number; from: [number, number, number]; to: [number, number]; warn: number; flight: number; radius: number; amount: number };
     /** Une machine en pousse une autre ; seul son propriétaire la déplace. Mètres par seconde. */
     shove: { who: number; by: number; x: number; z: number; up: number };
+    /** `by` cogne au corps à corps : sur qui (NOBODY : dans le vide), et vers où. */
+    swing: { by: number; who: number; yaw: number };
     /** Écran de fumée, flaque de graisse. */
     smoke: { who: number; x: number; z: number; radius: number };
     grease: { by: number; x: number; z: number };

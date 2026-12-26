@@ -131,11 +131,13 @@ export class Menu {
     const rows: [string, [string[], string][]][] = [
       ['Rouler', [
         [['steer'], 'Conduire'],
-        [['Clic'], 'Y aller, attraper, ronger'],
+        [['ClicD'], 'Y aller, attraper, ronger'],
+        [['souris'], 'Regarder autour'],
         [['Space'], 'Sprint, saut ou plongée'],
         [['E'], 'Attraper'],
       ]],
       ['Se battre', [
+        [['Clic', 'KeyC'], 'Cogner de près'],
         [['KeyQ'], 'Salve : tiens, lâche'],
         [['F'], 'Poste de tir, ou volant'],
         [['G'], 'Grappins, ou les rappeler'],
@@ -153,7 +155,7 @@ export class Menu {
       Object.assign(document.createElement('dt'), { className: 'part', textContent: title }),
       ...list.flatMap(([keys, what]) => {
         const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
-        dt.append(...keys.map((k) => (k === 'steer' ? steering() : cap(k))));
+        dt.append(...keys.map((k) => (k === 'steer' ? steering() : k === 'souris' ? 'Souris' : cap(k))));
         dd.textContent = what;
         return [dt, dd];
       }),

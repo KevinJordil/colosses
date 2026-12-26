@@ -173,6 +173,17 @@ button.label.mark:hover:not(:disabled) { filter: brightness(1.35); }
 
 /* --- Le siège du harponneur : le regard au centre, tout le reste se fait oublier. */
 #seat { position: fixed; inset: 0; pointer-events: none; }
+/* Souris prise, au volant : le viseur dit ce que ferait un clic. */
+#aim { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+#aim[hidden] { display: none; }
+#aim i { position: absolute; width: 8px; height: 8px; margin: -4px; border: 2px solid #f2e9d8; border-radius: 50%; box-shadow: 0 0 0 1px #0009, inset 0 0 0 1px #0006; opacity: 0.75; }
+#aim.on i { width: 20px; height: 20px; margin: -10px; border-color: var(--hot); opacity: 1; }
+#aim.foe i { width: 28px; height: 28px; margin: -14px; border: 3px solid var(--alarm); opacity: 1; }
+#aim span { position: absolute; left: 22px; top: -12px; color: #f2e9d8; font-family: var(--plaque); font-size: 20px; line-height: 1.2; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+/* La souris est libre : on dit comment la rendre au jeu. */
+#aim.free i { display: none; }
+#aim.free span { left: 0; top: 70px; padding: 6px 26px 7px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); font-family: inherit; font-size: 16px; }
+.boarding #aim { display: none; }
 #reticle { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 1px solid #f2e9d8; border-radius: 50%; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; opacity: 0.85; }
 #reticle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #f2e9d8; box-shadow: 0 0 0 1px #0009; }
 #reticle.on { border: 2px solid var(--hot); opacity: 1; transform: scale(1.2); }

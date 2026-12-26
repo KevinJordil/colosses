@@ -17,6 +17,9 @@ interface Links {
   readonly broadside: string;
   /** Quelqu'un tout près a le blindage ouvert. */
   readonly gash: boolean;
+  /** Quelqu'un est à portée de bras, et le coup vient de partir. */
+  readonly reach: boolean;
+  readonly struck: boolean;
   /** Mètres jusqu'au Titan. */
   readonly titan: number;
 }
@@ -89,14 +92,14 @@ export class Guide implements Part {
         id: 'conduire',
         when: () => true,
         done: () => this.drove > 22,
-        say: () => (finger ? 'Touche le sable : ta machine y va.' : 'Conduis avec [KeyW][KeyA][KeyS][KeyD] ou clique sur le sable.'),
+        say: () => (finger ? 'Touche le sable : ta machine y va.' : 'Conduis avec [KeyW][KeyA][KeyS][KeyD]. La souris tourne la caméra. [ClicD] envoie la machine où tu vises.'),
         long: 40,
       },
       {
         id: 'geant',
         when: () => this.known.has('conduire') && !links.goal && stage.hud.offered,
         done: () => !!links.goal,
-        say: () => `${finger ? 'Touche' : 'Clique'} le nom d’un géant : ta machine y va toute seule, en grattant.`,
+        say: () => finger ? 'Touche le nom d’un géant : ta machine y va toute seule, en grattant.' : 'Vise un géant et fais [ClicD] : ta machine y va toute seule, en grattant.',
         long: 25,
       },
       {
@@ -124,6 +127,12 @@ export class Guide implements Part {
         say: () => `Son blindage est ouvert ! Rentre dedans. Quand elle tombe à genoux, ${finger ? 'touche Aborder' : '[KeyG] l’aborde'}.`,
       },
       {
+        id: 'cogner', long: 12, fight: true,
+        when: () => links.reach && !links.seated,
+        done: () => links.struck,
+        say: () => (finger ? 'Il est tout près. Touche Cogner : ton grand bras s’abat sur lui.' : 'Il est tout près. [Clic] : ton grand bras s’abat sur lui.'),
+      },
+      {
         id: 'harponneur', long: 14, fight: true,
         when: () => this.known.has('tourelles') && !links.seated && foe() < 75,
         done: () => links.seated,
@@ -139,7 +148,7 @@ export class Guide implements Part {
         id: 'demolir', long: 14,
         when: () => links.wall && !links.gnawing && foe() > 130,
         done: () => links.gnawing,
-        say: () => `${finger ? 'Touche' : 'Clique'} ce bâtiment pour le ronger. Recule dès qu’il penche !`,
+        say: () => `${finger ? 'Touche ce bâtiment' : 'Vise ce bâtiment et fais [ClicD]'} pour le ronger. Recule dès qu’il penche !`,
       },
       {
         id: 'carte', long: 14,

@@ -220,6 +220,11 @@ export class Choice {
     return 'Le temps ralentit : lis tranquillement.';
   }
 
+  /** Le tableau de ma machine est grand ouvert : la souris sert à le lire. */
+  get reading() {
+    return this.panel;
+  }
+
   private look(open: boolean) {
     if (open && this.links.away) return;
     if (open === this.panel) return;

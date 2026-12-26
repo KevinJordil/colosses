@@ -158,8 +158,8 @@ Pour finir, un mur de tempête se referme sur le centre et force tout le monde �
 
 ## Les deux vues
 
-- **Vue commandant** : diriger le colosse (déplacement en un clic), construire, recruter, lancer les attaques.
-- **Vue FPS : le siège du harponneur**, tout en haut de la machine. On vise une pièce précise sur l'autre, le harpon s'accroche, on tire, et la pièce vient se souder chez soi.
+- **Vue commandant** : diriger le colosse, construire, recruter, lancer les attaques. La souris tourne la caméra ; clic gauche pour cogner de près, clic droit pour envoyer la machine où l'on vise.
+- **Vue FPS : le siège du harponneur**, tout en haut de la machine. Pendant ce temps, la machine continue ce qu'elle faisait. On vise une pièce précise sur l'autre, le harpon s'accroche, on tire, et la pièce vient se souder chez soi.
   - Tenir arrache la pièce mais tend le câble. Quand l'autre fait un écart, il faut lâcher, sinon ça casse.
   - Si on traîne, un mécano adverse vient scier le câble.
   - Les tourelles, automatiques, usent les pièces d'en face : elles s'arrachent plus vite. Elles ne prennent rien elles-mêmes.

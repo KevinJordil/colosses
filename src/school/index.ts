@@ -221,7 +221,7 @@ export class School implements Part {
     return [
       {
         title: 'Prends le volant',
-        say: () => key('Conduis avec [KeyW][KeyA][KeyS][KeyD], ou clique sur le sable. Rejoins la colonne de lumière.', 'Touche le sable : ta machine y va. Rejoins la colonne de lumière.'),
+        say: () => key('Conduis avec [KeyW][KeyA][KeyS][KeyD]. La souris tourne la caméra. Rejoins la colonne de lumière.', 'Touche le sable : ta machine y va. Rejoins la colonne de lumière.'),
         start: () => (this.base = 0),
         spot: leg,
         done: () => reach(leg()),
@@ -235,7 +235,7 @@ export class School implements Part {
       },
       {
         title: 'Vide un géant',
-        say: () => `${key('Clique', 'Touche')} le nom du géant. Tes treuils le démontent morceau par morceau. Son cœur vaut une carte.`,
+        say: () => `${key('Vise le géant et fais [ClicD].', 'Touche le nom du géant.')} Tes treuils le démontent morceau par morceau. Son cœur vaut une carte.`,
         spot: () => {
           const g = this.stage.landmarks.list[0];
           return g && !g.taken ? { x: g.at.x, z: g.at.z, r: g.reach + 5 } : null;
@@ -308,7 +308,7 @@ export class School implements Part {
         title: 'Monte au poste de tir',
         say: () => (this.links.seated
           ? key('[Clic gauche] ta mitrailleuse. Tiens [Clic droit] : le harpon lui arrache une pièce. Mets-le à genoux !', 'Feu : ta mitrailleuse. Tiens Harpon pour lui arracher une pièce. Mets-le à genoux !')
-          : key('[KeyF] te met derrière la mitrailleuse. Ta machine continue de rouler toute seule.', 'Touche Poste de tir. Ta machine continue de rouler toute seule.')),
+          : key('[KeyF] te met derrière la mitrailleuse. Ta machine continue ce qu’elle faisait.', 'Touche Poste de tir. Ta machine continue ce qu’elle faisait.')),
         start: () => (this.hold = 0),
         spot: () => (this.links.seated ? null : this.near(this.clou)),
         update: (dt) => {
@@ -332,7 +332,7 @@ export class School implements Part {
       },
       {
         title: 'Prends son pont',
-        say: () => 'Vide son moral, ou ouvre sa vanne. S’il te repousse, on recommence.',
+        say: () => 'Suis le repère : traverse la passerelle, va à sa vanne, ouvre-la. Son moral tombe à zéro, tu gagnes. S’il te repousse, on recommence.',
         update: () => {
           const { session } = this.assault;
           // Repoussé : il retombe à genoux, et les grappins sont prêts.

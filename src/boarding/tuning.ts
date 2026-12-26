@@ -5,10 +5,11 @@
  * à taille égale, il faut environ une minute de feu pour mettre l'autre à genoux.
  * Les balles usent ; la salve et le choc gardent bien plus de leur force : ce sont eux qui décident.
  */
-export const FORCE: Record<'balles' | 'obus' | 'choc' | 'reste', readonly [number, number, number]> = {
+export const FORCE: Record<'balles' | 'obus' | 'choc' | 'poing' | 'reste', readonly [number, number, number]> = {
   balles: [0.6, 0.3, 0.18],
   obus: [0.7, 0.28, 0.17],
   choc: [0.75, 0.55, 0.32],
+  poing: [0.75, 0.55, 0.32],
   reste: [0.6, 0.42, 0.24],
 };
 export const forceOf = (cause: string, size: number) => FORCE[(cause in FORCE ? cause : 'reste') as keyof typeof FORCE][size - 1];

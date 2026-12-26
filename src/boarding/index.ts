@@ -101,7 +101,7 @@ export class Assault implements Part {
     const { bout } = this.captain;
     if (bout && !this.on) this.enter();
     else if (!bout && this.on) this.leave();
-    if (this.on && bout?.end && this.held) document.exitPointerLock();
+    if (this.on && bout?.end && this.held) this.release();
     if (this.on) this.steer(dt);
   }
   /** Une fois par image, après la caméra : l'écran. */
@@ -130,6 +130,9 @@ export class Assault implements Part {
     hud.note(this.combat.kneeling(prey) ? `${prey.name} est à genoux : c’est le moment. Lâche le volant, ta machine s’en approche` : `${prey.name} tient debout : son équipage sera au complet. Lâche le volant, ta machine s’en approche`, 4);
   }
 
+  /** Branché par main : rend la souris pour qu'on puisse choisir. En partant, on la garde : le volant s'en sert aussi. */
+  release: () => void = () => document.exitPointerLock();
+
   private get held() {
     return document.pointerLockElement === this.canvas;
   }
@@ -152,7 +155,6 @@ export class Assault implements Part {
     document.body.classList.remove('boarding');
     plate('');
     this.captain.leave();
-    if (this.held) document.exitPointerLock();
   }
 
   private steer(dt: number) {

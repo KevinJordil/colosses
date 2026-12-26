@@ -5,7 +5,7 @@ import { TITAN } from './events';
 
 /** De quoi vient un coup, avec les mots qu'on montre. */
 export type Blow =
-  | 'salve' | 'canon' | 'titan' | 'balles' | 'poste' | 'choc' | 'boule' | 'saut' | 'flammes' | 'acide' | 'scie'
+  | 'salve' | 'canon' | 'titan' | 'balles' | 'poste' | 'choc' | 'poing' | 'boule' | 'saut' | 'flammes' | 'acide' | 'scie'
   | 'souffle' | 'abordage' | 'devoree' | 'fusil' | 'effondrement' | 'tempete' | 'autre';
 
 /** Les coups d'une même sorte s'additionnent dans le même chiffre. */
@@ -27,6 +27,7 @@ export const BLOWS: Record<Blow, Word> = {
   balles: { many: 'Tourelles', one: 'tourelles', sort: 'tir', advice: 'Ses tourelles tirent plus fort que les tiennes : éloigne-toi, ou prends des tourelles.' },
   poste: { many: 'Tirs visés', one: 'tir visé', sort: 'tir', advice: 'Quelqu’un te visait depuis son poste de tir : passe derrière une ruine.' },
   choc: { many: 'Chocs', one: 'choc', sort: 'choc', advice: 'Tourne avant le contact : un choc de côté ou de dos fait bien plus mal.' },
+  poing: { many: 'Corps à corps', one: 'poing', sort: 'choc', advice: 'Son poing ne frappe que de tout près : recule, ou cogne le premier.' },
   boule: { many: 'Boule', one: 'boule', sort: 'choc', advice: 'Sa boule ne frappe que de tout près : garde tes distances.' },
   saut: { many: 'Écrasement', one: 'saut', sort: 'choc', advice: 'Il t’a sauté dessus : bouge dès qu’il se tasse.' },
   flammes: { many: 'Flammes', one: 'flammes', sort: 'feu', advice: 'Ses flammes ne portent pas loin : recule.' },

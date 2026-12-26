@@ -35,6 +35,8 @@ export interface Means {
   harpoon(f: Fighter, target: Fighter): boolean;
   /** Commence à viser : la salve partira après ce temps. Vrai si elle était prête. */
   salvo(f: Fighter, hold: number): boolean;
+  /** Cogne celui qui est à portée de bras. Vrai si le coup est parti. */
+  punch(f: Fighter): boolean;
   /** Le blindage de cette machine est ouvert, là. */
   split(f: Fighter): boolean;
   /** À genoux : elle ne peut plus fuir, c'est le moment de l'aborder. */
@@ -81,6 +83,7 @@ export const means: Means = {
   raiders: () => 0,
   harpoon: () => false,
   salvo: () => false,
+  punch: () => false,
   split: () => false,
   kneeling: () => false,
   moored: () => false,

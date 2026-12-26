@@ -14,6 +14,7 @@ import { bearing, bulkOf, fromBehind, gapOf, hidden, massOf, REAR, skinPoint, ty
 import { Board } from './board';
 import { Cables } from './cables';
 import { Close } from './close';
+import { Fists } from './fists';
 import { NOBODY, TITAN } from './events';
 import { Dents, flare, Shards, Tracers } from './fx';
 import { Gunner } from './gunner';
@@ -115,6 +116,8 @@ export class Combat implements Piece {
   readonly titan: Titan;
   readonly gunner: Gunner;
   readonly close: Close;
+  /** Le grand bras qui cogne, au corps à corps. */
+  readonly fists: Fists;
   readonly board: Board;
   readonly stakes: Stakes;
   /** À genoux au lieu de mourir (src/boarding). */
@@ -161,10 +164,11 @@ export class Combat implements Piece {
     this.titan = new Titan(this);
     this.gunner = new Gunner(this);
     this.close = new Close(this);
+    this.fists = new Fists(this);
     this.board = new Board(this);
     this.stakes = new Stakes(this);
     this.knees = new Knees(this);
-    stage.scene.add(this.tracers.mesh, this.shards.mesh, this.shells.group, this.salvo.group, this.close.group, this.cables.group);
+    stage.scene.add(this.tracers.mesh, this.shards.mesh, this.shells.group, this.salvo.group, this.close.group, this.fists.group, this.cables.group);
     const { arena } = stage;
     this.keepsake();
     arena.on('hurt', ({ who, by, amount, at, cause, zone }) => {
@@ -229,7 +233,7 @@ export class Combat implements Piece {
     this.shards.clear();
     this.dents.clear();
     this.wounds.clear();
-    for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.board, this.stakes, this.knees]) part.begin();
+    for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.fists, this.board, this.stakes, this.knees]) part.begin();
     document.body.classList.remove('fallen');
   }
 
@@ -294,7 +298,7 @@ export class Combat implements Piece {
     if (blow) {
       blow.amount += amount;
       blow.at = spot;
-    } else this.blows.set(key, { who, by, amount, at: spot, cause, zone, left: cause === 'choc' || cause === 'obus' ? 0 : 0.28 });
+    } else this.blows.set(key, { who, by, amount, at: spot, cause, zone, left: cause === 'choc' || cause === 'poing' || cause === 'obus' ? 0 : 0.28 });
   }
 
   /** Ce qu'un coup déjà pesé retire vraiment : l'acide, le blindage ouvert, et le genou à terre comptent. */
@@ -399,6 +403,7 @@ export class Combat implements Piece {
     this.turrets.update(dt);
     this.gunner.update(dt);
     this.close.update(dt);
+    this.fists.update(dt);
     this.shells.update(dt);
     this.salvo.update(dt);
     this.armour.update(dt);
@@ -455,7 +460,7 @@ export class Combat implements Piece {
     const spot = skinPoint(machine, from, p, n, at[0] || at[1] || at[2] ? at : undefined);
     if (cause !== 'flammes' && cause !== 'acide') this.dents.add(machine, spot, n, (cause === 'balles' ? 0.3 : 0.75) * u ** 0.6);
     machine.body.localToWorld(spot);
-    const heavy = cause === 'choc' || cause === 'obus';
+    const heavy = cause === 'choc' || cause === 'poing' || cause === 'obus';
     stage.particles.spark(spot, heavy ? 40 : 12, '#ffb35c', (heavy ? 12 : 7) * Math.sqrt(u));
     if (heavy || Math.random() < 0.35) this.shards.throw(spot, heavy ? 4 + Math.round(rough * 20) : 1, heavy ? 9 : 6, 0.34 * u ** 0.7);
     if (heavy) stage.shake(0.3, spot);

@@ -45,6 +45,10 @@ const who = await a.run('jeu.arena.me.id');
 await a.run(`jeu.bots.auto = false; for (const k of ['abordeur', 'tireur', 'abordeur', 'mecano']) { jeu.arena.me.purse = 1e6; jeu.units.hire(jeu.arena.me, k); } jeu.arena.me.machine.destination = null; 1`);
 await b.run(`(() => { const J = jeu, me = J.arena.me, foe = J.arena.fighters.find((f) => f !== me); J.bots.auto = false; for (const k of ['abordeur', 'tireur', 'mecano']) { me.purse = 1e6; J.units.hire(me, k); } const p = foe.machine.position; me.machine.land(p.x + foe.machine.plan.w + me.machine.plan.w + 5, p.z + 2, foe.machine.yaw); me.settle?.(); me.machine.destination = null; return 1; })()`);
 await nap(2);
+// Le corps à corps : B cogne A, et les deux écrans doivent voir le geste et le dégât.
+for (const p of [a, b]) await p.run(`window.coups = []; for (const f of jeu.arena.fighters) jeu.combat.of(f).safe = 0; jeu.arena.on('swing', (d) => coups.push('geste de ' + d.by)); jeu.arena.on('hurt', (d) => d.cause === 'poing' && coups.push('dégât sur ' + d.who)); 1`);
+const swung = await b.run(`jeu.combat.fists.strike(jeu.arena.me)`); await nap(6);
+console.log('coup de poing :', swung ? 'parti' : 'refusé', '| A voit', JSON.stringify(await a.run('coups')), '| B voit', JSON.stringify(await b.run('coups')));
 await b.run(`(() => { const me = jeu.arena.me; me.hull = me.sturdy * 0.28; jeu.arena.tell('kneel', { who: me.id, by: ${who} }); return 1; })()`);
 await nap(1.5);
 console.log('ordre :', await a.run(`(() => { const J = jeu, me = J.arena.me; return J.assault.session.order(me, J.arena.fighters.find((f) => f !== me)) || 'accepté'; })()`));

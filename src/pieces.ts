@@ -70,7 +70,7 @@ export interface Boost {
 }
 
 /** Le sujet d'une pièce : son dessin sur la carte. */
-export type Topic = 'vitesse' | 'agilite' | 'sprint' | 'sable' | 'large' | 'profond' | 'debris' | 'grappin' | 'broyeur' | 'epave' | 'tourelle' | 'tempete' | 'ferraille' | 'carte' | 'vue' | 'ruine' | 'canon' | 'fumee' | 'scie' | 'robot' | 'forteresse' | ShapeId;
+export type Topic = 'vitesse' | 'agilite' | 'sprint' | 'sable' | 'large' | 'profond' | 'debris' | 'grappin' | 'broyeur' | 'epave' | 'tourelle' | 'tempete' | 'ferraille' | 'carte' | 'vue' | 'ruine' | 'poing' | 'canon' | 'fumee' | 'scie' | 'robot' | 'forteresse' | ShapeId;
 
 export type Rarity = 'commun' | 'rare' | 'epique' | 'legendaire';
 /** Du plus courant au plus rare. */

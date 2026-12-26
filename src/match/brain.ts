@@ -602,6 +602,8 @@ export class Brain {
     return feeding.launch(m, site) === 'ok';
   }
 
+  /** Secondes avant de penser à cogner. */
+  private jab = 1;
   /** Suit sa proie, se place sur son flanc, et envoie ce qu'il a. */
   private stalk(dt: number, prey: Fighter) {
     const { f } = this;
@@ -659,6 +661,8 @@ export class Brain {
 
   /** La salve quand elle est prête. */
   private strike(dt: number) {
+    // À portée de bras, il cogne. Le plus étourdi laisse passer des occasions.
+    if ((this.jab -= dt) <= 0) this.jab = means.punch(this.f) ? 3 + 2 * (1 - this.skill.wary) : 0.25;
     if ((this.broadside -= dt) > 0) return;
     const { f, skill, prey, rng } = this;
     this.broadside = 0.35;

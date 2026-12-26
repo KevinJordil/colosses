@@ -205,7 +205,7 @@ export class Salvo {
 }
 
 /** Force d'un coup contre le blindage : les gros chocs l'ouvrent, les balles l'usent à peine. */
-const CRACK: Record<string, number> = { obus: 6, choc: 5, souffle: 3.4, balles: 1, scie: 1.6, flammes: 0.8, acide: 2 };
+const CRACK: Record<string, number> = { obus: 6, choc: 5, poing: 2, souffle: 3.4, balles: 1, scie: 1.6, flammes: 0.8, acide: 2 };
 /** Ouverte : combien de temps, ce qu'elle prend en plus, à quelle allure elle se traîne, et le répit avant de pouvoir craquer encore. */
 export const SPLIT = { lasts: 6, soft: 1.5, speed: 0.4, dumb: 2, rest: 10 };
 

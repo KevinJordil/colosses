@@ -17,6 +17,7 @@ const DRAWN: Record<Topic, string> = {
   ferraille: '<path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/><circle cx="12" cy="12" r="3.5"/>',
   carte: '<rect x="4" y="3" width="12" height="17" rx="1"/><path d="M8 22h12V8M10 8v7M6.5 11.500h7"/>',
   vue: '<path d="M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  poing: '<path d="M2 9h6v6H2zM8 10.500h5v3H8zM13 6h6v12h-6zM19 8h2.500v8H19"/><path d="M4 5.500V3M9 7l1-3M9 17l1 3"/>',
   canon: '<path d="M3 15l12-7 3 5-12 7zM17 9l4-2M19 13l3-1"/><circle cx="8" cy="18" r="3"/>',
   fumee: '<path d="M8 21v-5h8v5zM12 16v-2M7 13a3 3 0 0 1 0-6 5 5 0 0 1 9-2 4 4 0 0 1 2 8z"/>',
   scie: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 6l2-3M17 8.500l3.500-.5M18 13.500l3 2M14.500 17.500l.5 3.500M9 17.500l-3 2M6 13l-3.500-.5M7.500 8L6 4.500"/>',

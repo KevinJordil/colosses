@@ -28,8 +28,10 @@ export class Impact implements Part {
 
   constructor(private stage: Stage, private lens: Lens, private titan: THREE.Object3D) {
     const { arena } = stage;
-    arena.on('hurt', ({ who, by, amount, cause }) => {
+    arena.on('hurt', ({ who, by, amount, cause: what }) => {
       const f = arena.fighter(who);
+      // Un coup de poing se sent comme un choc.
+      const cause = what === 'poing' ? 'choc' : what;
       if (!f?.alive || (cause !== 'choc' && cause !== 'obus' && cause !== 'balles')) return;
       const from = by === TITAN ? this.titan.position : arena.fighter(by)?.machine.position;
       if (!from) return;

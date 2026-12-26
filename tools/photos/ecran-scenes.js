@@ -79,6 +79,55 @@
   ecrans.cartes_formes = deal('roues2', ['ville', 'foreuse', 'voiles'].map((id) => ({ kind: 'shape', id })));
   ecrans.cartes_grandir = deal('chenilles1', ['A', 'B'].map((form) => ({ kind: 'form', form })));
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
+  /** Le corps à corps, à `t` secondes du départ du coup : 0,3 elle s'arme, 0,5 elle touche, 1 elle rentre. */
+  const cogne = (kits, t, turn = 0.3) => () => {
+    const [me, foe] = table(kits);
+    facing(me, foe, 5, turn, 2.2); go(1.2, 1 / 60);
+    const was = foe.hull / foe.sturdy, off = foe.machine.position.clone();
+    const gone = J.combat.fists.strike(me, null);
+    go(t, 1 / 60);
+    return `${gone ? 'parti' : 'REFUSÉ'}, vie ${(was * 100).toFixed(1)} → ${((foe.hull / foe.sturdy) * 100).toFixed(1)} %, repoussé de ${foe.machine.position.distanceTo(off).toFixed(1)} m`;
+  };
+  ecrans.cogne_arme = cogne(['chenilles2', 'roues2'], 0.32);
+  ecrans.cogne = cogne(['chenilles2', 'roues2'], 0.54);
+  ecrans.cogne_petit = cogne(['roues1', 'pattes1'], 0.54);
+  ecrans.cogne_gros = cogne(['chenilles3', 'pattes2'], 0.54);
+  ecrans.cogne_pattes = cogne(['pattes2', 'chenilles2'], 0.54, -0.5);
+  ecrans.cogne_rentre = cogne(['chenilles2', 'roues2'], 1);
+  /** L'abordage, étape par étape : ce que l'écran me dit de faire. */
+  const deck = (move) => () => {
+    drop(); scenes.abordage1();
+    const { captain, session } = J.assault, me = J.arena.me, b = session.of(me);
+    if (!b || !captain.body) return 'SANS CAPITAINE';
+    const u = captain.body, side = session.side(b, me);
+    for (const o of J.units.all) if (o.alive) o.life = Math.max(o.life, 1e5);
+    u.life = u.full;
+    const note = move(b, u, captain, side);
+    go(0.1, 1 / 60);
+    captain.see(J.camera, 1 / 60); J.assault.show(J.camera);
+    return note ?? '';
+  };
+  const face = (c, u, s) => { const p = J.units.where(s, u.p.clone()); c.look.yaw = Math.atan2(p.x - u.p.x, p.z - u.p.z); c.look.pitch = -0.1; };
+  const stand = (u, s, dx) => Object.assign(u.at, { host: s.host, deck: s.deck, x: s.x + dx * u.tall, y: s.y, z: s.z });
+  ecrans.pont1 = deck((b, u, c, side) => { face(c, u, b.planks[1][side ? 'a' : 'b']); });
+  ecrans.pont2 = deck((b, u, c, side) => { stand(u, b.planks[1][side ? 'a' : 'b'], -1); go(0.05, 1 / 60); face(c, u, b.valves[1 - side]); });
+  ecrans.pont3 = deck((b, u, c, side) => { stand(u, b.valves[1 - side], 1.3); go(0.05, 1 / 60); face(c, u, b.valves[1 - side]); });
+  ecrans.pont4 = deck((b, u, c, side) => { stand(u, b.valves[1 - side], 1.3); b.grip[1 - side] = 1; go(0.2, 1 / 60); face(c, u, b.valves[1 - side]); });
+  ecrans.pont_alerte = deck((b, u, c, side) => { b.grip[side] = 0.5; go(0.05, 1 / 60); face(c, u, b.valves[side]); });
+  /** Pendant que les treuils tirent : comment on gagne. `t` : secondes depuis l'amarrage. */
+  const brief = (t) => () => {
+    drop(); localStorage.removeItem('colosses-abordages');
+    const [me, foe] = table(['chenilles2', 'roues2']);
+    facing(me, foe, 5, 0.6, 2.2); share(foe, 0.31); go(0.3); J.combat.hurt(foe, me.id, 40, [0, 0, 1], 'obus'); go(1);
+    const no = J.assault.session.order(me, foe);
+    for (let k = 0; k < 900 && !J.assault.session.of(me); k++) J.step(1 / 30);
+    const b = J.assault.session.of(me);
+    while (b && b.t < t) J.step(1 / 60);
+    J.assault.show(J.camera);
+    return `${no || 'accepté'}, ${b ? b.t.toFixed(1) + ' s' : 'PAS AMARRÉ'}`;
+  };
+  ecrans.abordage_avant = brief(1.6);
+  ecrans.abordage_debut = brief(5);
   /** Les trois états d'une machine abîmée. */
   for (const [n, k] of [[100, 1], [72, 0.72], [48, 0.48], [22, 0.22]]) ecrans[`etat${n}`] = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 300, 0, 0); share(me, k); J.combat.of(me).calm = -99; go(5); share(me, k); go(0.1); };
   /** Ce que l'écran annonce et affiche, contre la coque réellement perdue. Une ligne par essai, en pour cent de vie. */

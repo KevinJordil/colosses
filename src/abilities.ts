@@ -1,10 +1,12 @@
 import { say } from './say';
 import { COLORS } from './arena';
+import { gapOf } from './combat/body';
 import type { Combat } from './combat/combat';
+import { reachOf } from './combat/fists';
 import { icon } from './icons';
 import { photo, piecePhoto } from './photos';
 import { pieceName, PIECES, type PieceId } from './pieces';
-import { keyline } from './keys';
+import { cap, keyline } from './keys';
 import { calm, touch } from './settings';
 import { SHAPES, type ShapeId } from './shapes/kinds';
 import { spaceKey, spending } from './shapes/powers';
@@ -71,6 +73,7 @@ interface News {
  */
 export class Abilities implements Part {
   private salvo = this.slot('#salvo');
+  private punch = this.slot('#punch');
   private space = this.slot('#sprint');
   private post = this.slot('#harpoon');
   private board = this.slot('#grapple');
@@ -136,6 +139,7 @@ export class Abilities implements Part {
     this.look = 0.1;
     if (!me.alive) return;
     this.fire();
+    this.jab();
     this.leap();
     this.crew();
     this.watch();
@@ -159,6 +163,7 @@ export class Abilities implements Part {
       if (s.fill.style.width !== w) s.fill.style.width = w;
     };
     width(this.salvo, aiming ? held : charge);
+    width(this.punch, this.combat.fists.charge(me));
     width(this.space, machine.breath);
     // Le bout clair, c'est ce que le saut en charge va prendre.
     const cost = spending(machine);
@@ -190,7 +195,29 @@ export class Abilities implements Part {
     if (best) this.picture(salvo, best, () => piecePhoto(best, me.base));
     say(salvo.name, aiming ? (held >= 1 ? 'Lâche !' : 'Vise…') : 'Salve');
     const guns = [small && count(small, 'mitrailleuse'), big && count(big, 'tourelle'), siege && count(siege, 'canon')].filter(Boolean).join(', ');
-    say(salvo.line, aiming ? 'Le cercle se resserre' : full && shown ? 'Tiens, vise, lâche' : full ? 'Prête, personne à portée' : guns || 'Obus de bord');
+    say(salvo.line, aiming ? 'Le cercle se resserre' : full && shown ? 'Tiens, vise, lâche' : full ? 'Prête, trop loin' : guns || 'Obus de bord');
+  }
+
+  /** Le coup de poing : le nom de celui qui prendrait le coup, ou de combien il manque. */
+  private jab() {
+    const { punch, combat } = this;
+    const { me } = this.stage.arena;
+    this.picture(punch, 'poing', () => {
+      const svg = icon('poing');
+      svg.classList.add('photo');
+      return svg;
+    });
+    // Souris prise, c'est le clic ; au curseur, la touche.
+    const key = document.body.classList.contains('locked') ? 'Clic' : 'KeyC';
+    if (punch.key.dataset.key !== key) {
+      const fresh = cap(key);
+      punch.key.replaceWith(fresh);
+      punch.key = fresh;
+    }
+    const foe = combat.fists.target(me);
+    const close = foe ?? combat.fists.target(me, null, 40);
+    punch.root.classList.toggle('ready', !!foe && combat.fists.charge(me) >= 1);
+    say(punch.line, foe ? `${foe.name} à portée` : close ? `${close.name} : encore ${Math.max(1, Math.round(gapOf(me.machine, close.machine) - reachOf(me)))} m` : 'De tout près');
   }
 
   /** La touche Espace : ce qu'elle fait sur cette machine-ci. */
