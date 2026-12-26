@@ -64,7 +64,10 @@
     }
     if (J.quality.level !== q) J.quality.level = q;
     dispatchEvent(new Event('resize'));
+    J.flush?.();
     const note = (await scenes[name]()) ?? '';
+    // Ce qui se taille d'avance, par petits morceaux : ici, on n'attend pas.
+    J.flush?.();
     // Deux images : la première prépare ce qui se fait en différé.
     J.draw();
     const t = performance.now();

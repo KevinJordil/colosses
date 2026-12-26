@@ -64,7 +64,7 @@ export const MUZZLE = 0.335;
 export const DRUM: V3 = [0, BORE - 0.0135, 0.0635];
 
 /** Le revolver sans son barillet ni son chien : ils bougent. Origine au milieu de la crosse, canon vers +Z, haut vers +Y. */
-export function revolver(s: Sculpt, team: string, fine = true) {
+export function revolver(s: Sculpt, fine = true) {
   const pipe = (rings: [number, number][], x: number, y: number, mat: Stuff, open = false, sides = 14) => s.at([x, y, 0], [Math.PI / 2, 0, 0], () => s.loft(rings.map(([z, r]) => [z, r, r]), mat, sides, 0, undefined, open));
   // La crosse : deux plaquettes de noyer, un dos d'acier, un talon ferré.
   s.at([0, 0, 0], [0.24, 0, 0], () => {
@@ -116,15 +116,17 @@ export function revolver(s: Sculpt, team: string, fine = true) {
     });
     s.run([[-0.0105, 0.09, 0.094], [-0.0165, 0.082, 0.1], [-0.0175, 0.07, 0.112], [-0.0145, 0.064, 0.13]], 0.0026, BRASS, 7);
     s.at([-0.0145, 0.064, 0.134], [0, 0, 0], () => s.blob(bone([0, 0, -0.003], [0, 0, 0.003], 0.0056, 0.0056), [-0.01, -0.01, -0.012], [0.01, 0.01, 0.012], 0.0014, BRASS));
-    // Un chiffon à la couleur du bord, noué à l'anneau.
-    const rag: Stuff = { ...stuff(team, FAB.toile, 0.4) };
-    s.at([0, -0.078, 0.004], [0.2, 0, 0.1], () => {
-      s.loft([[0.008, 0.006, 0.005], [0.0, 0.008, 0.007], [-0.008, 0.005, 0.004]], rag, 8, 0.05);
-      s.loft([[-0.004, 0.004, 0.003], [-0.03, 0.012, 0.004, 0.004, 0.003], [-0.062, 0.017, 0.0028, 0.01, 0.008], [-0.075, 0.015, 0.002, 0.012, 0.012]], rag, 8, 0.09);
-      s.loft([[-0.004, 0.004, 0.003], [-0.024, 0.01, 0.004, -0.006, -0.004], [-0.052, 0.013, 0.0028, -0.013, -0.01]], rag, 8, 0.09);
-    });
   }
   return s;
+}
+/** Un chiffon à la couleur du bord, noué à l'anneau de crosse. */
+export function streamer(s: Sculpt, team: string) {
+  const rag = stuff(team, FAB.toile, 0.4);
+  return s.at([0, -0.078, 0.004], [0.2, 0, 0.1], () => {
+    s.loft([[0.008, 0.006, 0.005], [0.0, 0.008, 0.007], [-0.008, 0.005, 0.004]], rag, 8, 0.05);
+    s.loft([[-0.004, 0.004, 0.003], [-0.03, 0.012, 0.004, 0.004, 0.003], [-0.062, 0.017, 0.0028, 0.01, 0.008], [-0.075, 0.015, 0.002, 0.012, 0.012]], rag, 8, 0.09);
+    s.loft([[-0.004, 0.004, 0.003], [-0.024, 0.01, 0.004, -0.006, -0.004], [-0.052, 0.013, 0.0028, -0.013, -0.01]], rag, 8, 0.09);
+  });
 }
 
 /** Le barillet, seul : son axe est à l'origine, le long de Z. Quatre chambres, des gorges, les culots de laiton. */

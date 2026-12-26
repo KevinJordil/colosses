@@ -1,7 +1,9 @@
+import { ahead } from '../ahead';
 import * as THREE from 'three';
 import { BONES, TALL } from '../crew/body';
 import { Figure } from '../crew/figure';
 import { OVERLAY } from '../materials';
+import { heightAt } from '../terrain';
 import { createCloth } from './clay';
 import { Act, Mode, RAID } from './kinds';
 import type { Person } from './person';
@@ -49,6 +51,9 @@ interface Body {
   /** Bout de ce qu'il tient, et sa main droite, dans le monde. */
   tip: THREE.Vector3;
   fist: THREE.Vector3;
+  /** Il est descendu dans le sable ; et la pente sur laquelle il est couché. */
+  sand: boolean;
+  lie: THREE.Quaternion;
 }
 
 /** Au-delà de tant de fois sa taille, plus de coutures ni de rivets ; puis la forme simplifiée suffit. */
@@ -65,6 +70,12 @@ const [a, b, c, d, p0, p1, s0, s1, fwd, left] = Array.from({ length: 10 }, () =>
 const [q0, q1, q2] = Array.from({ length: 3 }, () => new THREE.Quaternion());
 const [root, world, mat, hip, chest, joint, out] = Array.from({ length: 7 }, () => new THREE.Matrix4());
 const e = new THREE.Euler();
+/** Ce qui couche un homme debout sur la pente qu'il a sous lui ; `far` : de quelle longueur il la sent. */
+function slope(x: number, z: number, far: number, to: THREE.Quaternion) {
+  up.set(heightAt(x - far, z) - heightAt(x + far, z), 2 * far, heightAt(x, z - far) - heightAt(x, z + far)).normalize();
+  return to.setFromUnitVectors(Y, up);
+}
+const up = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 const NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 const UPRIGHT = new Set<Act>([Act.idle, Act.walk, Act.run, Act.shoot, Act.swing, Act.hurl, Act.fix, Act.hit, Act.smash, Act.loot, Act.cheer, Act.rise, Act.lost]);
 /** Ces gestes prennent la main droite : l'outil passe à la ceinture ou dans le dos. */
@@ -167,6 +178,8 @@ export class Troupe {
   /** La boîte de chaque morceau, par métier. */
   private boxes = new Map<Trade, THREE.Box3[]>();
   private ranks = new Map<string, Rank>();
+  /** De plus près : taillés pendant qu'on joue. En attendant, la forme de loin fait l'affaire. */
+  private fresh: Rank[] = [];
   private data: Float32Array;
   private slots: THREE.DataTexture;
   private row = 0;
@@ -185,7 +198,13 @@ export class Troupe {
       for (let i = 0; i < position.count; i++) boxes[Math.round(aPart.getX(i))].expandByPoint(a.fromBufferAttribute(position, i));
       this.boxes.set(kind, boxes);
     }
-    for (const kind of TRADES) for (const sight of ['near', 'mid', 'far', 'shade'] as const) this.ranks.set(kind + sight, new Rank(parent, `${kind}-${sight}`, sight, dress(kind, sight === 'shade' ? 'far' : sight), cloth, shadow, kind === 'capitaine' ? 12 : most));
+    const rank = (kind: Trade, sight: Sight, geo: THREE.BufferGeometry) => {
+      const r = new Rank(parent, `${kind}-${sight}`, sight, geo, cloth, shadow, kind === 'capitaine' ? 12 : most);
+      this.ranks.set(kind + sight, r);
+      return r;
+    };
+    for (const kind of TRADES) for (const sight of ['far', 'shade'] as const) rank(kind, sight, dress(kind, 'far'));
+    for (const sight of ['mid', 'near'] as const) for (const kind of TRADES) ahead(() => dress(kind, sight), (geo) => void this.fresh.push(rank(kind, sight, geo)));
   }
 
   clear() {
@@ -195,6 +214,9 @@ export class Troupe {
   }
   show() {
     for (const r of this.ranks.values()) r.show();
+    // Tout juste taillé : dessiné une fois sans personne, pour que la carte graphique l'ait déjà quand on en aura besoin.
+    const [first] = this.fresh.splice(0, 1);
+    if (first) first.mesh.visible = true;
     if (this.row) this.slots.needsUpdate = true;
   }
 
@@ -213,7 +235,15 @@ export class Troupe {
     let body = this.known.get(u);
     if (!body) {
       const blank = () => Array.from({ length: N }, () => new THREE.Matrix4());
-      this.known.set(u, (body = { figure: new Figure(1), host: -2, deck: -1, at: new THREE.Vector3(), seen: time - 1, clock: u.id % 7, loose: false, lag: 0, fall: 0, high: 0, soft: 0, fade: 0, slide: new THREE.Vector3(), now: blank(), from: blank(), tip: new THREE.Vector3(), fist: new THREE.Vector3() }));
+      this.known.set(u, (body = { figure: new Figure(1), host: -2, deck: -1, at: new THREE.Vector3(), seen: time - 1, clock: u.id % 7, loose: false, lag: 0, fall: 0, high: 0, soft: 0, fade: 0, slide: new THREE.Vector3(), now: blank(), from: blank(), tip: new THREE.Vector3(), fist: new THREE.Vector3(), sand: false, lie: new THREE.Quaternion() }));
+      const mine = body;
+      body.figure.place = (_foot, p, q) => {
+        // Sur une dune, chaque pied trouve son sable et se couche dessus ; un pont est plat.
+        if (!mine.sand) return true;
+        p.y = heightAt(p.x, p.z);
+        q.premultiply(slope(p.x, p.z, 0.12 * mine.figure.s, q2));
+        return true;
+      };
       // À la ceinture ou en travers du dos, selon la longueur de l'outil.
       body.figure.tool = kind === 'tireur' || kind === 'mecano' || kind === 'capitaine' ? 'pelle' : 'marteau';
       body.figure.held = 1;
@@ -239,6 +269,10 @@ export class Troupe {
     }
     if (loose) for (let i = 0; i < 16; i++) now[i].copy(g.mats[i]);
     body.loose = loose;
+    // À terre sur une dune, il épouse la pente.
+    if (loose && u.mode === Mode.sand && (u.act === Act.dead || u.act === Act.down || u.act === Act.roll)) slope(u.p.x, u.p.z, 0.5 * u.tall, q1);
+    else q1.identity();
+    body.lie.slerp(q1, gap ? 1 : 1 - Math.exp(-dt * 12));
     this.wear(u, now, body, kind, loose);
     if (body.fade > 0) {
       body.fade = Math.max(0, body.fade - dt / 0.18);
@@ -253,8 +287,8 @@ export class Troupe {
   }
 
   /** Le pose dans le monde, et l'inscrit au dessin. */
-  private lay(u: Person, { now, tip, fist }: Body, kind: Trade, tint: THREE.Color, close: boolean, away: number) {
-    world.makeRotationY(u.face - u.yaw).setPosition(u.p);
+  private lay(u: Person, { now, tip, fist, lie }: Body, kind: Trade, tint: THREE.Color, close: boolean, away: number) {
+    world.compose(u.p, q2.setFromAxisAngle(Y, u.face - u.yaw).premultiply(lie), ONE);
     const at = this.row * N * 16;
     for (let i = 0; i < N; i++) out.multiplyMatrices(world, now[i]).toArray(this.data, at + i * 16);
     if (this.eye && away < 2.4 * u.tall && this.spare(u, kind, at)) return;
@@ -262,7 +296,9 @@ export class Troupe {
     if (kind === 'capitaine') tip.fromArray(PISTOL).applyMatrix4(now[AT.gear]).applyMatrix4(world);
     else tip.fromArray(flame ? FLAME : MUZZLE).applyMatrix4(now[flame ? AT.gear : AT.tool]).applyMatrix4(world);
     fist.set(0, -BONES.grip, 0).applyMatrix4(now[AT.handR]).applyMatrix4(world);
-    this.ranks.get(kind + (away > NEAR * u.tall ? 'far' : away > CLOSE * u.tall ? 'mid' : 'near'))!.put(this.row, tint, u.id % 23);
+    const sight = away > NEAR * u.tall ? 'far' : away > CLOSE * u.tall ? 'mid' : 'near';
+    const rank = this.ranks.get(kind + sight) ?? this.ranks.get(`${kind}mid`) ?? this.ranks.get(`${kind}far`)!;
+    rank.put(this.row, tint, u.id % 23);
     if (close) this.ranks.get(`${kind}shade`)!.put(this.row, tint, u.id % 23);
     this.row++;
   }
@@ -325,7 +361,7 @@ export class Troupe {
     const far = Math.hypot(x - at.x, y - at.y, z - at.z);
     // Le jeu le descend d'une marche en deux images ; lui, il tombe, et il amortit.
     const drop = at.y - y;
-    const sand = u.mode === Mode.sand;
+    const sand = (body.sand = u.mode === Mode.sand);
     if (anew || u.at.host !== body.host || u.at.deck !== body.deck || far > 1.6 * T) {
       g.put(a.set(x, y, z), u.yaw);
       body.lag = body.fall = 0;

@@ -157,7 +157,7 @@ export function lowerLeg(s: Sculpt, cloth: Stuff, leather: Stuff, band: Stuff, m
   s.loft([[0.04, w(0.04), w(0.046)], [0.01, w(0.062), w(0.068), 0, 0.004], [-0.05, w(0.063), w(0.07), 0, -0.004], [top + 0.03, w(0.069), w(0.076), 0, -0.01], [top - 0.012, w(0.074), w(0.08), 0, -0.011], [top - 0.03, w(0.06), w(0.066), 0, -0.01]], cloth, 13, 0.07, soiled(-0.35, 0, 0.45));
   s.loft([[-0.44, 0.0465, 0.0545], [-0.4, 0.0455, 0.054, 0, 0.001], [-0.33, 0.05, 0.0585, 0, -0.003], [-0.24, 0.059, 0.069, 0, -0.01], [top - 0.05, 0.062, 0.0725, 0, -0.012], [top - 0.012, 0.0635, 0.074, 0, -0.012], [top - 0.004, 0.0655, 0.076, 0, -0.012]], leather, 14, 0.035, soiled(-0.48, -0.15, 0.5));
   if (Sculpt.rough) return s;
-  for (const y of [-0.215, -0.3, -0.385]) {
+  for (const y of Sculpt.mid ? [-0.27] : [-0.215, -0.3, -0.385]) {
     const k = clamp((y + 0.44) / 0.2, 0, 1), [rx, rz, cz] = [0.0485 + 0.0135 * k, 0.057 + 0.0145 * k, -0.011 * k];
     s.loft([[y - 0.0095, rx, rz, 0, cz], [y - 0.0075, rx + 0.0022, rz + 0.0022, 0, cz], [y + 0.0075, rx + 0.0024, rz + 0.0024, 0, cz], [y + 0.0095, rx + 0.0005, rz + 0.0005, 0, cz]], band, 13);
     s.box(0.005, 0.021, 0.021, metal, [rx + 0.003, y, cz + 0.012]);
@@ -171,7 +171,7 @@ export function workBoot(s: Sculpt, leather: Stuff, sole: Stuff, metal: Stuff) {
     s.loft([[0.13, 0.0515, 0.0365, 0, 0.0515, 2.2], [0.16, 0.0505, 0.0345, 0, 0.0545, 2.2], [0.193, 0.036, 0.0265, 0, 0.0605], [0.207, 0.017, 0.015, 0, 0.066]], metal, 13);
   });
   s.loft([[-0.112, 0.045, 0.14, 0, 0.06, 2.6], [-0.106, 0.05, 0.147, 0, 0.06, 2.6], [-0.084, 0.0515, 0.149, 0, 0.06, 2.6], [-0.08, 0.048, 0.145, 0, 0.06, 2.6]], sole, 18, 0, (p) => [1, DUST, 0.3 + 0.3 * blot(p)]);
-  if (Sculpt.rough) return s;
+  if (Sculpt.rough || Sculpt.mid) return s;
   for (let i = 0; i < 4; i++) for (const e of [-1, 1]) s.bar([e * 0.019, 0.026 - i * 0.02, 0.05 + i * 0.018], [-e * 0.019, 0.012 - i * 0.02, 0.063 + i * 0.018], 0.0023, stuff('#80694a', FAB.corde), 0.0023, 5);
   return s;
 }
@@ -221,21 +221,28 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
   const tuft = new THREE.Color(hair.c as string).multiplyScalar(0.8);
   const [hue, blood, soot] = [new THREE.Color('#241a14'), new THREE.Color('#6d3b2b'), new THREE.Color('#17120e')];
   const g = (x: number, w: number) => Math.exp(-(x * x) / (w * w));
-  const rows: V3[][] = [];
-  for (let r = 0; r <= R; r++) {
-    // Plus de points entre la bouche et les sourcils, et devant.
-    const t = r / R, tilt = Math.PI * (t + 0.085 * Math.sin(t * Math.PI * 2 + 0.25) * Math.sin(t * Math.PI));
-    rows.push(Array.from({ length: S }, (_, i): V3 => {
-      const u = (i / S) * 2 - 1, a = Math.PI * (u * 0.52 + 0.48 * u ** 3);
-      const [dx, dy, dz] = [Math.sin(tilt) * Math.sin(a), -Math.cos(tilt), Math.sin(tilt) * Math.cos(a)];
-      let far = 0.19;
-      for (let k = 0; k < 26; k++) far -= field(mid[0] + dx * far, mid[1] + dy * far, mid[2] + dz * far) * 0.8;
-      const y = mid[1] + dy * far;
-      const under = hat ? 1 - 0.14 * THREE.MathUtils.smoothstep(y, 0.195, 0.23) : 1;
-      return [dx * far * under, y, mid[2] + dz * far * under];
-    }));
-  }
-  s.grid(rows, skin, (p) => {
+  const skull = function* () {
+    const rows: V3[][] = [];
+    for (let r = 0; r <= R; r++, yield) {
+      // Plus de points entre la bouche et les sourcils, et devant.
+      const t = r / R, tilt = Math.PI * (t + 0.085 * Math.sin(t * Math.PI * 2 + 0.25) * Math.sin(t * Math.PI));
+      rows.push(Array.from({ length: S }, (_, i): V3 => {
+        const u = (i / S) * 2 - 1, a = Math.PI * (u * 0.52 + 0.48 * u ** 3);
+        const [dx, dy, dz] = [Math.sin(tilt) * Math.sin(a), -Math.cos(tilt), Math.sin(tilt) * Math.cos(a)];
+        let far = 0.19;
+        for (let k = 0; k < 26; k++) {
+          const d = field(mid[0] + dx * far, mid[1] + dy * far, mid[2] + dz * far);
+          far -= d * 0.8;
+          if (Math.abs(d) < 5e-5) break;
+        }
+        const y = mid[1] + dy * far;
+        const under = hat ? 1 - 0.14 * THREE.MathUtils.smoothstep(y, 0.195, 0.23) : 1;
+        return [dx * far * under, y, mid[2] + dz * far * under];
+      }));
+    }
+    return rows;
+  };
+  s.grid(skull, skin, (p) => {
     const [x, y, z] = p, ax = Math.abs(x);
     const front = clamp((z - 0.02) / 0.05, 0, 1);
     const eye = g(y - 0.1545, 0.011) * g(ax - 0.0315, 0.018) * front, mouth = g(y - 0.09, 0.0035) * g(ax, 0.02) * front;
@@ -259,7 +266,7 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
     // Sourcil, oreille.
     s.run([[e * 0.013, 0.1755, 0.1055], [e * 0.03, 0.1795, 0.0985], [e * 0.049, 0.1735, 0.0825]], 0.0046, hair, 6);
     s.at([e * 0.0735, 0.146, 0.004], [0.12, e * -0.45, e * -0.1], () => {
-      s.loft([[-0.029, 0.004, 0.006, 0, 0.006], [-0.018, 0.0065, 0.0095, 0, 0.003], [0.004, 0.007, 0.0145], [0.022, 0.0075, 0.0165, 0, -0.002], [0.032, 0.004, 0.009, 0, -0.003]], skin, 10, 0, (p) => (Math.abs(p[2]) < 0.007 && p[1] > -0.01 ? 0.45 : 0.9));
+      s.loft([[-0.03, 0.003, 0.004, 0, 0.006], [-0.026, 0.0055, 0.0082, 0, 0.005], [-0.014, 0.0065, 0.0105, 0, 0.003], [0.004, 0.007, 0.0142], [0.018, 0.0075, 0.016, 0, -0.002], [0.027, 0.0066, 0.0128, 0, -0.0026], [0.032, 0.003, 0.006, 0, -0.003]], skin, Sculpt.close ? 14 : 8, 0, (p) => (Math.abs(p[2]) < 0.007 && p[1] > -0.01 ? 0.45 : 0.9));
     });
   }
   return s;

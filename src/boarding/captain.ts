@@ -7,6 +7,7 @@ import { Act, Mode } from '../units/kinds';
 import { copy, type Person, type Spot } from '../units/person';
 import { Arms } from './arms';
 import { rim, type Rim } from './flank';
+import { ahead, type Job } from '../ahead';
 import type { Boarding, Bout } from './session';
 import { RIXE } from './tuning';
 
@@ -117,13 +118,22 @@ export class Captain {
     this.ahead = Math.atan2(foe.machine.position.x - position.x, foe.machine.position.z - position.z);
     this.look.yaw = this.ahead;
     this.look.pitch = -0.07;
-    this.arms ??= new Arms(this.me.color);
+    this.ready();
+    // Taillés d'avance ; s'il en reste un bout, il passe devant tout le reste.
+    [this.arms] = ahead(() => new Arms(this.me.color));
+    this.sleeves?.job.first();
     this.boarding.combat.stage.scene.add(this.arms.group);
     this.body = null;
     this.out = 0;
     this.eye = 0;
     this.hush();
   }
+  /** Commande mes bras à l'atelier : il y en a pour une bonne seconde de travail, une fois par couleur. */
+  ready() {
+    const { color } = this.me;
+    if (this.sleeves?.color !== color) this.sleeves = { color, job: ahead(() => new Arms(color))[1] };
+  }
+  private sleeves: { color: string; job: Job } | null = null;
   leave() {
     this.arms?.dispose();
     this.arms = null;
