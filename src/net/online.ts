@@ -278,7 +278,7 @@ export class Online implements Part, Ears {
   private land({ machine: m }: Fighter) {
     m.puppet = m.destination = m.facing = m.manual = null;
     m.calm();
-    m.sprinting = m.buried = m.lifting = m.guard = m.cocked = false;
+    m.sprinting = m.buried = m.lifting = m.primed = m.cocked = false;
     m.air = m.crouch = m.sinking = 0;
   }
 

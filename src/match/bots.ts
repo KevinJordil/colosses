@@ -18,6 +18,11 @@ export class Bots implements Part {
     this.brains.clear();
   }
 
+  /** L'adresse de ce robot, quand il faut cliquer au bon moment. */
+  nerve(f: Fighter) {
+    return this.brains.get(f)?.nerve ?? 0.3;
+  }
+
   update(dt: number) {
     const { arena } = this.stage;
     // Au tuto, c'est la leçon qui les conduit.

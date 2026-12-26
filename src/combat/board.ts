@@ -14,8 +14,8 @@ import { Gauge, notches } from './gauge';
 import { TITAN } from './events';
 import { Gunner } from './gunner';
 import { Hits } from './hits';
+import { Ring } from './ring';
 import { BLOWS, Ledger, type Blow } from './ledger';
-import { SPLIT } from './armour';
 import { duel, SAID, verdict, type Verdict } from './odds';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -65,6 +65,7 @@ export class Board {
   /** Qui a touché qui, et ce que je fais aux autres. */
   readonly ledger: Ledger;
   readonly hits: Hits;
+  private ring: Ring;
   /** Ma dernière salve : quand son dernier obus tombe, sur qui, et si elle a touché. */
   private volley: { lands: number; foe: Fighter; hit: boolean } | null = null;
   /** Ma salve a touché : à brancher par le son. */
@@ -109,6 +110,7 @@ export class Board {
     combat.stage.hud.tell = (...bits) => this.tell(...bits);
     this.ledger = new Ledger(combat);
     this.hits = new Hits(combat);
+    this.ring = new Ring(combat);
     this.foresee = new Foresee(combat);
     this.cue = new Cue(combat, this.foresee);
     const { arena } = combat.stage;
@@ -180,6 +182,7 @@ export class Board {
     this.cue.begin();
     this.ledger.begin();
     this.hits.begin();
+    this.ring.begin();
     for (const s of this.stings) {
       s.rest = 0;
       s.box.hidden = true;
@@ -223,6 +226,8 @@ export class Board {
   felt(f: Fighter, d: Happenings['felt']) {
     const { me } = this.combat.stage.arena;
     if (d.by === me.id && f !== me) this.hits.hit(f, d);
+    // Une charge que je prends se lit aussi en grand, sur moi.
+    if (f === me && (d.blow === 'charge' || d.blow === 'fracas')) this.hits.hit(f, d);
   }
 
   /** Celui qui me tape : une flèche au bord de l'écran, son nom, son arme, et ce que ça m'a coûté. Un gros coup fait rougir les bords. */
@@ -273,7 +278,7 @@ export class Board {
   /** Un blindage vient de lâcher. */
   split(f: Fighter, by: number) {
     const { arena, hud } = this.combat.stage;
-    if (f === arena.me) hud.note(`Ton blindage est cassé : tout te fait ${Math.round(SPLIT.soft / SPLIT.held)} fois plus mal. Recule, ou garde-toi`, 3.6, '#ff6a4a');
+    if (f === arena.me) hud.note(`Ton blindage est cassé : tout te fait bien plus mal. Recule`, 3.6, '#ff6a4a');
     else if (by === arena.me.id) {
       this.tag(f).hit = 0;
       this.hits.shout(f, 'Blindage cassé', true);
@@ -377,13 +382,14 @@ export class Board {
     this.hull.classList.toggle('low', share < 0.3);
     this.hull.classList.toggle('safe', vital.safe > 0);
     say(this.count, String(Math.ceil(share * 100)));
-    say(this.mood, vital.safe > 0 ? `Intouchable ${Math.ceil(vital.safe)} s` : this.combat.armour.open(me) > 0 ? 'Blindage cassé' : me.machine.guard ? 'En garde' : vital.burning > 0 ? 'En feu' : vital.corroded > 0 ? 'Rongée par l’acide' : vital.slick > 0 ? 'Ça glisse' : vital.calm > 8 && share < 1 ? 'Se répare' : this.bare(me));
+    say(this.mood, vital.safe > 0 ? `Intouchable ${Math.ceil(vital.safe)} s` : this.combat.armour.open(me) > 0 ? 'Blindage cassé' : me.machine.primed ? 'Vapeur à bloc' : vital.burning > 0 ? 'En feu' : vital.corroded > 0 ? 'Rongée par l’acide' : vital.slick > 0 ? 'Ça glisse' : vital.calm > 8 && share < 1 ? 'Se répare' : this.bare(me));
     this.mine(dt, share);
     this.point(dt);
     this.others(dt);
     this.across(dt);
     this.cue.update(dt, me.alive ? this.facing : null);
     this.hits.update(dt);
+    this.ring.update(dt);
     const { volley } = this;
     if (volley && stage.time > volley.lands + 0.4) {
       this.volley = null;
@@ -478,7 +484,7 @@ export class Board {
     const near = (f: Fighter) => f.machine.position.distanceTo(me.machine.position);
     const there = !!old && old.alive && me.alive && !hidden(old) && stage.arena.fighters.includes(old) && near(old) < 140;
     if (there && this.keep > 0) return;
-    const next = me.alive ? this.combat.fists.target(me, null, 6) ?? turrets.aims.get(me) ?? this.nearest() : null;
+    const next = me.alive ? this.combat.charge.target(me) ?? turrets.aims.get(me) ?? this.nearest() : null;
     if (next === old) return;
     this.facing = next;
     this.keep = 2.5;
@@ -526,7 +532,7 @@ export class Board {
       return [good ? 'gagne' : ram.me > ram.his * 1.25 ? 'perd' : 'egal', ram.fells ? 'Ce choc le met à genoux !' : `Choc : lui −${percent(ram.his)}, toi −${percent(ram.me)}`];
     }
     if (combat.kneeling(f)) return ['tape', `À genoux. Il se relève dans ${Math.ceil(combat.knees.left(f))} s`];
-    if (open) return ['tape', `Blindage cassé : dégâts × ${Math.round(SPLIT.soft / SPLIT.held)}`];
+    if (open) return ['tape', 'Blindage cassé : ça fait bien plus mal'];
     const { safe, burning } = combat.of(f);
     if (safe > 0) return ['egal', `Intouchable encore ${Math.ceil(safe)} s`];
     if (combat.stakes.frenzied(f)) return ['perd', 'Il s’emballe'];
@@ -551,11 +557,11 @@ export class Board {
     return best;
   }
 
-  /** Deux gestes se rencontrent, et j'en suis : le mot s'écrit sur l'autre. */
-  clash(by: Fighter, who: Fighter, what: 'pare' | 'brise' | 'coupe') {
+  /** `who` pare la charge de `by`, et j'en suis : le mot s'écrit sur l'autre. */
+  parry(by: Fighter, who: Fighter) {
     const { me } = this.combat.stage.arena;
-    if (by === me) this.hits.shout(who, { pare: 'Paré', brise: 'Garde brisée', coupe: 'Coupé' }[what], what !== 'pare');
-    else if (who === me) this.hits.shout(by, { pare: 'Bien paré', brise: 'Ta garde est brisée', coupe: 'Ton coup est coupé' }[what], what === 'pare');
+    if (by === me) this.hits.shout(who, 'Il a paré', false);
+    else if (who === me) this.hits.shout(by, 'Paré !', true);
   }
 
   /** On me tient au bout d'un câble : qui, quoi, et comment s'en sortir. */
@@ -572,7 +578,7 @@ export class Board {
     // Au poste de tir, ces touches ne conduisent pas : on dit d'abord comment reprendre le volant.
     const verbs = ways.join(' ou ');
     const seated = document.body.classList.contains('seated');
-    const way = !ways.length ? 'Éloigne-toi à fond : le câble finira par casser' : !finger && seated ? `[F] reprend le volant, puis ${verbs}` : `${verbs[0].toUpperCase()}${verbs.slice(1)} : ça casse le câble !`;
+    const way = !ways.length ? 'Éloigne-toi à fond : le câble finira par casser' : !finger && seated ? `[ClicD] reprend le volant, puis ${verbs}` : `${verbs[0].toUpperCase()}${verbs.slice(1)} : ça casse le câble !`;
     if (this.way !== way) this.escape.replaceChildren(...keyline((this.way = way)));
     this.tear.style.width = `${Math.min(1, c.torn) * 100}%`;
   }

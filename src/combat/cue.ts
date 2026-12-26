@@ -5,7 +5,7 @@ import { movesOf } from '../shapes/powers';
 import { gapOf } from './body';
 import type { Combat } from './combat';
 import type { Foresee } from './foresee';
-import { reachOf } from './fists';
+import { SPLIT } from './armour';
 import './cue.css';
 
 /** Un geste à faire maintenant. */
@@ -97,7 +97,7 @@ export class Cue {
         next = null;
       }
     }
-    if (!away && !next?.now && this.shown && this.age < LEAST) return;
+    if (!away && !next?.now && this.shown && !this.shown.now && this.age < LEAST) return;
     if (next?.id !== this.shown?.id) this.age = 0;
     this.shown = next;
     if (root.hidden === !!next) root.hidden = !next;
@@ -132,46 +132,41 @@ export class Cue {
     if (!me.alive || combat.of(me).safe > 0 || combat.moored(me) || combat.kneeling(me) || !combat.running()) return null;
     if (foresee.shells > 0) return this.dodge(foresee.falls);
     if (!foe || combat.of(foe).safe > 0 || combat.moored(foe)) return null;
-    const { fists, salvo } = combat;
+    const { charge, salvo } = combat;
     const finger = touch();
-    // Souris prise, on cogne au clic ; au curseur, à la touche.
-    const mouse = document.body.classList.contains('locked');
-    const [hitKey, wardKey] = mouse ? ['Clic', 'ClicD'] : ['KeyC', 'KeyZ'];
+    // Souris prise, on charge au clic ; au curseur, à la touche.
+    const hitKey = document.body.classList.contains('locked') ? 'Clic' : 'KeyC';
     // Au doigt, pas de touche à dessiner : on nomme le bouton, dans une vraie phrase.
-    const hit = finger ? '« Cogner »' : `[${hitKey}]`;
-    const ward = finger ? '« Garde »' : `[${wardKey}]`;
+    const hit = finger ? '« Charge »' : `[${hitKey}]`;
     const fire = finger ? '« Salve »' : '[KeyQ]';
-    const tap = (button: string, why: string) => (finger ? `Touche ${button} : ${why}` : `${button} ${why[0].toUpperCase()}${why.slice(1)}`);
-    const gap = gapOf(me.machine, foe.machine) - reachOf(me);
+    const tap = (why: string) => (finger ? `Touche ${hit} ${why}` : `${hit} ${why}`);
+    const gap = gapOf(me.machine, foe.machine);
+    // Un élan en cours : le mien ou le sien, il n'y a que ça à regarder.
+    const mine = charge.rushing(me);
+    if (mine) return mine.who && mine.click === null ? { id: 'fracas', line: tap('au contact !'), keys: [hitKey], now: true, left: 1 - mine.t / mine.time } : null;
+    const his = charge.incoming(me);
+    if (his) return his.rush.ward === null ? { id: 'pare', line: tap('au contact : pare !'), keys: [hitKey], now: true, left: 1 - his.rush.t / his.rush.time } : null;
     if (combat.kneeling(foe)) {
       if (gap < 40) return { id: 'aborde', line: finger ? 'Touche « Aborder » !' : '[KeyG] Aborde-le !', keys: ['KeyG'], now: true };
       return { id: 'rejoins', line: 'Il est à genoux : va te coller à lui', keys: [] };
     }
     if (salvo.mine.aiming) return salvo.mine.held >= 1 ? { id: 'lache', line: finger ? 'Lâche !' : `Lâche ${fire} !`, keys: [], now: true } : null;
-    const ram = foresee.ram(foe);
-    if (ram && !ram.mine && !ram.slow && ram.me > 0.02) return { id: 'encaisse', line: `Tiens ${ward} : il te fonce dedans !`, keys: [wardKey], now: true };
-    const near = gap <= 0;
-    const tired = fists.charge(me) < 0.35;
-    if (gap < 4 && foe.machine.cocked) {
-      return tired
-        ? { id: 'pare', line: `Tiens ${ward} : son coup lourd arrive`, keys: [wardKey], now: true }
-        : { id: 'coupe', line: tap(hit, 'coupe son coup lourd !'), keys: [hitKey], now: true };
+    if (charge.heating(me)) {
+      if (!charge.target(me, charge.gaze())) return { id: 'vise', line: 'Regarde-le, et approche', keys: [], now: true };
+      return charge.heat(me) >= 1 ? { id: 'fonce', line: finger ? 'Lâche !' : `Lâche ${hit} !`, keys: [], now: true } : null;
     }
-    if (me.machine.cocked) return fists.winding(me) >= 1 ? { id: 'frappe', line: finger ? 'Lâche !' : `Lâche ${hit} !`, keys: [], now: true } : null;
+    const near = !!charge.target(me);
+    if (foe.machine.cocked && gap < charge.reach(foe)) return { id: 'gare', line: 'Il va foncer : prépare ton clic', keys: [], now: true };
+    const ready = charge.ready(me) >= 1;
+    const ram = foresee.ram(foe);
     const open = combat.armour.open(foe);
     if (open > 0) {
-      const left = open / 6.5;
-      if (near && !tired) return { id: 'lourd', line: `Tiens ${hit} : coup lourd, il est ouvert !`, keys: [hitKey], now: true, left };
-      if (!near && salvo.mine.charge >= 1 && salvo.mine.shown) return { id: 'ouvert', line: `Tiens ${fire} : salve, il est ouvert !`, keys: ['KeyQ'], now: true, left };
-      if (!near) return { id: 'fonce', line: 'Il est ouvert : fonce dessus !', keys: [], now: true, left };
-      return null;
+      const left = open / SPLIT.lasts;
+      if (near) return ready ? { id: 'ouvert', line: `Tiens ${hit} : son blindage est ouvert !`, keys: [hitKey], now: true, left } : null;
+      if (salvo.mine.charge >= 1 && salvo.mine.shown) return { id: 'salve-ouvert', line: `Tiens ${fire} : salve, il est ouvert !`, keys: ['KeyQ'], now: true, left };
+      return { id: 'approche', line: 'Son blindage est ouvert : approche !', keys: [], now: true, left };
     }
-    if (gap < 4) {
-      if (fists.bare(foe)) return { id: 'nu', line: tap(hit, 'sa garde est brisée !'), keys: [hitKey], now: true };
-      if (foe.machine.guard) return { id: 'brise', line: `Tiens ${hit} : brise sa garde`, keys: [hitKey] };
-      if (tired) return { id: 'garde', line: `Tiens ${ward} : tu te protèges`, keys: [wardKey] };
-      return { id: 'cogne', line: finger ? `Touche ${hit}` : `${hit} Cogne`, keys: [hitKey] };
-    }
+    if (near && ready) return charge.primed(me) ? { id: 'vapeur', line: `Vapeur à bloc : ${hit} !`, keys: [hitKey], now: true } : { id: 'charge', line: `Tiens ${hit}, puis lâche : tu fonces`, keys: [hitKey] };
     if (ram) return null;
     if (salvo.mine.charge >= 1 && salvo.mine.shown) return { id: 'salve', line: `Tiens ${fire}, puis lâche : ta salve est prête`, keys: ['KeyQ'] };
     return null;

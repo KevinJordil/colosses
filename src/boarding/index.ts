@@ -125,6 +125,8 @@ export class Assault implements Part {
     const { hud, arena } = this.combat.stage;
     const { me } = arena;
     if (this.session.hunting(me)) {
+      // Au tuto, appuyer deux fois ne doit pas tout annuler.
+      if (arena.setup.school) return;
       this.session.drop(me);
       hud.note('Grappins rappelés', 2);
       return;

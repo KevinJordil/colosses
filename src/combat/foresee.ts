@@ -73,6 +73,7 @@ export class Foresee {
 
   private meet(me: Fighter, foe: Fighter): Ram | null {
     const { combat } = this;
+    if (combat.charge.rushing(me) || combat.charge.rushing(foe)) return null;
     const [to, from] = [this.course(me, foe), this.course(foe, me)];
     const mine = !!to && (!from || to.own >= from.own);
     const c = mine ? to : from;

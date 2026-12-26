@@ -14,9 +14,9 @@ import { bearing, bulkOf, fromBehind, gapOf, hidden, massOf, REAR, skinPoint, ty
 import { Board } from './board';
 import { Cables } from './cables';
 import { Close } from './close';
-import { FIST, Fists } from './fists';
+import { Charge, CHARGE } from './charge';
 import { HEAVY, NOBODY, TITAN } from './events';
-import { Dents, flare, Shards, Tracers } from './fx';
+import { Dents, flare, Shards, slab, Tracers } from './fx';
 import { Gunner } from './gunner';
 import { Armour, SPLIT } from './armour';
 import { Salvo } from './salvo';
@@ -122,8 +122,8 @@ export class Combat implements Piece {
   readonly titan: Titan;
   readonly gunner: Gunner;
   readonly close: Close;
-  /** Les deux grands bras, au corps à corps. */
-  readonly fists: Fists;
+  /** Le corps à corps : la charge et la parade. */
+  readonly charge: Charge;
   readonly board: Board;
   readonly stakes: Stakes;
   /** À genoux au lieu de mourir (src/boarding). */
@@ -134,6 +134,8 @@ export class Combat implements Piece {
   towed: (f: Fighter) => number = () => 1;
   readonly tracers = new Tracers();
   readonly shards = new Shards();
+  /** De vrais pans de coque, à la couleur de leur machine. */
+  readonly slabs = new Shards(40, slab());
   readonly dents = new Dents();
   readonly wounds = new Wounds();
   /** Zone permise pour revenir en jeu ; la fin de partie peut la resserrer. */
@@ -170,11 +172,11 @@ export class Combat implements Piece {
     this.titan = new Titan(this);
     this.gunner = new Gunner(this);
     this.close = new Close(this);
-    this.fists = new Fists(this);
+    this.charge = new Charge(this);
     this.board = new Board(this);
     this.stakes = new Stakes(this);
     this.knees = new Knees(this);
-    stage.scene.add(this.tracers.mesh, this.shards.mesh, this.shells.group, this.salvo.group, this.close.group, this.fists.group, this.cables.group);
+    stage.scene.add(this.tracers.mesh, this.shards.mesh, this.shells.group, this.salvo.group, this.close.group, this.slabs.mesh, this.cables.group);
     const { arena } = stage;
     this.keepsake();
     arena.on('hurt', ({ who, by, amount, at, cause, zone }) => {
@@ -247,9 +249,10 @@ export class Combat implements Piece {
     this.tales.clear();
     this.tracers.clear();
     this.shards.clear();
+    this.slabs.clear();
     this.dents.clear();
     this.wounds.clear();
-    for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.fists, this.board, this.stakes, this.knees]) part.begin();
+    for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.charge, this.board, this.stakes, this.knees]) part.begin();
     document.body.classList.remove('fallen');
   }
 
@@ -420,7 +423,7 @@ export class Combat implements Piece {
     this.turrets.update(dt);
     this.gunner.update(dt);
     this.close.update(dt);
-    this.fists.update(dt);
+    this.charge.update(dt);
     this.shells.update(dt);
     this.salvo.update(dt);
     this.armour.update(dt);
@@ -430,6 +433,7 @@ export class Combat implements Piece {
     this.knees.update(dt);
     this.tracers.update(dt, stage.camera);
     this.shards.update(dt);
+    this.slabs.update(dt);
     for (const s of this.wrecks) this.smoulder(dt, s);
     this.board.update(dt);
   }
@@ -516,7 +520,7 @@ export class Combat implements Piece {
     for (const [zone, s] of vital.strain) vital.strain.set(zone, Math.max(0, s - f.sturdy * 0.006 * dt));
     if (!f.alive) return this.wait(dt, f, vital);
     if (f.local) {
-      const limp = Math.min(this.jammed(f, 'train') ? 0.5 : 1, vital.slick > 0 ? 0.55 : 1, this.armour.open(f) > 0 ? SPLIT.speed : 1, machine.guard ? FIST.slow.garde : machine.cocked ? FIST.slow.lourd : 1) * (this.stakes.frenzied(f) ? FRENZY.speed : 1) * (this.knees.of(f) ? KNEEL.crawl / 0.4 : 1) * this.towed(f);
+      const limp = Math.min(this.jammed(f, 'train') ? 0.5 : 1, vital.slick > 0 ? 0.55 : 1, this.armour.open(f) > 0 ? SPLIT.speed : 1, machine.cocked ? CHARGE.slow : 1) * (this.stakes.frenzied(f) ? FRENZY.speed : 1) * (this.knees.of(f) ? KNEEL.crawl / 0.4 : 1) * this.towed(f);
       machine.limp += (limp - machine.limp) * Math.min(1, dt * 4);
       const { sturdy } = f;
       // Une machine qui grandit gagne la coque qu'elle ajoute, sans effacer ses blessures.
@@ -706,7 +710,7 @@ export class Combat implements Piece {
     machine.speed = 0;
     machine.manual = machine.destination = machine.facing = null;
     machine.calm();
-    machine.sprinting = machine.guard = machine.cocked = false;
+    machine.sprinting = machine.primed = machine.cocked = false;
     machine.quarry = null;
     // Une machine détruite ne donne plus de nouvelles : sa copie fait le même compte.
     if (!f.local) [f.weight, f.purse] = [f.weight * (1 - LOSS.shed[f.evolution.size - 1]), f.purse * (1 - LOSS.purse)];

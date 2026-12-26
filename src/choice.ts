@@ -208,10 +208,10 @@ export class Choice {
   }
   /** La petite phrase à côté du titre. */
   private get line() {
-    if (this.novice) return 'Chaque couleur est une voie. Deux pièces de la même voie ouvrent un palier.';
-    if (this.links.fought || this.links.hooked) return 'En plein combat : un gros coup range les cartes.';
-    if (this.links.online) return 'La partie continue : ta machine garde son cap.';
-    return 'Le temps ralentit : lis tranquillement.';
+    if (this.novice) return '2 cartes de la même couleur : un bonus.';
+    if (this.links.fought || this.links.hooked) return 'En combat : un gros coup range les cartes.';
+    if (this.links.online) return 'La partie continue.';
+    return 'Le temps ralentit.';
   }
 
   private look(open: boolean) {

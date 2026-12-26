@@ -43,9 +43,6 @@ export function bullyOf(me: Fighter, all: readonly Fighter[]): Bully | null {
   return { name: top.name, path: top.evolution.tally[main] ? main : null, weight: top.weight, far: me.weight < top.weight * REVANCHE.near };
 }
 
-/** « Contre … de Bertille » : la voie, comme on la dit. */
-export const OF: Record<PathId, string> = { rempart: 'le Rempart de', bolide: 'le Bolide de', arsenal: 'l’Arsenal de', ville: 'la Ville de', ogre: 'l’Ogre de' };
-
 /** Ce qui sert contre chaque voie, et pourquoi, en quelques mots. */
 export const COUNTERS: Record<PathId, Partial<Record<PieceId, string>>> = {
   rempart: {

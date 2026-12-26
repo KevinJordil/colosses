@@ -15,9 +15,9 @@ const el = (tag: string, id = '') => Object.assign(document.createElement(tag), 
  * La plaque de mode : quand le jeu change de vue ou de règles, elle dit où l'on est, ce que fait la machine pendant ce temps, et par où l'on sort.
  * Une seule à la fois, en bas de l'écran, tant que le mode dure.
  *
- *   mode.say('poste', 'Au poste de tir', 'Ta machine continue toute seule', { key: 'F', text: 'Reprendre le volant', go: () => stand() });
+ *   mode.say('poste', 'Au poste de tir', 'Ta machine continue toute seule', { key: 'ClicD', text: 'Reprendre le volant', go: () => stand() });
  *   mode.line('poste', 'Ta machine tourne autour de Gros Zinc');
- *   mode.flash('Personne au volant. [F] pour conduire');
+ *   mode.flash('Personne au volant. [ClicD] pour conduire');
  *   mode.clear('poste');
  */
 class Mode {

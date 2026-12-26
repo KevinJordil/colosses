@@ -72,7 +72,7 @@ export class Guide implements Part {
         id: 'siege', long: 9, fight: true,
         when: () => links.seated,
         done: () => false,
-        say: () => (finger ? 'Feu : ta mitrailleuse. Harpon : tiens appuyé pour lui arracher une pièce.' : '[Clic gauche] ta mitrailleuse. [Clic droit] tenu : le harpon, pour lui arracher une pièce.'),
+        say: () => (finger ? 'Feu : ta mitrailleuse. Harpon : tiens appuyé pour lui arracher une pièce.' : '[Clic] ta mitrailleuse. Tiens [KeyF] : le harpon lui arrache une pièce. [ClicD] te remet au volant.'),
       },
       {
         id: 'cartes',
@@ -85,14 +85,14 @@ export class Guide implements Part {
         id: 'conduire',
         when: () => true,
         done: () => this.drove > 22,
-        say: () => (finger ? 'Touche le sable : ta machine y va.' : 'Conduis avec [KeyW][KeyA][KeyS][KeyD]. La souris tourne la caméra. [ClicD] envoie la machine où tu vises.'),
+        say: () => (finger ? 'Touche le sable : ta machine y va.' : 'Conduis avec [KeyW][KeyA][KeyS][KeyD]. La souris tourne la caméra.'),
         long: 40,
       },
       {
         id: 'geant',
         when: () => this.known.has('conduire') && !links.goal && stage.hud.offered,
         done: () => !!links.goal,
-        say: () => finger ? 'Touche le nom d’un géant : ta machine y va toute seule, en grattant.' : 'Vise un géant et fais [ClicD] : ta machine y va toute seule, en grattant.',
+        say: () => finger ? 'Touche le nom d’un géant : ta machine y va toute seule, en grattant.' : 'Vise un géant et fais [Clic] : ta machine y va toute seule, en grattant.',
         long: 25,
       },
       {
@@ -111,7 +111,7 @@ export class Guide implements Part {
         id: 'harponneur', long: 14, fight: true,
         when: () => this.known.has('tourelles') && !links.seated && foe() < 75,
         done: () => links.seated,
-        say: () => (finger ? 'Touche Poste de tir : tu vises toi-même, et tu peux lui arracher une pièce.' : '[F] monte au poste de tir : tu vises toi-même, et tu peux lui arracher une pièce.'),
+        say: () => (finger ? 'Touche Poste de tir : tu vises toi-même, et tu peux lui arracher une pièce.' : '[ClicD] monte au poste de tir : tu vises toi-même, et [KeyF] lance le harpon.'),
       },
       {
         id: 'equipage', long: 16,
@@ -123,7 +123,7 @@ export class Guide implements Part {
         id: 'demolir', long: 14,
         when: () => links.wall && !links.gnawing && foe() > 130,
         done: () => links.gnawing,
-        say: () => `${finger ? 'Touche ce bâtiment' : 'Vise ce bâtiment et fais [ClicD]'} pour le ronger. Recule dès qu’il penche !`,
+        say: () => `${finger ? 'Touche ce bâtiment' : 'Vise ce bâtiment et fais [Clic]'} pour le ronger. Recule dès qu’il penche !`,
       },
       {
         id: 'carte', long: 14,
@@ -176,9 +176,9 @@ export class Guide implements Part {
     this.from = { x, z };
   }
 
-  /** Le tuto a déjà tout montré : plus un mot. */
+  /** Ce que le tuto a montré n'est plus redit. Le reste (géants, bâtiments, carte du monde…) s'apprend en partie. */
   graduate() {
-    for (const l of this.lessons) this.known.add(l.id);
+    for (const id of ['conduire', 'gratter', 'cartes', 'equipage', 'tourelles', 'harponneur', 'siege', 'voir-equipage', 'voir-siege']) this.known.add(id);
     this.save();
   }
 

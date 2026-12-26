@@ -61,7 +61,6 @@ interface News {
 export class Abilities implements Part {
   private salvo = this.slot('#salvo');
   private punch = this.slot('#punch');
-  private ward = this.slot('#ward');
   private moves = (Object.keys(MOVES) as Move[]).map((id) => ({ id, slot: this.slot(GESTURES[id].slot) }));
   private post = this.slot('#harpoon');
   private board = this.slot('#grapple');
@@ -135,8 +134,8 @@ export class Abilities implements Part {
       if (s.fill.style.width !== w) s.fill.style.width = w;
     };
     width(this.salvo, aiming ? held : charge);
-    const { fists } = this.combat;
-    width(this.punch, machine.cocked ? fists.winding(me) : fists.charge(me));
+    const { charge: force } = this.combat;
+    width(this.punch, force.heating(me) ? force.heat(me) : force.ready(me));
     // Les trois gestes puisent dans le même souffle.
     const cost = spending(machine);
     // Le bout clair, c'est ce que le saut en charge va prendre.
@@ -168,9 +167,9 @@ export class Abilities implements Part {
     say(salvo.name, aiming ? (held >= 1 ? 'Lâche !' : 'Vise…') : 'Salve');
   }
 
-  /** Le coup de poing et la garde. */
+  /** La charge ; pendant un élan, la même case sert à cliquer au bon moment. */
   private jab() {
-    const { punch, combat } = this;
+    const { punch, combat: { charge } } = this;
     const { me } = this.stage.arena;
     this.picture(punch, 'poing', () => {
       const svg = icon('poing');
@@ -178,27 +177,14 @@ export class Abilities implements Part {
       return svg;
     });
     // Souris prise, c'est le clic ; au curseur, la touche.
-    const key = document.body.classList.contains('locked') ? 'Clic' : 'KeyC';
-    this.key(punch, key);
-    const foe = combat.fists.target(me);
-    punch.root.hidden = !me.machine.cocked && !combat.fists.target(me, null, 40);
-    punch.root.classList.toggle('ready', !!foe && combat.fists.charge(me) >= 1);
-    punch.root.classList.toggle('aiming', me.machine.cocked);
-    say(punch.name, me.machine.cocked ? (combat.fists.winding(me) >= 1 ? 'Lâche !' : 'Il arme…') : 'Cogner');
-    // La garde ne sert que de tout près : sa case attend quelqu'un.
-    const { ward } = this;
-    ward.root.hidden = !combat.fists.target(me, null, 12);
-    if (!ward.root.hidden) {
-      this.key(ward, key === 'Clic' ? 'ClicD' : 'KeyZ');
-      this.picture(ward, 'garde', () => {
-        const svg = icon('garde');
-        svg.classList.add('photo');
-        return svg;
-      });
-      const bare = combat.fists.bare(me);
-      ward.root.classList.toggle('ready', !bare);
-      ward.root.classList.toggle('aiming', me.machine.guard);
-    }
+    this.key(punch, document.body.classList.contains('locked') ? 'Clic' : 'KeyC');
+    const heating = charge.heating(me);
+    const mine = charge.rushing(me);
+    const his = !!charge.incoming(me);
+    punch.root.hidden = !heating && !mine && !his && !charge.target(me, null, 40);
+    punch.root.classList.toggle('ready', his || !!mine || (!!charge.target(me) && charge.ready(me) >= 1));
+    punch.root.classList.toggle('aiming', heating || his || !!mine);
+    say(punch.name, his ? 'Pare !' : mine ? 'Au contact !' : heating ? (charge.heat(me) >= 1 ? 'Lâche !' : 'Tiens…') : 'Charge');
   }
   /** Change la touche dessinée sur une case. */
   private key(s: Slot, key: string) {

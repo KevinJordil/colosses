@@ -14,10 +14,12 @@ declare module '../arena' {
     shell: { by: number; from: [number, number, number]; to: [number, number]; warn: number; flight: number; radius: number; amount: number };
     /** Une machine en pousse une autre ; seul son propriétaire la déplace. Mètres par seconde. */
     shove: { who: number; by: number; x: number; z: number; up: number };
-    /** `by` cogne au corps à corps : sur qui (NOBODY : dans le vide), vers où, et de quel coup. */
-    swing: { by: number; who: number; yaw: number; kind: 'vite' | 'lourd' };
-    /** Le coup de `by` rencontre un geste de `who` : sa garde l'arrête, sa garde se brise, ou son coup lourd est coupé. */
-    clash: { by: number; who: number; what: 'pare' | 'brise' | 'coupe' };
+    /** `by` fonce : sur qui (NOBODY : dans le vide), vers où, en combien de secondes, et avec quelle pression. */
+    rush: { by: number; who: number; yaw: number; time: number; p: number };
+    /** Sa charge touche. `fracas` : le clic est tombé juste. Celui qui encaisse dit si elle est parée. */
+    crash: { by: number; who: number; p: number; fracas: boolean };
+    /** `by` a paré la charge de `who`. */
+    parry: { by: number; who: number };
     /** Écran de fumée, flaque de graisse. */
     smoke: { who: number; x: number; z: number; radius: number };
     grease: { by: number; x: number; z: number };
@@ -46,4 +48,4 @@ declare module '../arena' {
 export const NOBODY = -1;
 export const TITAN = -2;
 /** Les coups qui comptent un par un : ils partent tout de suite, et ça se voit. */
-export const HEAVY: ReadonlySet<string> = new Set(['choc', 'obus', 'poing', 'lourd', 'pare']);
+export const HEAVY: ReadonlySet<string> = new Set(['choc', 'obus', 'charge', 'fracas', 'pare']);

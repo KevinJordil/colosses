@@ -100,7 +100,9 @@ export class Panel {
     });
     this.dial.id = 'valve-dial';
     this.dial.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="valve-brass" x2="0.7" y2="1"><stop stop-color="#e9cf95"/><stop offset="0.35" stop-color="#8d6c36"/><stop offset="0.7" stop-color="#4b3518"/><stop offset="1" stop-color="#a5824a"/></linearGradient><radialGradient id="valve-face" cx="0.42" cy="0.36"><stop stop-color="#2d2925"/><stop offset="1" stop-color="#0b0908"/></radialGradient></defs><circle cx="100" cy="100" r="99" fill="#0a0705"/><circle class="rim" cx="100" cy="100" r="97"/><circle cx="100" cy="100" r="91" fill="#0a0705"/><circle cx="100" cy="100" r="89.5" fill="url(#valve-face)"/><path class="rail" d="M28 100A72 72 0 0 1 172 100"/><path class="zone" d=""/><path class="open" d=""/><path class="ticks" d="M11.0 100.0L22.0 100.0M14.0 77.0L20.8 78.8M22.9 55.5L29.0 59.0M37.1 37.1L44.8 44.8M55.5 22.9L59.0 29.0M77.0 14.0L78.8 20.8M100.0 11.0L100.0 22.0M123.0 14.0L121.2 20.8M144.5 22.9L141.0 29.0M162.9 37.1L155.2 44.8M177.1 55.5L171.0 59.0M186.0 77.0L179.2 78.8M189.0 100.0L178.0 100.0"/><line class="needle" x1="100" y1="112" x2="100" y2="17"/><circle class="hub" cx="100" cy="100" r="10"/><text x="100" y="153"></text></svg><b></b><span></span>`;
-    root.append(hurt, this.lives.root, this.dial, ...this.pins, aim, cast, bars, foot, this.brief, stick, this.fire, this.club, grab, fate);
+    this.fin.id = 'boarding-end';
+    this.fin.setAttribute('role', 'status');
+    root.append(this.fin, hurt, this.lives.root, this.dial, ...this.pins, aim, cast, bars, foot, this.brief, stick, this.fire, this.club, grab, fate);
     document.body.append(root);
     root.hidden = true;
   }
@@ -118,6 +120,8 @@ export class Panel {
     this.root.hidden = !bout && !cast && !brief;
     if (!bout || bout.end) plate('');
     if (!bout) this.bout = null;
+    this.fin.hidden = !bout?.end;
+    if (bout?.end) this.ending(bout);
     if (this.root.hidden) return;
     this.cast.hidden = !cast;
     if (cast) this.casting(cast.who === me);
@@ -160,6 +164,37 @@ export class Panel {
     brief.hidden = !b;
     return !brief.hidden;
   }
+
+  /** La fin, en trois lignes : gagné ou perdu, pourquoi, et ce qui se passe maintenant. Elle reste tant qu'on n'est pas reparti. */
+  private ending(b: Bout) {
+    const end = b.end!;
+    const { me } = this.boarding.combat.stage.arena;
+    const attacker = b.by === me;
+    const won = attacker === end.won;
+    const foe = this.boarding.other(b, me).name;
+    const pct = (n: number) => `${Math.round(n * 100)} %`;
+    const why = end.why === 'vanne' ? (won ? 'Tu as vidé sa chaudière' : `${foe} a vidé ta chaudière`)
+      : end.why === 'temps' ? (won ? 'Temps écoulé : ton moral est plus haut' : end.won ? 'Temps écoulé : son moral est plus haut' : 'Temps écoulé : il fallait gagner avant')
+      : won ? 'Son moral est tombé à zéro' : 'Ton moral est tombé à zéro';
+    const torn = end.pieces.map((id) => PIECES[id].name).join(', ');
+    let next: string;
+    if (!end.won) next = attacker ? `Il te repousse : −${pct(RIXE.repelled)} de vie, −${pct(RIXE.turned.purse)} de ferraille` : `Il s’en va. Ta vie remonte à ${pct(RIXE.turned.hull)}`;
+    else if (!end.fate) next = won ? 'Choisis ta récompense' : `${foe} choisit : te dévorer, prendre une pièce, ou ton équipage`;
+    else if (won) next = { devorer: `Tu dévores ${foe}`, arracher: torn ? `Tu prends : ${torn}` : 'Il n’avait rien à prendre', enroler: 'Son équipage passe chez toi' }[end.fate];
+    else next = end.fate === 'devorer' ? `${foe} te dévore. Tu reviens dans un instant` : `${end.fate === 'arracher' ? `Il te prend : ${torn || 'rien'}` : 'Ton équipage passe chez lui'}. Tu repars avec ${pct(RIXE.spared)} de vie, ${RIXE.shelter} s à l’abri`;
+    const box = this.fin;
+    const [title, because, then] = box.children;
+    box.classList.toggle('won', won);
+    say(title, won ? 'Gagné !' : 'Perdu');
+    say(because, why);
+    say(then, next);
+  }
+  private fin = (() => {
+    const box = el('div');
+    box.append(el('b'), el('span'), el('strong'));
+    box.hidden = true;
+    return box;
+  })();
 
   /** Les trois crochets : combien tiennent, et ce qu'il faut faire. */
   private casting(victim: boolean) {
@@ -352,30 +387,30 @@ export class Panel {
     const { evolution } = by;
     const { stakes } = evolution;
     const head = el('h2');
-    head.append(el('span', '', `${who.name} se rend. Qu’en fais-tu ?`), el('time', '', left));
+    head.append(el('span', '', 'Ta récompense'), el('time', '', left));
     const row = el('div', 'row');
 
     const scrap = Math.round((boarding.combat.worth(who) * SPOILS.feast[stakes.devorer]) / 10) * 10;
-    const devour = this.verdict(1, 'Dévorer', `+${scrap} t d’un coup`, 'Pour grossir. Elle revient plus petite', () => this.onFate('devorer'), photo(`base-${who.base}`), stakes.devorer);
+    const devour = this.verdict(1, 'Dévorer', `+${scrap} t`, '', () => this.onFate('devorer'), photo(`base-${who.base}`), stakes.devorer);
 
     const spoils = boarding.spoils(who, by);
     const many = Math.min(spoils.length, SPOILS.pieces[stakes.arracher]);
-    const prize = stakes.arracher ? `${many} trophée${many > 1 ? 's' : ''}` : 'Une pièce ordinaire';
-    const tear = this.verdict(2, 'Arracher', spoils.length ? prize : 'Rien à prendre', !spoils.length ? 'Elle n’a que sa mitrailleuse' : stakes.arracher ? 'Compte double, et personne ne te le vole' : 'Pas un trophée cette fois',
+    const prize = `${many} pièce${many > 1 ? 's' : ''}${stakes.arracher ? ', compte double' : ''}`;
+    const tear = this.verdict(2, 'Arracher', spoils.length ? prize : 'Rien à prendre', !spoils.length ? 'Elle n’a que sa mitrailleuse' : '',
       () => (spoils.length > many ? this.pick(spoils, many, []) : this.onFate('arracher', spoils)), spoils.length ? piecePhoto(spoils[0], who.base) : photo('mecano-0'), stakes.arracher);
     tear.disabled = !spoils.length;
 
     const { crew, places, weld } = boarding.muster(by, stakes.enroler);
-    const gains = [crew ? `${crew} vétéran${crew > 1 ? 's' : ''}` : '', weld > 0.05 ? `+${Math.round(weld * 100)} % de coque` : ''].filter(Boolean);
-    const enlist = this.verdict(3, 'Enrôler', gains.join(', ') || 'Tu es au complet', places ? `Et ${places} place${places > 1 ? 's' : ''} de plus à bord, pour de bon` : 'Pour te remettre d’aplomb', () => this.onFate('enroler'), photo('abordeur-0'), stakes.enroler);
+    const gains = [crew ? `${crew} vétéran${crew > 1 ? 's' : ''}` : '', weld > 0.05 ? `+${Math.round(weld * 100)} % de vie` : ''].filter(Boolean);
+    const enlist = this.verdict(3, 'Enrôler', gains.join(', ') || 'Tu es au complet', places ? `+${places} place${places > 1 ? 's' : ''}` : '', () => this.onFate('enroler'), photo('abordeur-0'), stakes.enroler);
     row.append(devour, tear, enlist);
     fate.replaceChildren(head, row);
   }
-  /** `stake` : ce que vaut ce choix en ce moment, de 0 à 3. Il monte tant qu'on prend les autres. */
+  /** `stake` : ce que vaut ce choix en ce moment, de 0 à 3 ; 1, la valeur normale, ne s'écrit pas. Il monte tant qu'on prend les autres. */
   private verdict(n: number, title: string, gain: string, line: string, act: () => void, face: HTMLElement, stake = -1) {
     const box = el('button', 'verdict');
     box.append(face, cap(String(n)), el('b', '', title), el('strong', '', gain), el('span', '', line));
-    if (stake >= 0) {
+    if (stake >= 0 && stake !== 1) {
       const mark = el('em', ['spent', '', 'up', 'top'][stake], ['Tu viens de le faire', 'Valeur normale', 'A monté', 'Au plus haut'][stake]);
       const rivets = el('i');
       for (let i = 0; i < 3; i++) rivets.append(el('u', i < stake ? 'on' : ''));

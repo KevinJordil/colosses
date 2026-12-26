@@ -1,4 +1,3 @@
-import { FIST } from './fists';
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import type { Machine } from '../machine';
@@ -142,10 +141,8 @@ export class Close {
     const { combat } = this;
     const [a, b] = [f.machine, foe.machine];
     const horn = this.horn(a);
-    // En garde et de face, on encaisse le choc bien mieux.
-    const guarded = combat.fists.covers(foe, a.position);
     // Dans une machine ouverte, l'avant entre comme dans du beurre.
-    const blow = 1.25 * speed * massOf(a) ** 0.85 * horn * a.evolution.stats.bash * (combat.armour.open(foe) > 0 ? 1.25 : 1) * (guarded ? FIST.ram : 1);
+    const blow = 1.25 * speed * massOf(a) ** 0.85 * horn * a.evolution.stats.bash * (combat.armour.open(foe) > 0 ? 1.25 : 1);
     const spikes = b.evolution.pieces.has('herisson') ? 0.8 : 0;
     // Le choc se rend à moitié, sauf derrière un éperon.
     return { horn, blow: blow * combat.soft(b, a.position, a), back: 1.05 * speed * massOf(b) ** 0.85 * (0.45 / horn) + blow * spikes };
@@ -157,7 +154,8 @@ export class Close {
     const [a, b] = [f.machine, foe.machine];
     const touch = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z) - a.plan.handling.girth - b.plan.handling.girth;
     if (Math.min(gap, touch) > 1.6 || a.air > 2 || b.air > 2) return;
-    if (this.rest(f, foe) > 0) return;
+    // Une charge compte son propre choc.
+    if (this.rest(f, foe) > 0 || combat.charge.rushing(f) || combat.charge.rushing(foe)) return;
     const { nx, nz, speed, own } = this.closing(a, b);
     // Celui qui recule ne percute personne : c'est l'autre qui s'en charge.
     if (speed < RAM_SPEED || own < 1.5) return;
@@ -166,7 +164,7 @@ export class Close {
     const at = b.body.worldToLocal(this.between(a, b).clone());
     combat.hurt(foe, f.id, blow, at, 'choc');
     combat.hurt(f, foe.id, back, a.body.worldToLocal(this.between(a, b).clone()), 'choc');
-    const push = (speed * 1.1 * Math.sqrt(horn) * (combat.fists.covers(foe, a.position) ? FIST.ram : 1)) / Math.max(0.5, massOf(b) / massOf(a)) ** 0.7;
+    const push = (speed * 1.1 * Math.sqrt(horn)) / Math.max(0.5, massOf(b) / massOf(a)) ** 0.7;
     combat.shove(foe, f.id, nx * push, nz * push, 5);
     a.speed *= 0.25;
     a.jolt(4);

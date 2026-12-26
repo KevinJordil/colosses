@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Fighter, Kit } from './arena';
 import { calm, type Lens } from './chase';
+import type { Verdict } from './combat/charge';
 import { TITAN } from './combat/events';
 import { FAMILIES } from './evolution';
 import type { Machine } from './machine';
@@ -28,10 +29,8 @@ export class Impact implements Part {
 
   constructor(private stage: Stage, private lens: Lens, private titan: THREE.Object3D) {
     const { arena } = stage;
-    arena.on('hurt', ({ who, by, amount, cause: what }) => {
+    arena.on('hurt', ({ who, by, amount, cause }) => {
       const f = arena.fighter(who);
-      // Un coup de poing se sent comme un choc.
-      const cause = what === 'poing' || what === 'lourd' ? 'choc' : what;
       if (!f?.alive || (cause !== 'choc' && cause !== 'obus' && cause !== 'balles')) return;
       const from = by === TITAN ? this.titan.position : arena.fighter(by)?.machine.position;
       if (!from) return;
@@ -44,6 +43,13 @@ export class Impact implements Part {
       if (cause === 'choc' && rough > 0.07 && (f === arena.me || by === arena.me.id)) this.brake(0.07, 0.08);
       if (f === arena.me) this.lens.kick(way, Math.min(1.5, rough * 9));
       else if (by === arena.me.id && cause === 'choc') this.lens.kick(way, Math.min(0.8, 0.25 + rough * 4));
+    });
+    // À genoux : le grand moment d'un duel, au ralenti.
+    arena.on('kneel', ({ who, by }) => {
+      const { me } = arena;
+      if (who !== me.id && by !== me.id) return;
+      this.brake(0.7, 0.25);
+      this.lens.punch(who === me.id ? 5 : -6);
     });
     arena.on('split', ({ who, by }) => {
       const { me } = arena;
@@ -78,6 +84,40 @@ export class Impact implements Part {
     });
   }
 
+  /** Une charge arrive : l'image se fige un instant, puis tout part d'un coup. */
+  meet(by: Fighter, who: Fighter, verdict: Verdict, force: number) {
+    const { arena } = this.stage;
+    const mine = who === arena.me || by === arena.me;
+    way.subVectors(who.machine.position, by.machine.position).setY(0).normalize();
+    if (verdict === 'pare') way.negate();
+    p.copy(who.machine.position);
+    if (!mine) return this.stage.shake(0.6 * force, p);
+    const hold = 0.06 + 0.14 * force;
+    const [x, z] = [way.x, way.z];
+    const recoil = () => {
+      this.stage.shake(0.4 + 0.7 * force, p.copy(who.machine.position));
+      this.lens.kick(way.set(x, 0, z), 0.4 + 1.1 * force);
+      this.lens.punch(who === arena.me && verdict !== 'pare' ? 5 * force : -8 * force);
+    };
+    if (calm()) return recoil();
+    // En ligne, l'heure est la même pour tous : seule mon image s'arrête, le jeu continue dessous.
+    if (arena.wire) this.frozen = { left: hold, then: recoil };
+    else {
+      this.brake(hold, 0.02);
+      recoil();
+    }
+  }
+  private frozen: { left: number; then: () => void } | null = null;
+  /** Vrai tant que l'image doit rester celle d'avant. */
+  still(gone: number) {
+    const { frozen } = this;
+    if (!frozen) return false;
+    if ((frozen.left -= gone) > 0) return true;
+    this.frozen = null;
+    frozen.then();
+    return false;
+  }
+
   /** Le temps se fige un instant sur les plus gros coups. Seul seulement : en ligne, l'heure est la même pour tous. */
   private braked = { left: 0, pace: 1 };
   private brake(seconds: number, pace: number) {
@@ -91,6 +131,7 @@ export class Impact implements Part {
 
   begin() {
     this.braked.left = 0;
+    this.frozen = null;
     this.loads = [];
     this.drops = [];
     this.bodies = new Map(this.stage.arena.fighters.map((f) => [f.id, shapeOf(f.evolution.kit)]));

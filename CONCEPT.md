@@ -89,7 +89,7 @@ Quatre familles. Leur répartition change à chaque partie, et ce qu'on mange d�
 
 **Chaque pièce est unique : pas de rang, jamais deux fois la même.** Elle se soude où elle peut, au besoin sur une autre. Plus la partie avance, plus la machine est anarchique. Rien de trop technologique.
 
-**Une carte se lit en une seconde** : un dessin, un chiffre, quelques mots. Elle dit ce qu'on gagne et ce qu'on perd. Une pièce ne fait qu'une seule chose.
+**Une carte se lit en une seconde** : un dessin, sa voie, sa rareté, un effet en quelques mots. Une pièce ne fait qu'une seule chose.
 
 | Rareté | Couleur | Chances par carte | Sur un cœur de géant | Esprit |
 |---|---|---|---|---|
@@ -158,7 +158,7 @@ Pour finir, un mur de tempête se referme sur le centre et force tout le monde �
 
 ## Les deux vues
 
-- **Vue commandant** : diriger le colosse, construire, recruter, lancer les attaques. La souris tourne la caméra ; clic gauche pour cogner de près, clic droit pour envoyer la machine où l'on vise.
+- **Vue commandant** : diriger le colosse, construire, recruter, lancer les attaques. La souris tourne la caméra ; clic gauche pour charger de près, clic droit pour monter au poste de tir, F pour lancer le harpon.
 - **Vue FPS : le siège du harponneur**, tout en haut de la machine. Pendant ce temps, la machine continue ce qu'elle faisait. On vise une pièce précise sur l'autre, le harpon s'accroche, on tire, et la pièce vient se souder chez soi.
   - Tenir arrache la pièce mais tend le câble. Quand l'autre fait un écart, il faut lâcher, sinon ça casse.
   - Si on traîne, un mécano adverse vient scier le câble.
@@ -174,8 +174,8 @@ Contrepartie : pendant qu'on vise, personne ne conduit. La machine continue tout
 
 - **Chaque machine a une coque et une mitrailleuse** dès le départ. Les tourelles tirent toutes seules, mais ne font qu'user ; par l'arrière, ça fait plus mal, surtout de près. De loin, les balles faiblissent.
 - **La bordée** (touche A) : on maintient pour viser, on relâche, et tout part d'un coup.
-- **Le duel se joue en trois temps.** D'abord casser son blindage : trois plaques, affichées sous sa vie. Ensuite frapper fort pendant qu'il est ouvert, quelques secondes où tout lui fait trois fois plus mal. Enfin, quand il tombe à genoux, l'aborder.
-- **Au corps à corps, trois gestes.** Coup rapide, coup lourd, garde : le rapide coupe le lourd, le lourd brise la garde, la garde arrête le rapide.
+- **Le duel se joue en trois temps.** D'abord casser son blindage : trois plaques, affichées sous sa vie. Ensuite frapper fort pendant qu'il est ouvert, quelques secondes où tout lui fait deux à trois fois plus mal. Enfin, quand il tombe à genoux, l'aborder.
+- **Au corps à corps, on charge.** On tient le clic, la vapeur monte ; on lâche, la machine fonce. Un cercle se referme : cliquer pile au contact fait un **fracas**, presque deux fois plus fort. Celui d'en face voit un cercle rouge : s'il clique pile au contact, il **pare**, et sa prochaine charge part vapeur à bloc. De flanc ou de dos, ça fait plus mal. Après chaque choc, les deux machines sont jetées loin l'une de l'autre.
 - **Une soute touchée crève** : la ferraille tombe et le premier qui passe la prend. Attaquer paie, même sans détruire.
 - **Presque morte, la chaudière s'emballe** 8 secondes : plus vite, tir plus rapide. Dernière chance de fuir ou de finir l'autre.
 - **Une prime** pèse sur celui qui mène et sur celui qui enchaîne les destructions.

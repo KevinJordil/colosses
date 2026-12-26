@@ -604,9 +604,8 @@ export class Brain {
 
   /** Avec des ciseaux et un réacteur, il saute ou il sprinte : l'un ou l'autre, au jugé. */
   private bounds = false;
-  /** Secondes avant le prochain geste au corps à corps, et combien de temps il garde les bras levés. */
+  /** Secondes avant sa prochaine charge. */
   private jab = 1;
-  private ward = 0;
   /** En ce moment il cherche le contact, ou il garde ses distances ; et pour combien de temps. */
   private near = true;
   private brawl = 0;
@@ -645,12 +644,12 @@ export class Brain {
       return;
     }
     const a = Math.atan2(m.position.x - p.x, m.position.z - p.z) + side * (d < close + 45 ? 0.55 : 0.12);
-    // Il vient cogner, puis reprend du champ pour sa salve : les prudents restent plus souvent loin.
+    // Il se met à portée de charge, puis reprend du champ pour sa salve : les prudents restent plus souvent loin.
     if ((this.brawl -= dt) <= 0) {
       this.near = this.rng() < (this.persona.id === 'prudent' ? 0.35 : 0.7);
       this.brawl = this.near ? this.between([7, 13]) : this.between([3, 6]);
     }
-    const keep = close + (this.near ? 2 : 24);
+    const keep = close + (this.near ? Math.min(14, means.reach(f) * 0.5) : means.reach(f) + 6);
     this.go(p.x + Math.sin(a) * keep, p.z + Math.cos(a) * keep);
     if ((this.hop -= dt) > 0) return;
     this.hop = this.between([1.5, 4]);
@@ -669,40 +668,25 @@ export class Brain {
     return means.brawn(this.f) > (this.persona.id === 'prudent' ? 1.2 : 0.75) * means.brawn(prey);
   }
 
-  /**
-   * Le corps à corps, avec les mêmes trois gestes que moi : il regarde ce que fait l'autre, et répond.
-   * Le plus étourdi se trompe souvent, et réfléchit longtemps entre deux coups.
-   */
+  /** Juste au bon moment, sur un clic ? De 0 à 1. */
+  get nerve() {
+    return 0.12 + 0.55 * this.skill.wary;
+  }
+
+  /** Le corps à corps, comme moi : il chauffe, on le voit et on l'entend, puis il fonce. Les étourdis attendent plus longtemps entre deux charges. */
   private box(dt: number) {
     const { f, rng } = this;
     const { wary } = this.skill;
     const foe = means.rival(f);
-    if ((this.ward -= dt) <= 0) means.guard(f, false);
     if (!foe) {
-      this.jab = Math.max(this.jab, 0.25);
+      this.jab = Math.max(this.jab, 0.4);
       return;
     }
-    if ((this.jab -= dt) > 0) return;
-    this.jab = this.between([0.35, 0.8]) + 0.9 * (1 - wary);
-    const does = means.kneeling(foe) ? 'ouvert' : means.stance(foe);
-    const sharp = rng() < 0.25 + 0.6 * wary;
-    if (sharp && does === 'arme') {
-      this.ward = 0;
-      return void means.punch(f, 'vite');
-    }
-    if (sharp && (does === 'garde' || does === 'ouvert')) {
-      this.ward = 0;
-      return void means.punch(f, 'lourd');
-    }
-    const roll = rng();
-    if (roll < 0.22) {
-      this.ward = this.between([0.8, 1.7]);
-      this.jab = this.ward + 0.1;
-      means.guard(f, true);
-    } else {
-      this.ward = 0;
-      means.punch(f, roll < 0.42 ? 'lourd' : 'vite');
-    }
+    if (means.charging(f) || (this.jab -= dt) > 0) return;
+    // Il laisse passer la charge de l'autre avant de répondre.
+    if (means.charging(foe) && rng() < 0.6) return void (this.jab = 0.5);
+    this.jab = this.between([1.6, 3.2]) + 1.8 * (1 - wary);
+    means.charge(f, means.split(foe) ? 1 : 0.6 + 0.4 * rng());
   }
 
   /** La salve quand elle est prête. */

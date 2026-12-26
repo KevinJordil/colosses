@@ -343,6 +343,24 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C275. La tempête épargne ceux qui s'abordent.** Dès qu'une machine est à genoux, agrippée ou amarrée, le mur passe autour, pour les deux. Après, dix secondes pour en sortir, et l'écran le dit. *(toi : « qu'on ne meure pas du moment qu'on se met en mode abordage » ; dix secondes : Claude)*
 - **C276. En plein combat, la tempête met à genoux au lieu de détruire.** Si quelqu'un t'a touché dans les quatorze dernières secondes, tu tombes à genoux et l'autre peut t'aborder. Seul dans la tempête, on meurt toujours. *(Claude)*
 
+### Plus simple, plus court (26 décembre 2026)
+
+- **C277. Clic droit : poste de tir. F : harpon.** Clic droit y monte et en redescend. F lance le harpon, et y monte d'abord si on est au volant. *(toi)* **Je refais un choix** : dans C247 le clic droit donnait un ordre, et dans C255 il servait de garde. L'ordre reste sur le clic gauche, la garde passe sur la touche Y.
+- **C278. La caméra garde sa distance.** En quittant le poste de tir, l'abordage ou après une mort, on retrouve le recul qu'on avait réglé. *(toi)*
+- **C279. À l'abordage, les murs arrêtent tout le monde.** On ne passe plus par-dessus en sautant d'un baril, et on ne traverse plus rien quand on est coincé. Mesuré avant : 140 images sur 2401 dans un mur. Après : aucune, pour le capitaine comme pour les équipages. *(toi)*
+- **C280. La fin d'un abordage tient en trois lignes.** « Gagné ! » ou « Perdu », pourquoi, et ce qui se passe maintenant. Le panneau reste jusqu'au départ, pour les deux joueurs, et le perdant voit ce que l'autre a choisi. Avec un vrai joueur, on attend cinq secondes au lieu de 2,4 quand on est repoussé, et trois au lieu d'une après le choix. *(toi : « c'est pas clair » ; forme : Claude)*
+- **C281. Une carte : sa voie, sa rareté, son effet en quelques mots.** « +4 places d'équipage ». La vitesse perdue s'écrit seulement s'il y en a, et le bonus seulement si la carte l'ouvre. *(toi : « ça doit être vraiment simple »)* **Je refais un choix** : C238 écrivait une phrase, le gain et la perte sur chaque carte. Les phrases et les limites se lisent dans « Ma machine » (Tab).
+- **C282. Le tuto passe de vingt étapes à huit, une ligne chacune.** Conduire, ramasser, trois cartes, recruter, casser le blindage, mettre à genoux, aborder, prendre le pont. *(toi : « un peu long, simplifie » ; choix des étapes : Claude)* **Je refais un choix** : C191 montrait tout, jusqu'à perdre exprès. Les géants, la garde et la carte du monde s'apprennent en partie, quand ils servent.
+
+### Le nouveau combat : la charge (26 décembre 2026)
+
+- **C283. De près, on charge.** On tient le clic (ou C) : la vapeur monte. On lâche : la machine fonce. On reclique pile au contact : fracas, presque deux fois plus fort. *(toi, sur la démo : « on fait comme ça » ; règles : Claude)* **Je refais un choix** : dans C255 il y avait coup rapide, coup lourd et garde ; tout ça disparaît, avec les deux bras et la garde sur Y de C277.
+- **C284. Le même clic pare.** Quand quelqu'un me fonce dessus, un cercle rouge se referme. Un clic pile au contact : il rebondit, il perd un peu de vie, et ma prochaine charge part tout de suite, vapeur à bloc. Un clic trop tôt ne compte pas. Le bon moment dure trois dixièmes de seconde, comme dans la démo. *(toi, démo ; chiffres : Claude)*
+- **C285. Après un choc, les machines s'écartent.** Celle qui encaisse est jetée loin, l'autre recule un peu. Dans cinq parties de robots, elles ne restent collées que 0 à 8 secondes sur cinq minutes et demie. *(toi : « on est l'un sur l'autre »)*
+- **C286. Un fracas se voit et s'entend.** L'image se fige un instant, des pans de coque à la couleur de l'autre s'envolent, une gerbe de feu part, le chiffre s'écrit en grand, et la tôle hurle. En ligne, seule l'image se fige : le jeu continue dessous, pour que tout le monde reste à la même heure. *(toi : « tu dois dire waouh » ; forme : Claude)*
+- **C287. Quatre à cinq gros chocs pour mettre à genoux.** Un fracas de face retire environ 13 % de la vie, près du double quand le blindage est cassé. Mesuré sur des duels simulés, toutes tailles : une vingtaine de secondes quand les deux chargent sans jamais souffler ; plus long entre vrais joueurs. *(Claude)* **Je refais un choix** : C258 visait une minute.
+- **C288. En ligne, chacun est jugé sur ce qu'il voit.** Celui qui fonce annonce la durée de son élan, chaque écran la compte chez lui. Un peu de retard ne fait pas rater une parade. *(Claude)*
+
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
 - **R2. Le jeu est lent et lourd dès le départ.** Remplacée par C8 : trop gros et pénible au début. La lourdeur se mérite.

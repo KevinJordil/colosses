@@ -1,5 +1,6 @@
 import type { Fighter } from '../arena';
 import { bulkOf, massOf } from '../combat/body';
+import type { Verdict } from '../combat/charge';
 import type { Combat } from '../combat/combat';
 import type { Buildings } from '../buildings/buildings';
 import type { Obstacle } from '../terrain';
@@ -57,6 +58,9 @@ export class Crashes {
   private ahead: Spot;
   private brace: Loop;
   private braced = false;
+  /** Ma chaudière qui monte en pression, tant que je tiens. */
+  private kettle: Spot;
+  private boil: Loop;
   private time = 0;
 
   constructor(private mixer: Mixer, private combat: Combat, private buildings: Buildings, private shot: (id: ShotId, options: Parameters<Mixer['play']>[1]) => unknown) {
@@ -65,6 +69,8 @@ export class Crashes {
     // Sur la tranche des chocs : quand tout se tait, il ne reste que lui.
     this.ahead = new Spot(mixer, 'choc');
     this.brace = new Loop(mixer, this.ahead.in, 0.06);
+    this.kettle = new Spot(mixer, 'choc');
+    this.boil = new Loop(mixer, this.kettle.in, 0.05);
   }
 
   /** Ce qu'elle perd à pousser : le moteur force d'autant. */
@@ -97,6 +103,9 @@ export class Crashes {
     }
     this.rub(worst, dt);
     this.coming(arena.me, dt);
+    const heat = this.combat.charge.heat(arena.me);
+    if (heat) this.kettle.place(arena.me.machine.position, 50, 9000);
+    this.boil.set('vapeur', gainOf(HUM.vapeur) * heat ** 1.4 * 0.8, 0.8 + 0.9 * heat, dt);
   }
 
   /** Suit une machine, et devine ce qui l'arrête. Rend ce qu'elle perd à pousser, là où on l'entend. */
@@ -163,6 +172,20 @@ export class Crashes {
     const { pieces } = a.evolution;
     const horn = pieces.has('etrave') || pieces.has('machoire') || pieces.has('tunnelier');
     this.clash({ at, force, big: Math.max(m.plan.size, n.plan.size), small: Math.min(m.plan.size, n.plan.size), gear: [GEAR[n.plan.base], GEAR[m.plan.base]], horn, wave });
+  }
+
+  /** Une charge : le même choc, avec tout ce que le fracas y ajoute. */
+  charge(a: Fighter, b: Fighter, verdict: Verdict, force: number) {
+    const [m, n] = [a.machine, b.machine];
+    const at = { x: (m.position.x + n.position.x) / 2, y: (m.position.y + n.position.y) / 2 + 2, z: (m.position.z + n.position.z) / 2 };
+    const [big, small] = [Math.max(m.plan.size, n.plan.size), Math.min(m.plan.size, n.plan.size)];
+    const pare = verdict === 'pare';
+    this.clash({ at, force: pare ? 0.4 : 0.35 + 0.65 * force, big, small, gear: [GEAR[n.plan.base], GEAR[m.plan.base]], horn: !pare, wave: pare });
+    if (pare) return void this.shot('coque', { at, gain: 0.9, rate: 1.9 * about(0.04) });
+    if (verdict !== 'fracas') return;
+    this.shot('mur_choc', { at, gain: 0.8, rate: [1, 0.86, 0.74][big - 1] * about(0.05), delay: 0.02 });
+    this.shot('fente', { at, gain: 0.7, rate: 0.9 * about(0.06), delay: 0.06 });
+    for (const delay of [0.35, 0.62, 0.95]) this.shot('debris', { at, gain: 0.9 - 0.5 * delay, rate: about(0.2), delay: delay + 0.1 * Math.random() });
   }
 
   /** Assemble un choc : le coup, le train qui encaisse, la tôle qui plie, ce qui retombe, la coque qui résonne. */
@@ -241,6 +264,7 @@ export class Crashes {
   stop() {
     this.scrape.stop();
     this.brace.stop();
+    this.boil.stop();
     this.past.clear();
     this.blows.clear();
     this.done.clear();
@@ -249,5 +273,6 @@ export class Crashes {
     this.stop();
     this.spot.free();
     this.ahead.free();
+    this.kettle.free();
   }
 }

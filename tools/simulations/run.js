@@ -43,7 +43,7 @@
   const tap = (k, f) => arena.on(k, (d) => { if (R) f(d); });
   tap('hurt', ({ who, by, amount, cause, zone }) => { add(R.dmg, cause, amount); add(R.dealt[by] ??= {}, cause, amount); add(R.taken, who, amount / (arena.fighter(who)?.sturdy ?? 1)); if (zone && zone !== 'coque') add(R.n, 'zone_' + (zone === 'train' ? 'train' : 'tourelle')); if (!R.first) R.first = clock(); });
   tap('down', ({ who, by, cause, scrap }) => { const s = arena.fighter(who); R.downs.push({ t: Math.round(clock()), who, by, cause, sw: s.evolution.size, sb: sizeOf(by), ww: Math.round(s.weight), wb: Math.round(arena.fighter(by)?.weight ?? 0), scrap: Math.round(scrap ?? 0), lead: J.match.leader?.id === who }); });
-  for (const k of ['split', 'devour', 'shell', 'rob', 'robbed', 'broken', 'reborn', 'frenzy', 'crack', 'smoke', 'grease', 'clash', 'swing']) tap(k, (d) => { add(R.n, k); if (k === 'split') add(R.splits, d.by); if (k === 'clash') add(R.n, d.what); if (k === 'swing') add(R.n, d.kind ?? 'bras'); });
+  for (const k of ['split', 'devour', 'shell', 'rob', 'robbed', 'broken', 'reborn', 'frenzy', 'crack', 'smoke', 'grease', 'crash', 'rush', 'parry']) tap(k, (d) => { add(R.n, k); if (k === 'split') add(R.splits, d.by); if (k === 'crash' && d.fracas) add(R.n, 'fracas'); });
   tap('taken', ({ key, who }) => { const [kind, id] = key.split(':'); const heart = kind === 'site' && J.sites.list[Number(id)]?.heart; add(R.took[who] ??= {}, heart ? 'coeur' : kind === 'site' ? 'epave' : kind); });
   // Combat en trois temps : canonnade, grappins, abordage.
   const PATHS = await (await fetch('/tables.json')).json();

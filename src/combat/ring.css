@@ -1,0 +1,12 @@
+/* Le viseur du corps à corps : un anneau de laiton, et le cercle qui se referme dessus. */
+#ring { --tone: #ffb04a; position: absolute; top: 0; left: 0; width: 104px; height: 104px; pointer-events: none; }
+#ring.his { --tone: #ff4a2a; }
+#ring b { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--tone) calc(var(--heat) * 360deg), #120d0ab0 0); mask: radial-gradient(closest-side, #0000 calc(100% - 13px), #000 calc(100% - 12px)); filter: drop-shadow(0 0 5px #000); }
+#ring i { position: absolute; inset: 0; border: 5px solid var(--tone); border-radius: 50%; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #000a; }
+#ring i[hidden] { display: none; }
+#ring.full b { background: #fff3d0; box-shadow: 0 0 30px 6px #ffb04a; }
+#ring.now { --tone: #fff6da; }
+#ring.good { --tone: #ffe9a8; }
+#ring.good b { box-shadow: 0 0 46px 14px #ffcf7a; }
+#ring.bad { opacity: 0.35; }
+@media (max-height: 500px), (max-width: 700px) { #ring { width: 84px; height: 84px; } }

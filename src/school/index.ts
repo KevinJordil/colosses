@@ -3,19 +3,17 @@ import type { Fighter } from '../arena';
 import type { Assault } from '../boarding';
 import type { Combat } from '../combat/combat';
 import type { Kit } from '../arena';
-import { cap, keyline } from '../keys';
-import { PATHS } from '../paths';
+import { keyline } from '../keys';
 import { calm, touch } from '../settings';
 import type { Part, Stage } from '../stage';
 import { KINDS, type Hired } from '../units/kinds';
-import { JOBS } from '../units/trades';
 import type { Units } from '../units/units';
 import { Beacon, fence, outside, spotIn, YARD } from './yard';
 import './school.css';
 
 declare module '../arena' {
   interface Setup {
-    /** Le tuto : une cour fermée, et deux adversaires qui font ce qu'on leur dit. */
+    /** Le tuto : une cour fermée, et un adversaire qui fait ce qu'on lui dit. */
     school?: boolean;
   }
 }
@@ -32,8 +30,9 @@ interface Links {
 
 /** Une étape : une seule chose à faire, et elle se termine quand on l'a faite. */
 interface Step {
+  id: 'conduire' | 'gratter' | 'cartes' | 'equipage' | 'cogner' | 'genoux' | 'aborder' | 'pont';
   title: string;
-  /** Deux phrases au plus. `[X]` dessine une touche. */
+  /** Une ligne. `[X]` dessine une touche. */
   say: () => string;
   start?: () => void;
   update?: (dt: number) => void;
@@ -42,19 +41,16 @@ interface Step {
   part?: () => number;
   /** Où aller. */
   spot?: () => { x: number; z: number; r: number } | null;
-  /** Rien à faire que lire : un bouton pour continuer. */
-  read?: boolean;
 }
 
 const KEY = 'colosses.ecole';
 const CLOU: Omit<Kit, 'base'> = { forms: ['A'], pieces: [['mitrailleuse', 1], ['flanc', 1], ['chaudiere', 1]], shapes: [] };
-const OGRE: Omit<Kit, 'base'> = { forms: ['B', 'A'], pieces: [['mitrailleuse', 1], ['flanc', 1], ['donjon', 1], ['affuts', 1], ['chaudiere', 1]], shapes: [['machoires', 2]] };
 
 const el = <T extends keyof HTMLElementTagNameMap>(tag: T, name = '', text = '') => Object.assign(document.createElement(tag), { className: name, textContent: text });
 
 /**
- * La Casse : tout le jeu en quelques minutes, dans l'ordre où l'on en a besoin. On apprend en faisant, sans pouvoir perdre
- * avant l'étape où l'on perd exprès.
+ * La Casse : de quoi commencer, en deux ou trois minutes. On apprend en faisant, sans pouvoir perdre.
+ * Le reste s'apprend en partie, quand ça sert (guide.ts, combat/cue.ts).
  */
 export class School implements Part {
   private root = el('section');
@@ -63,19 +59,12 @@ export class School implements Part {
   private steps: Step[];
   private at = 0;
   private t = 0;
-  private hold = 0;
   private shown = '';
   private picks = 0;
-  private salvos = 0;
-  private charge = 0;
-  /** Mes coups portés, et ceux que ma garde a arrêtés. */
-  private blows = 0;
-  private parries = 0;
   /** Vieux Clou vient au contact au lieu de se promener. */
   private spar = false;
   private base = 0;
   private lap = 0;
-  private lost = false;
   private v = new THREE.Vector3();
 
   constructor(private stage: Stage, private combat: Combat, private units: Units, private assault: Assault, private links: Links) {
@@ -86,13 +75,7 @@ export class School implements Part {
     stage.scene.add(this.beacon.group);
     const { arena } = stage;
     arena.on('reborn', ({ who }) => this.on && this.back(who));
-    arena.on('down', ({ who }) => { if (this.on && who === arena.me.id) this.lost = true; });
-    arena.on('hurt', ({ by, cause }) => { if (this.on && by === arena.me.id && (cause === 'poing' || cause === 'lourd')) this.blows++; });
-    arena.on('clash', ({ who, what }) => { if (this.on && who === arena.me.id && what === 'pare') this.parries++; });
     this.steps = this.plan();
-    addEventListener('keydown', (e) => {
-      if (e.code === 'Enter' && this.on && this.steps[this.at]?.read && !document.querySelector('dialog[open]')) this.next();
-    });
   }
 
   get on() {
@@ -115,15 +98,12 @@ export class School implements Part {
   private get clou() {
     return this.stage.arena.fighter(1)!;
   }
-  private get ogre() {
-    return this.stage.arena.fighter(2)!;
-  }
   /** Qui est en trêve : tout le monde, sauf pendant les leçons de combat. */
   private war = new Set<number>();
   truce = (id: number) => this.on && (id === 0 ? !this.war.size : !this.war.has(id));
 
   /** Donne son corps et ses gens à un adversaire. */
-  private dress(f: Fighter, kit: Omit<Kit, 'base'>, crew: Hired[], skill = 1) {
+  private dress(f: Fighter, kit: Omit<Kit, 'base'>, crew: Hired[]) {
     f.evolution.wear({ base: f.base, ...kit });
     f.evolution.offers = [];
     f.evolution.cost = 1e9;
@@ -132,7 +112,7 @@ export class School implements Part {
     f.hull = f.sturdy;
     f.weight = [30, 420, 6000][f.evolution.size - 1];
     f.purse = 300;
-    for (const kind of crew) this.units.hire(f, kind, skill);
+    for (const kind of crew) this.units.hire(f, kind);
     this.stage.changed(f);
   }
   private place(f: Fighter, x: number, z: number, look: { x: number; z: number }) {
@@ -179,19 +159,21 @@ export class School implements Part {
     const { x, z } = spotIn(a, 0.55);
     f.machine.destination = new THREE.Vector3(x, 0, z);
   }
-  private crew(kind: Hired) {
-    return this.units.aboard(this.me)[kind];
+  /** Ceux qui sont à bord, et ceux qui arrivent. */
+  private get people() {
+    const { total, queued } = this.units.aboard(this.me);
+    return total + queued;
+  }
+  /** Combien j'en ai recruté depuis le début de l'étape. */
+  private get hired() {
+    return this.people - this.base;
   }
   /** De quoi payer, sans jamais en manquer pendant la leçon. */
-  private fund(kinds: Hired[]) {
-    const need = kinds.reduce((sum, k) => sum + (this.crew(k) ? 0 : this.units.price(this.me, k)), 0);
-    this.me.purse = Math.max(this.me.purse, need);
+  private fund() {
+    this.me.purse = Math.max(this.me.purse, ...KINDS.map((k) => this.units.price(this.me, k)));
     // Qui a déjà rempli son pont ne doit pas rester bloqué ici.
     const ship = this.units.aboard(this.me);
-    if (need && ship.free <= 0 && !ship.queued) this.me.evolution.quarters++;
-  }
-  private get best() {
-    return Math.max(...Object.values(this.me.evolution.tally));
+    if (this.hired < 2 && ship.free <= 0 && !ship.queued) this.me.evolution.quarters++;
   }
   /** Fait monter d'un niveau, quand rien n'attend. */
   private feed() {
@@ -206,244 +188,110 @@ export class School implements Part {
     const finger = touch();
     const key = (keys: string, tap: string) => (finger ? tap : keys);
     const me = () => this.me;
-    const recruit = (kind: Hired, title: string, more: string, extra: Partial<Step> = {}): Step => ({
-      title,
-      say: () => `${JOBS[kind].tell} ${key(`[${{ tireur: 'KeyR', abordeur: 'KeyT', pillard: 'KeyY', mecano: 'KeyU' }[kind]}] en recrute un`, 'Touche son portrait pour en recruter un')}${more}`,
-      start: () => (this.fund([kind]), (this.hold = 0)),
-      update: (dt) => {
-        this.fund([kind]);
-        if (this.crew(kind)) this.hold += dt;
-      },
-      part: () => (this.crew(kind) ? 0.4 + this.hold / 10 : 0),
-      done: () => this.hold > 6,
-      ...extra,
-    });
-    const marks = [spotIn(0.12, 0.6), spotIn(0.4, 0.75), spotIn(0.62, 0.7), spotIn(0.88, 0.75)];
-    const leg = () => ({ ...marks[Math.floor(this.base) % marks.length], r: 12 });
-    const reach = (p: { x: number; z: number; r: number }) => Math.hypot(me().machine.position.x - p.x, me().machine.position.z - p.z) < p.r + me().machine.plan.handling.girth;
-    const guarded = (floor: number) => () => {
+    const mark = { ...spotIn(0.12, 0.6), r: 12 };
+    const guarded = (floor: number) => {
       const f = me();
       if (f.alive && f.hull < f.sturdy * floor) f.hull = f.sturdy * floor;
     };
-    // Vieux Clou apprend : il encaisse sans tomber.
-    const tough = () => {
-      guarded(0.6)();
-      this.clou.hull = Math.max(this.clou.hull, this.clou.sturdy * 0.6);
-    };
     return [
       {
-        title: 'Prends le volant',
-        say: () => key('Conduis avec [KeyW][KeyA][KeyS][KeyD]. La souris tourne la caméra. Rejoins la colonne de lumière.', 'Touche le sable : ta machine y va. Rejoins la colonne de lumière.'),
-        start: () => (this.base = 0),
-        spot: leg,
-        done: () => reach(leg()),
+        id: 'conduire', title: 'Prends le volant',
+        say: () => key('[KeyW][KeyA][KeyS][KeyD] pour rouler. Rejoins la lumière.', 'Touche le sable pour rouler. Rejoins la lumière.'),
+        spot: () => mark,
+        done: () => Math.hypot(me().machine.position.x - mark.x, me().machine.position.z - mark.z) < mark.r + me().machine.plan.handling.girth,
       },
       {
-        title: 'Gratte le sable noir',
-        say: () => 'Le sable noir et brillant est plein de ferraille. Roule dessus : ta machine gratte toute seule. Ton poids, c’est ton score.',
+        id: 'gratter', title: 'Ramasse de la ferraille',
+        say: () => 'Roule sur le sable noir. Le plus lourd à la fin gagne.',
         start: () => (this.base = me().evolution.earned),
         part: () => (me().evolution.earned - this.base) / 14,
         done: () => me().evolution.earned - this.base > 14,
       },
       {
-        title: 'Vide un géant',
-        say: () => `${key('Vise le géant et fais [ClicD].', 'Touche le nom du géant.')} Tes treuils le démontent morceau par morceau. Son cœur vaut une carte.`,
-        spot: () => {
-          const g = this.stage.landmarks.list[0];
-          return g && !g.taken ? { x: g.at.x, z: g.at.z, r: g.reach + 5 } : null;
-        },
-        done: () => !!this.stage.landmarks.list[0]?.taken,
-      },
-      {
-        title: 'Choisis une carte',
-        say: () => `Chaque carte ajoute une vraie pièce, et suit une voie : ${Object.values(PATHS).map((p) => p.name).join(', ')}. ${key('[Tab] ouvre tes cartes, [1] [2] [3] en prend une.', 'Touche celle que tu veux.')}`,
+        // Une pièce, une transformation, puis la taille d'au-dessus : les trois sortes de cartes.
+        id: 'cartes', title: 'Prends trois cartes',
+        say: () => key('[Tab] ouvre les cartes. [1] [2] [3] pour choisir.', 'Touche celle que tu veux.'),
         start: () => (this.picks = 0),
-        update: () => this.feed(),
-        done: () => this.picks > 0,
-      },
-      {
-        title: 'Tiens une voie',
-        say: () => 'Deux pièces de la même voie ouvrent un palier : un vrai pouvoir en plus. La carte conseillée te dit pourquoi elle l’est.',
-        start: () => (this.picks = 0),
-        update: () => this.best < 2 && this.feed(),
-        part: () => this.best / 2,
-        done: () => this.best >= 2 || this.picks > 3,
-      },
-      {
-        title: 'Fais monter la pression',
-        say: () => 'Roule loin sans t’arrêter ni te battre : l’aiguille monte, et tu vas bien plus vite. Suis la lumière.',
-        start: () => (this.base = 1),
-        update: () => {
-          if (reach(leg())) this.base++;
-        },
-        spot: leg,
-        part: () => me().machine.steam / 0.7,
-        done: () => me().machine.steam > 0.7,
-      },
-      {
-        title: 'Grandis',
-        say: () => 'À certains niveaux, toute la machine change. Deux formes : regarde bien, tu gardes ton choix jusqu’à ta mort.',
         update: () => me().evolution.size < 2 && this.feed(),
+        part: () => this.picks / 3,
         done: () => me().evolution.size > 1 && !me().machine.busy,
       },
       {
-        ...recruit('mecano', 'Recrute un mécano', '. Il commence tout de suite : regarde la flamme bleue.'),
+        id: 'equipage', title: 'Recrute deux personnes',
+        say: () => key('[KeyR] tireur, [KeyT] abordeur, [KeyY] pillard, [KeyU] mécano.', 'Touche les portraits que tu veux.'),
         start: () => {
           me().evolution.cost = 1e9;
-          me().hull = Math.min(me().hull, me().sturdy * 0.55);
-          this.fund(['mecano']);
-          this.hold = 0;
+          this.base = this.people;
         },
-        update: (dt: number) => {
-          this.fund(['mecano']);
-          // Sans lui, la coque ne remonte pas : c'est bien lui qu'on voit travailler.
-          if (!this.crew('mecano')) me().hull = Math.min(me().hull, me().sturdy * 0.55);
-          else this.hold += dt;
-        },
+        update: () => this.fund(),
+        part: () => this.hired / 2,
+        done: () => this.hired > 1,
       },
-      recruit('tireur', 'Recrute un tireur', '.'),
-      recruit('abordeur', 'Recrute un abordeur', '. Il attend l’abordage.'),
-      recruit('pillard', 'Recrute un pillard', '. Lui aussi attend l’abordage.'),
       {
-        title: 'Lâche une salve',
-        say: () => `Voilà Vieux Clou. Tes tourelles tirent toutes seules ; la salve, c’est toi. ${key('Tiens [KeyQ]', 'Tiens Salve')}, vise-le, et lâche quand le cercle est petit.`,
+        id: 'cogner', title: 'Charge-le',
+        say: () => key('Tiens [Clic], puis lâche : tu fonces. Reclique pile au contact !', 'Tiens Charge, puis lâche : tu fonces. Retouche pile au contact !'),
         start: () => {
-          this.dress(this.clou, CLOU, ['tireur', 'tireur', 'mecano']);
+          this.dress(this.clou, CLOU, ['abordeur', 'mecano']);
           this.enter(this.clou);
-          this.salvos = 0;
-        },
-        spot: () => this.near(this.clou),
-        update: guarded(0.5),
-        done: () => this.salvos > 0 || this.combat.kneeling(this.clou),
-      },
-      {
-        title: 'Cogne de près',
-        say: () => key('Colle-toi à lui. Un petit [Clic] : un coup rapide. Donnes-en deux.', 'Colle-toi à lui. Touche Cogner : un coup rapide. Donnes-en deux.'),
-        start: () => {
-          this.blows = 0;
           this.spar = true;
-          this.enter(this.clou);
         },
         spot: () => this.near(this.clou),
-        update: tough,
-        part: () => this.blows / 2,
-        done: () => this.blows > 1,
-      },
-      {
-        title: 'Casse son blindage',
-        say: () => key('Il a trois plaques, sous sa vie. Tiens [Clic] jusqu’à ce que le bras fume, puis lâche : le coup lourd en arrache deux fois plus.', 'Il a trois plaques, sous sa vie. Tiens Cogner jusqu’à ce que le bras fume, puis lâche : le coup lourd en arrache deux fois plus.'),
-        start: () => (this.spar = true),
-        spot: () => this.near(this.clou),
-        update: tough,
+        // Vieux Clou encaisse sans tomber : ses plaques d'abord.
+        update: () => {
+          guarded(0.6);
+          this.clou.hull = Math.max(this.clou.hull, this.clou.sturdy * 0.6);
+          // Il répond de temps en temps, mollement : on apprend à parer.
+          const { charge } = this.combat;
+          if (this.t % 7 > 6.9 && this.t > 10 && !charge.heating(this.me) && !charge.rushing(this.me) && charge.target(this.clou)) charge.order(this.clou, 0.7);
+        },
         part: () => 1 - this.combat.armour.plates(this.clou) / 3,
         done: () => this.combat.armour.open(this.clou) > 0,
       },
       {
-        title: 'Protège-toi',
-        say: () => key('Sans plaques, tout fait bien plus mal. À son tour : tiens [ClicD] quand il cogne, tu arrêtes ses coups rapides. Un coup lourd, lui, casse ta garde.', 'Sans plaques, tout fait bien plus mal. À son tour : tiens Garde quand il cogne, tu arrêtes ses coups rapides. Un coup lourd, lui, casse ta garde.'),
-        start: () => {
-          this.parries = 0;
-          this.hold = 0;
-          this.spar = true;
-        },
-        spot: () => this.near(this.clou),
-        update: (dt) => {
-          tough();
-          if ((this.hold += dt) < 2 || !this.combat.fists.target(this.clou)) return;
-          this.hold = 0;
-          this.combat.fists.order(this.clou, 'vite');
-        },
-        done: () => this.parries > 0,
-      },
-      {
-        title: 'Monte au poste de tir',
+        id: 'genoux', title: 'Mets-le à genoux',
         say: () => (this.links.seated
-          ? key('[Clic gauche] ta mitrailleuse. Tiens [Clic droit] : le harpon lui arrache une pièce. Mets-le à genoux !', 'Feu : ta mitrailleuse. Tiens Harpon pour lui arracher une pièce. Mets-le à genoux !')
-          : key('[KeyF] te met derrière la mitrailleuse. Ta machine continue ce qu’elle faisait.', 'Touche Poste de tir. Ta machine continue ce qu’elle faisait.')),
-        start: () => {
-          this.hold = 0;
-          this.spar = false;
-        },
+          ? key('[Clic] : mitrailleuse. Tiens [KeyF] : harpon.', 'Feu : mitrailleuse. Tiens Harpon pour tirer sur le câble.')
+          : key('Tiens [KeyQ] et lâche : ta salve. [ClicD] : le poste de tir.', 'Tiens Salve et lâche. Ou touche Poste de tir.')),
+        start: () => (this.spar = false),
         spot: () => (this.links.seated ? null : this.near(this.clou)),
         update: (dt) => {
-          guarded(0.5)();
-          if (this.links.seated) this.hold += dt;
+          guarded(0.5);
           // Vieux Clou est vieux : il ne tient pas des heures.
-          if (this.hold > 4) this.soften(dt / 40);
+          if (this.t > 8) this.soften(dt / 40);
         },
         part: () => (1 - this.clou.hull / this.clou.sturdy) / 0.7,
         done: () => this.combat.kneeling(this.clou),
       },
       {
-        title: 'Aborde-le',
-        say: () => `À genoux, il ne peut plus fuir. ${key('[KeyG]', 'Touche Aborder :')} lance tes grappins : ta machine se colle à lui, et tu passes sur son pont avec tes gens.`,
+        id: 'aborder', title: 'Aborde-le',
+        say: () => key('[KeyG] lance tes grappins.', 'Touche Aborder.'),
+        start: () => {
+          this.won = false;
+          // On n'y va pas tout seul.
+          while (this.people < 2 && this.units.hire(me(), 'abordeur')) { /* le suivant */ }
+        },
         spot: () => this.near(this.clou),
         update: () => {
-          guarded(0.6)();
+          guarded(0.6);
           this.pin();
         },
-        done: () => !!this.assault.session.of(this.me),
+        done: () => !!this.assault.session.of(me()),
       },
       {
-        title: 'Prends son pont',
-        say: () => 'Suis le repère : traverse la passerelle, va à sa vanne, ouvre-la. Son moral tombe à zéro, tu gagnes. S’il te repousse, on recommence.',
+        id: 'pont', title: 'Prends son pont',
+        say: () => 'Traverse la passerelle, va à sa vanne et ouvre-la.',
         update: () => {
           const { session } = this.assault;
-          // Repoussé : il retombe à genoux, et les grappins sont prêts.
-          if (!session.of(this.me) && this.clou.alive && !this.won) {
-            guarded(0.7)();
-            this.pin();
-            this.go(this.at - 1);
-          }
-          const b = session.of(this.me);
-          if (b?.end?.won && b.by === this.me) this.won = true;
-        },
-        start: () => (this.won = false),
-        done: () => this.won && !this.assault.session.of(this.me),
-      },
-      {
-        title: 'Son sort',
-        say: () => 'Dévorer fait grossir. Arracher donne un trophée. Enrôler te remet d’aplomb. Le choix que tu viens de faire vaut moins la prochaine fois, les deux autres plus.',
-        start: () => this.war.clear(),
-        read: true,
-        done: () => false,
-      },
-      {
-        title: 'Maintenant, perds',
-        say: () => 'La Mâchoire est bien trop grosse pour toi. En vraie partie, on fuit. Ici, reste : il faut l’avoir vécu une fois.',
-        start: () => {
-          this.lost = this.held = false;
-          if (this.clou.alive) this.banish(this.clou);
-          this.dress(this.ogre, OGRE, ['abordeur', 'abordeur', 'abordeur', 'abordeur', 'tireur', 'tireur', 'tireur', 'mecano'], 1.6);
-          this.enter(this.ogre);
-          this.assault.session.lesson = 'devorer';
-          this.lap = 0;
-        },
-        update: (dt) => {
-          this.stroll(this.ogre, dt, true);
-          const { session } = this.assault;
-          if (!session.of(this.me) && this.combat.kneeling(me()) && !session.casts.has(this.ogre.id)) session.order(this.ogre, me());
           const b = session.of(me());
-          if (b?.end && b.who === me() && !b.end.won) this.held = true;
-          // On ne la fait pas attendre toute la journée.
-          if (!b && me().alive && !this.held && this.t > 30 && !this.combat.kneeling(me())) me().hull = Math.max(me().sturdy * 0.25, me().hull - me().sturdy * dt * 0.05), this.combat.knees.check(me(), this.ogre.id);
+          if (b?.end?.won && b.by === me()) this.won = true;
+          // Repoussé : il retombe à genoux, et les grappins sont prêts.
+          if (!b && !this.won) this.go(this.at - 1);
         },
-        done: () => this.lost || (this.held && !this.assault.session.of(this.me)),
-      },
-      {
-        title: 'Ce que tu perds, ce que tu gardes',
-        say: () => `${this.held && !this.lost ? 'Repoussée ! Peu de gens y arrivent. D’habitude, tu serais détruit : ' : ''}${this.held && !this.lost ? 'tu' : 'Tu'} reviens une taille en dessous, avec une partie de ton poids et de tes pièces. Au début, tu regrandis bien plus vite. Et mettre ton vainqueur à genoux te rend le poids perdu.`,
-        start: () => {
-          this.war.clear();
-          if (this.ogre.alive) this.banish(this.ogre);
-        },
-        done: () => me().alive && !me().machine.busy && this.t > 9,
+        done: () => this.won && !this.assault.session.of(me()),
       },
     ];
   }
   private won = false;
-  /** J'ai repoussé La Mâchoire. */
-  private held = false;
 
   private near(f: Fighter) {
     if (!f.alive || this.assault.session.of(f)) return null;
@@ -474,7 +322,6 @@ export class School implements Part {
     this.root.classList.remove('last');
     const on = !!this.stage.arena.setup.school;
     document.body.classList.toggle('schooling', on);
-    this.assault.session.lesson = null;
     this.war.clear();
     this.spar = false;
     document.body.classList.remove('no-salvo', 'no-fists');
@@ -506,12 +353,12 @@ export class School implements Part {
   }
   /** Chaque commande n'apparaît qu'à sa leçon. */
   private unveil() {
-    const from = (title: string) => this.at < this.steps.findIndex((s) => s.title === title);
+    const from = (id: Step['id']) => this.at < this.steps.findIndex((s) => s.id === id);
     const { classList } = document.body;
-    classList.toggle('no-crew', from('Recrute un mécano'));
-    classList.toggle('no-salvo', from('Lâche une salve'));
-    classList.toggle('no-fists', from('Cogne de près'));
-    classList.toggle('no-seat', from('Monte au poste de tir'));
+    classList.toggle('no-crew', from('equipage'));
+    classList.toggle('no-fists', from('cogner'));
+    classList.toggle('no-salvo', from('genoux'));
+    classList.toggle('no-seat', from('genoux'));
   }
   private next() {
     if (this.on && this.at < this.steps.length) this.go(this.at + 1);
@@ -520,25 +367,21 @@ export class School implements Part {
   private pass() {
     const { me, clou } = this;
     const { evolution } = me;
-    const { title } = this.steps[this.at];
+    const { id } = this.steps[this.at];
     if (this.assault.session.of(me)) return;
-    if (title === 'Grandis') while (evolution.size < 2) {
-      this.feed();
-      evolution.choose(0);
-    }
-    if (title === 'Grandis') {
+    if (id === 'cartes') {
+      while (evolution.size < 2) {
+        this.feed();
+        evolution.choose(0);
+      }
       me.machine.rebuild(true);
       me.feeding.rebase(me.machine);
       this.stage.changed(me);
     }
-    for (const kind of KINDS) if (title === `Recrute un ${kind === 'mecano' ? 'mécano' : kind}` && !this.crew(kind)) this.units.hire(me, kind);
-    if (title === 'Monte au poste de tir') this.soften(1);
-    if (title === 'Aborde-le' || title === 'Prends son pont') {
+    if (id === 'equipage') while (this.hired < 2) this.units.hire(me, 'abordeur');
+    if (id === 'genoux') this.soften(1);
+    if (id === 'aborder' || id === 'pont') {
       this.banish(clou);
-      return this.go(this.steps.findIndex((s) => s.title === 'Son sort'));
-    }
-    if (title === 'Maintenant, perds' || title === 'Ce que tu perds, ce que tu gardes') {
-      this.banish(this.ogre);
       return this.go(this.steps.length);
     }
     this.next();
@@ -561,11 +404,8 @@ export class School implements Part {
     }
     if (!step) return;
     this.t += dt;
-    const { charge } = this.combat.salvo.of(arena.me);
-    if (this.charge >= 0.9 && charge < 0.3) this.salvos++;
-    this.charge = charge;
-    if (this.war.has(1) && this.clou.alive) this.stroll(this.clou, dt, this.spar && !this.combat.fists.target(this.clou));
-    if (this.spar && this.combat.fists.target(this.clou)) this.clou.machine.destination = null;
+    if (this.war.has(1) && this.clou.alive) this.stroll(this.clou, dt, this.spar && !this.combat.charge.target(this.clou));
+    if (this.spar && this.combat.charge.target(this.clou)) this.clou.machine.destination = null;
     step.update?.(dt);
     if (this.steps[this.at] !== step) return;
     if (step.done()) {
@@ -596,16 +436,9 @@ export class School implements Part {
       const way = el('div', 'way');
       way.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 18-7-4-7 4z"/></svg><span></span>';
       const foot = el('footer');
-      if (step.read) {
-        const go = el('button', 'main', 'Continuer');
-        if (!touch()) go.prepend(cap('Entrée'));
-        go.onclick = () => this.next();
-        foot.append(go);
-      } else {
-        const pass = el('button', 'quiet', 'Passer cette étape');
-        pass.onclick = () => (pass.blur(), this.pass());
-        foot.append(pass);
-      }
+      const pass = el('button', 'quiet', 'Passer cette étape');
+      pass.onclick = () => (pass.blur(), this.pass());
+      foot.append(pass);
       const leave = el('button', 'quiet', 'Quitter');
       leave.onclick = () => this.links.home();
       foot.append(leave);
@@ -637,10 +470,9 @@ export class School implements Part {
     this.war.clear();
     const list = el('ul');
     for (const [head, rest] of [
-      ['Le plus lourd à la fin gagne.', ' Détruit, tu perds du poids, jamais la partie.'],
-      ['La tempête se referme.', ' À la fin, tout le monde se retrouve au centre.'],
-      ['Tout le monde voit celui qui mène.', ' L’abattre rapporte une prime.'],
-      ['Les petites machines vont plus vite que les grosses.', ' Trop gros pour toi ? File.'],
+      ['Le plus lourd à la fin gagne.', ''],
+      ['Détruit ?', ' Tu reviens, en plus petit.'],
+      ['Trop gros pour toi ?', ' File : les petits vont plus vite.'],
     ]) {
       const li = el('li');
       li.append(el('b', '', head), rest);

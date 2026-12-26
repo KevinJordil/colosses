@@ -23,16 +23,16 @@ export interface ShapeKind {
 }
 
 export const SHAPES: Record<ShapeId, ShapeKind> = {
-  geantes: { name: 'Deux roues géantes', region: 'dessous', path: 'rempart', does: 'Tu roules dessus au lieu de les contourner. Même les épaves trop grosses pour ta gueule te rapportent leur ferraille.', big: 'Écrase', what: 'épaves et ruines sous tes roues' },
-  ciseaux: { name: 'Ciseaux géants', region: 'dessous', path: 'bolide', does: 'Tiens [Espace], vise, lâche : tu sautes par-dessus un obstacle, ou sur un ennemi.', big: 'Bondit', what: 'et écrase en retombant, avec [Espace]', key: 'Saut' },
-  soufflet: { name: 'Grand soufflet', region: 'corps', path: 'ogre', does: 'Ta machine respire : à chaque souffle, la ferraille proche vient à toi sans que tu passes dessus.', big: 'Aspire', what: 'les débris tout autour' },
-  voiles: { name: 'Voiles de tempête', region: 'ciel', path: 'bolide', does: 'La tempête freine les autres de 30 %. Toi, elle te pousse : jusqu’à 50 % plus vite.', but: 'Par temps calme, elles ne servent à rien.', big: 'Vogue', what: 'poussé par la tempête' },
+  geantes: { name: 'Deux roues géantes', region: 'dessous', path: 'rempart', does: 'Tu roules dessus au lieu de les contourner. Même les épaves trop grosses pour ta gueule te rapportent leur ferraille.', big: 'Écrase', what: 'épaves et ruines' },
+  ciseaux: { name: 'Ciseaux géants', region: 'dessous', path: 'bolide', does: 'Tiens [Espace], vise, lâche : tu sautes par-dessus un obstacle, ou sur un ennemi.', big: 'Bondit', what: 'avec [Espace]', key: 'Saut' },
+  soufflet: { name: 'Grand soufflet', region: 'corps', path: 'ogre', does: 'Ta machine respire : à chaque souffle, la ferraille proche vient à toi sans que tu passes dessus.', big: 'Aspire', what: 'la ferraille proche' },
+  voiles: { name: 'Voiles de tempête', region: 'ciel', path: 'bolide', does: 'La tempête freine les autres de 30 %. Toi, elle te pousse : jusqu’à 50 % plus vite.', but: 'Par temps calme, elles ne servent à rien.', big: 'Vogue', what: 'rapide en tempête' },
   grue: { name: 'Grue de chantier', region: 'ciel', path: 'ogre', does: 'Elle attrape les épaves autour de toi pendant que tu conduis ou que tu te bats.', big: 'Pêche', what: 'les épaves toute seule' },
-  foreuse: { name: 'Foreuse géante', region: 'nez', path: 'bolide', does: 'Tiens [KeyX] : 5 secondes sous le sable, et personne ne peut te toucher. En surface, tes chocs font deux fois plus mal.', big: 'Plonge', what: 'sous le sable avec [KeyX]', key: 'Plongée' },
-  machoires: { name: 'Mâchoires', region: 'nez', path: 'ogre', does: 'Tu gobes des épaves plus grosses, sans attendre le broyeur. Et tes chocs font deux fois plus mal.', big: '+1 taille', what: 'd’épaves, avalées d’un coup' },
-  attelage: { name: 'Attelage en V', region: 'queue', path: 'ogre', does: 'Un tambour de plus de chaque côté : tu ratisses trois bandes de sable à la fois, donc tu grandis plus vite.', big: '×3', what: 'de largeur grattée' },
-  ville: { name: 'Ville debout', region: 'ciel', path: 'ville', does: 'Tu peux recruter 6 personnes de plus, et elles arrivent deux fois plus vite.', but: '@places', big: '+6 places', what: 'pour ton équipage' },
-  batterie: { name: 'Pont-batterie', region: 'corps', path: 'arsenal', does: 'Tiens la salve : les canons sortent. Lâche : ils tirent l’un après l’autre, en tout deux fois plus fort.', but: 'Tes tourelles, elles, ne changent pas.', big: 'Salve ×2', what: 'tes flancs s’ouvrent et tirent' },
+  foreuse: { name: 'Foreuse géante', region: 'nez', path: 'bolide', does: 'Tiens [KeyX] : 5 secondes sous le sable, et personne ne peut te toucher. En surface, tes chocs font deux fois plus mal.', big: 'Plonge', what: 'avec [KeyX]', key: 'Plongée' },
+  machoires: { name: 'Mâchoires', region: 'nez', path: 'ogre', does: 'Tu gobes des épaves plus grosses, sans attendre le broyeur. Et tes chocs font deux fois plus mal.', big: '+1 taille', what: 'd’épaves, chocs ×2' },
+  attelage: { name: 'Attelage en V', region: 'queue', path: 'ogre', does: 'Un tambour de plus de chaque côté : tu ratisses trois bandes de sable à la fois, donc tu grandis plus vite.', big: '×3', what: 'largeur grattée' },
+  ville: { name: 'Ville debout', region: 'ciel', path: 'ville', does: 'Tu peux recruter 6 personnes de plus, et elles arrivent deux fois plus vite.', but: '@places', big: '+6 places', what: 'd’équipage' },
+  batterie: { name: 'Pont-batterie', region: 'corps', path: 'arsenal', does: 'Tiens la salve : les canons sortent. Lâche : ils tirent l’un après l’autre, en tout deux fois plus fort.', but: 'Tes tourelles, elles, ne changent pas.', big: 'Salve ×2', what: 'tes flancs tirent' },
 };
 export const SHAPE_IDS = Object.keys(SHAPES) as ShapeId[];
 /** Celles qui ne vont pas ensemble, même dans deux régions : des roues plus hautes que la caisse boucheraient les canons. */

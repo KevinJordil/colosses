@@ -92,6 +92,30 @@ export class Tracers {
   }
 }
 
+const WHITE = new THREE.Color('#ffffff');
+/** De la ferraille ordinaire : une tôle, un bout rouillé, un engrenage. */
+const scrap = () => {
+  const b = new Batch(seeded(91));
+  b.box(1.3, 0.07, 0.9, metal('#33363a', 0.6), [0, 0, 0], [0.1, 0, 0.06]);
+  b.box(0.6, 0.06, 0.5, RUSTY, [0.5, 0.1, 0.2], [0.5, 0.4, 0.2]);
+  b.beam([-0.6, 0, -0.4], [0.5, 0.2, 0.5], 0.09, IRON);
+  b.at(new THREE.Matrix4().makeTranslation(-0.4, 0.08, 0.2), () => gear(b, 0.24, 0.1, 9, DARK, [0, 0, 0]));
+  return b.geometry();
+};
+/** Un pan de coque arraché : trois tôles peintes, pliées en leur milieu, leurs raidisseurs et leurs rivets. */
+export const slab = () => {
+  const b = new Batch(seeded(97));
+  const paint = metal('#b9b2a6', 0.55);
+  for (const [i, turn] of [[-1, 0.34], [0, -0.05], [1, -0.42]] as const) {
+    b.box(1.02, 0.1, 1.7 - 0.25 * Math.abs(i), paint, [i * 0.98, -0.17 * i * i, 0.06 * i], [0.03 * i, 0, turn]);
+    b.box(0.12, 0.2, 1.5, RUSTY, [i * 0.98 - 0.3, -0.17 * i * i - 0.13, 0], [0, 0, turn]);
+    for (const z of [-0.62, 0, 0.62]) b.box(0.1, 0.07, 0.1, IRON, [i * 0.98 + 0.34, -0.17 * i * i + 0.08 - 0.34 * Math.sin(-turn), z], [0, 0, turn]);
+  }
+  b.beam([-1.3, -0.35, 0.5], [1.7, -0.6, 0.75], 0.1, IRON);
+  b.beam([1.2, -0.4, -0.6], [2.1, -0.3, -1], 0.07, RUSTY);
+  return b.geometry();
+};
+
 interface Shard {
   p: THREE.Vector3;
   v: THREE.Vector3;
@@ -100,6 +124,7 @@ interface Shard {
   size: number;
   left: number;
   still: boolean;
+  tint: THREE.Color | null;
 }
 
 /** Les tôles qui volent quand ça casse. Elles retombent, et restent un moment dans le sable. */
@@ -107,26 +132,24 @@ export class Shards {
   readonly mesh: THREE.InstancedMesh;
   private live: Shard[] = [];
 
-  constructor(private most = 160) {
-    const b = new Batch(seeded(91));
-    b.box(1.3, 0.07, 0.9, metal('#33363a', 0.6), [0, 0, 0], [0.1, 0, 0.06]);
-    b.box(0.6, 0.06, 0.5, RUSTY, [0.5, 0.1, 0.2], [0.5, 0.4, 0.2]);
-    b.beam([-0.6, 0, -0.4], [0.5, 0.2, 0.5], 0.09, IRON);
-    b.at(new THREE.Matrix4().makeTranslation(-0.4, 0.08, 0.2), () => gear(b, 0.24, 0.1, 9, DARK, [0, 0, 0]));
-    this.mesh = new THREE.InstancedMesh(b.geometry(), grit, most);
+  constructor(private most = 160, shape = scrap()) {
+    this.mesh = new THREE.InstancedMesh(shape, grit, most);
+    this.mesh.setColorAt(0, WHITE);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
   }
 
-  throw(at: THREE.Vector3, amount: number, force: number, size: number, way?: THREE.Vector3) {
+  /** `team` : la couleur de la machine d'où ça vient. */
+  throw(at: THREE.Vector3, amount: number, force: number, size: number, way?: THREE.Vector3, team?: string) {
+    const tint = team ? new THREE.Color(team).lerp(WHITE, 0.25) : null;
     for (let i = 0; i < amount; i++) {
       if (this.live.length >= this.most) this.live.shift();
       const a = Math.random() * Math.PI * 2;
       const r = force * (0.3 + Math.random() * 0.8);
       const speed = new THREE.Vector3(Math.cos(a) * r, force * (0.5 + Math.random() * 0.9), Math.sin(a) * r);
       if (way) speed.multiplyScalar(0.5).addScaledVector(way, force);
-      this.live.push({ p: at.clone(), v: speed, spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(16), turn: new THREE.Euler(a, r, 0), size: size * (0.35 + Math.random() * 0.8), left: 14 + Math.random() * 10, still: false });
+      this.live.push({ p: at.clone(), v: speed, spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(16), turn: new THREE.Euler(a, r, 0), size: size * (0.35 + Math.random() * 0.8), left: 14 + Math.random() * 10, still: false, tint });
     }
   }
 
@@ -155,9 +178,10 @@ export class Shards {
       d.scale.setScalar(s.size);
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
+      this.mesh.setColorAt(i, s.tint ?? WHITE);
     });
     this.mesh.count = this.live.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true;
   }
 
   clear() {

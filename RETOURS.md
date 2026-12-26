@@ -25,7 +25,7 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | 5. Bruit et ambiance | Fait et mesuré (C226 à C229), **jamais écouté par quelqu'un** |
 | Fluidité | Aussi rapide que l'ancienne version sur la machine d'essai, et plus rapide en qualité basse (C242 à C245). Pas essayé sur un petit PC |
 | Souris prise, machine qui continue au poste de tir | Fait (C246 à C248), essayé avec une vraie souris et un vrai clavier simulés |
-| Combat entre machines, refait jusqu'à l'abordage | Fait (C254 à C258) : trois plaques à casser, trois gestes, une consigne à la fois |
+| Combat entre machines, refait jusqu'à l'abordage | Fait (C254 à C258) : trois plaques à casser, trois gestes, une consigne à la fois. Refait depuis : voir la charge |
 | Une touche par geste | Fait (C252) : Maj sprint, Espace saut, X plongée |
 | Souris au classement | Fait (C253), essayé en finissant au volant, au poste de tir et en plein abordage |
 | Mécanique et terre (passe de ChatGPT) | Intégré (C262 à C268) : le sable traverse la machine, le grappin mord la tôle, les géants laissent des décombres. Détail dans `RAPPORT-GRAPHISMES.md` |
@@ -35,8 +35,30 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | Savoir quoi faire | Fait (C272, C273) : une consigne avec sa touche, et un rappel pour recruter |
 | Ennemis et alliés à l'abordage | Fait (C274) : rouge et bleu, toujours |
 | Tempête pendant un combat | Fait (C275, C276) : elle épargne ceux qui s'abordent |
+| Fin d'abordage, murs, cartes, tuto | Fait (C277 à C282) : plus court partout, et les murs arrêtent tout le monde |
+| Combat entre machines | Fait (C283 à C288) : on charge, on clique pile au contact, on pare |
 
 **À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix. Et aussi : la vitesse de la souris (réglable dans le menu), la force des coups (`FIST` dans `src/combat/fists.ts`), la solidité du blindage (`SPLIT` dans `src/combat/armour.ts`), et si l'on comprend l'abordage sans explication.
+
+## 26 décembre 2026, retours suivants
+
+- Clic droit pour le poste de tir, F pour le harpon, et le recul de la caméra gardé. Fait (C277, C278).
+- On passait à travers les murs pendant l'abordage. Fait (C279).
+- La fin n'était pas claire (compris comme la fin de l'abordage, pas le classement). Fait (C280).
+- Trop de texte sur les cartes. Fait (C281). Le tuto trop long. Fait (C282).
+- **Le combat est mou, brouillon, on est l'un sur l'autre.** Il doit être drôle, bruyant, impressionnant : « waouh, là j'ai fait plein de dégâts ».
+
+### Le combat : ce qu'on a mesuré
+- Un coup enlève entre 0,3 % et 3 % de la vie tant que le blindage tient. C'est pour ça qu'on ne sent rien.
+- Un coup ne repousse presque pas : 3 mètres d'écart avant, 4 au plus après. Les machines restent collées.
+- L'image qui se fige à l'impact n'existe qu'en solo. Avec des amis, il n'y en a jamais.
+
+### Le combat : la proposition (rien n'est codé)
+- **A. La charge (conseillée).** On prend de l'élan, on percute, les deux machines sont projetées, on fait demi-tour et on recommence. Six à huit gros chocs par duel au lieu de dizaines de petits coups, chacun autour de 10 à 25 % de la vie selon l'élan et l'endroit touché. Un duel dure toujours environ une minute.
+- **B. La boxe.** On reste au contact, mais chaque coup est lent, énorme, et se pare au bon moment.
+- **C. Les mêmes règles, avec plus d'effets.** Le plus rapide à faire, mais on reste l'un sur l'autre.
+- Réponse : « je sais pas trop », il veut du fun, cliquer, et voir plutôt que lire. **Une démo jouable : `idees/combat.html`** (A et B réunis, un seul bouton : tenir pour monter en vapeur, lâcher pour foncer, cliquer à l'impact ; puis parer sa charge). Un bouton montre le combat d'aujourd'hui pour comparer. En pilotage automatique, un duel y prend 4 charges et 20 s si tous les clics sont justes, 10 charges et 1 min si aucun ne l'est.
+- Dans les trois cas, à chaque gros coup : l'image se fige un instant chez chacun (l'image seulement, donc aussi en ligne), une plaque s'envole, une pluie de ferraille, un vrai fracas, la tôle qui reste enfoncée, un gros chiffre.
 
 ## 26 décembre 2026, après une partie à plusieurs
 

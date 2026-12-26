@@ -6,7 +6,7 @@ import type { Combat } from './combat';
 /** Le blindage, en plaques. */
 export const PLATES = 3;
 /** Plaques arrachées d'un seul coup, entre deux machines du même poids. Un coup paré n'en prend aucune. */
-const BLOWS: Record<string, number> = { poing: 0.5, lourd: 1.5, obus: 0.34 };
+const BLOWS: Record<string, number> = { charge: 0.8, fracas: 1.5, obus: 0.34 };
 /** Et pour ce qui use : tant de plaques pour une coque entière perdue. Un choc dépend de l'élan, jamais plus de deux plaques. */
 const WEAR: Record<string, number> = { choc: 13, souffle: 8, scie: 4, acide: 4, flammes: 1.6, balles: 1.6 };
 const RAM = 2;
@@ -15,7 +15,7 @@ const RAM = 2;
  * `lasts` : secondes ouverte, à cette allure ; ses tourelles se taisent au début. Après, les trois plaques reviennent d'un coup.
  * `mend` : plaques qui se redressent par seconde, après tant de secondes de calme.
  */
-export const SPLIT = { held: 0.5, soft: 1.5, lasts: 6.5, speed: 0.5, dumb: 1.5, mend: 0.25, calm: 6 };
+export const SPLIT = { held: 0.5, rammed: 0.72, soft: 1.5, lasts: 6.5, speed: 0.5, dumb: 1.5, mend: 0.25, calm: 6 };
 
 interface Shell {
   /** Plaques encore en place, de 0 à 3 ; une plaque à moitié tordue compte pour une demie. */
@@ -26,7 +26,7 @@ interface Shell {
 }
 
 /**
- * Le blindage : trois plaques qui arrêtent une partie des coups. Les poings, les chocs et la salve les arrachent, les balles les usent à peine.
+ * Le blindage : trois plaques qui arrêtent une partie des coups. Les charges, les chocs et la salve les arrachent, les balles les usent à peine.
  * La dernière tombée, la machine est ouverte quelques secondes : c'est le moment de frapper fort, d'arracher une pièce, d'éperonner.
  */
 export class Armour {
@@ -101,7 +101,9 @@ export class Armour {
   }
   /** Par combien compte un coup qui vient d'arriver, une fois `strike` passé. */
   lets(f: Fighter, cause: string) {
-    return !this.stops(cause) ? 1 : this.of(f).open > 0 ? SPLIT.soft : SPLIT.held;
+    if (!this.stops(cause)) return 1;
+    // Une machine lancée passe mieux à travers les plaques qu'une balle.
+    return this.of(f).open > 0 ? SPLIT.soft : cause === 'charge' || cause === 'fracas' ? SPLIT.rammed : SPLIT.held;
   }
 
   /** Un coup arrive. Tout le monde compte pareil ; seul son propriétaire dit quand la dernière plaque lâche. */

@@ -70,10 +70,11 @@ function lane(path: PathId, count: number, main: boolean, list: HTMLElement[]) {
 function hands(me: Fighter) {
   const list: [string[], string][] = movesOf(me.machine).map((m) => [[MOVES[m].code], m]);
   list.push(
-    [['Clic'], 'Coup rapide, tenu : coup lourd'],
-    [['ClicD'], 'Se protéger, de tout près'],
+    [['Clic'], 'Tenir, lâcher : foncer sur lui'],
+    [['Clic'], 'Au contact : fracas, ou parade'],
     [['KeyQ'], 'Salve : tiens, vise, lâche'],
-    [['F'], 'Poste de tir'],
+    [['ClicD'], 'Poste de tir'],
+    [['F'], 'Au poste : harpon'],
     [['E'], 'Attraper une épave'],
     [['KeyR', 'KeyT', 'KeyY', 'KeyU'], 'Recruter'],
     [['G'], 'Aborder'],

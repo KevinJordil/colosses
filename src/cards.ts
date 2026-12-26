@@ -2,14 +2,13 @@ import './cards.css';
 import type { Fighter } from './arena';
 import type { DriveId } from './drives';
 import { BASES, type Advice, type Offer, type Size } from './evolution';
-import { PATHS, pathOf, type PathId } from './paths';
+import { PATHS, pathOf, STEPS, type PathId } from './paths';
 import { machinePhoto, piecePhoto } from './photos';
-import { pieceName, PIECES, type PieceId } from './pieces';
+import { pieceName, PIECES, RARITIES, type PieceId } from './pieces';
 import { cap, plain } from './keys';
-import { COUNTERS, OF } from './revanche';
 import { calm, touch } from './settings';
-import { SHAPES, type Region } from './shapes/kinds';
-import { changes, emblem, favours, losses, lower, nextTier, pieceColor, pieceSays, rivets, type Reading } from './voies';
+import { SHAPES } from './shapes/kinds';
+import { changes, emblem, favours, losses, pieceColor, rivets, type Reading } from './voies';
 
 const el = (tag: string, className = '', text = '') => {
   const e = document.createElement(tag);
@@ -18,8 +17,6 @@ const el = (tag: string, className = '', text = '') => {
   return e;
 };
 
-/** Ce qu'une transformation remplace. */
-const REMAKES: Record<Region, string> = { dessous: 'refait tout le dessous', corps: 'refait le corps', ciel: 'refait le toit', nez: 'refait l’avant', queue: 'refait l’arrière' };
 /** La couleur du laiton : grandir n'est d'aucune voie. */
 export const GROW = '#c9a566';
 
@@ -44,15 +41,13 @@ function board(kind: string, path: PathId | null, color: string, label: string, 
   return card;
 }
 
-/** Le mot qu'on lit en premier, puis ce qu'il change, son nom, et sa phrase. */
-function text(card: HTMLElement, big: string, what: string, name: string, says: string) {
+/** L'effet, en très court, puis le nom de la pièce. Les phrases sont dans « Ma machine ». */
+function text(card: HTMLElement, big: string, what: string, name: string) {
   const head = el('span', 'head');
   const said = el('span', 'what');
   said.append(...keyed(what));
   head.append(el('strong', big.length > 7 ? 'long' : '', big), said);
-  const line = el('span', 'does');
-  line.append(...keyed(says));
-  card.append(head, el('em', '', name), line);
+  card.append(head, el('em', '', name));
 }
 
 /** Des chiffres vrais : avant, après. */
@@ -68,38 +63,33 @@ function gauges(card: HTMLElement, list: Reading[]) {
   card.append(box);
 }
 
-/** Ce qu'on y perd, et sa limite : une carte ne cache rien. */
-function cost(card: HTMLElement, { lose, but }: ReturnType<typeof losses>) {
-  const line = el('span', 'cost');
-  line.append(el('b', '', 'Tu perds'), ...keyed(`\u00a0: ${lose}.${but ? ` ${but}` : ''}`));
-  card.append(line);
+/** Ce qu'on y perd, s'il y a quelque chose. */
+function cost(card: HTMLElement, lose: string[]) {
+  if (lose.length) card.append(el('span', 'cost', lose.join(', ')));
 }
 
 /** Où cette carte me mène dans sa voie. */
 function progress(card: HTMLElement, { path, from, to, opens }: Advice) {
-  const { name, tiers } = PATHS[path];
+  const { tiers } = PATHS[path];
   const foot = el('span', `foot${opens ? ' opens' : ''}`);
   const said = el('span');
-  const next = nextTier(path, to);
-  if (opens) said.append('Ouvre le palier ', el('b', '', tiers[opens - 1].name), '\u00a0: ', ...keyed(lower(tiers[opens - 1].what)));
-  else if (next) {
-    // Au téléphone, la place manque : le nom du palier suffit tant que la carte ne l'ouvre pas.
-    const then = el('span', 'then');
-    then.append('\u00a0: ', ...keyed(lower(next.what)));
-    said.append(`Encore ${next.left} pour le palier `, el('b', '', next.name), then);
-  } else said.append(`${name} est au complet : elle te renforce encore`);
+  const goal = STEPS.find((s) => s >= to);
+  if (opens) said.append('Bonus : ', el('b', '', plain(tiers[opens - 1].what)));
+  else if (goal) said.append(`Encore ${goal - to} pour un bonus`);
   foot.append(rivets(from, to - from), said);
   card.append(foot);
 }
 
 /** Une pièce, seule : son numéro, sa voie, ce qu'elle fait. */
 export function pieceCard(id: PieceId, base: DriveId, key: number) {
-  const { rarity, big, what, combo } = PIECES[id];
+  const { rarity, big, what } = PIECES[id];
   const path = pathOf(id);
   const gold = rarity === 'legendaire';
   const card = board(gold ? 'legendaire' : '', path, pieceColor(id), path ? PATHS[path].name : 'Sans voie', key, piecePhoto(id, base));
-  if (gold || combo) card.querySelector('small')!.append(el('i', 'kind', gold ? 'Légendaire' : 'Combinaison'));
-  text(card, big, what, pieceName(id, base), pieceSays(id));
+  const rank = el('i', 'kind', RARITIES[rarity].name);
+  rank.style.color = `color-mix(in srgb, ${RARITIES[rarity].color} 72%, #fff)`;
+  card.querySelector('small')!.append(rank);
+  text(card, big, what, pieceName(id, base));
   return card;
 }
 
@@ -110,46 +100,43 @@ export function offerCard(offer: Offer, me: Fighter, key: number, advice: Advice
   let card: HTMLButtonElement;
   if (offer.kind === 'piece') card = pieceCard(offer.id, base, key);
   else if (offer.kind === 'shape') {
-    const { name, big, what, does, path, region } = SHAPES[offer.id];
+    const { name, big, what, path } = SHAPES[offer.id];
     card = board('shape', path, PATHS[path].color, PATHS[path].name, key, piecePhoto(offer.id, base));
     card.querySelector('small')!.append(el('i', 'kind', 'Transformation'));
-    text(card, big, what, `${name}, ${REMAKES[region]}`, does);
+    text(card, big, what, name);
   } else {
-    const { name, effect } = BASES[base].forms[offer.form];
+    const { name } = BASES[base].forms[offer.form];
     card = board('form', null, GROW, `Taille ${(forms.length + 2) as Size}`, key, machinePhoto(base, [...forms, offer.form]));
     const head = el('span', 'head');
     head.append(el('strong', 'long', name));
-    card.append(head, el('span', 'does', effect));
+    card.append(head);
   }
-  gauges(card, changes(me, offer).slice(0, offer.kind === 'form' ? 3 : 2));
+  // Grandir n'a pas d'autre effet que ses chiffres.
+  if (offer.kind === 'form') gauges(card, changes(me, offer).filter(([name]) => name !== 'Vitesse').slice(0, 3));
   cost(card, losses(me, offer));
-  // Celle-ci est là exprès : on dit contre qui, et pourquoi.
+  // Celle-ci est là exprès : on dit contre qui.
   const against = offer.kind === 'piece' ? offer.against : undefined;
   if (against && offer.kind === 'piece') {
     card.classList.add('against');
-    const line = el('span', 'versus');
-    line.append(el('b', '', `Contre ${OF[against.path]} ${against.name}`), `\u00a0: ${COUNTERS[against.path][offer.id]}.`);
-    card.append(line);
+    card.append(el('span', 'versus', `Contre ${against.name}`));
   }
   if (advice) progress(card, advice);
-  let why = advice?.best ? advice.why : '';
+  let best = !!advice?.best;
   if (offer.kind === 'form') {
     const good = favours(base, forms, offer.form);
     if (good) {
       const foot = el('span', 'foot leans');
       foot.style.setProperty('--voie', PATHS[good.path].color);
-      const said = el('span', '', `${good.says}. Aide surtout `);
-      said.append(el('b', '', PATHS[good.path].name));
-      foot.append(emblem(good.path), said);
+      foot.append(emblem(good.path), el('b', '', PATHS[good.path].name));
       card.append(foot);
       const [main] = evolution.leaning;
-      if (good.path === main && evolution.tally[main]) why = `Tu es ${PATHS[main].name} : ça va dans ton sens`;
+      if (good.path === main && evolution.tally[main]) best = true;
     }
   }
-  if (why) {
+  if (best) {
     card.classList.add('best');
     const plate = el('span', 'best-why');
-    plate.append(el('b', '', 'Conseillée'), el('span', '', why));
+    plate.append(el('b', '', 'Conseillée'));
     card.append(plate);
   }
   return card;

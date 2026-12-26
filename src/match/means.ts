@@ -35,14 +35,14 @@ export interface Means {
   harpoon(f: Fighter, target: Fighter): boolean;
   /** Commence à viser : la salve partira après ce temps. Vrai si elle était prête. */
   salvo(f: Fighter, hold: number): boolean;
-  /** Celui qui est à portée de bras. */
+  /** Celui qui est à portée de charge. */
   rival(f: Fighter): Fighter | null;
-  /** Cogne celui qui est à portée de bras : un coup rapide, ou un lourd qui s'arme d'abord. Vrai si le bras était prêt. */
-  punch(f: Fighter, kind: 'vite' | 'lourd'): boolean;
-  /** Lève ou baisse la garde. */
-  guard(f: Fighter, on: boolean): void;
-  /** Ce qu'elle fait de ses bras, et qui se voit : un coup lourd armé, la garde haute, ou rien pour se défendre. */
-  stance(f: Fighter): 'arme' | 'garde' | 'ouvert' | null;
+  /** Chauffe jusqu'à cette pression, puis fonce. Vrai si elle a pu commencer. */
+  charge(f: Fighter, p: number): boolean;
+  /** Elle chauffe, ou elle fonce. */
+  charging(f: Fighter): boolean;
+  /** Portée de sa charge, bord à bord. */
+  reach(f: Fighter): number;
   /** Le blindage de cette machine est ouvert, là. */
   split(f: Fighter): boolean;
   /** À genoux : elle ne peut plus fuir, c'est le moment de l'aborder. */
@@ -90,9 +90,9 @@ export const means: Means = {
   harpoon: () => false,
   salvo: () => false,
   rival: () => null,
-  punch: () => false,
-  guard: () => {},
-  stance: () => null,
+  charge: () => false,
+  charging: () => false,
+  reach: () => 20,
   split: () => false,
   kneeling: () => false,
   moored: () => false,

@@ -38,18 +38,21 @@
   };
   const share = (f, k) => { f.hull = f.sturdy * k; };
 
-  /** Le corps à corps, geste par geste. `foe` à 8 mètres, de face. */
-  const ring = (kits = ['chenilles2', 'roues2']) => { const [me, foe] = table(kits); facing(me, foe, 8, 0.12, Math.PI); go(1); return [me, foe, J.combat.fists]; };
+  /** Le corps à corps, moment par moment. `foe` à portée de charge, de face. */
+  const ring = (kits = ['chenilles2', 'roues2'], gap = 20) => { const [me, foe] = table(kits); facing(me, foe, gap, 0.12, Math.PI); J.recentre?.(); go(1); return [me, foe, J.combat.charge]; };
+  /** Avance d'image en image jusqu'à ce que ce soit vrai. */
+  const till = (test, most = 4) => { for (let t = 0; t < most && !test(); t += 1 / 60) J.step(1 / 60); };
+  const soon = (c, f, left) => till(() => { const r = c.rushing(f); return !r || r.time - r.t <= left; });
   ecrans.boxe = () => { ring(); };
-  ecrans.rapide = () => { const [me, , f] = ring(); f.press(me); f.release(me); go(0.22); };
-  ecrans.arme = () => { const [me, , f] = ring(); f.press(me); go(1.3); };
-  ecrans.lourd = () => { const [me, , f] = ring(); f.press(me); go(1.2); f.release(me); go(0.2); };
-  ecrans.ilarme = () => { const [, foe, f] = ring(); f.press(foe); go(0.9); };
-  ecrans.garde = () => { const [me, , f] = ring(); f.guard(me, true); go(0.6); };
-  ecrans.ilgarde = () => { const [me, foe, f] = ring(); f.guard(foe, true); go(0.5); f.press(me); f.release(me); go(0.5); };
-  ecrans.casse = () => { const [me, foe, f] = ring(); J.arena.tell('split', { who: foe.id, by: me.id }); go(0.8); f.press(me); go(1); };
-  ecrans.petits = () => { const [me, foe, f] = ring(['roues1', 'pattes1']); f.press(foe); go(0.9); f.press(me); f.release(me); go(0.2); };
-  ecrans.gros = () => { const [me, , f] = ring(['chenilles3', 'pattes3']); f.press(me); go(1.3); };
+  ecrans.chauffe = () => { const [me, , c] = ring(); c.press(me); go(1.3); };
+  ecrans.elan = () => { const [me, , c] = ring(); c.press(me); go(1.2); c.release(me); soon(c, me, 0.25); };
+  ecrans.fracas = () => { const [me, , c] = ring(); c.press(me); go(1.2); c.release(me); soon(c, me, 0.08); c.tap(me); till(() => !c.rushing(me)); go(0.09, 1 / 60); };
+  ecrans.jete = () => { ecrans.fracas(); go(0.45, 1 / 60); };
+  ecrans.ilchauffe = () => { const [, foe, c] = ring(); c.press(foe); go(1); };
+  ecrans.ilfonce = () => { const [, foe, c] = ring(); c.press(foe); go(1.1); c.release(foe); soon(c, foe, 0.2); };
+  ecrans.pare = () => { ecrans.ilfonce(); const { charge: c } = J.combat, [me, foe] = J.arena.fighters; soon(c, foe, 0.08); c.tap(me); till(() => !c.rushing(foe)); go(0.12, 1 / 60); };
+  ecrans.petits = () => { const [me, , c] = ring(['roues1', 'pattes1'], 14); c.press(me); go(1); c.release(me); soon(c, me, 0.08); c.tap(me); till(() => !c.rushing(me)); go(0.1, 1 / 60); };
+  ecrans.gros = () => { const [me, , c] = ring(['chenilles3', 'pattes3'], 30); c.press(me); go(1.3); c.release(me); soon(c, me, 0.08); c.tap(me); till(() => !c.rushing(me)); go(0.12, 1 / 60); };
   ecrans.gestes = () => { ring(['tout', 'roues2']); };
   ecrans.aborde = () => { const [me, foe] = ring(); share(foe, 0.31); J.combat.hurt(foe, me.id, foe.sturdy * 0.1, null, 'choc'); go(1); };
 
@@ -65,7 +68,7 @@
   };
 
   /** Les mêmes, vus de côté et sans l'interface : `boxe_vu`, `lourd_vu`… */
-  for (const n of ['boxe', 'rapide', 'arme', 'lourd', 'garde', 'ilgarde', 'ilarme', 'petits', 'gros', 'casse']) ecrans[`${n}_vu`] = () => {
+  for (const n of ['boxe', 'chauffe', 'elan', 'fracas', 'jete', 'ilchauffe', 'ilfonce', 'pare', 'petits', 'gros']) ecrans[`${n}_vu`] = () => {
     ecrans[n]();
     const [me, foe] = J.arena.fighters, { u } = me.machine.plan;
     window.studio.bare = true;
@@ -116,21 +119,6 @@
   ecrans.cartes_formes = deal('roues2', ['ville', 'foreuse', 'voiles'].map((id) => ({ kind: 'shape', id })));
   ecrans.cartes_grandir = deal('chenilles1', ['A', 'B'].map((form) => ({ kind: 'form', form })));
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
-  /** Le corps à corps, à `t` secondes du départ du coup : 0,3 elle s'arme, 0,5 elle touche, 1 elle rentre. */
-  const cogne = (kits, t, turn = 0.3) => () => {
-    const [me, foe] = table(kits);
-    facing(me, foe, 5, turn, 2.2); go(1.2, 1 / 60);
-    const was = foe.hull / foe.sturdy, off = foe.machine.position.clone();
-    const gone = J.combat.fists.strike(me, null);
-    go(t, 1 / 60);
-    return `${gone ? 'parti' : 'REFUSÉ'}, vie ${(was * 100).toFixed(1)} → ${((foe.hull / foe.sturdy) * 100).toFixed(1)} %, repoussé de ${foe.machine.position.distanceTo(off).toFixed(1)} m`;
-  };
-  ecrans.cogne_arme = cogne(['chenilles2', 'roues2'], 0.32);
-  ecrans.cogne = cogne(['chenilles2', 'roues2'], 0.54);
-  ecrans.cogne_petit = cogne(['roues1', 'pattes1'], 0.54);
-  ecrans.cogne_gros = cogne(['chenilles3', 'pattes2'], 0.54);
-  ecrans.cogne_pattes = cogne(['pattes2', 'chenilles2'], 0.54, -0.5);
-  ecrans.cogne_rentre = cogne(['chenilles2', 'roues2'], 1);
   /** L'abordage, étape par étape : ce que l'écran me dit de faire. */
   const deck = (move) => () => {
     drop(); scenes.abordage1();
@@ -229,17 +217,6 @@
     const avec = count(); seen.forEach((m) => { m.visible = false; });
     const sans = count(); seen.forEach((m) => { m.visible = true; });
     return `avec ${avec}, sans ${sans} (appels, triangles)`;
-  };
-  /** Ce que coûtent les bras à dessiner : quatre machines au contact, avec et sans. */
-  ecrans.coutbras = () => {
-    ecrans.melee();
-    go(1);
-    const { info } = J.renderer, auto = info.autoReset;
-    const count = () => { info.autoReset = false; info.reset(); J.draw(); info.autoReset = auto; return [info.render.calls, info.render.triangles]; };
-    const arms = [...J.combat.fists.stances.values()].flatMap((s) => s.rams.map((r) => r.root)).filter((o) => o.visible);
-    const avec = count(); arms.forEach((o) => { o.visible = false; });
-    const sans = count(); arms.forEach((o) => { o.visible = true; });
-    return `${arms.length} bras : avec ${avec}, sans ${sans} (appels, triangles)`;
   };
   /** Les cartes sur la table, en plein duel. */
   ecrans.cartes = async () => { ecrans.duel(); document.querySelector('#next').click(); go(2); J.choice.show(true); go(3); await wait(3500); };

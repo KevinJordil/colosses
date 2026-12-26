@@ -740,21 +740,19 @@ export class Boarding implements Part, Mooring {
   // ------------------------------------------------------------ Le vaincu, et ce qu'on en fait
 
   private surrender(b: Bout, won: boolean, why: NonNullable<Bout['end']>['why']) {
-    const { arena, hud } = this.combat.stage;
+    const { arena } = this.combat.stage;
     const [winner, loser] = won ? [b.by, b.who] : [b.who, b.by];
     b.end = { won, why, t: 0, fate: null, pieces: [], stake: 1, settled: false };
     if (b.far) for (const f of [winner, loser]) if (f.local) for (const u of [...this.units.all]) if (u.owner === f && u.alive && Math.random() < (f === loser ? 0.5 : 0.2)) this.units.remove(u);
     for (const f of [winner, loser]) {
       // Plus personne ne frappe personne : on relève les blessés et on compte les sacs.
       const vital = this.combat.of(f);
-      vital.safe = Math.max(vital.safe, RIXE.choice + 1);
+      vital.safe = Math.max(vital.safe, RIXE.choice + READ.fate + 2);
       if (f.local) this.units.recall(f);
     }
     this.cry(winner === arena.me ? 'gagne' : loser === arena.me ? 'perd' : 'vanne', loser.machine.body.position, b);
-    const because = why === 'vanne' ? 'la chaudière est vide' : why === 'temps' ? 'le temps a joué contre lui' : 'plus personne ne veut se battre';
-    if (winner === arena.me) hud.stamp(won ? 'Elle se rend' : 'Repoussé', `${loser.name} : ${because}`, '#ffcf7a', 2.6);
-    else if (loser === arena.me) hud.stamp(won ? 'Tu te rends' : 'Repoussé', why === 'vanne' ? `${winner.name} a vidé ta chaudière` : why === 'temps' ? `${winner.name} a tenu plus longtemps que toi` : `${winner.name} a brisé le moral de ton équipage`, '#ff6a4a', 3.4);
-    else this.combat.board.tell(winner, won ? ' prend le pont de ' : ' repousse ', loser);
+    // Quand c'est le mien, c'est le panneau de fin qui parle (panel.ts).
+    if (winner !== arena.me && loser !== arena.me) this.combat.board.tell(winner, won ? ' prend le pont de ' : ' repousse ', loser);
   }
 
   /** Les trois pièces qui serviraient le plus à `by` : une légendaire d'abord, puis celles de sa voie. */
@@ -770,12 +768,8 @@ export class Boarding implements Part, Mooring {
     return { places, crew: Math.min(SPOILS.crew[stake], this.units.aboard(by).free + places), weld: Math.min(SPOILS.weld[stake], Math.max(0, 1 - by.hull / by.sturdy)) };
   }
 
-  /** Au tuto, la leçon décide de ce que fait le robot. */
-  lesson: Fate | null = null;
-
   /** Ce qu'un robot préfère : le mieux coté, selon ce qui lui manque. */
   private prefer(b: Bout): [Fate, PieceId[]] {
-    if (this.lesson && b.by.bot) return [this.lesson, []];
     const { by, who } = b;
     const { stakes } = by.evolution;
     const spoils = this.spoils(who, by).slice(0, SPOILS.pieces[stakes.arracher]);
@@ -799,7 +793,7 @@ export class Boarding implements Part, Mooring {
     const end = b.end!;
     end.t += dt;
     if (!end.won) {
-      if (end.t > REPEL) this.repel(b);
+      if (end.t > (this.read(b) ? READ.repel : REPEL)) this.repel(b);
       return;
     }
     if (!end.fate) {
@@ -809,17 +803,20 @@ export class Boarding implements Part, Mooring {
       this.choose(b, ...this.prefer(b));
       return;
     }
-    if (end.t > 1.1) this.close(b, true);
+    if (end.t > (this.read(b) ? READ.fate : 1.1)) this.close(b, true);
+  }
+
+  /** Un vrai joueur regarde : on lui laisse le temps de lire. */
+  private read(b: Bout) {
+    return !b.far && !(b.by.bot && b.who.bot);
   }
 
   private decide(b: Bout, winner: Fighter, loser: Fighter, what: Fate, pieces: PieceId[], stake: number) {
     const end = b.end!;
     Object.assign(end, { fate: what, pieces, stake, t: 0 });
     if (winner.local) winner.evolution.settle(what);
-    const { arena, hud } = this.combat.stage;
-    const name = pieces.map((id) => PIECES[id].name).join(', ');
-    if (loser === arena.me) hud.stamp({ devorer: 'Dévoré', arracher: 'Dépouillé', enroler: 'Déserté' }[what], what === 'devorer' ? `${winner.name} mange ta machine` : what === 'arracher' ? `${winner.name} t’arrache : ${name}` : `Ton équipage passe chez ${winner.name}`, '#ff6a4a', 3.2);
-    else if (winner !== arena.me) this.combat.board.tell(winner, what === 'devorer' ? ' dévore ' : what === 'arracher' ? ' dépouille ' : ' prend l’équipage de ', loser);
+    const { arena } = this.combat.stage;
+    if (loser !== arena.me && winner !== arena.me) this.combat.board.tell(winner, what === 'devorer' ? ' dévore ' : what === 'arracher' ? ' dépouille ' : ' prend l’équipage de ', loser);
   }
 
   /** Les passerelles se relèvent, chacun repart de son côté. */
@@ -966,5 +963,7 @@ const NONE: readonly Plank[] = [];
 const HIDDEN: Hired[] = ['abordeur', 'mecano', 'tireur'];
 /** Secondes entre la défaite de l'attaquant et le moment où il est rejeté. */
 const REPEL = 2.4;
+/** Quand un vrai joueur y est : secondes pour lire qu'on est repoussé, et ce que le vainqueur a choisi. */
+const READ = { repel: 5, fate: 3 };
 const HARD = { soft: RIXE.hard, fling: RIXE.fling };
 const round = (n: number) => Math.round(n * 100) / 100;

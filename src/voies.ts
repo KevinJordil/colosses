@@ -4,8 +4,8 @@ import { Evolution, type Form, type Offer, type Size } from './evolution';
 import { PATHS, pathOf, shapePath, STEPS, tierOf, type PathId } from './paths';
 import { PIECES, type PieceId } from './pieces';
 import { planOf } from './plans';
-import { SHAPES, type ShapeId } from './shapes/kinds';
-import { COST, KINDS, ROOM, TRADES } from './units/kinds';
+import type { ShapeId } from './shapes/kinds';
+import { ROOM } from './units/kinds';
 import { roomOf } from './units/units';
 
 /*
@@ -42,7 +42,10 @@ export const pieceVoie = (id: PieceId) => {
   return path ? `voie ${PATHS[path].name}` : 'sans voie';
 };
 /** Ce que fait une pièce, en une phrase. */
-export const pieceSays = (id: PieceId) => PIECES[id].does ?? `${PIECES[id].big} ${PIECES[id].what}`;
+export const pieceSays = (id: PieceId) => {
+  const { does, but, big, what } = PIECES[id];
+  return does ? `${does}${but && but !== '@places' ? ` ${but}` : ''}` : `${big} ${what}`;
+};
 
 /** Une rangée de rivets jusqu'au prochain palier. Ceux qu'une carte ajouterait brillent. */
 export function rivets(have: number, more = 0) {
@@ -56,14 +59,6 @@ export function rivets(have: number, more = 0) {
     row.append(r);
   }
   return row;
-}
-
-/** « Ouvre le palier « Bélier » : tes chocs… », ou ce qu'il manque. */
-export const lower = (text: string) => (/^[A-ZÉÈÀ][a-zéèà ]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
-export function nextTier(id: PathId, count: number) {
-  const n = tierOf(count);
-  const tier = PATHS[id].tiers[n];
-  return tier ? { ...tier, rank: n + 1, left: STEPS[n] - count } : null;
 }
 
 /** Ma machine en cinq mots : « Rempart, palier 2, tendance Arsenal ». */
@@ -101,10 +96,10 @@ export function readings(me: Fighter): [string, string][] {
   const { evolution: e } = me;
   const { stats } = e;
   return [
-    ['Coque', String(Math.ceil(me.sturdy))],
+    ['Vie', String(Math.ceil(me.sturdy))],
     ['Vitesse', `${Math.round(paceOf(e, [...e.shapes.keys()]))} km/h`],
     [stats.guns > 1 ? 'Tourelles' : 'Tourelle', String(stats.guns)],
-    ['Équipage possible', String(roomOf(me))],
+    ['Places à bord', String(roomOf(me))],
     ['Épaves', stats.bite > 2 ? 'toutes' : `taille ${stats.bite}`],
   ];
 }
@@ -122,45 +117,31 @@ export function changes(me: Fighter, offer: Offer): Reading[] {
     if (x !== y) out.push([name, x, y + unit]);
   };
   const [a, b] = [e.stats, twin.stats];
-  add('Coque', Math.ceil(me.sturdy), Math.ceil(ghost.sturdy));
+  add('Vie', Math.ceil(me.sturdy), Math.ceil(ghost.sturdy));
   add('Tourelles', a.guns, b.guns);
   const fire = barrage(twin) / barrage(e);
   if (a.guns && fire > 1.005) out.push(['Tir des tourelles', '', `+${Math.round((fire - 1) * 100)} % de dégâts`]);
   const shapes = [...e.shapes.keys()];
   add('Vitesse', paceOf(e, shapes), paceOf(twin, shapes), ' km/h');
-  add('Équipage possible', roomOf(me), roomOf(me) - ROOM[e.size] - a.room + ROOM[twin.size] + b.room);
+  add('Places à bord', roomOf(me), roomOf(me) - ROOM[e.size] - a.room + ROOM[twin.size] + b.room);
   if (a.sprint && b.sprint < 60) add('Sprint', a.sprint, b.sprint, ' s', true);
   // Au-delà de la taille 3, il n'y a plus rien de plus gros à avaler : autant le dire.
   if (a.bite !== b.bite) out.push(a.bite > 2 ? ['Épaves', '', 'tu avales déjà tout'] : ['Épaves', `taille ${a.bite}`, b.bite > 2 ? 'toutes' : `taille ${b.bite}`]);
   return out;
 }
 
-/** Le prix d'une recrue sur cette machine, de la moins chère à la plus chère. */
-function wages({ size, stats }: Evolution) {
-  const all = KINDS.map((k) => Math.round((TRADES[k].price * COST[size] * stats.hire) / 5) * 5);
-  return [Math.min(...all), Math.max(...all)];
-}
-
-/** L'autre côté de la carte : ce qu'on y perd, et sa limite. Quand on n'y perd rien, on le dit aussi. */
-export function losses(me: Fighter, offer: Offer): { lose: string; but: string } {
+/** Ce qu'on y perd, en deux mots ; rien si l'on n'y perd rien. */
+export function losses(me: Fighter, offer: Offer) {
   const { evolution: e } = me;
   const twin = after(e, offer);
-  const shapes = [...e.shapes.keys()];
-  const [slow, fast] = [paceOf(e, shapes), paceOf(twin, [...twin.shapes.keys()])].map(Math.round);
-  const [low, high] = wages(twin);
-  if (offer.kind === 'form') return {
-    lose: slow > fast ? `${slow - fast} km/h de vitesse` : 'pas de vitesse',
-    but: `Chaque recrue coûtera de ${low} à ${high} de ferraille, et si on te détruit tu perdras plus de poids.`,
-  };
-  const kind = offer.kind === 'piece' ? PIECES[offer.id] : SHAPES[offer.id];
-  const but = kind.but === '@places' ? `Ces places sont vides : chaque recrue se paie, de ${low} à ${high} de ferraille.` : kind.but ?? '';
+  const [slow, fast] = [e, twin].map((x) => Math.round(paceOf(x, [...x.shapes.keys()])));
   const girth = (x: Evolution) => planOf(x.base, x.forms, [...x.shapes.keys()]).handling.girth;
   const wide = Math.round((girth(twin) / girth(e) - 1) * 100);
-  // Une transformation peut élargir la machine : c'est son vrai prix.
-  if (wide >= 5) return { lose: `de la place : ta machine est ${wide} % plus large, et passe moins bien entre les ruines`, but };
-  // Un sprint ou la pleine vapeur font aller plus vite par moments : dire que la vitesse ne change pas embrouillerait.
-  const burst = offer.kind === 'shape' ? offer.id === 'voiles' : !!(PIECES[offer.id].boost.sprint || PIECES[offer.id].boost.steam);
-  return { lose: fast === slow && !burst ? 'rien, ta vitesse ne change pas' : fast < slow ? `${slow - fast} km/h de vitesse` : 'rien', but };
+  const out: string[] = [];
+  if (fast < slow) out.push(`−${slow - fast} km/h`);
+  // Une transformation peut élargir la machine : elle passe moins bien entre les ruines.
+  if (offer.kind !== 'form' && wide >= 5) out.push(`${wide} % plus large`);
+  return out;
 }
 
 /** En quoi une façon de grandir est meilleure que l'autre, et la voie que ça sert. Lu dans les cotes de la machine. */

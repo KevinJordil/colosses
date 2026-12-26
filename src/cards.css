@@ -34,7 +34,7 @@
 .card > small { display: flex; align-items: center; gap: 8px; margin: -9px -9px 0; padding: 5px 9px 5px 7px; background: var(--grain), linear-gradient(color-mix(in srgb, var(--voie) 88%, #fff), var(--voie) 30%, color-mix(in srgb, var(--voie) 72%, #000)); box-shadow: inset 0 0 0 1px #0007, 0 1px 0 #000; color: #140d07; font-size: 14px; line-height: 1; }
 .card > small b { overflow: hidden; font-family: var(--plaque); font-size: 23px; font-weight: 400; letter-spacing: 0.04em; text-overflow: ellipsis; white-space: nowrap; }
 .card > small kbd { --k: 25px; margin: 0 0 var(--lip); border-color: #120d09; }
-.card > small .kind { margin-left: auto; padding: 2px 6px; background: #120d09cc; color: #f0dfbe; font-size: 12px; font-style: normal; white-space: nowrap; }
+.card > small .kind { margin-left: auto; padding: 4px 8px; background: #120d09; color: #f0dfbe; font-size: 14px; font-weight: 700; font-style: normal; white-space: nowrap; }
 .emblem { flex: none; width: 24px; height: 24px; }
 
 /* La fenêtre : la lueur monte du bas, comme d'un four. */
@@ -53,19 +53,17 @@
 .card .head { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; margin-top: -16px; }
 .card strong { transform-origin: 0 100%; color: #f6dfae; font-family: var(--plaque); font-size: 42px; font-weight: 400; line-height: 1; letter-spacing: 0.01em; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
 .card strong.long { font-size: 32px; }
-.card .what { font-size: 16px; font-weight: 700; line-height: 1.15; }
+.card .what { font-size: 19px; font-weight: 700; line-height: 1.15; }
 .card em { margin-top: 3px; color: var(--dim); font-size: 13px; font-style: normal; line-height: 1.2; }
 .card .does { margin: 5px 0 9px; font-size: 15px; font-weight: 400; line-height: 1.28; }
-.card .reads { display: flex; flex-wrap: wrap; gap: 0 14px; margin: -4px 0 9px; color: var(--dim); font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.card .reads { display: grid; margin: 6px 0 0; color: var(--ink); font-size: 16px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .card .reads > span { white-space: nowrap; }
 .card .reads s { text-decoration: none; }
 .card .reads b { color: #f6dfae; }
-/* L'autre côté : ce qu'on y perd. Toujours là, même pour dire « rien ». */
-.card .cost { margin: 0 0 9px; padding-left: 9px; border-left: 2px solid #c8694a; color: #d8c9ac; font-size: 14px; line-height: 1.28; }
-.card .cost b { color: #f0a184; }
+/* Ce qu'on y perd, en deux mots, s'il y a quelque chose. */
+.card .cost { margin: 5px 0 0; color: #ff9a80; font-size: 16px; font-weight: 700; line-height: 1.25; }
 /* Tirée exprès contre celui qui me domine. */
-.card .versus { margin: 0 0 9px; padding: 5px 8px; background: #0d0906b0; box-shadow: inset 0 0 0 1px #ffcf7a55; color: #f3e6cd; font-size: 14px; line-height: 1.25; }
-.card .versus b { color: #ffcf7a; }
+.card .versus { align-self: flex-start; margin: 7px 0 0; padding: 4px 8px; background: #0d0906b0; box-shadow: inset 0 0 0 1px #ffcf7a55; color: #f3e6cd; font-size: 14px; line-height: 1.25; }
 
 /* En bas : les rivets de la voie, et le palier au bout. */
 .card .foot { margin-top: auto !important; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 9px; margin: 9px -5px -4px; padding: 7px 5px 3px; border-top: 1px solid #000; box-shadow: inset 0 1px 0 #ffffff14; color: #d8c9ac; font-size: 13px; line-height: 1.25; }
@@ -95,7 +93,6 @@
 .card.legendaire { animation: legend 1.8s ease-in-out infinite alternate; }
 .card.legendaire strong { color: #ffd37a; text-shadow: 0 2px 0 #000, 0 0 18px #e0690a; }
 .card.legendaire .view { background: radial-gradient(ellipse 80% 100% at 50% 88%, #ffc04d, #d8640f 34%, #5a1e06 66%, #160c07); }
-.card.legendaire > small .kind { background: #120d09; color: #ffd37a; }
 @keyframes legend { from { filter: drop-shadow(0 5px 8px #000a) drop-shadow(0 0 4px #f0801c); } to { filter: drop-shadow(0 5px 8px #000a) drop-shadow(0 0 18px #f0801c); } }
 
 /* Grandir : la machine entière, telle qu'elle sera. */

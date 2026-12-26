@@ -1,7 +1,7 @@
 import type { Fate } from './boarding/events';
 import type { Kit } from './arena';
 import type { DriveId } from './drives';
-import { granted, HEARTS, LEANS, PATH_IDS, PATHS, pathOf, shapePath, STEPS, tally, tierOf, type PathId, type Tally } from './paths';
+import { granted, HEARTS, LEANS, PATH_IDS, pathOf, shapePath, STEPS, tally, tierOf, type PathId, type Tally } from './paths';
 import { eclipsed, IN_PLAY, legendOdds, PIECES, total, type Boost, type PieceId } from './pieces';
 import type { Rng } from './random';
 import { COUNTERS, REVANCHE, type Bully } from './revanche';
@@ -112,7 +112,7 @@ export interface Stats {
   steam: number;
 }
 
-/** Pourquoi une carte est conseillée, ou ce qu'elle ferait avancer. */
+/** Ce qu’une carte ferait avancer. */
 export interface Advice {
   path: PathId;
   /** Pièces de cette voie avant et après ce choix. */
@@ -120,9 +120,8 @@ export interface Advice {
   to: number;
   /** Palier que ce choix ouvre tout de suite, de 1 à 3 ; 0 sinon. */
   opens: number;
-  /** La carte conseillée, une seule par tirage, et la raison en une phrase. */
+  /** La carte conseillée, une seule par tirage. */
   best: boolean;
-  why: string;
 }
 
 /** Le parcours d'un joueur : ce qu'il a trouvé, choisi, et ce qu'on lui propose. Aucun affichage ici. */
@@ -390,7 +389,7 @@ export class Evolution {
     return [...PATH_IDS].sort((a, b) => taste(b) - taste(a));
   }
 
-  /** Ce que chaque carte sur la table fait avancer. Une seule est conseillée, et on dit pourquoi. */
+  /** Ce que chaque carte sur la table fait avancer. Une seule est conseillée. */
   get advice(): (Advice | null)[] {
     const n = this.tally;
     const [main] = this.leaning;
@@ -398,18 +397,12 @@ export class Evolution {
       const path = offer.kind === 'form' ? null : offer.kind === 'shape' ? shapePath(offer.id) : pathOf(offer.id);
       if (!path) return null;
       const [from, to] = [n[path], n[path] + 1];
-      return { path, from, to, opens: tierOf(to) > tierOf(from) ? tierOf(to) : 0, best: false, why: '' };
+      return { path, from, to, opens: tierOf(to) > tierOf(from) ? tierOf(to) : 0, best: false };
     });
     const worth = (a: Advice) => a.from * 2 + (a.opens ? 3 : 0) + (a.path === main ? 1 : 0);
     const [best] = list.filter((a) => a !== null).sort((a, b) => worth(b) - worth(a));
     if (!best || worth(best) <= 0) return list;
-    const { name, tiers } = PATHS[best.path];
     best.best = true;
-    const next = STEPS[tierOf(best.to)];
-    const left = next ? next - best.to : 0;
-    if (best.opens) best.why = `Ouvre le palier « ${tiers[best.opens - 1].name} »`;
-    else if (best.from) best.why = left ? `Tu es ${name} : encore ${left} ${left > 1 ? 'pièces' : 'pièce'} après celle-ci pour « ${tiers[tierOf(best.to)].name} »` : `Tu es ${name} jusqu’au bout : elle te renforce encore`;
-    else best.why = LEANS[this.base].find(([id]) => id === best.path)?.[1] ?? 'Une bonne voie pour commencer';
     return list;
   }
 

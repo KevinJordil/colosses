@@ -43,6 +43,10 @@
 .dealt b:empty, .dealt span:empty { display: none; }
 .dealt span { color: #f3e7cc; font-size: 15px; letter-spacing: 0.04em; }
 .dealt.back span { color: #ffe3b4; text-decoration: underline; text-underline-offset: 3px; }
+.dealt.fracas b { margin-bottom: 10px; font-size: calc(48px + 40px * var(--heat)); }
+.dealt.fracas span { color: #ffd38a; font-size: 24px; }
+.dealt.mine { color: #ff5a3c; }
+.dealt.mine span { color: #ffc0ae; }
 .dealt.scratch { opacity: 0.75; }
 .dealt.scratch span { font-size: 13px; }
 .dealt.miss { color: var(--dim); }

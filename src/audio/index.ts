@@ -2,6 +2,7 @@ import { areaAt } from '../areas';
 import type { Fighter } from '../arena';
 import type { Boarding } from '../boarding/session';
 import type { Buildings } from '../buildings/buildings';
+import type { Verdict } from '../combat/charge';
 import type { Combat } from '../combat/combat';
 import type { Landmark } from '../landmarks';
 import type { Match } from '../match/match';
@@ -606,6 +607,11 @@ export class Sound implements Part {
     this.shot('gravat', { at, gain: clamp(0.35 + big * 0.16, 0.35, 1.3), rate: clamp(1.25 - big * 0.07, 0.7, 1.25) });
   }
 
+  /** Une charge arrive : un choc de fonte ; au fracas, toute la coque répond ; parée, une cloche. */
+  meet(by: Fighter, who: Fighter, verdict: Verdict, force: number) {
+    this.crashes?.charge(by, who, verdict, force);
+  }
+
   private listen() {
     const { arena, tracers, bench } = { arena: this.arena, tracers: this.combat.tracers, bench: this.combat.bench };
     const spot = (id: number) => arena.fighter(id)?.machine?.position ?? null;
@@ -616,7 +622,9 @@ export class Sound implements Part {
     });
     also(bench.titan, 'onStep', (at) => this.shot('pas', { at, gain: 1.35, rate: 0.66 + 0.06 * Math.random() }));
     arena.on('hurt', ({ who, by, amount, cause, zone }) => {
-      if (cause === 'choc' || cause === 'poing' || cause === 'lourd') return this.crashes?.hurt(who, by, amount, zone === 'train');
+      // Une charge fait son propre bruit (meet).
+      if (cause === 'charge' || cause === 'fracas' || cause === 'pare') return;
+      if (cause === 'choc') return this.crashes?.hurt(who, by, amount, zone === 'train');
       const at = spot(who);
       if (!at) return;
       const mine = who === arena.me.id;

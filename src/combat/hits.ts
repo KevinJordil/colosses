@@ -66,11 +66,13 @@ export class Hits {
     }
     say(box.children[1], box.dataset.what ?? '');
     box.classList.toggle('scratch', !total);
+    if (blow === 'fracas') box.classList.add('fracas');
+    box.classList.toggle('mine', foe === this.combat.stage.arena.me);
     box.style.setProperty('--heat', Math.min(1, Math.sqrt(sum / HEAVY)).toFixed(2));
-    if (sort !== 'tir' && sort !== 'feu' && !calm()) box.firstElementChild!.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 160, easing: 'cubic-bezier(0.3, 0, 0.6, 1)' });
+    if (sort !== 'tir' && sort !== 'feu' && !calm()) box.firstElementChild!.animate([{ scale: blow === 'fracas' ? 2.6 : 1.6 }, { scale: 1 }], { duration: blow === 'fracas' ? 240 : 160, easing: 'cubic-bezier(0.3, 0, 0.6, 1)' });
   }
 
-  /** Un mot en grand sur lui : paré, coupé, garde brisée. `good` : c'est bon pour moi. */
+  /** Un mot en grand sur lui : paré, raté, trop tôt. `good` : c'est bon pour moi. */
   shout(foe: Fighter, word: string, good: boolean) {
     const key = `${foe.id}mot`;
     this.lanes.get(key)?.box.remove();

@@ -103,6 +103,21 @@
 #sight b.who { left: 14px; top: -9px; font-size: 18px; }
 #sight b { position: absolute; left: 20px; top: -34px; font-family: var(--plaque); font-size: 25px; font-weight: 400; line-height: 1; white-space: nowrap; text-shadow: 0 2px 3px #000; }
 
+/* La fin : gagné ou perdu, pourquoi, et ce qui se passe maintenant. */
+#boarding-end { position: absolute; left: 50%; top: 9%; display: grid; justify-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); padding: 14px 44px 16px; transform: translateX(-50%); border-block: 3px solid #c8492f; background: var(--socle); box-shadow: 0 6px 18px #000b; text-align: center; animation: press 0.2s cubic-bezier(0.6, 0, 1, 0.7); }
+#boarding-end[hidden], #boarding:has(#boarding-end:not([hidden])) #morale { display: none; }
+#boarding-end.won { border-color: #f0b04a; }
+#boarding-end b { color: #ff8364; font-family: var(--plaque); font-size: clamp(40px, 6vw, 68px); font-weight: 400; line-height: 0.95; letter-spacing: 0.03em; text-shadow: 0 2px 0 #000; }
+#boarding-end.won b { color: #ffcf7a; }
+#boarding-end span { color: var(--bone); font-size: 18px; line-height: 1.25; }
+#boarding-end strong { color: #f8ecd6; font-size: 21px; font-weight: 700; line-height: 1.25; text-wrap: balance; }
+@media (max-width: 700px), (max-height: 500px) {
+  #boarding-end { top: 8px; max-width: calc(100% - 112px); gap: 1px; padding: 8px 18px 10px; }
+  #boarding-end b { font-size: 32px; }
+  #boarding-end span { font-size: 14px; }
+  #boarding-end strong { font-size: 16px; }
+}
+
 /* D'où vient le coup : un croissant rouge de ce côté. */
 #hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 130px #8c1f12cc; }
 #hurt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px; border-radius: 50%; border: 9px solid transparent; border-top-color: #ff5a3c; transform: rotate(var(--from, 0rad)); }
@@ -179,7 +194,7 @@
 .casting #stamp { top: 31%; }
 
 @media (max-width: 900px) {
-  #morale { width: calc(100% - 70px); left: 8px; transform: none; grid-template-columns: 1fr 44px 1fr; }
+  #morale { width: calc(100% - 70px); left: 8px; transform: none; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); }
   #morale p b { font-size: 14px; }
   #deck-plate { padding-inline: 14px; }
   #deck-plate span { font-size: 14px; }

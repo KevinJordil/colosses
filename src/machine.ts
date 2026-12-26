@@ -255,8 +255,8 @@ export class Machine extends Pilot {
   /** Souffle restant pour le sprint, de 0 à 1. */
   breath = 1;
   sprinting = false;
-  /** Au corps à corps : les bras en garde, ou le poing lourd levé (combat/fists.ts). */
-  guard = false;
+  /** Au corps à corps : vapeur à bloc après une parade, ou pression qui monte (combat/charge.ts). */
+  primed = false;
   cocked = false;
   /** Pression de la chaudière, de 0 à 1 : voir steam.ts. */
   steam = 0;

@@ -202,16 +202,22 @@ export class Captain {
     this.units.look.inside = u;
   }
 
-  /** Ce qui l'arrête à cet endroit : la plus haute tôle sous son corps, au-dessus de ce qu'il sait enjamber. */
-  private wall(deck: Deck, x: number, z: number, y: number, tall: number) {
+  /** Ce qui l'arrête à cet endroit : la plus haute tôle sous son corps, au-dessus de ce qu'il sait enjamber. `out` : de quel côté en sortir. */
+  private wall(deck: Deck, x: number, z: number, y: number, tall: number, out?: THREE.Vector2) {
     let top = -Infinity;
+    out?.set(0, 0);
     for (let i = 0; i < 8; i++) {
       const s = i * 0.7854;
-      const h = deck.floor(x + Math.sin(s) * GIRTH * tall, z + Math.cos(s) * GIRTH * tall);
-      if (h !== null && h > y + STEP * tall && h > top) top = h;
+      const [dx, dz] = [Math.sin(s), Math.cos(s)];
+      const h = deck.floor(x + dx * GIRTH * tall, z + dz * GIRTH * tall);
+      if (h === null || h <= y + STEP * tall) continue;
+      out?.sub(this.side.set(dx, dz));
+      if (h > top) top = h;
     }
     return top;
   }
+  private side = new THREE.Vector2();
+  private exit = new THREE.Vector2();
 
   private walk(u: Person, wx: number, wz: number, dt: number, bout: Bout) {
     const { tall, at } = u;
@@ -246,12 +252,20 @@ export class Captain {
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     const [lx, lz] = [(this.v.x * cos - this.v.y * sin) * dt, (this.v.x * sin + this.v.y * cos) * dt];
     const pushing = Math.hypot(wx, wz) > 0.3;
-    // Sa place d'abord ; s'il est déjà coincé dans quelque chose, on le laisse en sortir.
-    const stuck = this.wall(deck, at.x, at.z, at.y, tall) > -Infinity;
+    // Son corps d'abord. S'il frôle déjà un meuble, en retombant d'une caisse par exemple, il en est repoussé ; son milieu, lui, n'entre jamais dans rien.
+    const { exit } = this;
+    const stuck = this.wall(deck, at.x, at.z, at.y, tall, exit) > -Infinity;
     const free = (x: number, z: number) => {
-      if (!stuck && this.wall(deck!, x, z, at.y, tall) > -Infinity) return false;
-      return this.aloft || deck!.floor(x, z) !== null;
+      const h = deck!.floor(x, z);
+      if (h !== null && h > at.y + STEP * tall) return false;
+      if (this.wall(deck!, x, z, at.y, tall) > -Infinity && !(stuck && (x - at.x) * exit.x + (z - at.z) * exit.y >= 0)) return false;
+      return this.aloft || h !== null;
     };
+    if (stuck && exit.lengthSq() > 1e-4) {
+      exit.normalize();
+      const [x, z] = [at.x + exit.x * 2.5 * tall * dt, at.z + exit.y * 2.5 * tall * dt];
+      if (free(x, z)) [at.x, at.z] = [x, z];
+    }
     const [x0, z0] = [at.x, at.z];
     if (free(at.x + lx, at.z + lz)) [at.x, at.z] = [at.x + lx, at.z + lz];
     else if (free(at.x + lx, at.z)) at.x += lx;

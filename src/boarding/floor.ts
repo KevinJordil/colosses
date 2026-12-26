@@ -17,6 +17,8 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
  * les deux, trois passerelles par-dessus. Tout est en hauteurs de bonhomme : le combat a la même taille pour tous.
  */
 export const FLOOR = { deep: 5.4, gap: 1.75, least: 11.5, most: 15, wall: 3, screen: 0.64 } as const;
+/** La cloison arrête bien plus haut qu'elle n'est dessinée : d'un tonneau, en sautant, on s'accrochait à son sommet et on passait derrière. */
+const BARRED = 12;
 
 /** Ce que chaque propulsion occupe vraiment au sol, en tours de taille : les pattes posent leurs pieds bien plus loin que la caisse. */
 const STANCE = { chenilles: 1.3, roues: 1.08, pattes: 1.52 } as const;
@@ -107,7 +109,7 @@ class Drawn extends Relief {
     const { blocks } = layout(long, deep, tall);
     this.fill((x, z) => {
       if (Math.abs(z) > long / 2 || x > deep / 2 || x < -deep / 2 - 0.4 * tall) return VOID;
-      if (x < -deep / 2 + 0.12 * tall) return FLOOR.wall * tall;
+      if (x < -deep / 2 + 0.12 * tall) return BARRED * tall;
       for (const b of blocks) if (Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.l / 2) return b.h;
       return 0;
     });

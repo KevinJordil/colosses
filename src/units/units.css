@@ -55,7 +55,7 @@
   .hire:hover .sheet, .hire:focus-visible .sheet { display: block; }
   .still .hire:hover .sheet { display: none; }
 }
-#crew:has(.hire:hover, .hire.open) #why { display: none; }
+.dealing #why, body:has(#school.last:not([hidden])) :is(#why, #ready), #crew:has(.hire:hover, .hire.open) #why { display: none; }
 #raid { margin-top: 8px; padding: 5px 14px; border: 0; border-left: 3px solid var(--foe); background: var(--socle); box-shadow: var(--arete); font-size: 15px; }
 #raid.danger { border: 0; border-left: 4px solid var(--foe); background: #7a1a0ee6; color: #ffeedd; font-size: 16px; animation: alarm 0.7s infinite alternate; }
 @keyframes alarm { to { background: #a5230fe6; } }
@@ -63,6 +63,10 @@
 .seated #crew { display: none; }
 
 /* Moins large : ma vie à gauche, l'équipage à droite. */
+@media (min-width: 901px) and (max-width: 1180px) {
+  /* Au-dessus de la rangée des gestes, pas dessus. */
+  #why { bottom: calc(100% + 58px); }
+}
 @media (max-width: 1180px) {
   #bottom { grid-template-columns: auto minmax(0, 1fr); }
   #bottom > #hull { grid-column: 1; }

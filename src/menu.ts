@@ -131,7 +131,7 @@ export class Menu {
     const rows: [string, [string[], string][]][] = [
       ['Rouler', [
         [['steer'], 'Conduire'],
-        [['ClicD'], 'Y aller, attraper, ronger'],
+        [['Clic'], 'Vise : y aller, attraper, ronger'],
         [['souris'], 'Regarder autour'],
         [['ShiftLeft'], 'Sprinter'],
         [['Space'], 'Sauter : tiens, lâche'],
@@ -139,10 +139,10 @@ export class Menu {
         [['E'], 'Attraper'],
       ]],
       ['Se battre', [
-        [['Clic', 'KeyC'], 'Coup rapide. Tenu : coup lourd'],
-        [['ClicD', 'KeyZ'], 'De près, tenu : se protéger'],
+        [['Clic', 'KeyC'], 'Tenir puis lâcher : foncer. Au contact : fracas, ou parade'],
         [['KeyQ'], 'Salve : tiens, lâche'],
-        [['F'], 'Poste de tir, ou volant'],
+        [['ClicD'], 'Poste de tir, ou volant'],
+        [['F'], 'Au poste, tenu : le harpon'],
         [['G'], 'Grappins, ou les rappeler'],
         [['KeyR', 'KeyT', 'KeyY', 'KeyU'], 'Recruter'],
       ]],
