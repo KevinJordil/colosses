@@ -19,15 +19,17 @@ export interface Grade {
   plain: boolean;
   /** En pixels : ce qui est plus petit à l'écran n'est pas dessiné. */
   fine: number;
+  /** Netteté du sol vu de biais. */
+  slant: number;
 }
 const GRADES: readonly Grade[] = [
-  { sharp: 1, dots: 1.5, samples: 4, shadow: 4096, every: 1, plain: false, fine: 0.7 },
+  { sharp: 1, dots: 1.5, samples: 4, shadow: 4096, every: 1, plain: false, fine: 0.7, slant: 4 },
   // D'abord les ombres, qui se remarquent moins que la netteté.
-  { sharp: 1, dots: 1.5, samples: 4, shadow: 2048, every: 2, plain: false, fine: 1 },
-  { sharp: 0.85, dots: 1.25, samples: 4, shadow: 2048, every: 2, plain: false, fine: 1.3 },
-  { sharp: 0.8, dots: 1, samples: 2, shadow: 2048, every: 2, plain: true, fine: 1.8 },
-  { sharp: 0.75, dots: 1, samples: 0, shadow: 1024, every: 2, plain: true, fine: 2.4 },
-  { sharp: 0.6, dots: 1, samples: 0, shadow: 1024, every: 3, plain: true, fine: 3 },
+  { sharp: 1, dots: 1.5, samples: 4, shadow: 2048, every: 2, plain: false, fine: 1, slant: 4 },
+  { sharp: 0.85, dots: 1.25, samples: 4, shadow: 2048, every: 2, plain: false, fine: 1.3, slant: 2 },
+  { sharp: 0.8, dots: 1, samples: 2, shadow: 2048, every: 2, plain: true, fine: 1.8, slant: 2 },
+  { sharp: 0.75, dots: 1, samples: 0, shadow: 1024, every: 2, plain: true, fine: 2.4, slant: 1 },
+  { sharp: 0.6, dots: 1, samples: 0, shadow: 1024, every: 3, plain: true, fine: 3, slant: 1 },
 ];
 const FIXED: Record<Exclude<Level, 'auto'>, number> = { haute: 0, moyenne: 2, basse: 4 };
 

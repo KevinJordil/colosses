@@ -56,6 +56,7 @@ import { Heart } from './net/heart';
 import { Names } from './net/names';
 import { Online } from './net/online';
 import { RoomScreen } from './net/room';
+import { slant } from './grain';
 import { Herd } from './herd';
 import { kiln } from './kiln';
 import { Loom } from './loom';
@@ -1708,6 +1709,7 @@ const quality = startQuality((grade: Grade) => {
   }
   air.uPlain.value = grade.plain ? 1 : 0;
   shade.enabled = !grade.plain;
+  slant(renderer, grade.slant);
   resize();
 });
 /** Part de l'image dont la machine descend, pour laisser l'horizon et ses géants au-dessus sans passer sous les boutons. */
