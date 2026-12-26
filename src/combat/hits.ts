@@ -55,6 +55,7 @@ export class Hits {
     const said = back ? (sort === 'tir' ? 'dans le dos' : `${one}, dans le dos`) : blow === 'balles' ? (total ? '' : 'égratignure') : one;
     if (box.children[1].textContent !== said) box.children[1].textContent = said;
     box.classList.toggle('back', back);
+    box.classList.toggle('scratch', !total);
     const heat = Math.min(1, Math.sqrt(share / HEAVY));
     box.style.setProperty('--heat', heat.toFixed(2));
     if (sort !== 'tir' && sort !== 'feu' && !calm()) box.firstElementChild!.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 160, easing: 'cubic-bezier(0.3, 0, 0.6, 1)' });
@@ -81,6 +82,7 @@ export class Hits {
 
   update(dt: number) {
     const { camera } = this.combat.stage;
+    const taken: { x: number; y: number; w: number; h: number }[] = [];
     for (const [key, lane] of this.lanes) {
       const { box, foe, sort } = lane;
       if ((lane.quiet += dt) > QUIET) {
@@ -100,7 +102,11 @@ export class Hits {
       const [side, down] = SPOT[sort];
       const x = (p.x * 0.5 + 0.5) * innerWidth + side * wide;
       // Jamais sur sa fiche : c'est là qu'on lit sa vie.
-      const y = places.below(`foe:${foe.id}`, x, (0.5 - p.y * 0.5) * innerHeight + down, box.offsetWidth, box.offsetHeight);
+      const [w, h] = [box.offsetWidth, box.offsetHeight];
+      let y = places.below(`foe:${foe.id}`, x, (0.5 - p.y * 0.5) * innerHeight + down, w, h);
+      // De loin, la machine est petite et les chiffres se touchent : le suivant descend d'un rang.
+      for (const o of taken) if (Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < (o.h + h) / 2 + 2) y = o.y + (o.h + h) / 2 + 2;
+      taken.push({ x, y, w, h });
       box.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%)`;
     }
   }
