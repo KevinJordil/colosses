@@ -6,7 +6,7 @@
 /* Le temps de choisir une carte, elle prend la place : on ne cache pas la machine. En plein combat, l'équipage reste. */
 .dealing:not(.brawl) #crew, .dealing #controls, .no-crew #crew, .no-seat #controls { display: none; }
 
-#crew { position: relative; display: flex; align-items: stretch; gap: 0; padding: 0; border: 1px solid var(--hair); background: var(--pane); pointer-events: auto; }
+#crew { position: relative; display: flex; align-items: stretch; gap: 0; padding: 0; border: 0; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); pointer-events: auto; }
 #crew svg { flex: none; fill: currentColor; }
 #crew svg .cut { fill: #17120e; }
 #hold { display: flex; align-items: center; gap: 8px; min-width: 122px; padding: 0 10px; color: var(--bone); }
@@ -68,7 +68,7 @@
 #board:not(.ready, .back) { border-color: var(--hair); background: var(--pane) !important; color: var(--dim); }
 #board.back { border-color: var(--hot); background: var(--pane) !important; color: var(--gold); }
 
-#raid { margin-top: 8px; padding: 5px 14px; border: 1px solid var(--hair); border-left: 3px solid var(--foe); background: var(--pane); font-size: 15px; }
+#raid { margin-top: 8px; padding: 5px 14px; border: 0; border-left: 3px solid var(--foe); background: var(--socle); box-shadow: var(--arete); font-size: 15px; }
 #raid.danger { border: 0; border-left: 4px solid var(--foe); background: #7a1a0ee6; color: #ffeedd; font-size: 16px; animation: alarm 0.7s infinite alternate; }
 @keyframes alarm { to { background: #a5230fe6; } }
 @media (prefers-reduced-motion: reduce) { #raid.danger, .hire.no { animation: none; } }

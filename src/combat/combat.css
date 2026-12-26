@@ -1,8 +1,8 @@
 /* Ma vie, juste au-dessus des commandes : une réglette de fonte, l'émail sous la vitre, et ce qui reste en chiffres. */
-#hull { --tall: 24px; position: relative; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 13px; width: max-content; max-width: 100%; margin-top: 20px; padding: 7px 26px 8px; border-radius: 3px; background: var(--boulons), linear-gradient(#ffe2b01f, #0000 40%, #0006), var(--fer); box-shadow: inset 0 1px 0 #ffe6bd47, inset 0 -2px 3px #000a, inset 0 0 0 1px #0007, 0 0 0 1px #0a0705, 0 3px 9px #0009; pointer-events: none; }
+#hull { --tall: 24px; position: relative; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 13px; width: max-content; max-width: 100%; margin-top: 34px; padding: 7px 26px 8px; border-radius: 3px; background: var(--boulons), var(--socle); box-shadow: var(--arete); pointer-events: none; }
 #hull > span { color: var(--gold); font-family: var(--plaque); font-size: 19px; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 -1px 0 #000, 0 1px 0 #ffe6bd1f; }
-#hull > span:not(:first-child) { position: absolute; left: 22px; bottom: calc(100% - 4px); padding: 3px 9px 4px; background: #14100df2; box-shadow: 0 0 0 1px var(--rim); font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; }
-#hull > em { position: absolute; right: 22px; bottom: calc(100% - 4px); padding: 3px 11px 4px; background: var(--email) 0 0 / 300px 60px, linear-gradient(#b5321a, #8a1d0e); box-shadow: 0 0 0 1px #2a0803, inset 0 1px 0 #ff9a7a80; color: #fff1df; font-size: 15px; font-style: normal; font-weight: 700; text-shadow: 0 1px 1px #000a; white-space: nowrap; }
+#hull > span:not(:first-child) { position: absolute; left: 22px; bottom: calc(100% + 6px); padding: 3px 9px 4px; background: #14100df2; box-shadow: 0 0 0 1px var(--rim); font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; }
+#hull > em { position: absolute; right: 22px; bottom: calc(100% + 6px); padding: 3px 11px 4px; background: var(--email) 0 0 / 300px 60px, linear-gradient(#b5321a, #8a1d0e); box-shadow: 0 0 0 1px #2a0803, inset 0 1px 0 #ff9a7a80; color: #fff1df; font-size: 15px; font-style: normal; font-weight: 700; text-shadow: 0 1px 1px #000a; white-space: nowrap; }
 #hull > :is(span, em):empty { display: none; }
 #hull b { min-width: 66px; color: #f4e8cf; font-family: var(--plaque); font-size: 34px; font-weight: 400; line-height: 0.8; text-align: right; text-shadow: 0 2px 0 #000; font-variant-numeric: tabular-nums; }
 #hull b::after { content: '%'; margin-left: 3px; font-size: 18px; opacity: 0.75; }
@@ -12,11 +12,8 @@
 #hull.low .jauge { --bas: #ff3f1f; }
 #hull.safe .jauge { --bas: #7b776e; --haut: #a7a294; }
 
-/* Un choc arrive : le conseil attend. */
-#bottom:has(#hull > em:not(:empty)) #hint { visibility: hidden; }
-
 /* La fiche d'un adversaire : une plaque vissée à son nom. En petit : son nom et sa vie. En grand, pour celui que je combats : ce qui va se passer, sa taille, sa voie, sa distance. */
-.foe { position: absolute; top: 0; left: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; padding: 4px 10px 7px 13px; border-radius: 2px; background: linear-gradient(90deg, var(--team) 0 5px, #0a0705 5px 6px, #0000 6px), linear-gradient(#ffe2b01a, #0000 45%, #0006), var(--fer); box-shadow: inset 0 1px 0 #ffe6bd3d, 0 0 0 1px #0a0705, 0 2px 7px #0008; font-size: 13px; white-space: nowrap; }
+.foe { position: absolute; top: 0; left: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; padding: 4px 10px 7px 13px; border-radius: 2px; background: linear-gradient(90deg, var(--team) 0 5px, #0a0705 5px 6px, #0000 6px), var(--socle); box-shadow: inset 0 1px 0 #ffe6bd3d, 0 0 0 1px #0a0705, 0 2px 7px #0008; font-size: 13px; white-space: nowrap; }
 .foe > b { display: flex; gap: 8px; align-items: baseline; color: #efe3cb; font-family: var(--plaque); font-size: 17px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 -1px 0 #000, 0 1px 2px #000; }
 .foe .prize { color: var(--hot); font: 700 13px/1 'Bahnschrift', sans-serif; }
 .foe .prize:empty, .foe:not(.full) :is(.prize, .size, em, strong, .way, .left) { display: none; }
@@ -53,6 +50,8 @@
 .dealt b:empty, .dealt span:empty { display: none; }
 .dealt span { color: #f3e7cc; font-size: 15px; letter-spacing: 0.04em; }
 .dealt.back span { color: #ffe3b4; text-decoration: underline; text-underline-offset: 3px; }
+.dealt.scratch { opacity: 0.75; }
+.dealt.scratch span { font-size: 13px; }
 .dealt.miss { color: var(--dim); }
 .dealt.miss span { font-size: 20px; }
 .dealt.gone { opacity: 0; translate: 0 -26px; transition: opacity 0.45s, translate 0.45s; }
@@ -67,7 +66,7 @@
 #hooked div { height: 4px; background: #230703; }
 #hooked i { display: block; height: 100%; background: #ffd08a; }
 /* Quand on me tient ou qu'on m'aborde, le reste attend. */
-#hooked:not([hidden]) ~ #note:not(.urgent), #top:has(#hooked:not([hidden]), #raid.danger:not([hidden])) ~ #bottom #hint { display: none; }
+#hooked:not([hidden]) ~ #note:not(.urgent), #top:has(#hooked:not([hidden]), #raid.danger:not([hidden])) #hint { display: none; }
 /* En plein combat : ni géants, ni épaves. On ne lit que l'adversaire. */
 .brawl .label:not(.ready, .goal) { display: none; }
 
@@ -141,7 +140,7 @@
 
 /* Un téléphone couché : les mêmes plaques, plus fines. Ma machine doit rester visible entre elles. */
 @media (max-height: 500px) {
-  #hull { --tall: 14px; gap: 9px; margin-top: 14px; padding: 4px 22px 5px; }
+  #hull { --tall: 14px; gap: 9px; margin-top: 26px; padding: 4px 22px 5px; }
   #hull > span { font-size: 15px; }
   #hull b { min-width: 46px; font-size: 24px; }
   #hull b::after { font-size: 14px; }

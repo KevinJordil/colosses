@@ -1,6 +1,6 @@
 /* L'abordage : la même vitre fumée et les mêmes plaques que le reste du poste de commande. */
 #boarding { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
-#casting { position: absolute; left: 50%; top: 118px; display: grid; justify-items: center; gap: 6px; min-width: 330px; padding: 9px 20px 10px; transform: translateX(-50%); border: 1px solid var(--hair); background: var(--pane); }
+#casting { position: absolute; left: 50%; top: 118px; display: grid; justify-items: center; gap: 6px; min-width: 330px; padding: 9px 20px 10px; transform: translateX(-50%); border: 0; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); }
 #casting b { font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
 #casting span { color: var(--bone); font-size: 15px; }
 #casting div { display: flex; gap: 8px; }
@@ -15,7 +15,7 @@
 
 /* Les deux camps face à face : des plaques de fonte, et le moral en dix crans d'émail. */
 #morale { position: absolute; left: 50%; top: 12px; display: grid; grid-template-columns: minmax(0, 306px) 70px minmax(0, 306px); align-items: center; width: min(700px, calc(100% - 130px)); transform: translateX(-50%); }
-#morale p { display: grid; grid-template-columns: 1fr auto; gap: 7px 8px; padding: 8px 15px 11px; border-radius: 3px; background: linear-gradient(var(--way, 90deg), var(--team) 0 6px, #0a0705 6px 7px, #0000 7px), linear-gradient(#ffe2b01f, #0000 40%, #0006), var(--fer); box-shadow: inset 0 1px 0 #ffe6bd47, inset 0 -2px 3px #000a, 0 0 0 1px #0a0705, 0 3px 9px #0009; }
+#morale p { display: grid; grid-template-columns: 1fr auto; gap: 7px 8px; padding: 8px 15px 11px; border-radius: 3px; background: linear-gradient(var(--way, 90deg), var(--team) 0 6px, #0a0705 6px 7px, #0000 7px), var(--socle); box-shadow: var(--arete); }
 #morale p b { overflow: hidden; color: #efe3cb; font-family: var(--plaque); font-size: 18px; font-weight: 400; line-height: 1.1; letter-spacing: 0.04em; text-overflow: ellipsis; text-shadow: 0 -1px 0 #000, 0 1px 2px #000; white-space: nowrap; }
 #morale p em { white-space: nowrap; color: var(--bone); font-size: 13.5px; font-style: normal; line-height: 1.3; }
 #morale .leak em { color: #ff9a7c; font-weight: 700; }
@@ -35,8 +35,8 @@
 #deck-plate span { font-size: 16px; }
 
 #captain { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; justify-content: center; gap: 0 4px; padding-bottom: 36px; transform: translateX(-50%); }
-#captain div { display: grid; align-items: center; gap: 6px; padding: 8px 14px 9px; border-radius: 3px; background: linear-gradient(#ffe2b01f, #0000 40%, #0006), var(--fer); box-shadow: inset 0 1px 0 #ffe6bd47, inset 0 -2px 3px #000a, 0 0 0 1px #0a0705, 0 3px 9px #0009; }
-#captain .heart { grid-template-columns: auto auto auto; gap: 13px; padding-inline: 26px; background: var(--boulons), linear-gradient(#ffe2b01f, #0000 40%, #0006), var(--fer); }
+#captain div { display: grid; align-items: center; gap: 6px; padding: 8px 14px 9px; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); }
+#captain .heart { grid-template-columns: auto auto auto; gap: 13px; padding-inline: 26px; background: var(--boulons), var(--socle); }
 #captain div > span { color: var(--gold); font-family: var(--plaque); font-size: 18px; line-height: 1; letter-spacing: 0.04em; white-space: nowrap; }
 #captain .shots > span { color: var(--dim); font-size: 15px; }
 #captain .heart b { min-width: 58px; color: #f4e8cf; font-family: var(--plaque); font-size: 32px; font-weight: 400; line-height: 0.8; text-align: right; text-shadow: 0 2px 0 #000; }
