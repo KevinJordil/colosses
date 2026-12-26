@@ -6,6 +6,7 @@ import { Hold } from './hold';
 import type { Bit, Role } from './mason';
 import { level, raise, type Mound } from './mounds';
 import { Skirt } from './skirt';
+import { Banks, stonesOf } from './banks';
 import type { Model } from './stock';
 import { stuff } from './matter';
 
@@ -113,6 +114,7 @@ export class Building {
   private mounds: Mound[] = [];
   private heap: { mound: Mound; t0: number; long: number } | null = null;
   private skirt: Skirt;
+  private banks: Banks;
   private cos: number;
   private sin: number;
   /** Côté rongé en dernier, vers l'extérieur. */
@@ -141,6 +143,8 @@ export class Building {
     this.drift();
     this.skirt = new Skirt(this.mounds, null, (wx, wz) => this.gap(wx, wz), index, []);
     group.add(this.skirt.mesh);
+    this.banks = new Banks({ feet: main, at: this.at, cos: this.cos, sin: this.sin, windward, seed: index, stones: stonesOf(model.kind, index) });
+    group.add(this.banks.group);
     for (const c of this.circles) c.top = this.at.y + model.tall * 0.9;
   }
 
@@ -610,6 +614,7 @@ export class Building {
     this.mesh.removeFromParent();
     this.bones?.dispose();
     this.skirt.free();
+    this.banks.free();
     for (const m of this.mounds) level(m);
   }
   readonly bitOf = (id: number): Bit => this.model.bits[id];

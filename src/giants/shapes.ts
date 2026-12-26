@@ -444,15 +444,15 @@ const rocket: Draw = (b, size, m, rng) => {
 
 // --- Cuivre ----------------------------------------------------------------------
 
-const GREEN = stuff('bronze', '#5fa48c', 0.56);
-const BROWN = stuff('bronze', '#4f8a74', 0.22);
+const GREEN = stuff('bronze', '#70867a', 0.5);
+const BROWN = stuff('bronze', '#5f7468', 0.24);
 const AMBER = stuff('lueur', '#ffb04a', 0.5, 0.3);
 
 /** Une cloche d'axe Y, bouche en 0, hauteur ~1,25 `r`. `arc` : une part seulement, pour la fendre. */
 function bell(b: Smith, r: number, arc: [number, number] = [0, TAU], sides = 40) {
   const k = r / 7;
   const wall: [number, number][] = [[6.7, 0], [7, 0.35], [6.72, 1.1], [6.1, 2.3], [5.35, 3.9], [4.85, 5.6], [4.55, 7.1], [4.1, 8.2], [3.2, 9], [1.9, 9.45], [0.02, 9.6]].map(([x, y]) => [x * k, y * k]);
-  b.shell(wall, GREEN, sides, arc, stuff('bronze', '#3c5e50', 0.3), 0.5 * k);
+  b.shell(wall, GREEN, sides, arc, stuff('bronze', '#46524a', 0.3), 0.5 * k);
   b.disc(6.25 * k, 6.72 * k, 0.01, -1, BROWN, sides, arc);
   for (const [x, y, w] of [[6.52, 1.65, 0.16], [6.35, 2, 0.1], [5.05, 5.15, 0.12], [4.62, 6.9, 0.2], [4.45, 7.4, 0.1]]) b.hoop((x - 0.1) * k, (x + 0.12) * k, w * k, BROWN, [0, y * k, 0], [0, 0, 0], sides, arc);
   // Une frise coulée dans le métal.
@@ -633,7 +633,7 @@ const sunken: Draw = (b, size, m, rng) => {
 // --- Chimie ----------------------------------------------------------------------
 
 const LIME = stuff('lueur', '#8a8f2c', 0.6, 0.05);
-const ACID = stuff('acier', '#66704a', 0.56);
+const ACID = stuff('acier', '#63654f', 0.56);
 const LAGGED = stuff('tole', '#a39c84', 0.5);
 
 /** Une colonne de distillation d'axe Y : viroles, brides, passerelles, échelle, coulure. */
@@ -761,7 +761,7 @@ function drums(b: Smith, count: number, m: number) {
 /** Le vieil alambic : un pot ventru à col de cygne, sa colonne de refroidissement, et des cuves. */
 const still: Draw = (b, size, m, rng) => {
   const pot = place(-3.2, 0, -1.4, 0, 0.05, 0.06);
-  const copper = stuff('bronze', '#7f8f5a', 0.42);
+  const copper = stuff('bronze', '#74806c', 0.42);
   const belly: [number, number][] = [[4.6, -5], [5.5, -1], [6.1, 1.6], [6.2, 3.4], [5.7, 5.4], [4.6, 7.2], [3.2, 8.7], [2.3, 10]];
   const crack = 0.75;
   b.piece('socle', () => b.at(pot, () => {

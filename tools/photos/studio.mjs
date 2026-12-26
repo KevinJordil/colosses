@@ -1,6 +1,6 @@
 // Le studio : ouvre le jeu dans un navigateur caché, met une scène en place, et rend l'image exacte du rendu.
 // node studio.mjs <port du navigateur> <dossier de sortie> <scène> [scène…]     (voir README.md)
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const [, , port, out, ...names] = process.argv;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,6 +41,8 @@ for (;;) {
 }
 console.log('jeu prêt', Math.round((Date.now() - t0) / 1000), 's');
 await run(readFileSync(new URL('./plateau.js', import.meta.url), 'utf8'));
+// Une famille de scènes par fichier : chacun ajoute les siennes sans gêner les autres.
+for (const f of readdirSync(new URL('./scenes/', import.meta.url)).filter((n) => n.endsWith('.js')).sort()) await run(readFileSync(new URL(`./scenes/${f}`, import.meta.url), 'utf8'));
 const all = names.length ? names : await run('Object.keys(studio.scenes)');
 for (const name of all) {
   const t = Date.now();

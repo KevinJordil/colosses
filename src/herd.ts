@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Woven } from './loom';
-import { glow, grit, gritHerd } from './materials';
+import { gritSown as gritHerd } from './desert';
+import { glow, grit } from './materials';
 
 /**
  * Le troupeau : tout ce qui est semé dans le désert à des centaines d'exemplaires (ferraille qui dépasse, poteaux, tas, épaves, géants).
@@ -76,9 +77,10 @@ class Band {
     mesh.castShadow = mesh.receiveShadow = solid;
     mesh.frustumCulled = mesh.matrixAutoUpdate = false;
     let count = 0;
-    mesh.onBeforeRender = () => this.cut(this.near * this.breed.view.pixel);
+    mesh.onBeforeRender = () => this.cut(this.near * this.breed.view.pixel * this.breed.coarse);
     mesh.onBeforeShadow = () => {
-      this.cut(this.breed.view.shade);
+      // Une forme de moins de deux pixels à l'écran n'y fait pas d'ombre qu'on voie.
+      this.cut(Math.max(this.breed.view.shade, this.near * this.breed.view.pixel * 2 * this.breed.coarse));
       count = mesh.count;
       mesh.count = this.front;
     };
@@ -161,6 +163,8 @@ class Breed {
   readonly centre: THREE.Vector3;
   readonly radius: number;
   used = 0;
+  /** Combien de pixels il faut à une forme pour mériter d'être dessinée : le menu fretin se contente de peu. */
+  readonly coarse: number;
   /** L'original n'existe plus. */
   gone = false;
   private leave = () => (this.gone = true);
@@ -170,6 +174,7 @@ class Breed {
     if (!source.boundingSphere) source.computeBoundingSphere();
     this.centre = source.boundingSphere!.center;
     this.radius = source.boundingSphere!.radius;
+    this.coarse = source.userData.coarse ?? 1;
     this.bands = BANDS.map(() => new Band(this, group));
     source.addEventListener('dispose', this.leave);
   }
@@ -244,7 +249,8 @@ export class Herd {
 
   private breed(geometry: THREE.BufferGeometry, solid: boolean, many: boolean) {
     const known = this.breeds.get(geometry);
-    if (known || many) return known ?? this.found(geometry, solid);
+    // Le métal passe toujours par ici, même seul de sa sorte : c'est cette matière-là qui s'enfonce dans le sable (desert.ts).
+    if (known || many || solid) return known ?? this.found(geometry, solid);
     const n = (this.seen.get(geometry) ?? 0) + 1;
     this.seen.set(geometry, n);
     // Dès qu'on en voit deux ; ceux déjà passés à cette image rejoignent à la suivante.
@@ -270,7 +276,7 @@ export class Herd {
     const shade = breed.solid && this.shadow.intersectsSphere(sphere);
     if (!shade && !this.frustum.intersectsSphere(sphere)) return;
     const far = Math.max(0, sphere.center.distanceTo(this.view.eye) - sphere.radius);
-    if (sphere.radius * 2 < far * this.view.pixel) return;
+    if (sphere.radius * 2 < far * this.view.pixel * breed.coarse) return;
     breed.bands[far < BANDS[0] ? 0 : far < BANDS[1] ? 1 : 2].add(m, at, shift, far, scale, shade);
   }
 

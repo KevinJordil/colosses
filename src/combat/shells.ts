@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Happenings } from '../arena';
+import type { Fighter, Happenings } from '../arena';
 import { glow, grit, OVERLAY } from '../materials';
 import { Batch, metal, RUSTY } from '../parts';
 import { seeded } from '../random';
@@ -56,8 +56,8 @@ export class Shells {
   }
 
   /** Obus en l'air ou annoncés : de quoi les éviter. */
-  get threats(): readonly { to: THREE.Vector3; left: number; radius: number; by: number }[] {
-    return this.live.map((s) => ({ to: s.to, left: s.data.warn + s.data.flight - s.t, radius: s.data.radius, by: s.data.by }));
+  get threats(): readonly { to: THREE.Vector3; left: number; radius: number; by: number; amount: number }[] {
+    return this.live.map((s) => ({ to: s.to, left: s.data.warn + s.data.flight - s.t, radius: s.data.radius, by: s.data.by, amount: s.data.amount }));
   }
 
   private launch(data: Happenings['shell']) {
@@ -113,8 +113,7 @@ export class Shells {
       if (!s.fired) {
         s.fired = true;
         fire(combat, combat.stage.arena.fighter(s.data.by), s.tube, s.from);
-        particles.emit(s.from, [0, 1, 0], { color: '#ffd08a', power: 9, size: radius * 0.42, grow: radius * 0.3, heat: 1, life: 0.12 });
-        for (let i = 0; i < 9; i++) particles.emit(s.from, [(Math.random() - 0.5) * 7, 2 + Math.random() * 3, (Math.random() - 0.5) * 7], { color: '#4a3d32', size: radius * 0.16, grow: radius * 0.6, opacity: 0.5, life: 1.6 });
+        particles.muzzle(s.from, this.along(s.from, s.aim, 0.05, q).sub(s.from).normalize(), radius * 0.7, true);
         combat.stage.shake(0.35, s.from);
       }
       if (k >= s.stop) {
@@ -150,16 +149,22 @@ export class Shells {
     // L'obus est tombé au même endroit pour tous ; chacun regarde ce qu'il a pris.
     for (const f of stage.arena.fighters) {
       if (!f.local || f.id === data.by || !combat.open(f) || hidden(f) || f.machine.air > 6) continue;
-      const { position, plan } = f.machine;
-      const d = Math.hypot(position.x - to.x, position.z - to.z) - plan.handling.girth * 0.7;
-      if (d > radius) continue;
-      const near = 1 - 0.55 * Math.max(0, d / radius);
-      const amount = data.amount * near * (data.by === TITAN ? [1, 1.8, 2.8][plan.size - 1] : 1) * (fromBehind(f.machine, to) ? REAR * 0.85 : 1);
+      const { position } = f.machine;
+      const { near, amount } = this.reaches(f, { to, radius, by: data.by, amount: data.amount });
+      if (!near) continue;
       const l = f.machine.body.worldToLocal(p.copy(to).setY(f.machine.body.position.y));
       combat.hurt(f, data.by, amount, l, 'obus', 'coque');
       const way = Math.atan2(position.x - to.x, position.z - to.z);
       combat.shove(f, data.by, Math.sin(way) * 4 * near, Math.cos(way) * 4 * near, 4);
     }
+  }
+
+  /** Ce que cet obus prend à cette machine, là où elle est maintenant. Dans son dos, plus. */
+  reaches(f: Fighter, { to, radius, by, amount }: { to: THREE.Vector3; radius: number; by: number; amount: number }) {
+    const { position, plan } = f.machine;
+    const d = Math.hypot(position.x - to.x, position.z - to.z) - plan.handling.girth * 0.7;
+    const near = d > radius ? 0 : 1 - 0.55 * Math.max(0, d / radius);
+    return { near, amount: amount * near * (by === TITAN ? [1, 1.8, 2.8][plan.size - 1] : 1) * (fromBehind(f.machine, to) ? REAR * 0.85 : 1) };
   }
 
   private drop(s: Shell) {

@@ -86,7 +86,12 @@ export const RIXE = {
   weary: 1.4,
   most: 90,
   /** Moral de départ : attaquant, défenseur à genoux, défenseur debout ; et l'attaquant qui force une machine debout. */
-  start: { attack: 100, kneeling: 88, standing: 100, bold: 85 },
+  start: { attack: 100, kneeling: 74, standing: 96, bold: 92 },
+  /**
+   * Sur un pont, être plus gros ou plus nombreux aide, sans décider à soi seul : les coups du plus faible portent mieux.
+   * `might`, `crew` : part de l'écart de force et de nombre qu'on lui rend ; `least`, `most` : bornes.
+   */
+  even: { might: 1.25, crew: 0.5, least: 0.6, most: 1.9 },
   /** Perdre tout son équipage coûte ça ; à partager entre eux. Au moins tant de gens comptés, pour qu'un seul mort ne décide pas. */
   crew: 26,
   least: 3,
@@ -104,6 +109,18 @@ export const RIXE = {
   valve: 9,
   valveCost: 20,
   leak: 0.8,
+  /**
+   * Le volant de la vanne, à la main : l'aiguille va et vient en `sweep` secondes, et il faut pousser quand elle passe dans le laiton.
+   * Un bon tour avance de `good`, un peu plus à chaque tour réussi d'affilée ; raté, le volant se bloque et crache.
+   */
+  turn: { sweep: 1.05, zone: 0.24, tight: 0.14, good: 0.11, streak: 0.015, best: 0.17, slip: 0.02, stall: 0.55, burn: 4, close: 1.5, reach: 2.1 },
+  /**
+   * Le dernier carré : une fois par abordage, le camp le plus faible au départ joue son va-tout quand son moral passe sous `at`.
+   * Ses assommés ressortent d'un coup, son capitaine retrouve ses forces, et il reprend un peu de cœur.
+   */
+  stand: { at: 34, heart: 14, lasts: 9 },
+  /** Un attaquant retourné : la part de sa bourse qu'il laisse, et la coque que retrouve celui qui a tenu. */
+  turned: { purse: 0.2, hull: 0.6 },
   /** Secondes pendant lesquelles les robots laissent une machine relâchée tranquille. */
   mercy: 45,
   /** Le mécano soigne son capitaine : jusqu'à cette distance (en hauteurs), cette part de sa vie par seconde. */
@@ -127,4 +144,6 @@ export const RIXE = {
   /** Entre robots, loin des joueurs : le combat se joue aux dés, en tant de secondes. */
   far: 260,
   dice: [16, 24],
+  /** Aux dés, ce que pèse l'écart de force. */
+  odds: 0.9,
 } as const;

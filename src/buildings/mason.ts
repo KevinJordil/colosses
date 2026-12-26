@@ -298,6 +298,27 @@ export class Mason {
     }
   }
 
+  /** Une peau tendue sur une grille de points, lisse : tôle froissée, bâche, aile de voiture. */
+  skin(grid: V3[][], m: Stuff, both = true) {
+    const [tint, k] = this.paint(m);
+    const [nj, ni] = [grid.length, grid[0].length];
+    const at = (j: number, i: number) => grid[Math.min(nj - 1, Math.max(0, j))][Math.min(ni - 1, Math.max(0, i))];
+    for (const side of both ? [1, -1] : [1]) {
+      const ids: number[] = [];
+      for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
+        e1.set(...at(j, i + 1)).sub(p.set(...at(j, i - 1)));
+        e2.set(...at(j + 1, i)).sub(p.set(...at(j - 1, i)));
+        n.crossVectors(e1, e2).multiplyScalar(side).normalize().transformDirection(this.frame);
+        ids.push(this.vertex(grid[j][i], n, tint, k, 0.45, 0.45, 0.95, 0.95));
+      }
+      for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
+        const [a, b, c, d] = [ids[j * ni + i], ids[j * ni + i + 1], ids[(j + 1) * ni + i + 1], ids[(j + 1) * ni + i]];
+        if (side > 0) this.index.push(a, b, c, a, c, d);
+        else this.index.push(a, c, b, a, d, c);
+      }
+    }
+  }
+
   /** Fige la géométrie et les encombrements. */
   build(): { geo: THREE.BufferGeometry; bits: Bit[] } {
     const geo = new THREE.BufferGeometry();

@@ -29,4 +29,6 @@ export const ORDERS: Order[] = [
   ...notes('bourdon', 'cloche', 'baryton', 'pilon', 'soupape', 'orgue', 'cordes', 'basse', 'enclume', 'chaine', 'corne', 'fouet', 'fut', 'fracas', 'souffle'),
   ...sounds(SOUND_IDS.filter((id) => !FIRST.includes(id))),
   ...notes('archet', 'etouffe', 'accord', 'montee'),
+  // On n'aborde personne avant plusieurs minutes.
+  ...notes('vielle', 'chien', 'choeur', 'ho', 'pieds', 'bidon'),
 ];
