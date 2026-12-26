@@ -161,7 +161,7 @@ export class Gunner {
       if (sand) stage.dust(at, 2, 0.35, 3);
       else if (hit) stage.particles.spark(at, 5, '#ffb35c', 7);
     }, 0, 210);
-    stage.particles.emit(nose, [way.x * 3, way.y * 3, way.z * 3], { color: '#ffd08a', power: 3, size: 0.06 * u, grow: 0.12 * u, heat: 1, life: 0.045 });
+    stage.particles.muzzle(nose, way, 0.2 * u);
     if (!sand && small) small.hit(damage);
     else if (!sand && struck) {
       const { foe, hit: { part, local } } = struck;

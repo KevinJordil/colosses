@@ -682,9 +682,9 @@ function createDecals() {
     c.beginPath();
     c.rect(4, 4, 248, 248);
     c.clip();
-    c.fillStyle = c.strokeStyle = ['#d8cdb8', '#c9a227', '#b8381f'][i % 3];
+    c.fillStyle = c.strokeStyle = ['#b5a98f', '#9c7d2c', '#8a2e1e'][i % 3];
     if (kind === 'stripes') {
-      c.fillStyle = '#c9a227';
+      c.fillStyle = '#9c7d2c';
       c.fillRect(0, 60, 256, 136);
       c.fillStyle = '#141312';
       for (let k = -2; k < 8; k++) {
@@ -698,7 +698,7 @@ function createDecals() {
     } else if (kind === 'dents') {
       c.fillStyle = '#8f1f14';
       c.fillRect(0, 40, 256, 176);
-      c.fillStyle = '#d8cdb8';
+      c.fillStyle = '#b5a98f';
       for (let k = 0; k < 5; k++) {
         c.beginPath();
         c.moveTo(k * 52, 40);
@@ -710,7 +710,7 @@ function createDecals() {
         c.fill();
       }
     } else if (kind === 'crâne') {
-      c.fillStyle = '#d8cdb8';
+      c.fillStyle = '#b5a98f';
       c.beginPath();
       c.ellipse(128, 104, 84, 78, 0, 0, 7);
       c.fill();
@@ -725,7 +725,7 @@ function createDecals() {
       c.globalCompositeOperation = 'source-over';
     } else if (kind === 'FAIM' || kind === 'ON AVALE TOUT') {
       // À la bombe, avec les coulures.
-      c.fillStyle = c.strokeStyle = kind === 'FAIM' ? '#e8e0d0' : '#d9482a';
+      c.fillStyle = c.strokeStyle = kind === 'FAIM' ? '#bdb29c' : '#8e3220';
       const lines = kind === 'FAIM' ? ['FAIM'] : ['ON', 'AVALE', 'TOUT'];
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -778,7 +778,9 @@ function createDecals() {
     c.globalCompositeOperation = 'destination-out';
     for (let k = 0; k < 260; k++) {
       c.globalAlpha = 0.4 + rng() * 0.6;
-      c.fillRect(rng() * 256, rng() * 256, 1 + rng() ** 3 * 26, 1 + rng() ** 2 * 9);
+      c.beginPath();
+      c.ellipse(rng() * 256, rng() * 256, 1 + rng() ** 3 * 15, 1 + rng() ** 2 * 6, k, 0, 7);
+      c.fill();
     }
     c.restore();
   });

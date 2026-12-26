@@ -1,32 +1,30 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { YELLOW } from './chassis';
 import type { Footing } from './crew/footing';
 import { BRASS, CHROME, gear, RUBBER, TOOTH } from './machinery';
-import { glow, grit } from './materials';
-import { Batch, DARK, IRON, metal, placed, RUSTY } from './parts';
+import { grit } from './materials';
+import { DARK, IRON, metal, placed, RUSTY, type Batch } from './parts';
 import { Pilot, type Handling } from './pilot';
 import { BURNT, CASTING, MINIUM, STEEL, ZINC } from './relics';
 import { seeded } from './random';
+import { Smith } from './smith';
 import { heightAt, type Obstacle } from './terrain';
 
-/** Une troupe d'objets identiques : deux dessins à l'écran, quel que soit leur nombre. */
+/** Une troupe d'objets identiques : trois dessins à l'écran, quel que soit leur nombre. */
 class Swarm {
   readonly meshes: THREE.InstancedMesh[] = [];
 
   constructor(parent: THREE.Object3D, max: number, seed: number, paint: (b: Batch) => void) {
-    const b = new Batch(seeded(seed));
+    const b = new Smith(seeded(seed), seed, 1.4);
     paint(b);
-    const add = (geo: THREE.BufferGeometry, material: THREE.Material) => {
-      const mesh = new THREE.InstancedMesh(geo, material, max);
+    for (const { geometry, material } of b.build().children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      const mesh = new THREE.InstancedMesh(geometry, material, max);
       mesh.frustumCulled = false;
       mesh.castShadow = material === grit;
       mesh.count = 0;
       parent.add(mesh);
       this.meshes.push(mesh);
-    };
-    add(b.geometry(), grit);
-    if (b.glowing.length) add(mergeGeometries(b.glowing), glow);
+    }
   }
 
   place(i: number, m: THREE.Matrix4) {
@@ -80,6 +78,8 @@ interface Scout {
 
 /** Au plus : la meute et le rejeton. */
 const PUPS = 4;
+/** La couleur d'équipe, cuite et ensablée. */
+const worn = (team: string) => metal(`#${new THREE.Color(team).lerp(new THREE.Color('#5a4a3a'), 0.38).getHexString()}`, 0.65);
 const UP = new THREE.Vector3(0, 1, 0);
 const turnTo = (yaw: number, want: number, k: number) => yaw + Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, k);
 
@@ -114,18 +114,30 @@ export class Pack {
       b.cyl(0.44, 0.44, 0.08, CASTING, [0, 0.95, 0.72], 'z', 16);
       b.shine(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14), '#ff7a22', 3, [0, 0.9, 0.76], [Math.PI / 2, 0, 0]);
       for (const s of [-1, 1]) {
-        b.cyl(0.17, 0.13, 0.16, DARK, [s * 0.36, 1.42, 0.66], [Math.PI / 2, 0, 0], 12);
-        b.shine(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 12), '#ffd28a', s > 0 ? 3 : 1.4, [s * 0.36, 1.42, 0.76], [Math.PI / 2, 0, 0]);
+        b.cyl(0.17, 0.13, 0.16, DARK, [s * 0.36, 1.42, 0.66], [Math.PI / 2, 0, 0], 16);
+        b.shine(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 16), '#ffd28a', s > 0 ? 2.2 : 0.5, [s * 0.36, 1.42, 0.76], [Math.PI / 2, 0, 0]);
         b.beam([s * 0.5, 0.5, 0.3], [s * 0.62, 0.42, 1.35], 0.09, YELLOW);
         b.box(0.1, 0.2, 1.9, CASTING, [s * 0.44, 0.5, -0.1]);
       }
-      b.box(0.72, 0.66, 0.62, metal(team, 0.5), [0.04, 1.68, -0.62], [0, 0.12, 0.05]);
+      b.box(0.72, 0.66, 0.62, worn(team), [0.04, 1.68, -0.62], [0, 0.12, 0.05]);
       b.box(0.86, 0.07, 0.8, RUSTY, [0.04, 2.05, -0.62], [0.1, 0.12, 0.08]);
       b.light(0.3, 0.2, 0.03, '#ffb45a', 1.8, [0.08, 1.74, -0.29], [0, 0.12, 0]);
       b.cyl(0.1, 0.13, 1.3, BURNT, [-0.2, 1.95, 0.16], [0.05, 0, 0.12], 10);
       b.cyl(0.2, 0.11, 0.2, RUSTY, [-0.28, 2.66, 0.19], [0.05, 0, 0.12], 10);
       b.beam([0.3, 1.98, -0.8], [0.36, 3, -0.86], 0.03, IRON, true);
-      b.box(0.02, 0.26, 0.42, metal(team, 0.2), [0.36, 2.84, -1.07]);
+      b.box(0.02, 0.26, 0.42, worn(team), [0.36, 2.84, -1.07]);
+      b.trim((k) => {
+        // Tôles rapportées, durites, échelle, bidons sanglés : le bazar de sa mère, en réduction.
+        for (const [a, z, w] of [[0.7, -0.5, 0.4], [-0.9, 0.1, 0.5], [2.2, 0.12, 0.34], [-2, -0.45, 0.42]]) k.box(w, 0.03, 0.42, { ...(a > 0 ? RUSTY : ZINC), p: -0.05 }, [Math.sin(a) * 0.535, 0.95 + Math.cos(a) * 0.535, z], [0, 0, -a]);
+        for (const s of [-1, 1]) {
+          k.tube([[s * 0.5, 1.1, 0.5], [s * 0.68, 0.95, 0.1], [s * 0.62, 1.06, -0.5], [s * 0.4, 1.3, -0.85]], [0.035], s > 0 ? RUBBER : BURNT, 16, 8);
+          k.cyl(0.11, 0.11, 0.34, s > 0 ? ZINC : RUSTY, [s * 0.52, 0.72, -0.75], 'z', 14);
+          k.beam([s * 0.42, 1.5, 0.4], [s * 0.42, 1.82, 0.4], 0.02, IRON, true);
+        }
+        k.beam([-0.42, 1.82, 0.4], [0.42, 1.82, 0.4], 0.02, IRON, true);
+        for (let i = 0; i < 5; i++) k.box(0.2, 0.018, 0.018, IRON, [0.42, 1.4 + i * 0.13, -0.56], [0, 1.69, 0]);
+        k.beam([-0.2, 2.3, 0.16], [0.3, 2.02, -0.5], 0.01, IRON, true);
+      });
     });
     this.wheels = new Swarm(this.group, PUPS * 2, 12, (b) => {
       for (const s of [-1, 1]) {
@@ -145,12 +157,37 @@ export class Pack {
     });
     // Le ferrailleur : un bidon sur deux grandes jambes, une pince sur la tête.
     this.body = new Swarm(this.group, 3, 14, (b) => {
-      b.cyl(0.3, 0.34, 0.6, MINIUM, [0, 1.02, 0], 'y', 14);
+      b.cyl(0.3, 0.34, 0.6, MINIUM, [0, 1.02, 0], 'y', 18);
+      // Rapiécé, avec sa bouteille, sa sacoche et ses durites : un outil, pas un jouet.
+      b.trim((k) => {
+        k.box(0.3, 0.26, 0.03, { ...RUSTY, p: -0.05 }, [0.22, 1.06, 0.25], [0, 0.72, 0.08]);
+        k.box(0.2, 0.34, 0.03, { ...ZINC, p: -0.04 }, [-0.3, 0.98, -0.12], [0, -1.2, -0.06]);
+        k.cyl(0.085, 0.085, 0.46, BURNT, [0.2, 1.04, -0.34], 'y', 14);
+        k.cyl(0.03, 0.06, 0.08, BRASS, [0.2, 1.31, -0.34], 'y', 10);
+        for (const y of [0.9, 1.16]) k.cyl(0.095, 0.095, 0.03, IRON, [0.2, y, -0.34], 'y', 14);
+        k.box(0.2, 0.2, 0.12, CASTING, [-0.36, 0.84, 0.12], [0, 1.2, 0.1]);
+        k.tube([[0.2, 1.34, -0.34], [0.42, 1.5, -0.2], [0.4, 1.3, 0.02], [0.34, 1.16, 0.06]], [0.022], RUBBER, 12, 6);
+        for (const s of [-1, 1]) {
+          k.tube([[s * 0.3, 1.26, -0.1], [s * 0.56, 1.44, 0], [s * 0.5, 1.66, 0.04], [s * 0.36, 1.84, 0.02]], [0.02], RUBBER, 12, 6);
+          // Coudes et épaules : des axes boulonnés.
+          for (const p of [[0.34, 1.16, 0], [0.5, 1.6, 0.16], [0.26, 1.92, 0.1]] as const) k.cyl(0.075, 0.075, 0.13, STEEL, [s * p[0], p[1], p[2]], 'x', 12);
+          k.cyl(0.05, 0.05, 0.36, CHROME, [s * 0.44, 1.4, -0.02], [0.3, 0, -s * 0.4], 10);
+          // Les mors : deux doigts d'acier usé.
+          for (const f of [-1, 1]) k.box(0.05, 0.24, 0.06, TOOTH, [s * 0.24 - f * 0.06, 2.16, 0.1 + f * 0.05], [0.1, 0, f * 0.22]);
+          k.cyl(0.055, 0.07, 0.1, CASTING, [s * 0.18, 0.72, 0], 'y', 10);
+        }
+      });
       for (const y of [0.78, 1.26]) b.cyl(0.35, 0.35, 0.05, IRON, [0, y, 0], 'y', 14);
       b.cyl(0.1, 0.32, 0.16, ZINC, [0, 1.4, 0], 'y', 14);
       for (const s of [-1, 1]) {
-        b.cyl(0.1, 0.08, 0.1, BRASS, [s * 0.13, 1.14, 0.32], [Math.PI / 2, 0, 0], 10);
-        b.shine(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), '#ffc05a', s > 0 ? 3.2 : 2, [s * 0.13, 1.14, 0.38], [Math.PI / 2, 0, 0]);
+        // Un seul phare qui marche, derrière sa grille ; l'autre est un manomètre crevé.
+        const r = s > 0 ? 0.12 : 0.075;
+        b.cyl(r, r * 0.8, 0.1, s > 0 ? CASTING : BRASS, [s * 0.12, 1.16, 0.33], [Math.PI / 2, 0, 0], 16);
+        if (s > 0) b.shine(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 16), '#ffc777', 2, [0.12, 1.16, 0.375], [Math.PI / 2, 0, 0]);
+        b.trim((k) => {
+          if (s < 0) k.cyl(0.058, 0.058, 0.02, DARK, [-0.12, 1.16, 0.38], [Math.PI / 2, 0, 0], 14);
+          else for (const x of [-0.05, 0, 0.05]) k.box(0.012, 0.21, 0.014, IRON, [0.12 + x, 1.16, 0.4]);
+        });
         b.beam([s * 0.34, 1.16, 0], [s * 0.5, 1.6, 0.16], 0.07, IRON, true);
         b.beam([s * 0.5, 1.6, 0.16], [s * 0.26, 1.94, 0.1], 0.06, STEEL, true);
         b.box(0.1, 0.2, 0.2, YELLOW, [s * 0.24, 2, 0.1]);
@@ -162,6 +199,15 @@ export class Pack {
       b.beam([0, 0, 0], [0, -0.38, 0.1], 0.08, IRON, true);
       b.beam([0, -0.38, 0.1], [0, -0.72, 0], 0.07, STEEL, true);
       b.box(0.2, 0.08, 0.36, YELLOW, [0, -0.74, 0.07]);
+      b.trim((k) => {
+        k.cyl(0.11, 0.11, 0.17, CASTING, [0, -0.38, 0.1], 'x', 14);
+        k.cyl(0.045, 0.045, 0.2, CHROME, [0, -0.38, 0.1], 'x', 10);
+        k.cyl(0.1, 0.1, 0.18, CASTING, [0, 0, 0], 'x', 14);
+        k.cyl(0.035, 0.035, 0.34, CHROME, [0, -0.2, -0.06], [0.2, 0, 0], 10);
+        k.box(0.17, 0.2, 0.04, { ...RUSTY, p: -0.035 }, [0, -0.54, 0.13], [0.28, 0, 0]);
+        for (const x of [-0.06, 0.06]) k.box(0.06, 0.05, 0.14, TOOTH, [x, -0.75, 0.29], [0.2, 0, 0]);
+        k.box(0.1, 0.04, 0.12, TOOTH, [0, -0.75, -0.14], [-0.2, 0, 0]);
+      });
     });
     this.haul = new Swarm(this.group, 3, 16, (b) => {
       b.box(0.8, 0.12, 0.55, RUSTY, [0, 0, 0], [0.2, 0.3, 0.1]);

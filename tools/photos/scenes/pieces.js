@@ -92,4 +92,25 @@
   };
   scenes.gueule1 = maw(0.55, 0.85, 0.16);
   scenes.gueule2 = maw(-0.9, 0.6, 0.05);
+  /** Bouches à feu, à l'instant du coup : une balle, un obus, et l'obus une demi-seconde après. */
+  scenes.bouches = () => {
+    party(['roues', 'pattes']); run(0.5);
+    const p = J.arena.me.machine.position; const at = V(p.x + 60, p.z + 60, 4); const w = new THREE.Vector3(1, 0.15, 0).normalize();
+    const { particles } = J.stage;
+    particles.muzzle(at.clone().setX(at.x + 2).setZ(at.z - 6), w, 3.5, true);
+    for (let k = 0; k < 0.6; k += 1 / 60) particles.update(1 / 60);
+    particles.muzzle(at.clone().setX(at.x - 9), w, 1.5);
+    particles.muzzle(at.clone().setX(at.x - 2), w, 3.5, true);
+    particles.update(0.03);
+    eye(at, 24, sunAt() + 1.6, 1, 46);
+  };
+  /** La couvée et les ferrailleurs, de près. */
+  scenes.couvee = () => {
+    scenes.roues3(); const m = J.arena.me.machine; m.pack.muster(3, 3, m.lead); run(2);
+    const q = m.pack.pups[1].position; eye(q.clone().setY(J.heightAt(q.x, q.z) + 2.4), 11, m.pack.pups[1].yaw + 0.6, 1.6, 42);
+  };
+  scenes.ferrailleurs = () => {
+    scenes.roues3(); const m = J.arena.me.machine; m.pack.muster(1, 3, m.lead); run(2);
+    const q = m.pack.scouts[0].at; const y = J.heightAt(q.x, q.z); eye(new THREE.Vector3(q.x, y + 2.6, q.z), 8, m.pack.scouts[0].yaw + 0.5, 1, 42);
+  };
 })();

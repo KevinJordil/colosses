@@ -10,6 +10,7 @@ import { seeded, wobble } from './random';
 import { BURNT, CASTING, MINIUM, pitchOf, STEEL, TAR, ZINC } from './relics';
 import { seam } from './shapes/kinds';
 import { scissorSpec } from './shapes/scissor';
+import { Smith } from './smith';
 import { Struts } from './struts';
 
 const TAU = Math.PI * 2;
@@ -17,7 +18,8 @@ const { lerp, smoothstep, clamp } = THREE.MathUtils;
 const wrap = (v: number) => v - Math.floor(v);
 
 export const build = (seed: number, paint: (b: Batch) => void) => {
-  const b = new Batch(seeded(seed));
+  // Un boulon a la taille d'un boulon, sur un petit tambour comme sur un gros.
+  const b = new Smith(seeded(seed), seed, 3);
   paint(b);
   return b.build();
 };
