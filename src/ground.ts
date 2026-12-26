@@ -4,6 +4,7 @@ import { OVERLAY } from './materials';
 import { smooth } from './noise';
 import { EXTENT, GRID, heightAt, heights, SIDE } from './relief';
 import { ROADS } from './roads';
+import { grind } from './grain';
 import { soil, soilMaps } from './soil';
 
 /** Cases par côté d'un carreau, à tous les niveaux. */
@@ -99,6 +100,7 @@ export class Ground {
     soilMaps.uHeights.value = heightMap;
     soilMaps.uZones.value = zoneMap();
     soilMaps.uRoads.value = roadMap();
+    grind();
     soilMaps.uGround.value.set(EXTENT, GRID, SIDE - 1);
 
     const geometry = new THREE.InstancedBufferGeometry();

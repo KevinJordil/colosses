@@ -4,6 +4,7 @@ import { BODY_HEIGHT, createChassis, type Chassis } from './chassis';
 import { Crew } from './crew';
 import { createDrive, DRIVES, type Drive, type DriveId } from './drives';
 import { Mounts } from './modules';
+import type { Column } from './particles';
 import { Pilot } from './pilot';
 import { heightAt } from './terrain';
 import { createVillage, type Village } from './village';
@@ -97,6 +98,17 @@ export class Colossus extends Pilot {
     this.village.update(dt, this.time);
     this.crew.update(dt, this.time);
     this.mounts.update(dt, this.time);
+  }
+
+  private columns: Column[] = [];
+  /** Ses cheminées crachent sans arrêt : c'est à ça qu'on le reconnaît à l'horizon. */
+  plumes() {
+    const { exhausts } = this.model;
+    exhausts.forEach((v, i) => {
+      const c = (this.columns[i] ??= { at: new THREE.Vector3(), color: new THREE.Color(i % 2 ? '#2b2420' : '#14100e'), wide: 1.5, tall: 58 - i * 9, thick: 0.72 });
+      v.getWorldPosition(c.at);
+    });
+    return this.columns;
   }
 
   /** Coup de reins pour casser un câble : la caisse part de côté. */

@@ -12,14 +12,14 @@ const fragmentShader = /* glsl */ `
   float cirrus(vec2 p) {
     vec2 w = vec2(0.86, 0.51);
     vec2 q = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)));
-    q += (texture2D(uDetail, p * 0.021).rg - 0.5) * 2.2;
+    q += (texture2D(uDetail, p * 0.021).rg - 0.5) * 0.8;
     float streak = texture2D(uDetail, q * vec2(0.013, 0.085) - uTime * vec2(0.00022, 0.0)).r * 0.6 + texture2D(uDetail, q * vec2(0.045, 0.24) - uTime * vec2(0.0003, 0.0)).g * 0.4;
     float where = texture2D(uDetail, p * 0.011 + 0.3).r;
     return smoothstep(0.42, 0.85, streak * 0.7 + where * 0.45);
   }
   float bancs(vec2 p) {
     p -= uTime * vec2(0.0016, 0.0009);
-    vec2 bent = p + (texture2D(uDetail, p * 0.05).rg - 0.5) * 1.6;
+    vec2 bent = p + (texture2D(uDetail, p * 0.05).rg - 0.5) * 0.9;
     float n = texture2D(uDetail, bent * 0.032).r * 0.62 + texture2D(uDetail, bent * 0.11 + 0.2).r * 0.26 + texture2D(uDetail, bent * 0.36).g * 0.12;
     return smoothstep(0.52 - 0.1 * uStorm, 0.78, n);
   }
@@ -53,7 +53,7 @@ const fragmentShader = /* glsl */ `
       }
     }
     col += vec3(26.0, 19.0, 12.0) * smoothstep(0.99955, 0.99975, toward) * (1.0 - 0.97 * uStorm);
-    float bank = texture2D(uDetail, vec2(atan(n.x, n.z) * 0.5 - uTime * 0.002, h * 0.8 + uTime * 0.0004)).r;
+    float bank = textureLod(uDetail, vec2(atan(n.x, n.z) * 0.477465 - uTime * 0.002, h * 0.8 + uTime * 0.0004), 0.0).r;
     float veil = max(smoothstep(0.2 + 0.1 * bank, -0.02, n.y), uStorm * (0.82 + 0.18 * bank));
     col = mix(col, hazeToward(n, bank), veil * veil * (3.0 - 2.0 * veil));
     gl_FragColor = vec4(col, 1.0);

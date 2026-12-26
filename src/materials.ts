@@ -185,7 +185,7 @@ export const air = {
   uStorm: { value: 1 },
   uDensity: { value: 0.012 },
   uHaze: { value: new THREE.Color('#8a5f3a') },
-  uSun: { value: new THREE.Vector3(0.1, 0.38, 0.86).normalize() },
+  uSun: { value: new THREE.Vector3(0.1, 0.33, 0.86).normalize() },
   /** 1 : matières simplifiées, pour les petits ordinateurs. */
   uPlain: { value: 0 },
 };
@@ -203,6 +203,11 @@ vec3 hazeToward(vec3 dir, float n) {
   float toward = dot(dir, uSun);
   // Dos au soleil, l'air est plus froid ; face à lui, la poussière s'allume.
   vec3 air0 = uHaze * (0.82 + 0.36 * n) * mix(vec3(0.74, 0.84, 1.0), vec3(1.0), clamp(smoothstep(-0.9, 0.5, toward) + uStorm, 0.0, 1.0));
+  // En pleine tempête, la lumière tombe d'en haut par trouées, et des rideaux plus sombres passent au ras du sol.
+  if (uStorm > 0.02) {
+    float curtain = textureLod(uDetail, vec2(atan(dir.x, dir.z) * 0.795775 - uTime * 0.05, dir.y * 0.55 + uTime * 0.012), 0.0).r * 0.6 + textureLod(uDetail, vec2(atan(dir.x, dir.z) * 2.069014 - uTime * 0.13, dir.y * 1.3), 1.0).r * 0.4;
+    air0 = mix(air0, air0 * mix(vec3(0.34, 0.27, 0.22), vec3(1.5, 1.42, 1.3), clamp(smoothstep(0.3, 0.72, curtain) * 0.6 + dir.y * 0.9 + 0.06, 0.0, 1.0)), uStorm);
+  }
   toward = max(toward, 0.0);
   return air0 + vec3(0.62, 0.4, 0.21) * (0.35 * toward * toward * toward + 0.5 * pow(toward, 14.0)) * (1.0 - 0.75 * uStorm);
 }
