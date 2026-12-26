@@ -200,6 +200,12 @@ const COLOR = /* glsl */ `#include <color_fragment>
     float h0 = texture2D(uDetail, a).r * 0.05 + texture2D(uDetail, b).r * 0.012;
     g += vec2(texture2D(uDetail, a + vec2(E * 0.19, 0.0)).r * 0.05 + texture2D(uDetail, b + vec2(E * 0.63, 0.0)).r * 0.012 - h0, texture2D(uDetail, a + vec2(0.0, E * 0.19)).r * 0.05 + texture2D(uDetail, b + vec2(0.0, E * 0.63)).r * 0.012 - h0) / E * (1.0 - cover);
   }
+  // De loin, les larmes et les bosses tiennent dans un pixel : ce qu'elles dispersaient, c'est la rugosité qui doit le disperser.
+  // Sans ça, la tôle devient un miroir et le soleil la brûle.
+  float lost = smoothstep(0.012, 0.05, px);
+  rough = mix(rough, max(rough, 0.78 + 0.14 * mid.g), lost * (1.0 - 0.4 * wet));
+  metal *= 1.0 - 0.72 * lost;
+  coat *= 1.0 - 0.18 * lost;
   // Un creux entre deux larmes voit moins de ciel.
   float open = 1.0 - (1.0 - lens.x) * seen * (plain ? 0.0 : 0.16) - 0.3 * near * (1.0 - weld) * step(px, 0.02);
   diffuseColor.rgb = coat * open;`;
