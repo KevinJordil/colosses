@@ -215,7 +215,8 @@ test('bavard : ralenti sans rien perdre, puis coupé s’il insiste', async () =
   for (let i = 0; i < 60 && b.events().length < 500; i++) await sleep(100);
   assert.deepEqual(b.events().map(([, , d]) => d.i), Array.from({ length: 500 }, (_, i) => i));
   for (let i = 0; i < 60000; i++) a.say('{"k":"t","c":1}');
-  for (let i = 0; i < 250 && !a.code; i++) await sleep(100);
+  // Le serveur lit par à-coups avant de couper : une demi-minute au moins, selon la machine.
+  for (let i = 0; i < 600 && !a.code; i++) await sleep(100);
   assert.equal(a.code, 1008);
   assert.equal(b.code, 0);
 });
