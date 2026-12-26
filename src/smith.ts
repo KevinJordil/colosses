@@ -4,6 +4,7 @@ import { seeded, type Rng } from './random';
 
 const BOLT = metal('#6a6b6c', 0.6, 'bare');
 const SOOTED = matte('#0b0b0c');
+const GRIME = new THREE.Color('#5b4a36');
 const LEAD = metal('#2a2826', 0.8, 'cast');
 
 /** Une tête de vis : six pans et un dessus. Le dessous ne se voit jamais. */
@@ -193,8 +194,31 @@ export class Smith extends Batch {
     }));
   }
 
+  /** Une gueule de feu vue de face : des braises, pas un disque de lumière. Le reste brille moins fort qu'avant. */
+  override shine(source: THREE.BufferGeometry, color: string, power: number, pos: V3 = [0, 0, 0], rot?: V3) {
+    const p = (source as THREE.CylinderGeometry).parameters;
+    const flat = source.type === 'CylinderGeometry' && !p.openEnded && p.radiusTop === p.radiusBottom && p.height < p.radiusTop * 0.3;
+    if (!flat || p.radiusTop < 0.08 * this.u) return super.shine(source, color, Math.min(power, 3.2), pos, rot);
+    const { radiusTop: r, height } = p;
+    const disc = new THREE.RingGeometry(0, r, 28, 7).rotateX(-Math.PI / 2).translate(0, height / 2, 0).toNonIndexed();
+    const at = disc.getAttribute('position');
+    const [a, b] = [this.own() * 9, this.own() * 9];
+    super.shine(disc, color, 1, pos, rot);
+    const ink = this.glowing[this.glowing.length - 1].getAttribute('color');
+    for (let i = 0; i < at.count; i++) {
+      const [x, z] = [at.getX(i) / r, at.getZ(i) / r];
+      const d = Math.hypot(x, z);
+      const lump = 0.5 + 0.5 * Math.sin(x * 9 + a + Math.sin(z * 7 + b) * 1.6) * Math.sin(z * 8 + b + Math.sin(x * 6 + a) * 1.4);
+      const k = Math.min(power, 2.4) * (0.12 + 0.75 * lump * lump) * (1 - 0.8 * d * d);
+      // Plus c'est chaud, plus ça tire au jaune.
+      ink.setXYZ(i, ink.getX(i) * k, ink.getY(i) * k * (0.65 + 0.7 * lump * (1 - d)), ink.getZ(i) * k * (0.6 + 0.4 * lump));
+    }
+  }
+
   /** Une vraie toile : lourde, plissée, plus longue par endroits, percée et effilochée en bas. */
   override cloth(w: number, h: number, mat: Mat, pos: V3, rot?: V3) {
+    // Teinture passée, crasse et poussière : le tissu ne brille pas.
+    const faded = matte(`#${new THREE.Color(mat.c).lerp(GRIME, 0.42).getHexString()}`);
     // La pièce compte sur ces tirages-là : on les dépense comme avant.
     new Batch(this.shared).cloth(w, h, mat, pos, rot);
     const [nx, ny] = [18, 14];
@@ -233,7 +257,7 @@ export class Smith extends Batch {
       for (let k = start; k < start + half; k++) n.setXYZ(k, ...(sum.get(uv[k])!.toArray() as V3));
     }
     this.extra(() => {
-      super.add(geo, mat, pos, rot);
+      super.add(geo, faded, pos, rot);
       this.at(placed(pos, rot), () => {
         for (let i = 0; i < 4; i++) super.cyl(0.02 * w, 0.02 * w, 0.02 * w, BOLT, [(i / 3 - 0.5) * w * 0.97, -h * 0.012, 0.01 * w], 'z', 8);
       });

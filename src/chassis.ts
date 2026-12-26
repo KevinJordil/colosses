@@ -13,7 +13,7 @@ const LIP: V3 = [0, -9.4, 23.4];
 const LIP_LENGTH = 18;
 
 /** La seule couleur vive : les engins de levage. */
-export const YELLOW = metal('#b07d1a', 0.55);
+export const YELLOW = metal('#8f6a26', 0.55);
 const OXIDE = metal('#6a2a1c', 0.7);
 const SOOT = metal('#19181a', 0.55);
 
