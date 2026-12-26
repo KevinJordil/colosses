@@ -343,6 +343,30 @@ export class Mason {
     }
   }
 
+  /** Comme `skin`, mais la matière sait où elle est (`on`, en mètres, sur une pièce de `span`), et `kept` peut laisser des trous. */
+  plating(grid: V3[][], on: (j: number, i: number) => [number, number], span: (j: number, i: number) => [number, number], m: Stuff, inner: Stuff, kept: (j: number, i: number) => boolean) {
+    const [nj, ni] = [grid.length, grid[0].length];
+    const at = (j: number, i: number) => grid[Math.min(nj - 1, Math.max(0, j))][Math.min(ni - 1, Math.max(0, i))];
+    for (const side of [1, -1]) {
+      const [tint, k] = this.paint(side > 0 ? m : inner);
+      const first = this.count;
+      for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
+        e1.set(...at(j, i + 1)).sub(p.set(...at(j, i - 1)));
+        e2.set(...at(j + 1, i)).sub(p.set(...at(j - 1, i)));
+        n.crossVectors(e1, e2).multiplyScalar(side);
+        if (n.lengthSq() < 1e-9) n.set(0, 1, 0);
+        n.normalize().transformDirection(this.frame);
+        this.vertex(grid[j][i], n, tint, k, ...on(j, i), ...span(j, i));
+      }
+      for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
+        if (!kept(j, i)) continue;
+        const [a, b, c, d] = [first + j * ni + i, first + j * ni + i + 1, first + (j + 1) * ni + i + 1, first + (j + 1) * ni + i];
+        if (side > 0) this.index.push(a, b, c, a, c, d);
+        else this.index.push(a, c, b, a, d, c);
+      }
+    }
+  }
+
   /** Fige la géométrie et les encombrements. */
   build(): { geo: THREE.BufferGeometry; bits: Bit[] } {
     const geo = new THREE.BufferGeometry();

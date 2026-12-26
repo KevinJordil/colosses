@@ -3,7 +3,7 @@ import { weathered, WIND } from '../materials';
 import { FLOOR, groundUniforms, SAND } from '../desert';
 
 /** Ce que le shader sait distinguer. */
-export const FINISH = { beton: 1, enduit: 2, brique: 3, acier: 4, tole: 5, verre: 6, papier: 7, gravats: 8, tissu: 9, goudron: 10, carreaux: 11, sable: 12, bronze: 13, brule: 14, lueur: 15 } as const;
+export const FINISH = { beton: 1, enduit: 2, brique: 3, acier: 4, tole: 5, verre: 6, papier: 7, gravats: 8, tissu: 9, goudron: 10, carreaux: 11, sable: 12, bronze: 13, brule: 14, lueur: 15, coque: 16 } as const;
 
 /** Couleur, matière, usure de 0 à 1, et un réglage propre à la matière. */
 export interface Stuff {
@@ -17,6 +17,7 @@ export const stuff = (f: Stuff['f'], c: string, wear = 0.5, k = 0): Stuff => ({ 
 const NOISE = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec4 vStuff; varying vec4 vFace; varying vec3 vTint; varying vec2 vHurt; varying float vFade; varying vec4 vLie; varying float vSpark; varying vec3 vStands;
 uniform highp sampler3D uHollow; uniform vec3 uHollowMin; uniform vec3 uHollowSize; uniform vec2 uWindward;
+float seenFar(float far) { return 1.0 - smoothstep(0.05, 0.4, far); }
 vec4 tri(vec3 p, vec3 w) { return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z; }
 ${SAND}
 ${FLOOR}
@@ -284,6 +285,55 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
           float star = (1.0 - smoothstep(0.0006, 0.002 + far * 0.8, split)) * step(0.45, hash(vec2(floor(ray), luck * 31.0)));
           coat = mix(coat, vec3(0.25, 0.27, 0.24), star * 0.55); rough = mix(rough, 0.5, star);
         }
+      } else if (kind == 16) {
+        // --- Coque de cargo après trente ans d'échouage. vFace : mètres depuis la poupe, hauteur sur quille, puis longueur et creux.
+        float x = vFace.x; float y = vFace.y; float down = span.y - y;
+        // Tôles de bordé : des virures de 2,1 m, des joints décalés, un cordon de soudure.
+        float strake = floor(y / 2.1);
+        float along = x + mod(strake, 3.0) * 3.1;
+        vec2 id = vec2(floor(along / 8.6), strake);
+        vec2 q = vec2(along - id.x * 8.6, y - strake * 2.1);
+        vec2 off = min(q, vec2(8.6, 2.1) - q);
+        float tone = hash(id + 3.0);
+        float weld = 1.0 - smoothstep(0.02, 0.05 + far, min(off.x, off.y));
+        // La peau de cheval maigre : la tôle s'est creusée entre les membrures, plus ou moins selon la tôle.
+        float rib = 0.5 - 0.5 * cos(x / 0.87 * 6.2832);
+        float sag = rib * (0.45 + 0.55 * sin(min(1.0, q.y / 2.1) * 3.1416)) * (0.45 + 0.9 * tone) * (0.5 + 0.9 * mid.g);
+        // Peinture : bleue ou verte autrefois, farineuse ; sous la flottaison, l'antirouille rouge, pâle et cloqué.
+        float line = 0.34 * span.y + (mid.r - 0.5) * 0.25;
+        float under = 1.0 - smoothstep(-0.05 - far, 0.05 + far, y - line);
+        vec3 top = mix(base, vec3(dot(base, vec3(0.33))) * 1.15 + vec3(0.03, 0.026, 0.02), 0.25 + 0.45 * broad.a + 0.15 * tone) * (0.72 + 0.34 * mid.g + 0.16 * fine.g) * (0.84 + 0.3 * tone);
+        vec3 foul = mix(vec3(0.1, 0.034, 0.026), vec3(0.17, 0.078, 0.06), smoothstep(0.3, 0.75, broad.r * 0.5 + mid.g * 0.5)) * (0.7 + 0.5 * fine.g);
+        coat = mix(top, foul, under);
+        // La mer montait et descendait : trois lignes d'algues sèches et de sel, qui bavent.
+        float tide = y - line;
+        float bands = exp(-pow((tide - 0.35 + (mid.a - 0.5) * 0.5) / 0.34, 2.0)) + 0.6 * exp(-pow((tide + 0.8 + (mid.a - 0.5) * 0.4) / 0.2, 2.0)) + 0.45 * exp(-pow((tide + 1.7) / 0.16, 2.0));
+        coat = mix(coat, mix(vec3(0.255, 0.245, 0.2), vec3(0.1, 0.105, 0.075), step(0.0, tide) * 0.6), clamp(bands, 0.0, 1.0) * (0.3 + 0.55 * fine.g));
+        // Coulures : sous chaque dalot, tous les 6,5 m, une langue qui s'élargit ; d'autres au hasard, sous le plat-bord et les soudures.
+        float bay = floor(x / 6.5);
+        float mouth = (bay + 0.5) * 6.5;
+        float strength = hash(vec2(bay, 5.0 + floor(span.x)));
+        float from = max(0.0, down - 1.1);
+        float wander = (texture2D(uDetail, vec2(x * 0.09, y * 0.05)).r - 0.5) * 0.5 * min(1.0, from * 0.4);
+        float wide = 0.3 + 0.085 * from;
+        float tongue = exp(-pow((x - mouth + wander) / wide, 2.0)) * step(1.1, down) * exp(-from / (3.5 + 11.0 * strength)) * (0.75 + 0.6 * strength);
+        float threads = texture2D(uDetail, vec2(x * 0.75, y * 0.014)).g * 0.6 + texture2D(uDetail, vec2(x * 2.3, y * 0.03 + 0.4)).r * 0.4;
+        float spread = smoothstep(0.42, 0.7, texture2D(uDetail, vec2(x * 0.043, y * 0.006)).r);
+        float weep = spread * smoothstep(0.4, 0.66, threads) * exp(-down / (3.0 + 9.0 * broad.g));
+        float seamRun = smoothstep(0.52, 0.72, threads) * exp(-(2.1 - q.y) / 0.7) * smoothstep(0.35, 0.8, tone);
+        float runs = clamp(tongue * (0.55 + 1.0 * smoothstep(0.32, 0.6, threads)) + weep * 0.8 + seamRun * 0.6, 0.0, 1.0);
+        // La peinture part par plaques : aux soudures, sur les membrures saillantes, sous les coulures, à la flottaison.
+        float field = mid.r * 0.34 + fine.r * 0.2 + broad.r * 0.34 + fine.g * 0.12 + (wear - 0.5) * 0.3 + (tone - 0.5) * 0.12 + weld * 0.07 + (1.0 - rib) * 0.035 + runs * 0.16 + exp(-abs(tide) / 0.8) * 0.05 + 0.05 * smoothstep(0.6, 0.0, down);
+        float soft = 0.006 + fwidth(field) * 0.7;
+        float gone = smoothstep(0.605 - soft, 0.605 + soft, field);
+        float lip = smoothstep(0.565, 0.605, field) * (1.0 - gone);
+        vec3 fresh = mix(vec3(0.062, 0.03, 0.018), vec3(0.125, 0.062, 0.032), fine.g);
+        coat = mix(coat, coat * 0.6 + vec3(0.05, 0.022, 0.012), lip * 0.7);
+        coat = mix(coat, mix(rust * vec3(0.44, 0.5, 0.6), fresh * vec3(0.72, 0.8, 0.95), 0.2 * broad.g + 0.3 * runs), gone);
+        coat = mix(coat, fresh * vec3(0.8, 0.86, 1.0) * (0.5 + 0.6 * threads), runs * 0.88);
+        coat *= 1.0 - 0.3 * weld * seenFar(far) * (0.4 + 0.6 * hash(id + 9.0));
+        rough = mix(0.62 + 0.2 * mid.g, 0.95, max(gone, runs)); metal = 0.06;
+        high = (-sag * 0.085 + weld * 0.012 - gone * 0.004 + fine.a * gone * 0.006);
       } else if (kind == 7) {
         // --- Papier peint ou peinture de chambre : rayures, lés décollés, traces de meubles.
         float strip = floor(on.x / 0.53);
