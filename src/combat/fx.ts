@@ -25,13 +25,25 @@ interface Bolt {
   land?: (at: THREE.Vector3, way: THREE.Vector3) => void;
 }
 
+/** Une braise au bout, puis une traîne qui s'éteint : sans ça, on croit voir un rayon. */
+const streak = () => {
+  const geo = new THREE.CylinderGeometry(1, 0.2, 1, 5, 5).rotateX(Math.PI / 2);
+  const at = geo.getAttribute('position');
+  const ink = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const t = at.getZ(i) + 0.5;
+    ink.set([t ** 1.6, t ** 2.4, t ** 3.6], i * 3);
+  }
+  return geo.setAttribute('color', new THREE.BufferAttribute(ink, 3));
+};
+
 /** Les balles traçantes : un culot de phosphore qui brûle, fin, à peine teinté par celui qui tire. */
 export class Tracers {
   readonly mesh: THREE.InstancedMesh;
   private live: Bolt[] = [];
 
   constructor(private most = 260) {
-    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.35, 1, 5, 1).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), most);
+    this.mesh = new THREE.InstancedMesh(streak(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), most);
     this.mesh.setColorAt(0, new THREE.Color());
     this.mesh.frustumCulled = false;
     this.mesh.layers.set(OVERLAY);
@@ -241,5 +253,5 @@ export function drape(mesh: THREE.Mesh, x: number, z: number, radius: number, li
 export const flare = (team: string, power = 5) => {
   const c = new THREE.Color(team);
   v.set(c.r, c.g, c.b).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 0.01));
-  return new THREE.Color(v.x, v.y, v.z).lerp(new THREE.Color('#ff9a3a'), 0.62).multiplyScalar(power * 1.3);
+  return new THREE.Color(v.x, v.y, v.z).lerp(new THREE.Color('#ff8a2a'), 0.74).multiplyScalar(power * 0.9);
 };
