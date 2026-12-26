@@ -37,6 +37,7 @@ export class Assault implements Part {
     this.session = new Boarding(combat, units);
     this.captain = new Captain(this.session);
     this.ties = new Ties(this.session);
+    this.captain.rim = (b, side, out) => this.ties.rim(b, side, out);
     this.panel = new Panel(this.session, this.captain);
     combat.stage.scene.add(this.ties.group);
     this.session.cry = (what, at) => {

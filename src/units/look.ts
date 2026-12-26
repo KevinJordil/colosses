@@ -3,7 +3,7 @@ import type { Stage } from '../stage';
 import { createCloth, MODEL, SCULPT } from './clay';
 import { Act, Mode, TALL } from './kinds';
 import type { Person } from './person';
-import { Troupe } from './troupe';
+import { Troupe, type Helm } from './troupe';
 import type { Units } from './units';
 
 /** Six équipages pleins, et ceux qui viennent de tomber. */
@@ -98,7 +98,7 @@ export class Look {
       this.herds.push(h);
       return h;
     };
-    this.troupe = new Troupe(this.group, MOST, (u, out) => !!u.aim && units.target(u.aim, out));
+    this.troupe = new Troupe(this.group, MOST, (u, out) => !!u.aim && units.target(u.aim, out), (u) => this.helm(u));
     this.sack = herd(SCULPT.sack(), MOST);
     this.hook = herd(SCULPT.hook(), MOST);
     this.rope = herd(SCULPT.rope(), MOST * LINKS);
@@ -110,6 +110,8 @@ export class Look {
 
   /** Celui dont on voit par les yeux : on ne le dessine pas. */
   inside: Person | null = null;
+  /** Le volant qu'il est en train de tourner, s'il en tient un. */
+  helm: (u: Person) => Helm | null = () => null;
   /** Ceux qui viennent de rentrer par leur porte : on ne les dessine plus. */
   gone: (u: Person) => boolean = () => false;
 
@@ -144,6 +146,7 @@ export class Look {
     const { camera } = this.stage;
     for (const h of this.herds) h.clear();
     this.troupe.clear();
+    this.troupe.eye = this.inside ? camera.position : null;
     const { order } = this;
     let shown = 0;
     for (const u of this.units.all) {

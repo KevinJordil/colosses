@@ -195,13 +195,13 @@ export function grating(s: Sculpt, x0: number, z0: number, x1: number, z1: numbe
 }
 
 /** Un volant de vanne, d'axe Y : une jante ronde polie par les mains, cinq bras cintrés, un moyeu. */
-export function handwheel(s: Sculpt, r: number, mat: Stuff) {
-  s.run(loop(r, 20), 0.029, mat, 9, 1, true);
+export function handwheel(s: Sculpt, r: number, mat: Stuff, rim = 0.029) {
+  s.run(loop(r, 20), rim, mat, 9, 1, true);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2, [x, z] = [Math.cos(a), Math.sin(a)];
     s.run([[x * 0.05, 0, z * 0.05], [x * r * 0.4, -0.045, z * r * 0.4], [x * r * 0.75, -0.03, z * r * 0.75], [x * r, 0, z * r]], 0.018, mat, 7);
     // Une bosse par branche, pour la poigne.
-    s.at([x * (r + 0.012), 0, z * (r + 0.012)], [0, 0, 0], () => s.loft([[-0.028, 0.012, 0.012], [-0.012, 0.026, 0.026], [0.012, 0.026, 0.026], [0.028, 0.012, 0.012]], mat, 8));
+    s.at([x * (r + 0.012), 0, z * (r + 0.012)], [0, 0, 0], () => s.loft([[-rim, 0.012, 0.012], [-rim * 0.45, rim * 0.9, rim * 0.9], [rim * 0.45, rim * 0.9, rim * 0.9], [rim, 0.012, 0.012]], mat, 8));
   }
   s.loft([[-0.06, 0.05, 0.05], [-0.05, 0.062, 0.062], [0.045, 0.062, 0.062], [0.055, 0.05, 0.05]], cast(), 14);
   s.loft([[0.055, 0.028, 0.028], [0.09, 0.027, 0.027]], brass(), 6);
@@ -214,12 +214,17 @@ export function flange(s: Sculpt, y: number, r: number, mat = cast(), bolts = 6)
 }
 
 /** Un manomètre de laiton, cadran vers +X. */
-export function gauge(s: Sculpt, r: number) {
+/** `live` : sans aiguille, avec une plage rouge ; celui de la vanne a la sienne, qui bouge. */
+export function gauge(s: Sculpt, r: number, live = false) {
   s.at([0, 0, 0], [0, 0, -Math.PI / 2], () => {
     s.loft([[-0.03, r * 0.9, r * 0.9], [-0.02, r, r], [0.018, r, r], [0.028, r * 1.08, r * 1.08], [0.038, r * 1.06, r * 1.06], [0.04, r * 0.88, r * 0.88]], brass('#7d6030', 0.6), 18, 0, undefined);
     s.loft([[0.0385, r * 0.87, r * 0.87], [0.0412, r * 0.86, r * 0.86]], stuff('#8d8064', FAB.verre, 0.2), 18);
-    for (let i = 0; i < 9; i++) { const a = -0.75 * Math.PI + (i / 8) * 1.5 * Math.PI; s.box(0.004, 0.002, r * 0.16, stuff('#1a1613'), [Math.cos(a) * r * 0.68, 0.042, Math.sin(a) * r * 0.68], [0, -a + Math.PI / 2, 0]); }
-    s.box(r * 0.72, 0.002, 0.006, stuff('#8a2418'), [r * 0.2, 0.0432, r * 0.12], [0, -0.5, 0]);
+    // Une marque du cadran : `t` de 0, en bas à gauche, à 1, en bas à droite, vu de face.
+    const mark = (t: number, far: number, w: number, l: number, h: number, mat: Stuff) => { const q = (t - 0.5) * 1.5 * Math.PI, [dx, dz] = [-Math.cos(q), -Math.sin(q)]; s.box(w, 0.002, l, mat, [dx * far, h, dz * far], [0, Math.atan2(dx, dz), 0]); };
+    for (let i = 0; i < 9; i++) mark(i / 8, r * 0.7, 0.005, r * 0.16, 0.042, stuff('#1a1613'));
+    if (!live) mark(0.3, r * 0.22, 0.006, r * 0.72, 0.0432, stuff('#8a2418'));
+    // Le rouge : au-delà, la chaudière se vide.
+    else for (let i = 0; i < 9; i++) mark(0.79 + (i / 8) * 0.22, r * 0.79, r * 0.1, r * 0.1, 0.0418, stuff('#a3271a'));
   });
 }
 
