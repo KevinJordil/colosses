@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { FAMILY_IDS, type Family, type Size } from './evolution';
+import { FAMILIES, FAMILY_IDS, type Family, type Size } from './evolution';
 import { cast, SCALE, type Cast } from './giants/cast';
 import { Cords } from './giants/cords';
 import { drift } from './giants/drift';
 import { Dying } from './giants/dying';
 import { SHAPES } from './giants/shapes';
+import type { Column } from './particles';
 import { seeded, wobble } from './random';
 import { openGround } from './roads';
 import type { Site } from './sites';
@@ -145,6 +146,24 @@ export class Landmarks {
   /** Ceux qu'on a déjà pu voir, vidés compris. */
   get known() {
     return this.list.filter((l) => !l.asleep).length;
+  }
+
+  private columns = new Map<Landmark, Column>();
+  /** La fumée de chaque géant encore debout, teintée par ce qu'il contient : un cap qu'on voit de loin. */
+  *plumes(): Iterable<Column> {
+    for (const l of this.list) {
+      if (l.taken || l.asleep) continue;
+      let c = this.columns.get(l);
+      if (!c) {
+        // Une fumée sale où la couleur de la famille se devine, jamais un fumigène.
+        const color = new THREE.Color(FAMILIES[l.family].color);
+        const grey = color.r * 0.3 + color.g * 0.59 + color.b * 0.11;
+        color.lerp(new THREE.Color(grey, grey, grey), 0.45).multiplyScalar(0.42 / Math.max(0.2, grey + 0.12));
+        this.columns.set(l, (c = { at: new THREE.Vector3(), color, wide: 0.5 + l.tall * 0.035, tall: 26 + l.tall * 1.5, thick: 0.5 }));
+      }
+      c.at.copy(l.at).setY(l.at.y + l.tall * 0.82);
+      yield c;
+    }
   }
 
   /** La tempête a creusé : il sort du sable, là où il était depuis toujours. `late` : on arrive après, il est déjà debout. */

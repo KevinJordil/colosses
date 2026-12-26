@@ -61,7 +61,7 @@ import { Ore } from './ore';
 import { warm } from './warm';
 import { Showcase } from './showcase';
 import { startQuality, type Grade } from './quality';
-import { Particles } from './particles';
+import { Columns, Particles } from './particles';
 import { seeded } from './random';
 import { onOptions, options, touch } from './settings';
 import { Pack } from './robots';
@@ -152,7 +152,8 @@ const furnace = new THREE.PointLight('#ff5a18', 0, 20);
 const headlight = new THREE.SpotLight('#ffc987', 0, 100, 0.42, 0.8);
 
 const particles = new Particles();
-scene.add(particles.mesh);
+const columns = new Columns();
+scene.add(particles.mesh, columns.mesh);
 const chunks = new Chunks();
 scene.add(chunks.mesh);
 /** Les machines, fondues en quelques grands dessins. */
@@ -1605,17 +1606,15 @@ let smoke = 0;
 let blown = 0;
 let plumes = 0;
 let dredged = 0;
-let pillars = 0;
 const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
   const { u } = player.plan;
-  smoke += dt * (7 + Math.abs(player.speed) * 0.9);
+  smoke += dt * (6 + Math.abs(player.speed) * 0.7);
   while (smoke > 1) {
     smoke--;
-    const mine = Math.random() < 0.72;
-    const vents = mine ? player.exhausts : rival.model.exhausts;
-    const k = mine ? u * 0.32 : 1;
+    const vents = player.exhausts;
+    const k = u * 0.32;
     vents[Math.floor(Math.random() * vents.length)].getWorldPosition(at);
     particles.emit(at, [jitter(1.6) + WIND.x * (2 + storm * 9), (3 + Math.random() * 3) * (0.4 + k), jitter(1.6) + WIND.y * (2 + storm * 9)], { color: Math.random() < 0.7 ? '#1b1613' : '#352b24', size: k, grow: 6.5 * k, opacity: 0.5, life: 2 + Math.random() * 1.6 });
     if (Math.random() < 0.14) particles.emit(at, [0, 7 * k, 0], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
@@ -1642,16 +1641,8 @@ function exhale(dt: number) {
       particles.emit(at, [jitter(0.4) + WIND.x, 2 + k, jitter(0.4) + WIND.y], { color: '#3a2c22', size: 0.4 * k, grow: 1.8 * k, opacity: 0.34, life: 3 });
     }
   }
-  // Les géants fument de loin : c'est un cap, même derrière une dune.
-  pillars += dt * 0.9 * landmarks.list.length;
-  while (pillars > 1) {
-    pillars--;
-    const l = landmarks.list[Math.floor(Math.random() * landmarks.list.length)];
-    if (l.taken || l.asleep) continue;
-    at.copy(l.at).setY(l.at.y + l.tall * 0.85);
-    const k = l.tall / 22;
-    particles.emit(at, [WIND.x * 5 + jitter(1.5), 9 * k, WIND.y * 5 + jitter(1.5)], { color: Math.random() < 0.45 ? FAMILIES[l.family].color : '#2a201a', power: 0.7, size: 2.2 * k, grow: 9 * k, opacity: 0.5, life: 7 });
-  }
+  // Les géants fument de loin : c'est un cap, même derrière une dune. Le Titan, lui, fume par toutes ses cheminées.
+  columns.update([...landmarks.plumes(), ...rival.plumes()]);
   // La gueule crache des étincelles, les cheminées des flammes.
   if (feeding.grinding) {
     const [ix, iy, iz] = player.plan.intake.at;
