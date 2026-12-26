@@ -76,7 +76,9 @@ export function createSky(): THREE.Mesh {
 }
 
 /** Ce que reflète l'acier : le ciel, et le sable éclairé dessous, qui renvoie une lueur chaude dans les ombres. */
-export function reflections(renderer: THREE.WebGLRenderer, sky: THREE.Mesh): THREE.Texture {
+export function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
+  // Un ciel à lui : celui du décor suit la caméra, sur un calque que ce reflet ne voit pas.
+  const sky = createSky();
   const world = new THREE.Scene();
   world.add(sky);
   const sand = new THREE.Mesh(new THREE.SphereGeometry(2500, 24, 12, 0, Math.PI * 2, Math.PI * 0.515, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 0.205, 0.125), side: THREE.BackSide }));
@@ -85,6 +87,6 @@ export function reflections(renderer: THREE.WebGLRenderer, sky: THREE.Mesh): THR
   const { texture } = pmrem.fromScene(world, 0.012, 1, 3000);
   sand.geometry.dispose();
   sand.material.dispose();
-  sky.removeFromParent();
+  sky.geometry.dispose();
   return texture;
 }

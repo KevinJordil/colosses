@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bake } from './baker';
 import { air, DUST, OVERLAY, WIND } from './materials';
 import { seeded } from './random';
 import { heightAt } from './relief';
@@ -46,72 +47,14 @@ export interface Puff {
   along?: [number, number, number?];
 }
 
-const TILE = 256;
-/**
- * Quatre volutes, sculptées une fois : un tas de boules fondues ensemble, vues de face, puis rongées au bord.
- * R, V : pente de la surface. B : creux où la lumière entre mal. A : épaisseur.
- */
+let atlas: THREE.DataTexture | null = null;
 function volutes() {
-  const side = TILE * 2;
-  const data = new Uint8Array(side * side * 4);
-  const rng = seeded(1861);
-  const cells = Float32Array.from({ length: 64 * 64 }, () => rng());
-  const grain = (x: number, y: number) => {
-    const [i, j] = [Math.floor(x), Math.floor(y)];
-    const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
-    const c = (a: number, b: number) => cells[((b & 63) << 6) | (a & 63)];
-    return (c(i, j) * (1 - u) + c(i + 1, j) * u) * (1 - v) + (c(i, j + 1) * (1 - u) + c(i + 1, j + 1) * u) * v;
-  };
-  const cloud = (x: number, y: number) => grain(x, y) * 0.5 + grain(x * 2.1 + 9, y * 2.1) * 0.27 + grain(x * 4.3, y * 4.3 + 5) * 0.15 + grain(x * 8.9 + 3, y * 8.9) * 0.08;
-  for (let tile = 0; tile < 4; tile++) {
-    const high = new Float32Array(TILE * TILE);
-    const balls = Array.from({ length: 58 }, (_, i) => {
-      const a = i * 2.39996 + rng();
-      const d = Math.sqrt(i / 58) * 0.6 * (0.8 + rng() * 0.3);
-      return { x: Math.cos(a) * d, y: Math.sin(a) * d, z: (rng() - 0.35) * 0.3 * (1 - d), r: (0.15 + rng() ** 2 * 0.27) * (1.12 - d * 0.75) };
-    });
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      // Le bruit tord la grille : les boules ne sont plus rondes.
-      const [u, v] = [(x + 0.5) / TILE * 2 - 1, (y + 0.5) / TILE * 2 - 1];
-      const px = u + (cloud(u * 5 + tile * 11, v * 5 + 3) - 0.5) * 0.26;
-      const py = v + (cloud(u * 5 + 31, v * 5 + tile * 7) - 0.5) * 0.26;
-      let top = 0;
-      for (const b of balls) {
-        const [dx, dy] = [px - b.x, py - b.y];
-        const q = b.r * b.r - dx * dx - dy * dy;
-        if (q <= 0) continue;
-        const z = b.z + 0.22 + Math.sqrt(q);
-        // Un maximum adouci : les creux restent nets sans devenir des traits.
-        const k = Math.max(0, 0.05 - Math.abs(top - z)) / 0.05;
-        top = Math.max(top, z) + k * k * 0.0125;
-      }
-      high[y * TILE + x] = top * (0.84 + 0.32 * cloud(u * 5 + 5, v * 5 + tile * 3)) * Math.min(1, Math.max(0, (0.985 - Math.hypot(u, v)) * 7));
-    }
-    const at = (x: number, y: number) => high[Math.min(TILE - 1, Math.max(0, y)) * TILE + Math.min(TILE - 1, Math.max(0, x))];
-    // Moyenne large, pour savoir ce qui est en creux.
-    const soft = new Float32Array(TILE * TILE);
-    const row = new Float32Array(TILE * TILE);
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) for (let k = -4; k <= 4; k++) row[y * TILE + x] += at(x + k * 3, y) / 9;
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) for (let k = -4; k <= 4; k++) soft[y * TILE + x] += row[Math.min(TILE - 1, Math.max(0, y + k * 3)) * TILE + x] / 9;
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      const h = at(x, y);
-      const [gx, gy] = [(at(x + 3, y) - at(x - 3, y)) * 14, (at(x, y + 3) - at(x, y - 3)) * 14];
-      const n = Math.hypot(gx, gy, 1);
-      const o = ((y + (tile >> 1) * TILE) * side + x + (tile & 1) * TILE) * 4;
-      data[o] = (-gx / n) * 127 + 128;
-      data[o + 1] = (-gy / n) * 127 + 128;
-      data[o + 2] = Math.min(255, Math.max(0, 150 + (h - soft[y * TILE + x]) * 1100));
-      data[o + 3] = Math.min(255, h * 430);
-    }
-  }
-  const map = new THREE.DataTexture(data, side, side, THREE.RGBAFormat);
+  const map = new THREE.DataTexture(null, 512, 512, THREE.RGBAFormat);
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
+  return bake('volutes', map);
 }
-let atlas: THREE.DataTexture | null = null;
 
 /** La lumière du moment, lue dans la scène : la fumée est éclairée par le même soleil que le reste. */
 const light = { uGlare: { value: new THREE.Color(1.2, 0.62, 0.3) }, uAbove: { value: new THREE.Color(0.3, 0.25, 0.2) }, uBelow: { value: new THREE.Color(0.16, 0.1, 0.06) } };

@@ -44,11 +44,13 @@ export const place = (x: number, y: number, z: number, yaw = 0, pitch = 0, roll 
 export class Mason {
   readonly bits: Bit[] = [];
   protected pos: number[] = [];
-  protected nor: number[] = [];
-  protected tint: number[] = [];
-  protected kind: number[] = [];
-  protected face: number[] = [];
-  protected bone: number[] = [];
+  /** Quatre nombres par sommet, déjà dans leur forme finale : des centaines de milliers de sommets au chargement. */
+  private room = 1024;
+  protected nor = new Int8Array(this.room * 4);
+  protected tint = new Uint8Array(this.room * 4);
+  protected kind = new Uint8Array(this.room * 4);
+  protected face = new Float32Array(this.room * 4);
+  protected bone = new Uint16Array(this.room * 4);
   protected index: number[] = [];
   protected frame = new THREE.Matrix4();
   /** Mètres par unité de dessin, pour que le grain garde sa vraie taille sur un modèle agrandi. */
@@ -58,6 +60,20 @@ export class Mason {
   private colors = new Map<string, V3>();
 
   constructor(readonly rng: Rng) {}
+
+  private grow() {
+    this.room *= 2;
+    const wider = <T extends Int8Array | Uint8Array | Uint16Array | Float32Array>(from: T): T => {
+      const to = new (from.constructor as new (n: number) => T)(this.room * 4);
+      to.set(from);
+      return to;
+    };
+    this.nor = wider(this.nor);
+    this.tint = wider(this.tint);
+    this.kind = wider(this.kind);
+    this.face = wider(this.face);
+    this.bone = wider(this.bone);
+  }
 
   /** Nombre de sommets posés. */
   get size() {
@@ -123,12 +139,25 @@ export class Mason {
     else p.set(x[0], x[1], x[2]);
     p.applyMatrix4(this.frame);
     this.pos.push(p.x, p.y, p.z);
-    this.nor.push(normal.x * 127, normal.y * 127, normal.z * 127, 0);
-    this.tint.push(c[0], c[1], c[2], 255);
-    this.kind.push(k[0], k[1], k[2], k[3]);
-    const { unit } = this;
-    this.face.push(u * unit, v * unit, w * unit, h * unit);
-    this.bone.push(this.bit, 0, 0, 0);
+    if (this.count === this.room) this.grow();
+    const { unit, nor, tint, kind, face } = this;
+    const o = this.count * 4;
+    nor[o] = normal.x * 127;
+    nor[o + 1] = normal.y * 127;
+    nor[o + 2] = normal.z * 127;
+    tint[o] = c[0];
+    tint[o + 1] = c[1];
+    tint[o + 2] = c[2];
+    tint[o + 3] = 255;
+    kind[o] = k[0];
+    kind[o + 1] = k[1];
+    kind[o + 2] = k[2];
+    kind[o + 3] = k[3];
+    face[o] = u * unit;
+    face[o + 1] = v * unit;
+    face[o + 2] = w * unit;
+    face[o + 3] = h * unit;
+    this.bone[o] = this.bit;
     const { lo, hi } = this.bits[this.bit];
     lo.min(p);
     hi.max(p);
@@ -370,14 +399,15 @@ export class Mason {
   /** Fige la géométrie et les encombrements. */
   build(): { geo: THREE.BufferGeometry; bits: Bit[] } {
     const geo = new THREE.BufferGeometry();
+    const end = this.count * 4;
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.nor), 4, true));
-    geo.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(this.tint), 4, true));
-    geo.setAttribute('aStuff', new THREE.BufferAttribute(new Uint8Array(this.kind), 4, true));
-    geo.setAttribute('aFace', new THREE.BufferAttribute(new Float32Array(this.face), 4));
+    geo.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, end), 4, true));
+    geo.setAttribute('aTint', new THREE.BufferAttribute(this.tint.slice(0, end), 4, true));
+    geo.setAttribute('aStuff', new THREE.BufferAttribute(this.kind.slice(0, end), 4, true));
+    geo.setAttribute('aFace', new THREE.BufferAttribute(this.face.slice(0, end), 4));
     const weight = new Uint8Array(this.count * 4);
     for (let i = 0; i < weight.length; i += 4) weight[i] = 255;
-    geo.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(this.bone), 4));
+    geo.setAttribute('skinIndex', new THREE.BufferAttribute(this.bone.slice(0, end), 4));
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(this.index), 1));
     geo.computeBoundingSphere();
