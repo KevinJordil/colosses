@@ -52,7 +52,7 @@ interface Body {
 }
 
 /** Au-delà de tant de fois sa taille, plus de coutures ni de rivets ; puis la forme simplifiée suffit. */
-const CLOSE = 4.5;
+const CLOSE = 3.6;
 const NEAR = 15;
 /** Au-delà, on ne le fait bouger qu'une image sur trois. */
 const FAR = 32;

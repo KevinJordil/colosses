@@ -278,8 +278,10 @@ export class Herd {
     const shade = breed.solid && this.shadow.intersectsSphere(sphere);
     if (!shade && !this.frustum.intersectsSphere(sphere)) return;
     const far = Math.max(0, sphere.center.distanceTo(this.view.eye) - sphere.radius);
-    if (sphere.radius * 2 < far * this.view.pixel * breed.coarse) return;
-    breed.bands[far < BANDS[0] ? 0 : far < BANDS[1] ? 1 : 2].add(m, at, shift, far, scale, shade);
+    const size = (sphere.radius * 2) / (far * this.view.pixel * breed.coarse);
+    if (size < 1) return;
+    // Grand de quelques pixels, il ne jette pas d'ombre qu'on remarque.
+    breed.bands[far < BANDS[0] ? 0 : far < BANDS[1] ? 1 : 2].add(m, at, shift, far, scale, shade && size > 8);
   }
 
   get stats() {
