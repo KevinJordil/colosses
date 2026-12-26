@@ -210,13 +210,14 @@
   const blast = (at) => J.stage.particles.blast?.(at, 7);
   scenes.souffle1 = show(blast, 0.05);
   scenes.souffle2 = show(blast, 0.3);
-  scenes.souffle3 = show(blast, 1.3);
+  scenes.souffle3 = show(blast, 0.8);
+  scenes.souffle4 = show(blast, 2);
   scenes.fumees = () => {
     party(['roues', 'pattes']); run(0.5);
     const p = J.arena.me.machine.position; const at = V(p.x + 60, p.z + 60, 0.5); const q = at.clone(); const j = (n) => (Math.random() - 0.5) * n;
     for (let k = 0; k < 4; k += 1 / 60) {
-      if (Math.random() < 0.3) J.stage.particles.emit(q.copy(at).setX(at.x - 7), [j(1) + 2, 5, j(1)], { color: '#171210', size: 0.7, grow: 4, opacity: 0.8, life: 3 });
-      if (Math.random() < 0.3) J.stage.particles.emit(q.copy(at).setX(at.x + 7), [j(1) + 1, 4, j(1)], { color: '#d8cdbd', size: 0.5, grow: 3, opacity: 0.45, life: 2 });
+      if (Math.random() < 0.13) J.stage.particles.emit(q.copy(at).setX(at.x - 7), [j(1) + 2, 5, j(1)], { color: '#171210', size: 0.7, grow: 4, opacity: 0.8, life: 3 });
+      if (Math.random() < 0.13) J.stage.particles.emit(q.copy(at).setX(at.x + 9), [j(1) + 1, 4, j(1)], { color: '#d8cdbd', size: 0.5, grow: 3, opacity: 0.45, life: 2 });
       if (Math.random() < 0.5) J.stage.particles.emit(q.copy(at), [j(4), 1 + Math.random() * 3, j(4)], { color: '#8a6340', size: 0.6, grow: 2.6, opacity: 0.5, life: 1.6 });
       if (Math.random() < 0.6) J.stage.particles.emit(q.copy(at).setZ(at.z + 6), [j(2), 5, j(2)], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.5, grow: 0.9, heat: 1, life: 0.6 });
       if (Math.random() < 0.06) J.stage.particles.spark(q.copy(at).setZ(at.z - 6), 14);
@@ -232,4 +233,16 @@
   scenes.pres_pattes3 = close('pattes3', 0.6, 1.2);
   scenes.pres_roues2 = close('roues2', 0.6, 2);
   scenes.pres_pattes2 = close('pattes2', 0.6, 0.9);
+  /** Une machine qui saute, vue par une autre. */
+  const wreckage = (t) => () => {
+    scenes.duel();
+    const [me, foe] = J.arena.fighters;
+    const at = foe.machine.position.clone().setY(foe.machine.body.position.y);
+    J.combat.destroy?.(foe, me.id, 'tir') ?? (foe.hull = 0);
+    for (let k = 0; k < t; k += 1 / 30) J.step(1 / 30);
+    eye(at, 34, me.machine.yaw + 0.6, 6, 46);
+  };
+  scenes.explose1 = wreckage(0.2);
+  scenes.explose2 = wreckage(0.8);
+  scenes.explose3 = wreckage(6);
 })();

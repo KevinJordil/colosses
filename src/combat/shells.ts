@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Happenings } from '../arena';
-import { OVERLAY } from '../materials';
+import { glow, grit, OVERLAY } from '../materials';
 import { Batch, metal, RUSTY } from '../parts';
 import { seeded } from '../random';
 import { heightAt } from '../terrain';
@@ -9,6 +9,12 @@ import type { Combat } from './combat';
 import { TITAN } from './events';
 import { fire, load } from './broadside';
 import { drape, groundDisc } from './fx';
+
+const EMBER = (() => {
+  const b = new Batch(seeded(96));
+  b.shine(new THREE.CylinderGeometry(0.3, 0.36, 0.12, 12), '#ff6a1c', 4, [0, 0, -0.55], [Math.PI / 2, 0, 0]);
+  return b.glowing[0];
+})();
 
 type Ring = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -63,9 +69,12 @@ export class Shells {
     const { x, z } = to;
     drape(ring, x, z, radius);
     const body = new THREE.Group();
-    const mesh = new THREE.Mesh(this.shape, this.steel);
-    mesh.layers.set(OVERLAY);
-    body.add(mesh);
+    const mesh = new THREE.Mesh(this.shape, grit);
+    mesh.castShadow = true;
+    // Le culot encore rouge : c'est lui qu'on suit des yeux.
+    const ember = new THREE.Mesh(EMBER, glow);
+    ember.layers.set(OVERLAY);
+    body.add(mesh, ember);
     body.visible = false;
     body.scale.setScalar(data.by === TITAN ? 2.4 : 0.55 + radius * 0.12);
     this.group.add(ring, core, body);
@@ -89,7 +98,6 @@ export class Shells {
   private along(from: THREE.Vector3, aim: THREE.Vector3, t: number, out: THREE.Vector3) {
     return out.lerpVectors(from, aim, t).setY(THREE.MathUtils.lerp(from.y, aim.y, t) + Math.sin(Math.PI * t) * (5 + from.distanceTo(aim) * 0.2));
   }
-  private steel = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a3c').multiplyScalar(1.6) });
 
   update(dt: number) {
     const { combat, p, q } = this;
@@ -105,7 +113,7 @@ export class Shells {
       if (!s.fired) {
         s.fired = true;
         fire(combat, combat.stage.arena.fighter(s.data.by), s.tube, s.from);
-        particles.emit(s.from, [0, 1, 0], { color: '#ffd08a', power: 9, size: radius * 0.34, grow: radius * 0.4, heat: 1, life: 0.16 });
+        particles.emit(s.from, [0, 1, 0], { color: '#ffd08a', power: 9, size: radius * 0.42, grow: radius * 0.3, heat: 1, life: 0.12 });
         for (let i = 0; i < 9; i++) particles.emit(s.from, [(Math.random() - 0.5) * 7, 2 + Math.random() * 3, (Math.random() - 0.5) * 7], { color: '#4a3d32', size: radius * 0.16, grow: radius * 0.6, opacity: 0.5, life: 1.6 });
         combat.stage.shake(0.35, s.from);
       }
@@ -117,7 +125,7 @@ export class Shells {
       this.along(s.from, s.aim, k, s.body.position);
       s.body.lookAt(this.along(s.from, s.aim, Math.min(1, k + 0.02), q));
       s.body.visible = true;
-      if (Math.random() < dt * 60) particles.emit(p.copy(s.body.position), [0, 0.6, 0], { color: '#3a3029', size: radius * 0.09, grow: radius * 0.3, opacity: 0.5, life: 1.4 });
+      if (Math.random() < dt * 60) particles.emit(p.copy(s.body.position), [0, 0.6, 0], { color: '#6b6058', size: radius * 0.05, grow: radius * 0.2, opacity: 0.5, life: 1.4 });
       return true;
     });
   }
@@ -127,14 +135,9 @@ export class Shells {
     const { stage } = combat;
     const { radius } = data;
     p.copy(to).setY(to.y + 0.6);
-    stage.particles.emit(p, [0, 1, 0], { color: '#ffb878', power: 4.5, size: radius * 0.5, grow: radius * 0.9, heat: 1, life: 0.2 });
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const v = radius * (0.7 + Math.random() * 0.8);
-      stage.particles.emit(p, [Math.cos(a) * v, 4 + Math.random() * radius, Math.sin(a) * v], i % 4 ? { color: '#5a4430', size: radius * 0.22, grow: radius * 0.75, opacity: 0.7, gravity: 5, life: 1.5 } : { color: '#ff5a14', power: 4, size: radius * 0.2, grow: radius * 0.4, heat: 1, life: 0.45 });
-    }
-    stage.particles.spark(p, 40, '#ffb35c', radius * 2);
-    stage.dust(to, 18, radius * 0.4, radius * 1.4);
+    stage.particles.blast(p, radius * 0.95);
+    combat.shards.throw(p, 5 + Math.round(radius * 0.7), 5 + radius, 0.12 + radius * 0.035);
+    stage.dust(to, 8, radius * 0.4, radius * 1.4);
     stage.shake(0.6, p);
     const owner = stage.arena.fighter(data.by);
     if (owner ? owner.local : stage.arena.host) combat.onBlast(p, radius, data.amount * 1.6, data.by);
