@@ -101,7 +101,7 @@ export class Banks {
       tall[k] = (d < 0 ? Math.max(ground, at.y) : ground) + h;
       thick[k] = h;
       pos.set([wx - at.x, tall[k], wz - at.z], k * 3);
-      tint[k * 4 + 3] = (d < 0 ? 1 : smooth(h, -0.02, 0.16)) * 255;
+      tint[k * 4 + 3] = (d < 0 ? 1 : smooth(h, -0.03, 0.06)) * 255;
       kind.set([FINISH.sable, 128, 60, (1 - smooth(d, -1.2, 1.6)) * (d < -0.5 ? 1 : 0.55) * 255], k * 4);
     }
     const n = new THREE.Vector3();

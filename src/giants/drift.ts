@@ -38,7 +38,7 @@ export function drift(x: number, z: number, reach: number, high: number, deep: n
       const e = 1.2;
       n.set(tall(dx - e, dz) - tall(dx + e, dz), e * 2, tall(dx, dz - e) - tall(dx, dz + e)).normalize();
       normal.set([n.x * 127, n.y * 127, n.z * 127, 0], v * 4);
-      tint.set([255, 255, 255, THREE.MathUtils.smoothstep(h, 0.1, 0.75) * 255], v * 4);
+      tint.set([255, 255, 255, THREE.MathUtils.smoothstep(h, 0.08, 0.36) * 255], v * 4);
       kind.set([FINISH.sable, 128, 90, 255 * 0.45 * Math.max(0, 0.75 - q)], v * 4);
       face.set([1, 1, 2, 2], v * 4);
     }

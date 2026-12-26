@@ -16,6 +16,7 @@ let n = 0;
 const waiting = new Map();
 ws.onmessage = ({ data }) => {
   const m = JSON.parse(data);
+  if (m.method === 'Inspector.targetCrashed') { console.log('  ONGLET PLANTÉ'); process.exit(1); }
   if (m.id) return waiting.get(m.id)?.(m);
   if (m.method === 'Runtime.exceptionThrown') console.log('  ERREUR', (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 700));
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') console.log('  console', m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 1500));
@@ -27,9 +28,12 @@ const run = async (expression) => {
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
   return result.result.value;
 };
-await call('Runtime.enable');
+// Un onglet mort (plus de mémoire là-bas) ne dit rien tout seul : on le relance.
+const dead = !!(await call('Runtime.enable')).error;
+if (dead) console.log('  onglet planté, relancé');
+await call('Inspector.enable');
 await call('Emulation.setDeviceMetricsOverride', { width: L, height: H, deviceScaleFactor: 1, mobile: false });
-if (FRAIS) await call('Page.reload', { ignoreCache: true }), await sleep(1500);
+if (FRAIS || dead) await call('Page.reload', { ignoreCache: true }), await sleep(1500), await call('Runtime.enable');
 for (const t0 = Date.now(); !(await run('!!window.jeu').catch(() => false)); await sleep(500)) if (Date.now() - t0 > 100000) throw new Error('le jeu ne démarre pas');
 const more = readdirSync(new URL('./scenes/', import.meta.url)).filter((n) => n.endsWith('.js')).sort().map((n) => `scenes/${n}`);
 for (const file of ['plateau.js', ...more, 'ecran-scenes.js']) await run(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'));

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Half } from './half';
 import { heightAt } from './terrain';
 import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomShadow, loomSlots, OVERLAY, PRE } from './materials';
 
@@ -18,7 +19,8 @@ const CALM = 24;
 /** Ce qui se tisse : la tôle, ce qui brille, et les pochoirs. */
 interface Fabric {
   material: THREE.Material;
-  kinds: [name: string, size: number][];
+  /** `half` : rangé sur deux octets (half.ts). */
+  kinds: [name: string, size: number, half?: true][];
   /** Fait et reçoit des ombres. */
   solid: boolean;
   /** Passe aussi dans la pré-passe de profondeur. */
@@ -26,7 +28,7 @@ interface Fabric {
   mask: number;
 }
 const FABRICS = new Map<THREE.Material, Fabric>([
-  [grit, { material: gritLoom, kinds: [['position', 3], ['normal', 3], ['color', 3], ['aSurf', 4], ['aEdge', 4]], solid: true, deep: true, mask: 1 }],
+  [grit, { material: gritLoom, kinds: [['position', 3], ['normal', 3, true], ['color', 3, true], ['aSurf', 4, true], ['aEdge', 4, true]], solid: true, deep: true, mask: 1 }],
   [glow, { material: glowLoom, kinds: [['position', 3], ['color', 3]], solid: false, deep: true, mask: 1 }],
   [decals, { material: decalsLoom, kinds: [['position', 3], ['normal', 3], ['uv', 2]], solid: false, deep: false, mask: 1 << OVERLAY }],
 ]);
@@ -94,8 +96,8 @@ export class Sheet {
       }
       at += part.verts;
     }
-    for (const [name, n] of fabric.kinds) {
-      const all = new Float32Array(verts * n);
+    for (const [name, n, half] of fabric.kinds) {
+      const all = new (half ? Half : Float32Array)(verts * n);
       let i = 0;
       for (const { geometry: g, verts: v } of parts) {
         const attribute = g.getAttribute(name) as THREE.BufferAttribute;
@@ -472,9 +474,9 @@ function fits(mesh: THREE.Mesh) {
   const fabric = FABRICS.get(mesh.material as THREE.Material);
   if (!fabric || (mesh as THREE.InstancedMesh).isInstancedMesh || mesh.layers.mask !== fabric.mask || mesh.castShadow !== fabric.solid || mesh.renderOrder) return false;
   const { geometry } = mesh;
-  return !geometry.index && fabric.kinds.every(([name, n]) => {
+  return !geometry.index && fabric.kinds.every(([name, n, half]) => {
     const a = geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
-    return a?.itemSize === n && a.array instanceof Float32Array;
+    return a?.itemSize === n && a.array instanceof (half ? Half : Float32Array);
   }) && mesh.matrixWorld.determinant() > 0;
 }
 

@@ -51,7 +51,7 @@ export class Skirt {
     const still = (x: number, z: number) => mounds.reduce((h, m) => Math.max(h, rise(m, x, z)), 0);
     // Le bord plonge sous la dune : aucune couture, même si le sol affiché est un peu plus grossier que le calcul.
     const tuck = (h: number) => Math.min(0.12, h * 0.6 - 0.12);
-    const fade = (h: number) => THREE.MathUtils.smoothstep(h, 0.22, 1) * 255;
+    const fade = (h: number) => THREE.MathUtils.smoothstep(h, 0.1, 0.42) * 255;
     const bare = (x: number, z: number) => heightAt(x, z) - Math.max(still(x, z), heap ? rise(heap, x, z) : 0);
     const tall = new Float32Array(count);
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {

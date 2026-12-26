@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { car, type Skin } from './buildings/car';
 import { AREAS, lieOf, newLie, PLAY_RADIUS } from './areas';
 import { setOf } from './debris';
+import { fallen } from './lines';
 import { plate } from './machinery';
 import { grit } from './materials';
 import { Batch, DARK, IRON, matte, metal, placed, RUSTY, type Mat } from './parts';
@@ -95,6 +96,9 @@ export class Wayside implements Part {
     this.plantPoles(rng);
     this.spreadHeaps(rng);
     this.leaveCars(seeded(977));
+    // Le sixième pylône de la ligne est par terre, en trois tronçons.
+    const lying = seeded(978);
+    ([[88, 336, 1.5], [101, 339, 1.75], [114, 337, 1.35]] as const).forEach(([x, z, yaw], i) => this.cast((b, r) => fallen(b, r, i), lying, [this.stand(x, z, [-gradeAt(x, z, Math.sin(yaw), Math.cos(yaw)), yaw, 0], 1, 0.3)], 4, false));
     this.group.name = 'wayside';
     const litter = stage.scene.getObjectByName(LITTER);
     if (litter) this.group.add(litter);
@@ -134,7 +138,7 @@ export class Wayside implements Part {
       const lean = gradeAt(x, z, 1, 0);
       spots[Math.floor(rng() * HEAPS.length)].push(this.stand(x, z, [gradeAt(x, z, 0, 1) * -1, rng() * 6.283, lean], 0.9 + rng() ** 2 * 1.1, 0.3));
     }
-    spots.forEach((list, i) => this.cast(HEAPS[i], rng, list, 2.2, false));
+    spots.forEach((list, i) => this.cast(HEAPS[i], rng, list, 2.2, false, 2));
   }
 
   /** Les voitures abandonnées : le long des routes, le nez dans le sable, et par paquets à la Casse. */
@@ -167,7 +171,7 @@ export class Wayside implements Part {
       const row = 1 + Math.floor(rng() * 3.5);
       for (let k = 0; k < row; k++) leave(x + Math.cos(yaw) * k * 2.7, z - Math.sin(yaw) * k * 2.7, yaw + wobble(rng) * 0.25);
     }
-    spots.forEach((list, i) => this.cast(CARS[i], rng, list, 1.5, false, 2));
+    spots.forEach((list, i) => this.cast(CARS[i], rng, list, 1.5, false, 2.6));
   }
 
   private stand(x: number, z: number, turn: [number, number, number], scale: number, sunk: number) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { packed } from '../half';
 import { FAB } from '../crew/fabric';
 import { Sculpt, stuff } from '../crew/sculpt';
 import { grit } from '../materials';
@@ -28,7 +29,7 @@ export class Links {
     const m = new THREE.Matrix4(), e = new THREE.Euler(), n3 = new THREE.Matrix3(), v = new THREE.Vector3();
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['aSurf', 4], ['aEdge', 4]] as const) {
       const from = link.attributes[name].array as Float32Array;
-      const out = new Float32Array(from.length * this.count);
+      const out = new (packed(name))(from.length * this.count);
       for (let i = 0; i < this.count; i++) {
         const z = (i + 0.5) * PITCH;
         // Un sur deux en travers, jamais tout à fait d'équerre : ils pendent dans leur jeu.

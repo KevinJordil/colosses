@@ -4,6 +4,7 @@ import { seeded } from '../random';
 import type { Bit } from '../buildings/mason';
 import { matter, type Matter } from '../buildings/matter';
 import { Hollow } from '../buildings/stock';
+import { garnish } from './garnish';
 import { SHAPES } from './shapes';
 import { Smith } from './tools';
 
@@ -34,11 +35,17 @@ export function cast(family: Family, kind: number, size: Size): Cast {
   const forge = (far: number) => {
     const b = new Smith(seeded(seed), far);
     b.scaled(k * fit, () => draw(b, size, 1 / (k * fit), b.rng));
-    return b.build();
+    return b;
   };
-  const [{ geo: near, bits }, { geo: far }] = [forge(0), forge(1.3 * k)];
+  const smith = forge(0);
+  const bare = smith.build();
   // Une carte des recoins grossière suffit : trente cases de haut, quelle que soit la taille.
-  const hollow = new Hollow(near, bits, k * 0.95);
+  const hollow = new Hollow(bare.geo, bare.bits, k * 0.95);
+  // De près seulement : tout ce qui est à taille d'homme. De loin, c'est plus petit qu'un pixel.
+  garnish(smith, hollow, seeded(seed + 500), k);
+  bare.geo.dispose();
+  const { geo: near, bits } = smith.build();
+  const { geo: far } = forge(1.3 * k).build();
   const material = matter();
   material.hollow.uHollow.value = hollow.texture;
   material.hollow.uHollowMin.value.copy(hollow.min);

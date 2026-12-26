@@ -33,3 +33,5 @@
   scenes.casse = () => { go(-867, -484); eye(V(-867, -484, 2), 45, 0.8, 8, 50, 2); };
   scenes.cheminees = () => { go(903, -300); eye(V(903, -419, 14), 230, 0.1, 12, 50, 12); };
 })();
+// Le sol vu de haut, en grand : les rides doivent filer, jamais tourner en rond.
+(() => { const { scenes, eye, run, THREE, J } = window.studio; const at = (x, z, away, up) => () => { scenes.soleil(); eye(new THREE.Vector3(x, J.heightAt(x, z), z), away, 0.8, up, 45); }; scenes.rides_large = at(-300, 420, 60, 40); scenes.rides_large2 = at(500, -260, 60, 40); })();
