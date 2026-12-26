@@ -51,6 +51,13 @@ const EVEN = 1 / 48;
 const WINDOW = 2;
 const REST = 1;
 
+/**
+ * Ce qui dessine sur la mémoire de l'ordinateur, ou sans carte du tout : on part plus bas, quitte à remonter.
+ * Mieux vaut une première minute fluide et un peu moins nette que l'inverse.
+ */
+const MODEST = /intel(?!.*\barc\b)|iris|uhd graphics|mali|adreno|powervr|radeon(\(tm\))? (vega \d+ )?graphics|vega \d+ mobile/i;
+const NO_CARD = /swiftshader|llvmpipe|softpipe|basic render/i;
+
 export class Quality {
   private chosen: Level;
   private step: number;
@@ -68,10 +75,12 @@ export class Quality {
   private hopeless = 0;
   private despair = 120;
 
-  constructor(private apply: (grade: Grade) => void) {
+  /** `card` : le nom de la carte graphique, tel que le navigateur le donne. */
+  constructor(private apply: (grade: Grade) => void, card = '') {
     const { level, step } = recall();
     this.chosen = LEVELS.includes(level as Level) ? level! : 'auto';
-    const guess = matchMedia('(pointer: coarse)').matches ? FIXED.basse : (navigator.hardwareConcurrency ?? 8) <= 4 ? FIXED.moyenne : FIXED.haute;
+    const small = (navigator.hardwareConcurrency ?? 8) <= 4 || MODEST.test(card);
+    const guess = matchMedia('(pointer: coarse)').matches || NO_CARD.test(card) ? FIXED.basse : small ? FIXED.moyenne : FIXED.haute;
     this.step = Number.isInteger(step) && GRADES[step!] ? step! : guess;
   }
 
@@ -166,11 +175,18 @@ export class Quality {
       if (from !== this.step) this.move(from);
       return;
     }
-    if (this.step < GRADES.length - 1) this.move(this.step + 1);
+    // Deux fois trop lent : un cran à la fois, on y passerait la partie.
+    if (this.step < GRADES.length - 1) this.move(Math.min(GRADES.length - 1, this.step + (pace > 2 * SLOW ? 2 : 1)));
   }
+}
+
+/** Le nom de la carte graphique. Certains navigateurs le taisent : on part alors comme avant. */
+export function cardName(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+  const seen = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(seen ? seen.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
 }
 
 /** Le réglage en cours, posé par main.ts. Pour un panneau d'options : `quality().level`, puis `quality().level = 'basse'`. */
 let current: Quality | null = null;
 export const quality = () => current!;
-export const startQuality = (apply: (grade: Grade) => void) => (current = new Quality(apply));
+export const startQuality = (apply: (grade: Grade) => void, card: string) => (current = new Quality(apply, card));
