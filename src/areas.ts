@@ -41,8 +41,9 @@ export const STACK_ROCKS: readonly (readonly [number, number, number, number])[]
 ];
 
 /** Part d'une zone en ce point ; son bord est irrégulier. */
-function blob({ x: ax, z: az, r }: Area, x: number, z: number) {
-  const [dx, dz] = [x - ax, z - az];
+function blob(area: Area, x: number, z: number) {
+  const ax = area.x, az = area.z, r = area.r;
+  const dx = x - ax, dz = z - az;
   if (dx * dx + dz * dz > r * r * 1.44) return 0;
   const d = Math.sqrt(dx * dx + dz * dz) / r;
   return 1 - smooth(d + (noise(x / 75 + ax, z / 75 + az) - 0.5) * 0.36, 0.76, 1);
@@ -97,7 +98,7 @@ export function lieOf(x: number, z: number, out: Lie): Lie {
   out.stacks = blob(STACKS, x, z);
   out.port = blob(PORT, x, z);
   out.pit = out.hole = out.bowl = 0;
-  const [px, pz] = [x - PIT.x, z - PIT.z];
+  const px = x - PIT.x, pz = z - PIT.z;
   if (px * px + pz * pz < PIT.r * PIT.r * 1.7) crater(px, pz, x, z, out);
   out.gash = out.bank = out.deep = out.rock = out.rim = 0;
   const line = x > -810 && x < 810 && z > -910 && z < -460 ? GASH.near(x, z) : null;
