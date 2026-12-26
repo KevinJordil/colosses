@@ -103,6 +103,13 @@
   scenes.choc_geant_mort = wall(() => J.landmarks.list.filter((l) => !l.asleep && !l.taken).sort((a, b) => a.at.length() - b.at.length())[0].obstacle);
   scenes.choc_immeuble = wall(() => { const b = J.buildings.list.filter((o) => !o.down).sort((p, q) => p.at.length() - q.at.length())[0]; return { x: b.at.x, z: b.at.z, r: b.r }; });
 
+  /** Des coups choisis, sans rien autour : `[seconde, son, mètres, force, vitesse]`, et l'endroit où l'on est. */
+  const parade = (zone, list, long) => ({ long, bare: zone, set: () => { party(['roues', 'roues']); }, list });
+  scenes.lointain = parade('', [[0.2, 'explosion', 8], [4, 'explosion', 90], [8, 'explosion', 220], [12, 'explosion', 450], [16.5, 'canon', 8], [20, 'canon', 180], [24, 'canon', 400]], 28);
+  scenes.faille = parade('faille', [[0.2, 'canon', 8], [5, 'explosion', 60], [10, 'choc_2', 20]], 15);
+  /** Les mêmes chocs, plusieurs fois : jamais deux pareils. */
+  scenes.variantes = parade('', [...Array(12)].map((_, i) => [0.2 + 3.4 * i, 'choc', 6, 0.5 + 0.12 * (i % 4), 1 + (i / 4 | 0)]), 41);
+
   const code = (ctx) => {
     const out = [0, 1].map((c) => { const x = ctx.getChannelData(c), y = new Int16Array(x.length); for (let i = 0; i < x.length; i++) y[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 32767); return y; });
     return out.map((y) => { const b = new Uint8Array(y.buffer); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); });
@@ -137,10 +144,22 @@
       let ms = 0;
       const beat = (k) => ctx.suspend(k * DT).then(() => {
         const t = performance.now();
-        s.each?.(k * DT);
-        J.step(DT);
-        if (k % 4 === 0) J.scene.updateMatrixWorld();
-        sound.hold(false);
+        if (s.list) {
+          // La table seule : le jeu n'avance pas.
+          const m = sound.mixer, e = m.where, now = k * DT;
+          if (k === 1) m.around(s.bare);
+          for (const [at, id, far, gain = 1, size = 1] of s.list) if (at > now - DT && at <= now) {
+            const spot = { x: e.x + far * 0.3, y: e.y, z: e.z + far };
+            const gear = ['maillons', 'jantes', 'verins'][Math.floor(Math.random() * 3)];
+            if (id === 'choc') sound.crashes.clash({ at: spot, force: gain, big: size, small: Math.max(1, size - (at % 2 > 1 ? 1 : 0)), gear: [gear, gear], horn: false, wave: false });
+            else m.play(id, { at: spot, gain });
+          }
+        } else {
+          s.each?.(k * DT);
+          J.step(DT);
+          if (k % 4 === 0) J.scene.updateMatrixWorld();
+          sound.hold(false);
+        }
         if (banc.watch) banc.log.push([+(k * DT).toFixed(2), banc.watch()]);
         ms += performance.now() - t;
         if ((k + 1) * DT < seconds - 0.01) beat(k + 1);
