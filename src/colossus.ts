@@ -7,6 +7,7 @@ import { Mounts } from './modules';
 import type { Column } from './particles';
 import type { V3 } from './parts';
 import { Pilot } from './pilot';
+import { settle } from './still';
 import { heightAt } from './terrain';
 import { createVillage, type Village } from './village';
 
@@ -154,7 +155,7 @@ export class Colossus extends Pilot {
     const rattle = (Math.sin(this.time * 41) * 0.0009 + Math.sin(this.time * 67) * 0.0007) * (1 + open * 2.5);
     body.rotation.set(this.pitch + rattle, this.yaw, this.roll - rattle, 'YXZ');
     body.position.set(this.position.x, this.height, this.position.z);
-    body.updateMatrixWorld();
+    settle(body, false, true);
     this.drive.pose(dt, this);
 
     m.lip.rotation.x = THREE.MathUtils.lerp(-0.04, this.reachDown(m.lip, m.lipLength, 0.4), open);

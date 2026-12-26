@@ -1,3 +1,4 @@
+import { say } from './say';
 import { COLORS } from './arena';
 import type { Combat } from './combat/combat';
 import { icon } from './icons';
@@ -19,7 +20,6 @@ const el = (tag: string, className = '', text = '') => {
   if (text) e.textContent = text;
   return e;
 };
-const say = (e: Element, text: string) => e.textContent !== text && (e.textContent = text);
 const count = (n: number, one: string) => `${n} ${one}${n > 1 ? 's' : ''}`;
 
 /** Une commande de la barre : la photo de ce qui la donne, la touche, le nom, et une ligne qui dit où elle en est. */

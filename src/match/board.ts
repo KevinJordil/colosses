@@ -1,3 +1,4 @@
+import { say } from '../say';
 import type { Arena, Fighter } from '../arena';
 import { machinePhoto } from '../photos';
 import type { Result } from './tally';
@@ -104,7 +105,7 @@ export class Board {
     if ((this.wait -= dt) > 0) return;
     this.wait = 0.25;
     const clock = time(left);
-    if (this.hand.textContent !== clock) this.hand.textContent = clock;
+    say(this.hand, clock);
     const soon = storm > 60 ? 'poids' : storm > 0 ? `Mur dans ${Math.ceil(storm)} s` : 'Le mur avance';
     if (this.warn.textContent !== soon) {
       this.warn.textContent = soon;
@@ -132,7 +133,7 @@ export class Board {
       if (size.dataset.size !== String(f.evolution.size)) size.dataset.size = String(f.evolution.size);
       const now = !f.alive ? 'détruit' : line.lost ? weight.dataset.lost! : tons(f.weight);
       weight.classList.toggle('lost', !!line.lost && f.alive);
-      if (weight.textContent !== now) weight.textContent = now;
+      say(weight, now);
     });
   }
 

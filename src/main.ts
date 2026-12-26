@@ -1692,6 +1692,8 @@ let choosing = false;
 /** Ce que la caméra de l'accueil a dû monter, et depuis quand on la regarde. */
 let perched = 0;
 let shownFor = 0;
+/** La place de l'image dans la page, lue quand elle change : la lire à chaque image oblige le navigateur à finir sa mise en page. */
+const pane = { clientWidth: 1, clientHeight: 1 };
 const quality = startQuality((grade: Grade) => {
   const { shadow } = sun;
   if (shadow.mapSize.x !== grade.shadow) {
@@ -1750,6 +1752,7 @@ function frame() {
 
 function resize() {
   const { clientWidth: w, clientHeight: h } = renderer.domElement.parentElement!;
+  [pane.clientWidth, pane.clientHeight] = [w, h];
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality.grade.dots) * quality.grade.sharp);
   renderer.setSize(w, h);
   composer.setPixelRatio(renderer.getPixelRatio());
@@ -2324,7 +2327,7 @@ renderer.setAnimationLoop((now) => {
 /** Les noms, les fiches et les viseurs, une fois l'image faite. À part, pour que le studio photo puisse l'appeler. */
 function caption() {
   if (!choosing) {
-    const { clientWidth, clientHeight } = renderer.domElement;
+    const { clientWidth, clientHeight } = pane;
     const { stats } = player.evolution;
     assault.show(camera);
     if (view === 'deck') return;

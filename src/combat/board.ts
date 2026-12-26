@@ -1,3 +1,4 @@
+import { glass, say } from '../say';
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { pieceCard } from '../cards';
@@ -25,7 +26,6 @@ const el = (tag: string, className = '', text = '') => {
   return e;
 };
 /** N'écrit que ce qui change : la page ne se redessine pas pour rien. */
-const say = (e: Element, text: string) => e.textContent !== text && (e.textContent = text);
 
 interface Tag {
   root: HTMLElement;
@@ -226,7 +226,7 @@ export class Board {
     if (amount >= s.worst) [s.worst, s.blow] = [amount, blow];
     s.rest = STING;
     // Sur un petit écran, la flèche dit déjà d'où ça vient.
-    say(s.text, `${innerHeight < 500 ? '' : `${this.combat.nameOf(by)} : `}${BLOWS[s.blow].one} −${percent(s.sum / this.combat.stage.arena.me.sturdy)}`);
+    say(s.text, `${glass.h < 500 ? '' : `${this.combat.nameOf(by)} : `}${BLOWS[s.blow].one} −${percent(s.sum / this.combat.stage.arena.me.sturdy)}`);
     s.box.classList.toggle('heavy', s.worst > this.combat.stage.arena.me.sturdy * 0.05);
     if (rough > 0.05 && !calm()) s.box.animate([{ scale: 1.35 }, { scale: 1 }], { duration: 180, easing: 'ease-out' });
   }
@@ -249,10 +249,10 @@ export class Board {
       const turn = look - Math.atan2(from.x - position.x, from.z - position.z);
       const [x, y] = [Math.sin(turn), Math.cos(turn)];
       // Près du bord, mais jamais sous les panneaux du haut et du bas.
-      const { offsetWidth: w, offsetHeight: h } = s.box;
-      const left = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, innerWidth * (0.5 + x * 0.4)));
-      const top = places.dodge(left, innerHeight * (0.5 - y * (y > 0 ? 0.3 : 0.24)), w, h);
-      s.box.style.transform = `translate(${(left - innerWidth / 2).toFixed(0)}px, ${(top - innerHeight / 2).toFixed(0)}px) translate(-50%, -50%)`;
+      const { w, h } = places.size(s.box);
+      const left = Math.max(w / 2 + 8, Math.min(glass.w - w / 2 - 8, glass.w * (0.5 + x * 0.4)));
+      const top = places.dodge(left, glass.h * (0.5 - y * (y > 0 ? 0.3 : 0.24)), w, h);
+      s.box.style.transform = `translate(${(left - glass.w / 2).toFixed(0)}px, ${(top - glass.h / 2).toFixed(0)}px) translate(-50%, -50%)`;
       s.box.style.opacity = String(Math.min(1, s.rest * 2.5));
       s.wedge.style.rotate = `${turn.toFixed(2)}rad`;
     }
@@ -401,20 +401,20 @@ export class Board {
     const { worst, shells } = this.foresee;
     const ram = worst && worst.me > 0.004 ? worst : null;
     const n = notches(me);
-    this.gauge.update(dt, share, n, Math.max(6, Math.min(innerHeight < 500 ? 26 : 44, Math.floor(this.room() / n))), Math.max(ram?.me ?? 0, shells), armour.worn(me), armour.open(me) > 0);
+    this.gauge.update(dt, share, n, Math.max(6, Math.min(glass.h < 500 ? 26 : 44, Math.floor(this.room() / n))), Math.max(ram?.me ?? 0, shells), armour.worn(me), armour.open(me) > 0);
     say(this.omen, shells > (ram?.me ?? 0) ? `Obus sur toi : −${percent(shells)}` : ram ? `${ram.mine ? 'Le choc te coûte' : `${ram.foe.name} te fonce dedans`} : −${percent(ram.me)}` : '');
     this.danger.classList.toggle('dying', me.alive && share < 0.3);
   }
   /** Place pour ma jauge, en pixels. */
   private room() {
-    return innerHeight < 500 ? Math.min(230, innerWidth * 0.3) : Math.min(500, innerWidth * 0.42);
+    return glass.h < 500 ? Math.min(230, glass.w * 0.3) : Math.min(500, glass.w * 0.42);
   }
 
   /** Le nom et la coque au-dessus des autres machines : de près, ou quand ça chauffe. */
   private others(dt: number) {
     const { stage, turrets, bench } = this.combat;
     const { me, fighters } = stage.arena;
-    const [w, h] = [innerWidth, innerHeight];
+    const [w, h] = [glass.w, glass.h];
     // Un seul a droit à la fiche complète : celui que visent mes tourelles, sinon le plus proche qui me vise.
     const main = me.alive ? turrets.aims.get(me) ?? this.nearest() : null;
     // Un cran a la même largeur sur toutes les fiches : la plus longue vie est la plus longue jauge.
@@ -608,7 +608,7 @@ export class Board {
       const p = spot.at.project(stage.camera);
       s.hidden = p.z > 1 || Math.abs(p.x) > 1;
       s.classList.toggle('on', spot.on);
-      s.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px, ${((0.5 - p.y * 0.5) * innerHeight).toFixed(0)}px) translate(-50%, -50%) rotate(45deg)`;
+      s.style.transform = `translate(${((p.x * 0.5 + 0.5) * glass.w).toFixed(0)}px, ${((0.5 - p.y * 0.5) * glass.h).toFixed(0)}px) translate(-50%, -50%) rotate(45deg)`;
     });
   }
 
