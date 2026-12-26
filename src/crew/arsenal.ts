@@ -47,11 +47,6 @@ export function hammer(s: Sculpt, fine = true) {
     // Trois coups de poinçon du forgeron.
     for (const [y, z] of [[-0.012, -0.012], [0, -0.012], [0.012, -0.012]]) s.at([0.0252, y, z], [0, 0, Math.PI / 2], () => s.loft([[0.0002, 0.0032, 0.0032], [-0.0008, 0.0018, 0.0018]], HOLE, 6));
   });
-  // Deux fers rivés : le manche a déjà cassé une fois.
-  for (const e of [-1, 1]) {
-    s.box(0.0054, 0.0135, 0.1, DARK, [e * 0.0127, 0, 0.292], [0, e * 0.012, 0]);
-    if (fine) for (const z of [0.255, 0.3]) s.at([e * 0.0151, 0, z], [0, 0, (-e * Math.PI) / 2], () => s.loft([[0, 0.0042, 0.0042], [0.0016, 0.0036, 0.0036], [0.0026, 0.0018, 0.0018]], BRIGHT, 8));
-  }
   // La prise : du cuir en bande, tenu par de la ficelle.
   if (fine) {
     s.at([0, 0, 0], [Math.PI / 2, 0, 0], () => { for (let i = 0; i < 13; i++) s.loft([[-0.108 + i * 0.0152, 0.0158, 0.0192, 0, i % 2 ? 0.0003 : -0.0003], [-0.1055 + i * 0.0152, 0.0176, 0.021], [-0.0955 + i * 0.0152, 0.0172, 0.0206], [-0.0932 + i * 0.0152, 0.0155, 0.019]], HIDE, 14, 0, (p) => [0.96, SOOTY, 0.15, 0.3 + 0.4 * Math.max(0, Math.sin(p[1] * 90 + p[0] * 80))]); });

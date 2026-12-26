@@ -188,7 +188,7 @@ const tireur: Outfit = {
     goggles(s, 0.16, 0.112, 0.02);
     s.loft([[0.15, 0.077, 0.097, 0, 0.012], [0.152, 0.079, 0.099, 0, 0.012], [0.168, 0.079, 0.099, 0, 0.012], [0.17, 0.077, 0.097, 0, 0.012]], HIDE2, 16);
     // Des mèches sur la nuque.
-    if (!Sculpt.rough) for (let i = 0; i < 9; i++) { const a = Math.PI + (i - 4) * 0.2; s.run([[Math.sin(a) * 0.07, 0.18, Math.cos(a) * 0.09], [Math.sin(a) * 0.076, 0.12, Math.cos(a) * 0.096], [Math.sin(a) * 0.066 + 0.004 * (i % 3), 0.06, Math.cos(a) * 0.085]], 0.0085, HAIR, 5); }
+    if (!Sculpt.rough) for (let i = 0; i < 7; i++) { const a = Math.PI + (i - 3) * 0.17; s.run([[Math.sin(a) * 0.07, 0.18, Math.cos(a) * 0.09], [Math.sin(a) * 0.076, 0.12, Math.cos(a) * 0.096], [Math.sin(a) * 0.066 + 0.004 * (i % 3), 0.06, Math.cos(a) * 0.085]], 0.0085, HAIR, 5); }
     hat(s);
     return s.done();
   },
