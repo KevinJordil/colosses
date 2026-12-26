@@ -533,7 +533,7 @@ export class Combat implements Piece {
     // En course, plus de bouffées et plus pâles, semées sur le chemin fait et couchées par lui : une traînée, pas une file de boules.
     const go = Math.min(1, Math.abs(machine.speed) / 14);
     const [sin, cos] = [Math.sin(machine.yaw), Math.cos(machine.yaw)];
-    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 2 * go);
+    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 1.2 * go);
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);
@@ -545,7 +545,7 @@ const late = Math.random() * machine.speed * dt;
       p.z -= cos * late;
       const drag = machine.speed * 0.22;
       particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2 + sin * drag, (4 + 2 * u) * (0.75 + Math.random() * 0.5), WIND.y * 3 + (Math.random() - 0.5) * 2 + cos * drag], {
-        color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size: size * (0.7 + 0.6 * big), grow: size * (3.4 - 1.2 * go + 2.2 * big),
+        color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size: size * (0.7 + 0.6 * big), grow: size * (3.6 - 1.7 * go + 1.7 * big),
         opacity: (0.8 - 0.45 * go) * (0.55 + 0.45 * Math.random()), life: 1.7 + 1.4 * Math.random(), along: [sin * go * 1.3, cos * go * 1.3],
       });
     }

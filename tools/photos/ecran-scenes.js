@@ -72,6 +72,12 @@
   ecrans.melee = () => { const [me, a, b, c] = table(['chenilles2', 'roues2', 'pattes2', 'roues1']); facing(me, a, 14, 0, 2.5); facing(me, b, 13, -0.75, 1.2); facing(me, c, 13, 0.7, 3); share(me, 0.7); share(a, 0.45); share(b, 0.85); share(c, 0.6); go(3); };
   /** Loin de tout : l'écran doit être calme. */
   ecrans.calme = () => { table(['roues1', 'pattes1']); J.headTo(J.landmarks.list[2]); go(6); };
+  /** Le moment de choisir : trois pièces, dont une contre celui qui domine ; trois transformations ; deux façons de grandir. */
+  const deal = (kit, offers) => () => { const [me, foe] = table([kit, 'roues3']); foe.name = 'Bertille'; facing(me, foe, 60, 0.4, 2.2); me.evolution.offers = offers; J.choice.show(true); };
+  const piece = (id, against) => ({ kind: 'piece', id, ...(against ? { against: { name: 'Bertille', path: against } } : {}) });
+  ecrans.cartes = deal('pattes2', [piece('grandroue'), piece('phare', 'bolide'), piece('helice')]);
+  ecrans.cartes_formes = deal('roues2', ['ville', 'foreuse', 'voiles'].map((id) => ({ kind: 'shape', id })));
+  ecrans.cartes_grandir = deal('chenilles1', ['A', 'B'].map((form) => ({ kind: 'form', form })));
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
   /** Les trois états d'une machine abîmée. */
   for (const [n, k] of [[100, 1], [72, 0.72], [48, 0.48], [22, 0.22]]) ecrans[`etat${n}`] = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 300, 0, 0); share(me, k); J.combat.of(me).calm = -99; go(5); share(me, k); go(0.1); };
