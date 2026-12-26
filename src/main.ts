@@ -221,7 +221,7 @@ const film = new ShaderPass({
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
       c = clamp(c, 0.0, 1.0);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.52);
       float l = dot(c, vec3(0.3, 0.59, 0.11));
       c = mix(vec3(l), c, 1.16);
       c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
