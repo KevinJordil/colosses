@@ -79,6 +79,18 @@ export class Mason {
     return id;
   }
 
+  /** Ajoute à un morceau déjà dessiné : il tombera avec lui. */
+  onto(id: number, draw: () => void) {
+    const before = this.bit;
+    this.bit = id;
+    draw();
+    this.bit = before;
+  }
+  /** Les triangles posés jusqu'ici : trois sommets de suite dans `index`, le morceau de chaque sommet dans `bone`. */
+  get made() {
+    return { pos: this.pos, index: this.index, bone: this.bone };
+  }
+
   at(matrix: THREE.Matrix4, draw: () => void) {
     const before = this.frame;
     this.frame = before.clone().multiply(matrix);
