@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { packed } from './half';
+import { Half, packed } from './half';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
@@ -459,7 +459,7 @@ export class Batch {
   /** Des triangles qui brillent, point par point. */
   tinted(points: number[], tint: (x: number, y: number) => V3, pos: V3 = [0, 0, 0], rot?: V3) {
     const geo = new THREE.BufferGeometry();
-    const colors = new Float32Array(points.length);
+    const colors = new Half(points.length);
     for (let i = 0; i < points.length; i += 3) colors.set(tint(points[i], points[i + 1]), i);
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -671,7 +671,7 @@ export class Batch {
     geo.deleteAttribute('uv');
     geo.deleteAttribute('normal');
     const c = new THREE.Color(color).multiplyScalar(power);
-    const colors = new Float32Array(geo.getAttribute('position').count * 3);
+    const colors = new Half(geo.getAttribute('position').count * 3);
     for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.applyMatrix4(this.frame.clone().multiply(placed(pos, rot)));
