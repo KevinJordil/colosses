@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BRASS, cable, chain, machinery, RUBBER, TOOTH, truss, tyre } from './machinery';
-import { backhead, headlight, molten, tower, valve } from './fittings';
+import { backhead, domed, headlight, joints, molten, plug, tower, valve } from './fittings';
 import { drain } from './kiln';
 import { TAGS } from './materials';
 import { Batch, DARK, IRON, matte, metal, Occlusion, placed, riveted, RUSTY, Surface, type V3 } from './parts';
@@ -568,6 +568,7 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
     // Dôme de vapeur, soupapes, et tuyauterie qui redescend.
     const dome = mid + length * [0.16, -0.2, 0.1, -0.2][i];
     b.lathe([[k.r * 0.4, 0], [k.r * 0.34, k.r * 0.18], [k.r * 0.34, k.r * 0.5], [k.r * 0.22, k.r * 0.7], [0, k.r * 0.76]], BRASS, [dome, k.y + k.r * 0.92, k.z], [0, 0, 0], 18);
+    b.at(placed([dome, k.y + k.r * 0.99, k.z]), () => b.trim((b) => domed(b, k.r * 0.4, k.r * 0.69)));
     for (const s of [-1, 1]) {
       const x = dome + s * k.r * 0.7;
       b.tube([[dome + s * k.r * 0.3, k.y + k.r * 1.3, k.z], [x, k.y + k.r * 1.25, k.z - k.r * 0.4], [x, k.y + k.r * 0.4, k.z - k.r * 1.12], [x - s * k.r * 0.2, k.y - k.r * 0.7, k.z - k.r * 0.95]], [k.r * 0.075], s > 0 ? BRASS : BURNT, 14, 8);
@@ -585,8 +586,11 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
     for (let n = 0; n < holes; n++) {
       const x = k.from + ((n + 0.5) / holes) * length;
       b.at(placed([x, k.y + k.r * 0.24, k.z - k.r * 0.98], [0.24, Math.PI, 0]), () => {
-        b.cyl(0.17 * m, 0.17 * m, 0.09 * m, n % 3 ? CASTING : BRASS, [0, 0, 0], 'z', 14);
-        b.box(0.3 * m, 0.05 * m, 0.05 * m, STEEL, [0, 0, 0.07 * m], [0, 0, n]);
+        b.ghost(() => {
+          b.cyl(0.17 * m, 0.17 * m, 0.09 * m, n % 3 ? CASTING : BRASS, [0, 0, 0], 'z', 14);
+          b.box(0.3 * m, 0.05 * m, 0.05 * m, STEEL, [0, 0, 0.07 * m], [0, 0, n]);
+        });
+        b.trim((b) => plug(b, 0.1 * m, n % 3 ? CASTING : BRASS));
       });
     }
     if (size > 1) ladder(b, k.y + k.r * 0.8 + h * 0.1, m, [Math.min(mid + length * 0.24, w * 0.38), -h * 0.02, k.z - k.r * 1.02], [0.06, Math.PI, 0]);
@@ -630,6 +634,23 @@ function chenilles(yard: Yard, plan: Plan, team: string) {
         b.box(e * 0.05, high - low, e * 0.13, STEEL, [x + s * e * 0.172, (high + low) / 2, axle[2]]);
         b.box(e * 0.17, e * 0.07, splay(low) * 2 + bore * 0.2, CASTING, [x + s * e * 0.235, low + e * 0.04, axle[2]]);
       }
+      b.trim((b) => {
+        for (const s of [-1, 1]) {
+          for (const z of [-1, 1]) {
+            // Chaque jambe a sa semelle et ses écrous, et son gousset sous la table.
+            b.at(placed([x + s * bore * 1.1, 0.07 * u - h * 0.01, axle[2] + z * e * 0.5]), () => {
+              b.box(bore * 0.62, bore * 0.09, bore * 0.62, CASTING, [0, bore * 0.045, 0]);
+              for (const p of [-1, 1]) for (const q of [-1, 1]) b.stud(bore * 0.055, STEEL, [p * bore * 0.22, bore * 0.09, q * bore * 0.22]);
+            });
+            b.box(bore * 0.07, bore * 0.5, bore * 0.5, CASTING, [x + s * bore * 0.8, high - bore * 0.24, axle[2] + z * bore * 0.5], [z * 0.78, 0, 0]);
+          }
+          // Croix de fers ronds et leurs ridoirs : sans elle, tout danserait.
+          const [ya, yb] = [low + bore * 0.4, high - bore * 0.5];
+          for (const z of [-1, 1]) b.beam([x + s * bore * 0.98, ya, axle[2] - z * splay(ya)], [x + s * bore * 0.86, yb, axle[2] + z * splay(yb)], bore * 0.035, STEEL, true);
+        }
+        // Table des cylindres et purgeurs.
+        for (const z of [-1, 1]) b.tube([[x + bore * 0.7, high + bore * 0.3, axle[2] + z * bore * 0.5], [x + bore * 1.2, high + bore * 0.1, axle[2] + z * bore * 0.7], [x + bore * 1.25, high - bore * 1.4, axle[2] + z * bore * 0.6]], [bore * 0.045], BRASS, 8, 5);
+      });
       b.at(placed([x, high, axle[2]]), () => cylinder(b, bore, bore * 2.6, x === pins[0] ? LAGGING : pick(rng, [TAR, OXIDE, CREAM])));
       b.tube([[x, high + bore * 3.1, axle[2]], [x, high + bore * 4, axle[2] + bore], [x * 0.6, last.y + last.r * 0.9, last.z - last.r * 0.3]], [bore * 0.26], BRASS, 10, 8);
     }
@@ -1056,9 +1077,21 @@ function pattes(yard: Yard, plan: Plan, team: string) {
     const crown: V3 = [r * 0.1, y(1) + 1.7 * u, zc - r * 0.95];
     for (const a of [2.3, 3.9]) {
       const [sx, sz] = [Math.sin(a) * r * 0.74, Math.cos(a) * r * 0.74];
-      b.tube([[sx * 0.9, y(0.84), zc + sz * 0.9], [sx * 1.5, y(0.95), zc + sz * 1.5], [sx * 1.3, y(1) + 0.9 * u, zc + sz * 1.4], crown], [pipe * 0.85], TAR, 14, 12);
+      const way: V3[] = [[sx * 0.9, y(0.84), zc + sz * 0.9], [sx * 1.5, y(0.95), zc + sz * 1.5], [sx * 1.3, y(1) + 0.9 * u, zc + sz * 1.4], crown];
+      b.tube(way, [pipe * 0.85], TAR, 14, 12);
+      b.trim((b) => joints(b, way, pipe * 0.85, [0.2, 0.52, 0.8], CASTING));
     }
-    b.tube([crown, [(crown[0] + pot[0]) / 2, crown[1] + 0.35 * u, (crown[2] + pot[2]) / 2 - 0.2 * u], [pot[0], crown[1] - 0.8 * u, pot[2]], [pot[0], pot[1] + potR * 1.2, pot[2]]], [pipe * 1.25], OXIDE, 18, 14);
+    const fall: V3[] = [crown, [(crown[0] + pot[0]) / 2, crown[1] + 0.35 * u, (crown[2] + pot[2]) / 2 - 0.2 * u], [pot[0], crown[1] - 0.8 * u, pot[2]], [pot[0], pot[1] + potR * 1.2, pot[2]]];
+    b.tube(fall, [pipe * 1.25], OXIDE, 22, 18);
+    b.trim((b) => {
+      joints(b, fall, pipe * 1.25, [0.16, 0.34, 0.52, 0.72, 0.9], CASTING);
+      // Une porte de ramonage au coude, et une échelle de fortune le long de la descente.
+      b.at(placed([pot[0], pot[1] + potR * 1.9, pot[2] - pipe * 1.22], [0.05, Math.PI, 0]), () => {
+        b.box(0.34 * m, 0.42 * m, 0.07 * m, riveted(RUSTY, -0.07 * m), [0, 0, 0]);
+        for (const s of [-1, 1]) b.cyl(0.025 * m, 0.025 * m, 0.12 * m, IRON, [0.17 * m, s * 0.13 * m, 0.03 * m], 'y', 7);
+      });
+      for (const [t, r0] of [[0.05, 1.18], [0.95, 1.05]]) b.cyl(pipe * r0 * 1.5, pipe * r0 * 1.56, 0.05 * u, CASTING, t > 0.5 ? [pot[0], pot[1] + potR * 1.72, pot[2]] : [crown[0], crown[1] - pipe * 1.5, crown[2]], 'y', 18);
+    });
     b.add(new THREE.SphereGeometry(pipe * 1.5, 14, 10), CASTING, crown);
     yard.exhaust(flue(b, rng, 'chapeau', 0.1 * u, 0.7 * u, [crown[0], crown[1] + pipe, crown[2]]));
     // Pot à poussière : deux cônes et une virole, au bout d'un bras.

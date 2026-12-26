@@ -161,8 +161,11 @@ function faded(c: THREE.Color) {
   const [hi, lo] = [Math.max(c.r, c.g, c.b), Math.min(c.r, c.g, c.b)];
   const vivid = THREE.MathUtils.smoothstep(hi - lo, 0.12, 0.6);
   const grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-  c.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.94), 0.3 * vivid);
-  return c.multiplyScalar(THREE.MathUtils.lerp(1, 0.4 / Math.max(hi, 0.4), 0.85));
+  // Les rouges s'éteignent en brun, plus sombres que les autres : en plein soleil, un rouge clair devient du saumon.
+  const red = THREE.MathUtils.smoothstep(c.r - Math.max(c.g, c.b), 0.05, 0.3);
+  c.lerp(new THREE.Color(grey * (1.02 + 0.3 * red), grey * (1 - 0.12 * red), grey * (0.94 - 0.3 * red)), 0.3 * vivid);
+  const most = 0.4 - 0.13 * red;
+  return c.multiplyScalar(THREE.MathUtils.lerp(1, most / Math.max(hi, most), 0.85));
 }
 const edges = new Float64Array(4);
 

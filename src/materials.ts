@@ -464,7 +464,10 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         float primer = smoothstep(0.945 - cover - chipSoft, 0.945 - cover + chipSoft, worn.r);
         float shade = dot(base, vec3(0.3, 0.59, 0.11));
         float chalk = clamp(0.1 + 0.22 * broad.a + 0.2 * max(up3.y, 0.0), 0.0, 0.5);
-        coat = mix(base, vec3(shade * 1.25 + 0.018), chalk);
+        // Un rouge qui passe tourne au brun de brique, pas au rose : le blanc n'y est pour rien, c'est de l'oxyde.
+        float ruddy = smoothstep(0.03, 0.16, base.r - max(base.g, base.b)) * step(base.b, base.g * 1.3);
+        base = mix(base, base * vec3(0.8, 0.86, 0.66), ruddy);
+        coat = mix(base, mix(vec3(shade * 1.25 + 0.018), vec3(1.5, 0.86, 0.56) * (shade + 0.012), ruddy), chalk);
         // Une tôle sur dix a été changée : elle est restée à l'apprêt, ou vient d'ailleurs.
         if (vSurf.w > 0.0) coat = mix(coat * (0.8 + 0.4 * fract(luck * 7.0)), luck > 0.95 ? vec3(0.13, 0.05, 0.032) : vec3(0.12, 0.118, 0.105), step(0.9, luck) * 0.85);
         else coat *= 0.9 + 0.2 * luck;

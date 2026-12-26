@@ -351,6 +351,13 @@ export function cylinder(b: Batch, r: number, h: number, mat: Mat) {
   }
   b.cyl(r * 0.4, r * 0.75, r * 0.4, BRASS, [0, h + r * 0.28, 0], 'y', 14);
   b.box(r * 0.8, h * 0.7, r * 0.7, CASTING, [0, h * 0.5, -r * 1.1]);
+  b.trim((b) => {
+    // Des douves de calorifuge serrées par deux feuillards ; la boîte à tiroir et ses goujons ; un graisseur.
+    for (const y of [0.3, 0.7]) b.band(r * 1.03, r * 1.03, r * 0.1, BRASS, [0, h * y, 0], 'y', 18);
+    b.box(r * 0.94, h * 0.74, r * 0.1, IRON, [0, h * 0.5, -r * 1.42]);
+    for (const x of [-1, 1]) for (const y of [0.2, 0.4, 0.6, 0.8]) b.stud(r * 0.06, STEEL, [x * r * 0.4, h * y, -r * 1.47], [-Math.PI / 2, 0, 0]);
+    b.cyl(r * 0.09, r * 0.05, r * 0.22, BRASS, [r * 0.55, h + r * 0.24, r * 0.3], 'y', 8);
+  });
 }
 
 // --- La coque ---------------------------------------------------------------------

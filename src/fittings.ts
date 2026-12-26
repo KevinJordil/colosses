@@ -273,6 +273,43 @@ export function tower(b: Batch, rng: Rng, r: number, y0: number, y1: number, m: 
   b.at(placed([Math.sin(turn + 2.6) * r * 0.99, y0 + tall * 0.42, Math.cos(turn + 2.6) * r * 0.99], [0, turn + 2.6, 0]), () => b.at(placed([0, 0, 0], [Math.PI / 2, 0, 0]), () => manway(b, Math.min(0.24 * m, r * 0.42), mat)));
 }
 
+/** Des brides boulonnées le long d'une conduite : `marks` dit où, de 0 à 1. Le même tracé que le tuyau. */
+export function joints(b: Batch, points: V3[], r: number, marks: number[], mat: Mat) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const t of marks) {
+    b.at(new THREE.Matrix4().compose(curve.getPointAt(t), new THREE.Quaternion().setFromUnitVectors(up, curve.getTangentAt(t)), new THREE.Vector3(1, 1, 1)), () => {
+      const thick = r * 0.09;
+      b.lathe([[r * 0.96, -thick * 2], [r * 1.05, -thick * 1.8], [r * 1.26, -thick], [r * 1.26, thick], [r * 1.05, thick * 1.8], [r * 0.96, thick * 2]], mat, [0, 0, 0], [0, 0, 0], 16);
+      b.studs(10, r * 1.15, r * 0.065, thick * 1.3, STEEL);
+    });
+  }
+}
+
+/** Bouchon de lavage, vers +Z : un bossage rivé, un tampon à tête carrée, et la larme de tartre dessous. */
+export function plug(b: Batch, r: number, mat: Mat) {
+  b.at(placed([0, 0, 0], [Math.PI / 2, 0, 0]), () => {
+    b.lathe([[r * 1.35, -r * 0.3], [r * 1.35, r * 0.1], [r * 0.85, r * 0.2], [r * 0.8, r * 0.42], [r * 0.3, r * 0.46]], mat, [0, 0, 0], [0, 0, 0], 14);
+    b.studs(6, r * 1.1, r * 0.12, r * 0.15, STEEL);
+    b.wedge(r * 0.52, r * 0.42, r * 0.52, 0.86, 0.86, STEEL, [0, r * 0.62, 0], [0, 0.4, 0]);
+  });
+  b.box(r * 0.3, r * 1.5, r * 0.02, matte('#a59c88'), [r * 0.1, -r * 2, r * 0.06]);
+}
+
+/** Pied et coiffe d'un dôme de vapeur de rayon `r`, posé en 0 vers +Y, haut de `tall` : sa bride, ses cerclages, deux soupapes à ressort. */
+export function domed(b: Batch, r: number, tall: number) {
+  b.lathe([[r * 1.34, -r * 0.12], [r * 1.32, r * 0.1], [r * 1.02, r * 0.16]], CASTING, [0, 0, 0], [0, 0, 0], 22);
+  b.studs(16, r * 1.18, r * 0.06, r * 0.13, STEEL);
+  b.band(r * 0.875, r * 0.875, r * 0.12, IRON, [0, tall * 0.42, 0], 'y', 20);
+  for (const s of [-1, 1]) b.at(placed([s * r * 0.26, tall * 0.95, 0]), () => {
+    b.cyl(r * 0.11, r * 0.15, r * 0.3, BRASS, [0, r * 0.08, 0], 'y', 10);
+    for (let i = 0; i < 4; i++) b.cyl(r * 0.1, r * 0.1, r * 0.035, STEEL, [0, r * (0.28 + i * 0.075), 0], [0.12, 0, 0], 9);
+    b.cyl(r * 0.03, r * 0.03, r * 0.42, STEEL, [0, r * 0.4, 0], 'y', 6);
+    b.stud(r * 0.08, IRON, [0, r * 0.58, 0]);
+  });
+  b.beam([-r * 0.4, tall * 0.95 + r * 0.66, 0], [r * 0.5, tall * 0.95 + r * 0.66, 0], r * 0.05, IRON);
+}
+
 /** Un hauban : un ridoir, un câble mince, une manille. */
 export function guy(b: Batch, a: V3, c: V3, r: number) {
   b.beam(a, c, r, IRON, true);
