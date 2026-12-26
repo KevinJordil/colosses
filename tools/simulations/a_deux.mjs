@@ -1,7 +1,9 @@
 // node a_deux.mjs <port du navigateur> <adresse du jeu> <secondes de jeu> : deux vrais joueurs dans un vrai salon, puis un abordage.
 // Dit ce que chaque écran croit savoir ; les deux doivent raconter la même partie.
 const [, , port, url, seconds = 40] = process.argv;
-const MUTE = "for (const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','drawRangeElements','texImage2D','texSubImage2D','texImage3D','texSubImage3D','texStorage2D','texStorage3D','generateMipmap','blitFramebuffer','clear','bufferData','bufferSubData','readPixels']) WebGL2RenderingContext.prototype[k] = () => {};";
+const MUTE = "for (const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','drawRangeElements','texImage2D','texSubImage2D','texImage3D','texSubImage3D','texStorage2D','texStorage3D','generateMipmap','blitFramebuffer','clear','bufferData','bufferSubData','readPixels']) WebGL2RenderingContext.prototype[k] = () => {};"
+  // Construit en mode development, le jeu cherche son serveur sur le port 8080 : ici, c'est celui qui a donné la page.
+  + "{ const W = WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(String(u).replace(':8080/', ':' + location.port + '/'), p); } }; }";
 const nap = (s) => new Promise((r) => setTimeout(r, s * 1000));
 async function page(name, at) {
   const { webSocketDebuggerUrl: ws } = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -20,7 +22,7 @@ async function page(name, at) {
   while (!(await run('!!window.jeu').catch(() => false))) await nap(0.4);
   return { name, run, faults };
 }
-const until = async (p, test, most, what) => { for (let t = 0; t < most; t += 0.5) { if (await p.run(test)) return true; await nap(0.5); } throw new Error(`${p.name} : ${what} n'arrive pas`); };
+const until = async (p, test, most, what) => { for (let t = 0; t < most; t += 0.5) { if (await p.run(test)) return true; await nap(0.5); } console.log(await p.run(`JSON.stringify({ligne: jeu.online.link?.status, code: jeu.online.link?.code, pourquoi: document.querySelector('#why')?.textContent, corps: document.body.className, salon: jeu.online.room})`), p.faults); console.log(`${p.name} : ${what} n'arrive pas`); process.exit(1); };
 const SEEN = `(() => { const J = jeu; return { t: +J.match.left?.toFixed?.(0), gens: J.arena.fighters.map((f) => ({ nom: f.name, base: f.base, taille: f.evolution.size, coque: +(f.hull / f.sturdy).toFixed(2), x: Math.round(f.machine.position.x), z: Math.round(f.machine.position.z), vivant: f.alive, equipage: J.units.aboard(f).total })), restes: J.landmarks.list.filter((l) => l.state !== 'gone').length, abordages: J.assault.session.bouts.map((b) => ({ moral: b.moral.map(Math.round), prise: b.grip.map((g) => +g.toFixed(2)), fin: b.end?.why ?? null, gagne: b.end?.won ?? null })) }; })()`;
 const both = async (when) => { const [x, y] = await Promise.all([a.run(SEEN), b.run(SEEN)]); console.log(`--- ${when}\n  A ${JSON.stringify(x)}\n  B ${JSON.stringify(y)}`); return [x, y]; };
 

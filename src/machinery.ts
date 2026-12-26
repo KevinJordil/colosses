@@ -128,7 +128,7 @@ const cab: Block = (b, rng, d, h, w) => {
 const reel: Block = (b, rng, d, h, w) => {
   const r = Math.min(h, w) * 0.46;
   for (const s of [-1, 1]) b.cyl(r, r, 0.24, pick(rng, SCRAP), [s * d * 0.3, 0, 0], 'x', 18);
-  for (let i = 0; i < 6; i++) b.add(new THREE.TorusGeometry(r * 0.74, 0.17, 6, 20), RUBBER, [-d * 0.22 + i * d * 0.09, 0, 0], [0, Math.PI / 2, 0]);
+  for (let i = 0; i < 6; i++) b.add(new THREE.TorusGeometry(r * 0.74, 0.17, 5, 14), RUBBER, [-d * 0.22 + i * d * 0.09, 0, 0], [0, Math.PI / 2, 0]);
   b.cyl(r * 0.68, r * 0.68, d * 0.55, DARK, [0, 0, 0], 'x', 14);
   b.tube([[0, -r * 0.7, 0], [d * 0.4, -h * 0.7, 0.6], [d * 0.1, -h * 0.95, 1.4]], [0.15], RUBBER, 9, 5);
 };
