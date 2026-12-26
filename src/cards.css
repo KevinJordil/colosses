@@ -145,11 +145,14 @@
 
 /* En plein combat, on garde l'essentiel : l'adversaire reste visible au-dessus. */
 .brawl #offers .view { height: 62px; }
-.brawl #offers .reads, .brawl #offers em, .brawl #offers .cost, .brawl #offers .versus { display: none; }
+.brawl #offers .reads, .brawl #offers em { display: none; }
+/* Sur un écran assez haut, on garde quand même ce qu'on perd et contre qui. */
+@media (max-height: 859px) { .brawl #offers .cost, .brawl #offers .versus { display: none; } }
 
 /* Pendant qu'on lit, le classement laisse la place sur les petits écrans ; la carte aussi, au téléphone. */
 @media (max-width: 1500px) { .dealing #ranks { display: none; } }
-@media (max-width: 700px), (max-height: 460px) { .dealing #chart { display: none; } }
+/* Au téléphone, les boutons de tir aussi : sans leur place, le haut des cartes sortirait de l'écran. La coque, elle, reste. */
+@media (max-width: 700px), (max-height: 460px) { .dealing #chart, .dealing #gauges { display: none; } }
 @media (max-height: 460px) and (min-width: 701px) { .dealing #top { display: none; } }
 @media (hover: none) { .card > small kbd { display: none; } }
 @media (max-width: 700px) {

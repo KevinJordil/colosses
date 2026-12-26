@@ -263,7 +263,7 @@ export class Match implements Part {
       const { me } = this.stage.arena;
       if (!this.urged && me?.alive && me.evolution.windfall > 1 && this.stage.time > 60) {
         this.urged = true;
-        this.stage.hud.note(`${me.evolution.bully!.name} est loin devant : tout ce que tu ramasses compte double, le temps de le revoir de près`, 5);
+        this.stage.hud.note(`${me.evolution.bully!.name} est loin devant : le sable et les épaves te rapportent le double, le temps de revenir`, 5);
       }
     }
     const { arena, hud, time } = this.stage;

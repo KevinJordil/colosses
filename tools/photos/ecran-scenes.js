@@ -73,7 +73,7 @@
   /** Loin de tout : l'écran doit être calme. */
   ecrans.calme = () => { table(['roues1', 'pattes1']); J.headTo(J.landmarks.list[2]); go(6); };
   /** Le moment de choisir : trois pièces, dont une contre celui qui domine ; trois transformations ; deux façons de grandir. */
-  const deal = (kit, offers) => () => { const [me, foe] = table([kit, 'roues3']); foe.name = 'Bertille'; facing(me, foe, 60, 0.4, 2.2); me.evolution.offers = offers; J.choice.show(true); };
+  const deal = (kit, offers) => async () => { const [me, foe] = table([kit, 'roues3']); facing(me, foe, 60, 0.4, 2.2); me.evolution.offers = offers; J.choice.show(true); for (let i = 0; i < 90; i++) { go(1 / 60, 1 / 60); J.draw(); await wait(30); } const r = document.querySelector('#offers').getBoundingClientRect(); return `table de ${Math.round(r.top)} à ${Math.round(r.bottom)}`; };
   const piece = (id, against) => ({ kind: 'piece', id, ...(against ? { against: { name: 'Bertille', path: against } } : {}) });
   ecrans.cartes = deal('pattes2', [piece('grandroue'), piece('phare', 'bolide'), piece('helice')]);
   ecrans.cartes_formes = deal('roues2', ['ville', 'foreuse', 'voiles'].map((id) => ({ kind: 'shape', id })));
