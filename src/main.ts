@@ -56,6 +56,7 @@ import { Heart } from './net/heart';
 import { Names } from './net/names';
 import { Online } from './net/online';
 import { RoomScreen } from './net/room';
+import { slant } from './grain';
 import { Herd } from './herd';
 import { kiln } from './kiln';
 import { Loom } from './loom';
@@ -65,7 +66,7 @@ import { Ore } from './ore';
 import { flush, potter } from './ahead';
 import { warm } from './warm';
 import { Showcase } from './showcase';
-import { startQuality, type Grade } from './quality';
+import { cardName, startQuality, type Grade } from './quality';
 import { Columns, Particles } from './particles';
 import { seeded } from './random';
 import { onOptions, options, touch } from './settings';
@@ -1709,8 +1710,9 @@ const quality = startQuality((grade: Grade) => {
   }
   air.uPlain.value = grade.plain ? 1 : 0;
   shade.enabled = !grade.plain;
+  slant(renderer, grade.slant);
   resize();
-});
+}, cardName(renderer.getContext()));
 /** Part de l'image dont la machine descend, pour laisser l'horizon et ses géants au-dessus sans passer sous les boutons. */
 const LOW_FRAME = -0.045;
 /** Place actuelle de la machine dans l'image : au-dessus du panneau pendant le choix et à la fin. */

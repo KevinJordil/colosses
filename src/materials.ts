@@ -14,11 +14,12 @@ function pattern(name: 'detail' | 'wear') {
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 4;
+  // Le grain du sable, lu dix fois par point : au-delà de deux, l'œil n'y gagne rien et la carte graphique y perd une milliseconde.
+  texture.anisotropy = name === 'detail' ? 2 : 4;
   return bake(name, texture);
 }
 export const detail = pattern('detail');
-const wear = { value: pattern('wear') };
+export const wear = { value: pattern('wear') };
 
 /** L'air du désert, partagé par toutes les matières. */
 export const WIND = new THREE.Vector2(BREEZE.x, BREEZE.y);
