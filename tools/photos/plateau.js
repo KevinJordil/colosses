@@ -276,4 +276,40 @@
   scenes.pont_sol = fists('', 0.1, 0.6, -0.55);
   scenes.pont_dos = fists('', 0.1, 2.75, -0.05);
   scenes.pont_cote = fists('', 0.1, 1.2, -0.12);
+  /** Les mains toutes seules au-dessus du sable : pour juger la matière sans attendre un abordage. `zoom` : [x, y, largeur] de la partie agrandie, en parts d'image. */
+  const alone = (key, after, { sun = 0.9, zoom = null, pitch = -0.12 } = {}) => async () => {
+    party(['roues', 'pattes']); run(0.5);
+    const { Arms } = await import('/src/boarding/arms.ts');
+    window.studio.arms?.group.removeFromParent();
+    const arms = (window.studio.arms = new Arms('#17b8ad'));
+    J.scene.add(arms.group);
+    const p = J.arena.me.machine.position, c = J.camera;
+    c.clearViewOffset();
+    c.fov = 74; c.near = 0.07;
+    const at = V(p.x + 34, p.z + 30, 1.7);
+    c.position.copy(at);
+    c.rotation.set(pitch, sunAt() + sun, 0, 'YXZ');
+    if (zoom) c.setViewOffset(1000, 562.5, zoom[0] * 1000, zoom[1] * 562.5, zoom[2] * 1000, zoom[2] * 562.5);
+    c.updateProjectionMatrix(); c.updateMatrixWorld();
+    for (let t = 0; t < 1; t += 1 / 60) arms.update(1 / 60, c, 0, 0, { x: 0, y: 0 });
+    if (key) arms[key] = 0;
+    for (let t = 0; t < after; t += 1 / 60) arms.update(1 / 60, c, 0, 0, { x: 0, y: 0 });
+    arms.group.visible = true;
+    arms.group.updateMatrixWorld(true);
+    // La scène suivante n'en veut pas.
+    const was = J.begin;
+    void was;
+    setTimeout(() => arms.group.removeFromParent(), 0);
+  };
+  scenes.poing = alone('', 0.1);
+  scenes.poing_dos = alone('', 0.1, { sun: 2.6 });
+  scenes.poing_arme = alone('', 0.1, { zoom: [0.55, 0.5, 0.42] });
+  scenes.poing_arme2 = alone('', 0.1, { sun: 2.6, zoom: [0.55, 0.5, 0.42] });
+  scenes.poing_marteau = alone('', 0.1, { zoom: [0.12, 0.3, 0.42] });
+  scenes.poing_marteau2 = alone('', 0.1, { sun: 2.6, zoom: [0.1, 0.55, 0.42] });
+  scenes.poing_tir = alone('shot', 0.07);
+  scenes.poing_leve = alone('swing', 0.13);
+  scenes.poing_coup = alone('swing', 0.24);
+  scenes.poing_recharge = alone('load', 0.95);
+  scenes.poing_botte = alone('kick', 0.18);
 })();
