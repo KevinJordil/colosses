@@ -265,7 +265,7 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C201. La vanne s'ouvre à la main : on tourne un volant.** L'aiguille va et vient, on pousse (E) quand elle passe dans le laiton. Bien joué, on ouvre plus vite que tout seul ; raté, le volant se bloque et crache. La botte passe sur F. Pourquoi : « une animation pour ouvrir la vanne, que ce soit plus amusant ». *(Claude, demandé par toi)*
 - **C202. Le dernier carré.** Une fois par abordage, le camp le plus faible au départ, quand son moral est presque à zéro, voit ses assommés se relever et son capitaine retrouver ses forces. Pourquoi : « il doit y avoir un moyen de renverser la balance ». *(Claude, demandé par toi)*
 - **C203. Celui qui aborde et qui perd y laisse des plumes** : un cinquième de sa bourse, et la machine qui a tenu se relève avec au moins 60 % de sa coque. *(Claude)*
-- **C204. Sur un pont, être plus gros ou plus nombreux aide, mais ne décide plus.** Les coups du camp le plus faible portent mieux, et ceux qui traversent les passerelles sont un peu plus solides. Avant, on connaissait le gagnant d'avance : 100 % avec plus de monde, 0 % face à plus gros. *(Claude, demandé par toi)*
+- **C204. Sur un pont, être plus gros ou plus nombreux aide, mais ne décide plus.** Les coups du camp le plus faible portent mieux, et ceux qui traversent les passerelles sont un peu plus solides. Avant, on connaissait le gagnant d'avance : 100 % avec plus de monde, 0 % face à plus gros. Maintenant, entre robots, celui qui attaque à 8 contre 3 gagne 64 % du temps, et 33 % à 4 contre 8. *(Claude, demandé par toi)*
 - **C205. L'usure a toujours une cause** : éclats aux arêtes, coulures sous les rivets, sable sur le dessus, suie dans les creux. Les rouges tournent au brun de brique. *(Claude)*
 - **C206. Un détail de machine qui ne sert qu'à l'œil ne compte pas pour les règles, et l'inverse est possible** (`trim` et `ghost` dans `parts.ts`). Tout nouveau détail passe par là. *(Claude)*
 - **C207. Une machine montée reste sous 450 000 triangles, équipage compris.** À vérifier avec les scènes photo `pese_*`. *(Claude)*
@@ -303,6 +303,10 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C239. Chaque géant fume : de la suie, où la couleur de sa famille se devine.** Pourquoi : c'est un cap qu'on voit de loin. **Je refais un choix** (C31, qui les avait enlevées avec C19). *(Claude)*
 - **C240. Un petit fil à plomb en laiton, cerclé de la couleur du joueur, dit à qui est chaque homme.** Pourquoi : les flèches turquoise faisaient jeu vidéo. *(Claude)*
 - **C241. Ce qui est lourd se taille d'avance, quelques millisecondes par image** (`src/ahead.ts`). Pourquoi : l'entrée sur le pont figeait l'image plusieurs secondes sur un ordinateur lent. *(Claude)*
+- **C242. Tout le métal semé dans le désert part en un seul ordre de dessin par passe** (`src/lot.ts`). Pourquoi : le processeur était la limite, pas la carte graphique. L'image est la même. *(Claude)*
+- **C243. À l'écran, un texte se change en place** (`src/say.ts`). Pourquoi : le remplacer coûtait 5 ms à chaque fois, à cause des règles `:has` du CSS. *(Claude)*
+- **C244. Sur le pont, l'ombre se refait deux fois moins souvent.** Les machines y sont liées et ne roulent plus. *(Claude)*
+- **C245. La qualité automatique part prudente.** Une puce graphique intégrée commence en moyenne, un téléphone ou un ordinateur sans carte graphique en basse. Une image trop lente fait descendre d'un ou deux crans. *(Claude)*
 
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.

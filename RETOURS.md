@@ -23,6 +23,7 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | 4. Comprendre les cartes | Fait : gain et perte écrits sur chaque carte (C238) |
 | 4 bis. Comprendre les dégâts | Fait : le coup est annoncé avant, en part de vie (C221 à C223) |
 | 5. Bruit et ambiance | Fait et mesuré (C226 à C229), **jamais écouté par quelqu'un** |
+| Fluidité | Aussi rapide que l'ancienne version sur la machine d'essai, et plus rapide en qualité basse (C242 à C245). Pas essayé sur un petit PC |
 
 **À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix.
 
