@@ -409,11 +409,11 @@ export class Units implements Part {
   }
 
   /** Le personnage sous une ligne de visée, le plus proche. `not` : le joueur qu'on ne vise pas. */
-  under(ray: THREE.Ray, far = Infinity, not = -1): { unit: Person; distance: number } | null {
+  under(ray: THREE.Ray, far = Infinity, not = -1, skip: Person | null = null): { unit: Person; distance: number } | null {
     let best: Person | null = null;
     let least = far;
     for (const u of this.all) {
-      if (!u.alive || u.owner.id === not || this.sheltered(u)) continue;
+      if (!u.alive || u === skip || u.owner.id === not || this.sheltered(u)) continue;
       a.copy(u.p).setY(u.p.y + u.tall * 0.55);
       const along = b.subVectors(a, ray.origin).dot(ray.direction);
       if (along < 0 || along > least) continue;

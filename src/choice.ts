@@ -4,7 +4,7 @@ import { mine } from './mine';
 import { PATHS, PATH_IDS, tierOf, type PathId, type Tally } from './paths';
 import { cap, plain } from './keys';
 import { touch } from './settings';
-import { emblem, nextTier, rivets } from './voies';
+import { emblem } from './voies';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const el = (tag: string, className = '', text = '') => {
@@ -76,7 +76,6 @@ export class Choice {
   private plate = el('button') as HTMLButtonElement;
   private box = el('section');
   private stamp = el('div');
-  private badge = el('button') as HTMLButtonElement;
 
   constructor(private hud: Hud, private links: Links) {
     try {
@@ -94,11 +93,6 @@ export class Choice {
     this.stamp.hidden = true;
     this.stamp.setAttribute('role', 'status');
     document.body.append(this.stamp);
-    this.badge.id = 'voie';
-    this.badge.hidden = true;
-    this.badge.title = 'Ma machine (Tab)';
-    this.badge.addEventListener('click', () => (this.badge.blur(), this.look(!this.panel)));
-    $('#level').after(this.badge);
     addEventListener('keydown', (e) => this.key(e));
     addEventListener('keyup', (e) => {
       if (e.code !== 'Tab') return;
@@ -298,11 +292,9 @@ export class Choice {
     this.whyLeft -= dt;
     const { me } = this.links;
     const { evolution: e } = me;
-    const [main] = e.leaning;
-    const n = e.tally[main];
     const [first] = e.offers;
     const why = this.whyLeft > 0 ? this.why : '';
-    const state = `${this.busy}${waiting}${first?.kind}${e.gift}${why}${main}${n}${me.alive}${touch()}`;
+    const state = `${this.busy}${waiting}${first?.kind}${e.gift}${why}${me.alive}${touch()}`;
     if (state === this.said) return;
     this.said = state;
     this.plate.hidden = !waiting || this.busy;
@@ -313,12 +305,6 @@ export class Choice {
       const more = waiting > 1 ? `${waiting} choix t’attendent` : '';
       if (why || more) text.append(el('small', '', why || more));
       this.plate.replaceChildren(text, touch() ? el('em', '', 'Choisir') : cap('Tab'));
-    }
-    this.badge.hidden = !n;
-    if (n) {
-      const next = nextTier(main, n);
-      this.badge.style.setProperty('--voie', PATHS[main].color);
-      this.badge.replaceChildren(emblem(main), el('b', '', PATHS[main].name), rivets(n), el('span', '', next ? `${next.name} dans ${next.left}` : 'au complet'));
     }
   }
 

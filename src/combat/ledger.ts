@@ -70,7 +70,7 @@ const SPAN = 25;
  */
 export class Ledger {
   private pages: Entry[] = [];
-  /** Le coup qui vient d'arriver. Écrit avant que le combat ne l'applique. */
+  /** Le coup qui vient d'arriver, et ce qu'il devrait coûter. Écrit avant que le combat ne l'applique ; le vrai prix suit, avec `felt`. */
   last: Entry = { t: 0, who: -1, by: -1, blow: 'autre', amount: 0, back: false };
   /** Obus en l'air : de qui, quel genre, et quand ils tombent. */
   private flying: { by: number; blow: Blow; lands: number }[] = [];
@@ -89,8 +89,14 @@ export class Ledger {
       const blow = this.name(by, cause, zone, !at.some((c) => c));
       const from = arena.fighter(by)?.machine.position;
       this.last = { t: combat.stage.time, who, by, blow, amount: combat.foretell(f, [amount], cause, by) * f.sturdy, back: !!from && blow !== 'abordage' && fromBehind(f.machine, from) };
-      this.pages.push(this.last);
-      if (this.pages.length > 60 && this.pages[0].t < this.last.t - SPAN) this.pages = this.pages.filter((e) => e.t > this.last.t - SPAN);
+    });
+    // La page ne garde que ce qui a vraiment coûté.
+    arena.on('felt', ({ who, by, blow, share, back }) => {
+      const f = arena.fighter(who);
+      if (!f) return;
+      const { time } = combat.stage;
+      this.pages.push({ t: time, who, by, blow, amount: share * f.sturdy, back });
+      if (this.pages.length > 60 && this.pages[0].t < time - SPAN) this.pages = this.pages.filter((e) => e.t > time - SPAN);
     });
   }
 

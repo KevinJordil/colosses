@@ -1,14 +1,14 @@
 import { glass, say } from '../say';
 import * as THREE from 'three';
-import type { Fighter } from '../arena';
+import type { Fighter, Happenings } from '../arena';
 import { pieceCard } from '../cards';
 import { pieceName, PIECES, type PieceId } from '../pieces';
 import { places } from '../places';
 import { keyline } from '../keys';
 import { calm, touch } from '../settings';
-import { PATHS } from '../paths';
-import { fromBehind, gapOf, hidden, turretsOf } from './body';
+import { fromBehind, hidden, turretsOf } from './body';
 import type { Combat } from './combat';
+import { Cue } from './cue';
 import { Foresee, percent, type Ram } from './foresee';
 import { Gauge, notches } from './gauge';
 import { TITAN } from './events';
@@ -16,7 +16,6 @@ import { Gunner } from './gunner';
 import { Hits } from './hits';
 import { BLOWS, Ledger, type Blow } from './ledger';
 import { SPLIT } from './armour';
-import { reachOf } from './fists';
 import { duel, SAID, verdict, type Verdict } from './odds';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -28,27 +27,14 @@ const el = (tag: string, className = '', text = '') => {
 };
 /** N'écrit que ce qui change : la page ne se redessine pas pour rien. */
 
+/** Le nom d'un adversaire, posé sur lui : qui c'est, et sa vie d'un trait. */
 interface Tag {
   root: HTMLElement;
   name: HTMLElement;
   prize: HTMLElement;
-  note: HTMLElement;
-  /** Sa vie, et ce qu'il en reste en chiffres. */
   gauge: Gauge;
-  left: HTMLElement;
-  /** Secondes depuis le dernier coup vu, et depuis qu'il me tire dessus. */
+  /** Secondes depuis le dernier coup vu. */
   hit: number;
-  /** Qui gagnerait, sa taille, sa voie, sa distance. */
-  odds: HTMLElement;
-  size: HTMLElement;
-  way: HTMLElement;
-  far: HTMLElement;
-  said: Verdict;
-  /** Une seule consigne : ce qu'il faut faire maintenant contre lui. */
-  tip: HTMLElement;
-  told: string;
-  /** Secondes avant de recalculer ce qui change lentement. */
-  look: number;
 }
 
 /** Un coup que je prends, au bord de l'écran : d'où, qui, avec quoi, combien. */
@@ -65,24 +51,17 @@ interface Sting {
 }
 /** Secondes à l'écran après le dernier coup. */
 const STING = 2.2;
-/** Parts de coque annoncées, une fois chacune, et de combien il faut remonter pour qu'elles se redisent. */
-const STEPS = [0.5];
-const AGAIN = 0.2;
 
 /** Tout ce que le combat écrit à l'écran : ma coque, celle des autres, qui a détruit qui. */
 export class Board {
   private hull = el('div');
   private gauge = new Gauge();
   private count = el('b');
-  /** Ce qui va me coûter de la vie si je ne fais rien. */
-  private omen = el('em');
   readonly foresee: Foresee;
   /** Le bord de l'écran rougit : quand la coque est au plus bas, et un éclat à chaque gros coup. */
   private danger = el('div');
   /** D'où viennent les coups : une flèche au bord de l'écran, et trois mots. */
   private stings: Sting[] = [];
-  /** Les seuils de coque déjà annoncés. */
-  private told = [false];
   /** Qui a touché qui, et ce que je fais aux autres. */
   readonly ledger: Ledger;
   readonly hits: Hits;
@@ -94,6 +73,20 @@ export class Board {
   private mood = el('span');
   private feed = el('ul');
   private tags = new Map<number, Tag>();
+  /** Celui que j'ai en face, tout en haut de l'écran : sa vie ne cache jamais les machines. */
+  private rival = el('div');
+  private rivalName = el('span', 'who');
+  private rivalSize = el('i', 'size');
+  private rivalLife = new Gauge();
+  private rivalLeft = el('strong');
+  private rivalLine = el('p');
+  private facing: Fighter | null = null;
+  /** Secondes avant de pouvoir en regarder un autre : la barre ne saute pas de l'un à l'autre. */
+  private keep = 0;
+  /** Qui gagnerait, recalculé deux fois par seconde. */
+  private said: Verdict = 'egal';
+  private look = 0;
+  private cue: Cue;
   private alert = el('div');
   private order = el('b');
   private escape = el('span');
@@ -117,12 +110,12 @@ export class Board {
     this.ledger = new Ledger(combat);
     this.hits = new Hits(combat);
     this.foresee = new Foresee(combat);
+    this.cue = new Cue(combat, this.foresee);
     const { arena } = combat.stage;
     arena.on('down', ({ cause }) => (this.cause = cause ?? ''));
     arena.on('reborn', ({ who }) => {
       this.ledger.forget(who);
       if (who !== arena.me.id) return;
-      this.told.fill(false);
       this.gauge.reset();
     });
     arena.on('shell', ({ by, warn, flight }) => {
@@ -131,8 +124,15 @@ export class Board {
       if (foe) this.volley = { lands: combat.stage.time + warn + flight, foe, hit: false };
     });
     this.hull.id = 'hull';
-    this.hull.append(el('span', '', 'Coque'), this.gauge.root, this.count, this.mood, this.omen);
+    // Ma plaque : ma vie, et dessous un filet qui dit où en est la prochaine pièce.
+    this.hull.append(this.gauge.root, this.count, $('#level'), this.mood);
     $('#gauges').before(this.hull);
+    this.rival.id = 'rival';
+    this.rival.hidden = true;
+    const rivalHead = el('b');
+    rivalHead.append(this.rivalName, this.rivalSize);
+    this.rival.append(rivalHead, this.rivalLife.root, this.rivalLeft, this.rivalLine);
+    $('#top').prepend(this.rival);
     this.feed.id = 'feed';
     this.feed.setAttribute('role', 'status');
     this.alert.id = 'hooked';
@@ -174,8 +174,10 @@ export class Board {
     this.panel.hidden = this.alert.hidden = true;
     this.gauge.reset();
     this.foresee.begin();
-    this.dealt = this.volley = null;
-    this.told.fill(false);
+    this.dealt = this.volley = this.facing = null;
+    this.keep = this.look = 0;
+    this.rival.hidden = true;
+    this.cue.begin();
     this.ledger.begin();
     this.hits.begin();
     for (const s of this.stings) {
@@ -212,11 +214,15 @@ export class Board {
       if (foe) this.tag(foe).hit = 0;
     }
     if (by !== me.id || f === me) return;
-    const { last } = this.ledger;
-    this.hits.hit(f, last);
-    if (last.blow !== 'salve' || !this.volley || this.volley.hit) return;
+    if (this.ledger.last.blow !== 'salve' || !this.volley || this.volley.hit) return;
     this.volley.hit = true;
     this.onSalvo(f.machine.position);
+  }
+
+  /** Quelqu'un dit ce qu'un coup lui a coûté : si c'est le mien, je le lis sur lui. */
+  felt(f: Fighter, d: Happenings['felt']) {
+    const { me } = this.combat.stage.arena;
+    if (d.by === me.id && f !== me) this.hits.hit(f, d);
   }
 
   /** Celui qui me tape : une flèche au bord de l'écran, son nom, son arme, et ce que ça m'a coûté. Un gros coup fait rougir les bords. */
@@ -229,8 +235,10 @@ export class Board {
     s.sum += amount;
     if (amount >= s.worst) [s.worst, s.blow] = [amount, blow];
     s.rest = STING;
-    // Sur un petit écran, la flèche dit déjà d'où ça vient.
-    say(s.text, `${glass.h < 500 ? '' : `${this.combat.nameOf(by)} : `}${BLOWS[s.blow].one} −${percent(s.sum / this.combat.stage.arena.me.sturdy)}`);
+    const share = s.sum / this.combat.stage.arena.me.sturdy;
+    // À deux, on sait qui c'est ; et une égratignure se passe de mots : la flèche suffit.
+    const who = this.combat.stage.arena.fighters.length > 2 && glass.h >= 500 ? `${this.combat.nameOf(by)} : ` : '';
+    say(s.text, share < 0.015 ? '' : `${who}${BLOWS[s.blow].one} −${percent(share)}`);
     s.box.classList.toggle('heavy', s.worst > this.combat.stage.arena.me.sturdy * 0.05);
     if (rough > 0.05 && !calm()) s.box.animate([{ scale: 1.35 }, { scale: 1 }], { duration: 180, easing: 'ease-out' });
   }
@@ -262,25 +270,13 @@ export class Board {
     }
   }
 
-  /** La coque passe un seuil : on le dit une fois, et plus avant d'être remonté. */
-  private warn(share: number) {
-    const { hud } = this.combat.stage;
-    STEPS.forEach((step, i) => {
-      if (share > step + AGAIN) this.told[i] = false;
-      else if (share <= step && !this.told[i]) {
-        this.told[i] = true;
-        hud.note('La moitié de ta coque est partie', 2.6);
-      }
-    });
-  }
-
   /** Un blindage vient de lâcher. */
   split(f: Fighter, by: number) {
     const { arena, hud } = this.combat.stage;
     if (f === arena.me) hud.note(`Ton blindage est cassé : tout te fait ${Math.round(SPLIT.soft / SPLIT.held)} fois plus mal. Recule, ou garde-toi`, 3.6, '#ff6a4a');
     else if (by === arena.me.id) {
       this.tag(f).hit = 0;
-      hud.stamp('Blindage cassé', `${f.name} prend ${Math.round(SPLIT.soft / SPLIT.held)} fois plus de dégâts : frappe fort`, '#ff8a3c');
+      this.hits.shout(f, 'Blindage cassé', true);
     }
   }
 
@@ -288,7 +284,7 @@ export class Board {
     const { hud, arena } = this.combat.stage;
     const thing = what === 'train' ? 'train' : pieceName(what as PieceId, f.base);
     if (f === arena.me) hud.note(what === 'train' ? 'Ton train roulant est touché : tu ralentis' : `${thing} : enrayée`, 3, '#ff6a4a');
-    else if (by === arena.me.id) hud.note(what === 'train' ? `Train touché : ${f.name} ralentit` : `Tourelle de ${f.name} enrayée`, 2.6);
+    else if (by === arena.me.id) this.hits.shout(f, what === 'train' ? 'Il ralentit' : 'Tourelle enrayée', true);
   }
 
   fell(f: Fighter, by: number) {
@@ -360,16 +356,14 @@ export class Board {
   private tag(f: Fighter) {
     let t = this.tags.get(f.id);
     if (!t) {
-      const [root, head, name, size, prize, far] = [el('div', 'foe'), el('b'), el('span', 'who', f.name), el('i', 'size'), el('i', 'prize'), el('em')];
-      const [gauge, left, foot, odds, note, way] = [new Gauge(), el('span', 'left'), el('p'), el('strong'), el('span', 'state'), el('span', 'way')];
-      const tip = el('div', 'tip');
+      const [root, name, prize, gauge] = [el('div', 'foe'), el('span', 'who', f.name), el('i', 'prize'), new Gauge()];
+      const head = el('b');
       root.style.setProperty('--team', f.color);
-      head.append(name, size, prize);
-      foot.append(odds, note, way);
-      root.append(head, far, gauge.root, left, foot, tip);
+      head.append(name, prize);
+      root.append(head, gauge.root);
       root.hidden = true;
       $('#labels').append(root);
-      this.tags.set(f.id, (t = { root, name, prize, gauge, left, note, odds, size, way, far, tip, told: '', said: 'egal', look: 0, hit: 99 }));
+      this.tags.set(f.id, (t = { root, name, prize, gauge, hit: 99 }));
     }
     return t;
   }
@@ -384,10 +378,11 @@ export class Board {
     this.hull.classList.toggle('safe', vital.safe > 0);
     say(this.count, String(Math.ceil(share * 100)));
     say(this.mood, vital.safe > 0 ? `Intouchable ${Math.ceil(vital.safe)} s` : this.combat.armour.open(me) > 0 ? 'Blindage cassé' : me.machine.guard ? 'En garde' : vital.burning > 0 ? 'En feu' : vital.corroded > 0 ? 'Rongée par l’acide' : vital.slick > 0 ? 'Ça glisse' : vital.calm > 8 && share < 1 ? 'Se répare' : this.bare(me));
-    if (me.alive) this.warn(share);
     this.mine(dt, share);
     this.point(dt);
     this.others(dt);
+    this.across(dt);
+    this.cue.update(dt, me.alive ? this.facing : null);
     this.hits.update(dt);
     const { volley } = this;
     if (volley && stage.time > volley.lands + 0.4) {
@@ -406,8 +401,7 @@ export class Board {
     const { worst, shells } = this.foresee;
     const ram = worst && worst.me > 0.004 ? worst : null;
     const n = notches(me);
-    this.gauge.update(dt, share, n, Math.max(6, Math.min(glass.h < 500 ? 26 : 44, Math.floor(this.room() / n))), Math.max(ram?.me ?? 0, shells), armour.plates(me), armour.open(me));
-    say(this.omen, shells > (ram?.me ?? 0) ? `Obus sur toi : −${percent(shells)}` : ram ? `${ram.mine ? 'Le choc te coûte' : `${ram.foe.name} te fonce dedans`} : −${percent(ram.me)}` : '');
+    this.gauge.update(dt, share, n, Math.max(5, Math.min(30, Math.floor(Math.min(this.room(), glass.w >= 1900 ? 460 : 380) / n))), Math.max(ram?.me ?? 0, shells), armour.plates(me), armour.open(me));
     this.danger.classList.toggle('dying', me.alive && share < 0.3);
   }
   /** Place pour ma jauge, en pixels. */
@@ -415,35 +409,34 @@ export class Board {
     return glass.h < 500 ? Math.min(230, glass.w * 0.3) : Math.min(500, glass.w * 0.42);
   }
 
-  /** Le nom et la coque au-dessus des autres machines : de près, ou quand ça chauffe. */
+  /** Le nom au-dessus des autres machines : de près, ou quand ça chauffe. */
   private others(dt: number) {
     const { stage, turrets, bench } = this.combat;
     const { me, fighters } = stage.arena;
     const [w, h] = [glass.w, glass.h];
-    // Un seul a droit à la fiche complète : celui que visent mes tourelles, sinon le plus proche qui me vise.
-    const main = me.alive ? turrets.aims.get(me) ?? this.nearest() : null;
-    // Un cran a la même largeur sur toutes les fiches : la plus longue vie est la plus longue jauge.
-    const px = Math.max(5, Math.min(w >= 1900 ? 16 : 12, Math.floor(Math.min(w >= 1900 ? 330 : 250, w * (h < 500 ? 0.15 : 0.2)) / Math.max(...fighters.map(notches)))));
+    this.face(dt);
+    const { facing } = this;
     for (const f of fighters) {
       if (f === me) continue;
       const t = this.tag(f);
       t.hit += dt;
-      t.look -= dt;
       const id = `foe:${f.id}`;
       const { machine } = f;
       const far = machine.position.distanceTo(me.machine.position);
       const angry = turrets.aims.get(f) === me || this.combat.cables.live.get(f.id)?.who === me.id;
+      // Sa vie est déjà en haut : à deux et de près, son nom ne ferait que cacher sa machine.
+      const plain = f === facing && fighters.length < 3 && far < 70;
       if (!f.alive || hidden(f) || !(far < 130 || t.hit < 5 || angry)) {
         places.hide(id, t.root);
         continue;
       }
       // Du poste de tir on regarde de près : l'étiquette monte, pour laisser voir la cible.
-      const lift = machine.plan.h * 0.6 + (bench.seated ? 6 : 3.6) * machine.plan.u;
+      const lift = machine.plan.h * 0.6 + (bench.seated ? 6 : 4.2) * machine.plan.u;
       const p = this.p.copy(machine.body.position).setY(machine.body.position.y + lift).project(stage.camera);
       let [x, y] = [(p.x * 0.5 + 0.5) * w, (0.5 - p.y * 0.5) * h];
       const out = p.z > 1 || x < 0 || x > w || y < 0 || y > h;
       // Hors de l'écran, seul celui qui me tire dessus garde une flèche au bord.
-      if (out && !angry && t.hit > 3) {
+      if (out ? !angry && t.hit > 3 : plain) {
         places.hide(id, t.root);
         continue;
       }
@@ -455,33 +448,93 @@ export class Board {
       y = Math.min(y, h * 0.72);
       // Jamais sur le viseur.
       if (bench.seated && Math.abs(x - w / 2) < 150) y = Math.min(y, h / 2 - 110);
-      const full = f === main || (angry && fighters.length < 4);
-      const open = this.combat.armour.open(f) > 0;
-      t.root.classList.toggle('split', open);
-      t.root.classList.toggle('angry', angry);
-      t.root.classList.toggle('full', full);
       const share = Math.max(0, f.hull / f.sturdy);
-      const ram = this.foresee.ram(f);
-      const salvo = this.foresee.salvo?.foe === f ? this.foresee.salvo.share : 0;
-      t.gauge.update(dt, share, notches(f), px, Math.max(salvo, ram?.his ?? 0), this.combat.armour.plates(f), this.combat.armour.open(f));
-      say(t.left, `${Math.ceil(share * 100)} %`);
+      t.root.classList.toggle('main', f === facing);
+      t.root.classList.toggle('split', this.combat.armour.open(f) > 0);
+      t.root.classList.toggle('angry', angry);
       t.root.classList.toggle('low', share < 0.3);
-      if (t.look <= 0) {
-        t.look = 0.4;
-        this.study(f, t, far);
-      }
-      this.forecast(t, ram, salvo);
-      this.coach(t, f === main && !out ? this.advice(me, f, ram, salvo) : '');
-      const prize = this.combat.stakes.bounty(f);
-      const { owed } = this.combat.of(me);
-      const debt = owed?.by === f.id ? owed.weight : 0;
-      t.root.classList.toggle('wanted', prize + debt > 0);
+      if (f !== facing) t.gauge.update(dt, share, 6, 15);
+      const prize = this.owed(f);
+      t.root.classList.toggle('wanted', !!prize);
       say(t.name, `${out ? (x < w / 2 ? '‹ ' : '› ') : ''}${f.name}`);
-      say(t.prize, debt ? `vengeance ${debt} t` : prize ? `prime ${prize}` : '');
-      const state = open ? (this.combat.kneeling(f) ? 'à genoux' : 'ouverte') : this.combat.stakes.frenzied(f) ? 's’emballe' : this.combat.of(f).safe > 0 ? 'intouchable' : this.combat.jammed(f, 'train') ? 'ralentie' : this.combat.of(f).burning > 0 ? 'en feu' : full ? this.back(me, f) : '';
-      say(t.note, state);
+      say(t.prize, prize);
       places.set(id, t.root, x, y, 0, 120);
     }
+  }
+
+  /** Ce qu'on gagne à le faire tomber, au-delà de sa carcasse. */
+  private owed(f: Fighter) {
+    const { owed } = this.combat.of(this.combat.stage.arena.me);
+    const prize = this.combat.stakes.bounty(f);
+    return owed?.by === f.id && owed.weight ? `vengeance ${owed.weight} t` : prize ? `prime ${prize}` : '';
+  }
+
+  /** Celui que j'ai en face : ma cible, sinon le plus proche. On n'en change pas au moindre coup de tourelle. */
+  private face(dt: number) {
+    const { stage, turrets } = this.combat;
+    const { me } = stage.arena;
+    this.keep -= dt;
+    const old = this.facing;
+    const near = (f: Fighter) => f.machine.position.distanceTo(me.machine.position);
+    const there = !!old && old.alive && me.alive && !hidden(old) && stage.arena.fighters.includes(old) && near(old) < 140;
+    if (there && this.keep > 0) return;
+    const next = me.alive ? this.combat.fists.target(me, null, 6) ?? turrets.aims.get(me) ?? this.nearest() : null;
+    if (next === old) return;
+    this.facing = next;
+    this.keep = 2.5;
+    this.look = 0;
+    this.rivalLife.reset(next ? Math.max(0, next.hull / next.sturdy) : 1);
+  }
+
+  /** Sa vie, en haut de l'écran, et une seule ligne dessous quand il y a quelque chose à savoir. */
+  private across(dt: number) {
+    const { facing: f, rival, combat } = this;
+    if (rival.hidden === !!f) rival.hidden = !f;
+    if (!f) return;
+    const { me } = combat.stage.arena;
+    const n = notches(f);
+    const share = Math.max(0, f.hull / f.sturdy);
+    const open = combat.armour.open(f);
+    const ram = this.foresee.ram(f);
+    const salvo = this.foresee.salvo?.foe === f ? this.foresee.salvo.share : 0;
+    rival.style.setProperty('--team', f.color);
+    rival.classList.toggle('low', share < 0.3);
+    rival.classList.toggle('split', open > 0);
+    say(this.rivalName, f.name);
+    const size = String(f.evolution.size);
+    if (this.rivalSize.dataset.size !== size) this.rivalSize.dataset.size = size;
+    const wide = glass.h < 500 ? Math.min(210, glass.w * 0.26) : Math.min(glass.w >= 1900 ? 620 : 480, glass.w * 0.34);
+    this.rivalLife.update(dt, share, n, Math.max(4, Math.min(22, Math.floor(wide / n))), Math.max(salvo, ram?.his ?? 0), combat.armour.plates(f), open);
+    say(this.rivalLeft, `${Math.ceil(share * 100)} %`);
+    if ((this.look -= dt) <= 0) {
+      this.look = 0.5;
+      this.said = verdict(duel(combat, me, f));
+    }
+    const [tone, text] = this.tidings(f, ram, salvo, open);
+    if (this.rivalLine.className !== tone) this.rivalLine.className = tone;
+    say(this.rivalLine, text);
+  }
+
+  /** Ce qui va se passer si je ne change rien, sinon ce qui lui arrive, sinon qui gagnerait, tant qu'on n'y est pas encore. */
+  private tidings(f: Fighter, ram: Ram | null, salvo: number, open: number): [string, string] {
+    const { combat } = this;
+    const { me } = combat.stage.arena;
+    if (salvo) return ['tape', `Ta salve : jusqu’à −${percent(salvo)}`];
+    if (ram?.slow) return ['egal', 'Trop lent : recule et prends de l’élan'];
+    if (ram) {
+      const good = ram.fells || ram.his > ram.me * 1.25;
+      return [good ? 'gagne' : ram.me > ram.his * 1.25 ? 'perd' : 'egal', ram.fells ? 'Ce choc le met à genoux !' : `Choc : lui −${percent(ram.his)}, toi −${percent(ram.me)}`];
+    }
+    if (combat.kneeling(f)) return ['tape', `À genoux. Il se relève dans ${Math.ceil(combat.knees.left(f))} s`];
+    if (open) return ['tape', `Blindage cassé : dégâts × ${Math.round(SPLIT.soft / SPLIT.held)}`];
+    const { safe, burning } = combat.of(f);
+    if (safe > 0) return ['egal', `Intouchable encore ${Math.ceil(safe)} s`];
+    if (combat.stakes.frenzied(f)) return ['perd', 'Il s’emballe'];
+    const back = this.back(me, f);
+    if (back) return ['gagne', `Tu es ${back}`];
+    if (combat.jammed(f, 'train')) return ['gagne', 'Il est ralenti'];
+    if (burning > 0) return ['gagne', 'Il brûle'];
+    return f.machine.position.distanceTo(me.machine.position) > 45 ? [this.said, SAID[this.said]] : ['', ''];
   }
 
   /** Le plus proche de ceux qui me visent. */
@@ -496,72 +549,6 @@ export class Board {
       if (d < least) [best, least] = [f, d];
     }
     return best;
-  }
-
-  /** Ce qu'on lit d'un coup d'œil sur l'autre : sa taille, sa voie, et qui gagnerait. Deux fois par seconde suffisent. */
-  private study(f: Fighter, t: Tag, far: number) {
-    const { me } = this.combat.stage.arena;
-    const { evolution } = f;
-    t.size.dataset.size = String(evolution.size);
-    say(t.far, `${Math.round(far / 5) * 5} m`);
-    const [main] = evolution.leaning;
-    const path = evolution.tally[main] ? PATHS[main] : null;
-    say(t.way, path?.name ?? '');
-    if (path) t.way.style.setProperty('--way', path.color);
-    t.said = verdict(duel(this.combat, me, f));
-  }
-
-  /** Sa dernière ligne : ce qui va se passer si je ne change rien, sinon qui gagnerait. */
-  private forecast(t: Tag, ram: Ram | null, salvo: number) {
-    let [tone, text]: [string, string] = [t.said, SAID[t.said]];
-    if (salvo) [tone, text] = ['tape', `Ta salve : jusqu’à −${percent(salvo)}`];
-    else if (ram?.slow) [tone, text] = ['egal', 'Trop lent : recule et prends de l’élan'];
-    else if (ram) {
-      const good = ram.fells || ram.his > ram.me * 1.25;
-      tone = good ? 'gagne' : ram.me > ram.his * 1.25 ? 'perd' : 'egal';
-      text = ram.fells ? 'Ce choc le met à genoux !' : `Choc : lui −${percent(ram.his)}, toi −${percent(ram.me)}`;
-    }
-    t.root.classList.toggle('omen', !!salvo || !!ram);
-    if (t.odds.className !== tone) t.odds.className = tone;
-    say(t.odds, text);
-  }
-
-  private coach(t: Tag, line: string) {
-    if (t.told === line) return;
-    t.told = line;
-    const urgent = line.startsWith('!');
-    t.tip.classList.toggle('now', urgent);
-    t.tip.replaceChildren(...keyline(urgent ? line.slice(1) : line));
-  }
-
-  /** La seule chose à faire maintenant contre lui, avec sa touche. Un « ! » devant : tout de suite. */
-  private advice(me: Fighter, f: Fighter, ram: Ram | null, salvo: number): string {
-    const { combat } = this;
-    const { fists } = combat;
-    if (combat.of(f).safe > 0 || combat.of(me).safe > 0 || combat.moored(f) || combat.moored(me) || combat.kneeling(me)) return '';
-    const finger = touch();
-    const hit = finger ? 'Cogner' : '[Clic]';
-    const tap = finger ? 'Touche Cogner :' : '[Clic]';
-    const ward = finger ? 'Garde' : '[ClicD]';
-    const fire = finger ? 'Salve' : '[KeyQ]';
-    const board = finger ? 'Aborder' : '[KeyG]';
-    const gap = gapOf(me.machine, f.machine) - reachOf(me);
-    if (combat.kneeling(f)) return gap < 20 ? finger ? '!Touche Aborder !' : `!${board} Aborde-le !` : `Il est à genoux : rapproche-toi, puis ${board}`;
-    if (salvo) return combat.salvo.mine.held >= 1 ? `!Lâche ${fire}` : 'Le cercle se resserre…';
-    const near = gap <= 0;
-    const tired = fists.charge(me) < 0.35;
-    if (combat.armour.open(f) > 0) return near ? (tired ? 'Il est ouvert : encore !' : `!Tiens ${hit}, puis lâche : coup lourd`) : combat.salvo.mine.charge >= 1 ? finger ? '!Tiens Salve, il est ouvert' : `!${fire} Salve, il est ouvert` : '!Il est ouvert : fonce dessus';
-    if (gap < 4) {
-      if (f.machine.cocked) return tired ? '!Recule : son coup lourd arrive' : `!${tap} vite, coupe son coup lourd`;
-      if (me.machine.cocked) return fists.winding(me) >= 1 ? `!Lâche ${hit}` : 'Ton coup lourd se prépare…';
-      if (fists.bare(f)) return `!${tap} sa garde est brisée`;
-      if (f.machine.guard) return `Il se protège : tiens ${hit} pour briser sa garde`;
-      if (tired) return `Tiens ${ward} : tu te protèges`;
-      return finger ? 'Touche Cogner. Tiens-le : coup lourd' : `${hit} Cogne. Tiens-le : coup lourd`;
-    }
-    if (ram) return '';
-    if (combat.salvo.mine.charge >= 1 && combat.salvo.mine.shown) return `Tiens ${fire}, puis lâche : la salve arrache ses plaques`;
-    return gap < 40 ? 'Approche-toi pour cogner' : '';
   }
 
   /** Deux gestes se rencontrent, et j'en suis : le mot s'écrit sur l'autre. */

@@ -13,13 +13,6 @@ interface Links {
   readonly gnawing: boolean;
   readonly crew: number;
   readonly fought: boolean;
-  /** Où en est ma salve : `pleine`, `partie`, ou rien. */
-  readonly broadside: string;
-  /** Quelqu'un tout près a le blindage ouvert. */
-  readonly gash: boolean;
-  /** Quelqu'un est à portée de bras, et le coup vient de partir. */
-  readonly reach: boolean;
-  readonly struck: boolean;
   /** Mètres jusqu'au Titan. */
   readonly titan: number;
 }
@@ -113,24 +106,6 @@ export class Guide implements Part {
         when: () => links.fought && !links.seated,
         done: () => false,
         say: () => 'Tes tourelles tirent toutes seules. Passe derrière lui : dans le dos, tout fait moitié plus mal.',
-      },
-      {
-        id: 'bordee', long: 16, fight: true,
-        when: () => links.broadside === 'pleine' && !links.seated,
-        done: () => links.broadside === 'partie',
-        say: () => (finger ? 'Ta salve est prête. Tiens Salve : le cercle se resserre. Lâche quand il est petit, et tous tes tubes tirent.' : 'Ta salve est prête. Tiens [KeyQ] : le cercle se resserre. Lâche quand il est petit, et tous tes tubes tirent.'),
-      },
-      {
-        id: 'ouverte', long: 8, fight: true,
-        when: () => links.gash,
-        done: () => false,
-        say: () => `Son blindage est cassé ! Pendant quelques secondes, tout lui fait bien plus mal : frappe fort. Quand il tombe à genoux, ${finger ? 'touche Aborder' : '[KeyG] l’aborde'}.`,
-      },
-      {
-        id: 'cogner', long: 12, fight: true,
-        when: () => links.reach && !links.seated,
-        done: () => links.struck,
-        say: () => (finger ? 'Il est tout près. Touche Cogner : coup rapide. Tiens-le : coup lourd, il brise sa garde. Le bouton Garde te protège.' : 'Il est tout près. [Clic] : coup rapide. Tiens-le, puis lâche : coup lourd, il brise sa garde. [ClicD] tenu te protège.'),
       },
       {
         id: 'harponneur', long: 14, fight: true,

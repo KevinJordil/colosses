@@ -3,7 +3,7 @@ import type { Fighter } from '../arena';
 import type { Part, Stage } from '../stage';
 import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
-import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, wearAt, type Moment } from './rules';
+import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, SPARE, wearAt, type Moment } from './rules';
 import { yardDesert } from '../school/yard';
 import { bullyOf } from '../revanche';
 import { PLAY_RADIUS } from '../terrain';
@@ -45,6 +45,8 @@ export class Match implements Part {
   readonly banner = new Banner();
   private tally: Tally;
   private pins = new Map<Fighter, { x: number; z: number; yaw: number }>();
+  /** Celles que la tempête épargne : à genoux, ou prises dans un abordage. À brancher par main. */
+  spared: (f: Fighter) => boolean = () => false;
   /** Où en est la partie. */
   now: Moment = momentAt(0, 20);
   leader: Fighter | null = null;
@@ -227,7 +229,7 @@ export class Match implements Part {
     const { arena, camera } = this.stage;
     const { wall } = this.now;
     this.wall.update(dt, wall, this.stage);
-    const lost = this.outside(arena.me) && arena.me.alive && !this.result;
+    const lost = this.outside(arena.me) && arena.me.alive && !this.result && !this.spared(arena.me);
     this.squall += ((lost ? 0.85 : 0) - this.squall) * Math.min(1, dt * 1.6);
     if (lost) {
       const { position } = arena.me.machine;
@@ -241,9 +243,16 @@ export class Match implements Part {
     for (const f of arena.fighters) {
       if (!f.local) continue;
       const out = f.alive && !this.result && this.outside(f);
+      // Un abordage se finit toujours : le mur passe autour. Après, de quoi filer avant qu'il ne morde.
+      const was = f.alive ? (this.lost.get(f) ?? 0) : 0;
+      const kept = f.alive && this.spared(f);
+      if (f === arena.me && f.alive && out && !this.result) {
+        if (kept && was >= 0) this.stage.hud.note('La tempête passe autour de vous : finis ton abordage', 4, '#ffcf7a');
+        else if (!kept && was === -SPARE) this.stage.hud.note(`Sors de la tempête : elle t’épargne encore ${SPARE} s`, 4, '#ff8a4a');
+      }
+      const since = kept ? -SPARE : out ? was + dt : Math.max(0, was - 3 * dt);
       // Sous voiles, on file même là-dedans ; sous le sable, on ne sent rien.
-      f.machine.mire = out && !f.machine.shapes.has('voiles') ? MIRE : 1;
-      const since = Math.max(0, (f.alive ? (this.lost.get(f) ?? 0) : 0) + (out ? dt : -3 * dt));
+      f.machine.mire = out && since >= 0 && !f.machine.shapes.has('voiles') ? MIRE : 1;
       this.lost.set(f, since);
       const bite = biteOf(since);
       if (!out || !tick || !bite || f.machine.buried) continue;

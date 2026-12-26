@@ -64,6 +64,8 @@ const REST = 6;
 export interface Advice {
   kind: Kind;
   why: string;
+  /** Personne à bord : la rangée bat jusqu'à ce qu'on recrute. */
+  urge?: boolean;
 }
 /** Ce qu'un métier vient de faire pour moi. Tant qu'il continue, ça s'additionne. */
 interface Tally {
@@ -242,6 +244,7 @@ export class Trades {
     const { advice } = this;
     if (advice) {
       this.age += dt;
+      if (now?.urge) return (this.advice = now);
       if (this.age > LEAST ? now?.kind !== advice.kind || this.age > MOST : !can(advice.kind)) {
         // Ignoré jusqu'au bout : il a compris, on n'en parle plus de si tôt.
         this.sulk[advice.kind] = this.age > MOST ? SULK : 12;
@@ -250,7 +253,7 @@ export class Trades {
       } else if (now?.kind === advice.kind) this.advice = now;
       return this.advice;
     }
-    if ((this.rest -= dt) > 0 || !now) return null;
+    if (((this.rest -= dt) > 0 && !now?.urge) || !now) return null;
     this.age = 0;
     return (this.advice = now);
   }
@@ -275,6 +278,8 @@ export class Trades {
     const hull = me.hull / me.sturdy;
     if (this.calm > 3 && hull < 0.75 && n.mecano < (hull < 0.45 ? 2 : 1) && ok('mecano')) return { kind: 'mecano', why: `Coque à ${Math.round(hull * 20) * 5} % : il la répare` };
     if (raiders.length) return null;
+    // Partir seul, c'est perdre le premier abordage : tant que personne n'est à bord, on le dit et on le redit.
+    if (!KINDS.some((k) => n[k]) && can('tireur')) return { kind: 'tireur', why: touch() ? 'Personne à bord ! Touche Tireur' : 'Personne à bord ! Recrute un tireur', urge: true };
     const near = (f: Fighter) => units.gap(me, f);
     const foe = arena.foes(me)[0];
     if (!foe || near(foe) > 110) return null;

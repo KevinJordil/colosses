@@ -4,7 +4,7 @@ import { cap } from '../keys';
 import { photo } from '../photos';
 import { calm } from '../settings';
 import type { Stage } from '../stage';
-import { Act, KINDS, RAID, TRADES, type Hired as Kind } from './kinds';
+import { Act, KINDS, TRADES, type Hired as Kind } from './kinds';
 import { JOBS } from './trades';
 import type { Units } from './units';
 import './units.css';
@@ -21,7 +21,6 @@ export class Bar {
   private alert = document.createElement('p');
   private hold: HTMLElement;
   private room: HTMLElement;
-  private order: HTMLButtonElement;
   private buttons: { kind: Kind; box: HTMLButtonElement; face: HTMLImageElement; price: HTMLElement; count: HTMLElement; wait: HTMLElement; job: HTMLElement }[];
   /** Pourquoi celui-là, maintenant : une étiquette au-dessus de sa case. */
   private why = document.createElement('p');
@@ -33,10 +32,9 @@ export class Bar {
     const { root, alert } = this;
     root.id = 'crew';
     root.setAttribute('aria-label', 'Équipage');
-    root.innerHTML = `<div id="hold" title="Ferraille en soute : elle paie l’équipage">${draw(CRATE)}<span><b>0</b><i>en soute</i><small>à bord</small></span></div><div id="hire"></div><button id="board" hidden><b></b><small></small></button>`;
+    root.innerHTML = `<div id="hold" title="Ferraille en soute : elle paie l’équipage">${draw(CRATE)}<span><b>0</b><small></small></span></div><div id="hire"></div>`;
     this.hold = root.querySelector('#hold b')!;
     this.room = root.querySelector('#hold small')!;
-    this.order = root.querySelector('#board')!;
     this.buttons = KINDS.map((kind) => {
       const { name, key } = TRADES[kind];
       const { job, tell, when, fears } = JOBS[kind];
@@ -54,7 +52,6 @@ export class Bar {
     this.why.id = 'why';
     this.why.hidden = true;
     root.append(this.why);
-    this.order.addEventListener('click', () => this.command());
     document.querySelector('#bottom')!.append(root);
     alert.id = 'raid';
     alert.setAttribute('role', 'status');
@@ -149,15 +146,11 @@ export class Bar {
     for (const { kind, box } of this.buttons) {
       const on = hint?.kind === kind;
       if (box.classList.contains('now') !== on) box.classList.toggle('now', on);
-      if (on && fresh) {
-        why.style.left = `${box.offsetLeft + (box.offsetParent === this.root ? 0 : box.parentElement!.offsetLeft)}px`;
-        why.classList.toggle('last', kind === 'mecano' || kind === 'pillard');
-        why.style.right = `${this.root.clientWidth - box.offsetLeft - box.offsetWidth}px`;
-      }
     }
     if (hint && why.textContent !== hint.why) why.textContent = hint.why;
     why.dataset.kind = hint?.kind ?? '';
     why.hidden = !hint;
+    this.root.classList.toggle('urge', !!hint?.urge);
     if (fresh && !calm()) why.animate([{ translate: '0 6px', opacity: 0 }, {}], { duration: 200, easing: 'ease-out' });
   }
 
@@ -187,7 +180,6 @@ export class Bar {
     this.advise(lapse, n.free, purse);
     const target = units.hunted?.() ?? units.raiding(f);
     const foe = target ?? arena.foes(f)[0];
-    const far = foe ? Math.max(0, Math.round(units.gap(f, foe) / 5) * 5) : 0;
     const raiders = units.raiders(f);
     // Chez eux : combien de miens à bord, et ce qu'ils portent.
     let [there, taken] = [0, 0];
@@ -195,12 +187,13 @@ export class Bar {
       there++;
       taken += u.load;
     }
-    const state = [purse, n.tireur, n.abordeur, n.pillard, n.mecano, n.queued, n.room, n.away, queue.map((o) => o.kind).join(), target?.id, foe?.id, far, raiders.length, raiders[0]?.owner.id, there, Math.round(taken), f.alive].join();
+    const state = [purse, n.tireur, n.abordeur, n.pillard, n.mecano, n.queued, n.room, n.away, queue.map((o) => o.kind).join(), target?.id, foe?.id, raiders.length, raiders[0]?.owner.id, there, Math.round(taken), f.alive].join();
     if (state === this.shown) return;
     this.shown = state;
 
     say(this.hold, String(purse));
-    say(this.room, `${n.total + n.queued}/${n.room} à bord`);
+    say(this.room, `${n.total + n.queued}/${n.room}`);
+    this.hold.closest('#hold')!.setAttribute('title', `${purse} de ferraille en soute : elle paie l’équipage. ${n.total + n.queued} à bord sur ${n.room} places`);
     this.root.classList.toggle('full', n.free === 0);
     for (const { kind, box, price, count } of this.buttons) {
       const cost = units.price(f, kind);
@@ -212,16 +205,6 @@ export class Bar {
       box.setAttribute('aria-disabled', String(!can));
       box.setAttribute('aria-label', `${TRADES[kind].name}, ${cost} de ferraille, ${n[kind]} à bord. ${JOBS[kind].tell}`);
     }
-    const able = !!foe && f.alive;
-    const ready = able && units.gap(f, foe) < RAID.forget;
-    // Rien à aborder : pas de bouton. Il ne se montre que le jour où il sert.
-    this.order.hidden = !target && !(able && far < RAID.forget);
-    this.order.classList.toggle('ready', ready && !target);
-    this.order.classList.toggle('back', !!target);
-    const call = target ? 'Repli' : 'À l’abordage !';
-    if (this.order.children[0].lastChild?.textContent !== call) this.order.children[0].replaceChildren(cap('G'), call);
-    say(this.order.children[1], target ? (there ? `${there} chez ${target.name}` : `Approche de ${target.name}, ${far} m`) : foe ? `${foe.name}, à ${far} m` : '');
-
     const { alert } = this;
     alert.hidden = !raiders.length && !there;
     if (raiders.length) {

@@ -102,6 +102,8 @@ export class Assault implements Part {
     this.session.update(dt);
     this.ties.update(dt);
     const bout = this.over() ? null : this.captain.bout;
+    const { me } = this.combat.stage.arena;
+    this.session.units.look.camps = bout && me ? { mine: me, foe: this.session.other(bout, me) } : null;
     if (bout && !this.on) this.enter();
     else if (!bout && this.on) this.leave();
     if (this.on && bout?.end && this.held) this.release();

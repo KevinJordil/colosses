@@ -1307,6 +1307,7 @@ combat.onWreck = ({ key, at: p, wreck }) => mapScreen.mark(key, p.x, p.z, 'carca
 arena.on('taken', ({ key }) => mapScreen.unmark(key.replace(/^site:/, '')));
 const names = new Names(stage, (f) => combat.board.names(f));
 const match = new Match(stage);
+match.spared = (f) => combat.kneeling(f) || assault.session.gripped(f);
 const bots = new Bots(stage, match);
 parts.push(match, bots);
 /** Les conseils du premier match, un à la fois. */
@@ -1318,10 +1319,6 @@ const guide = new Guide(stage, {
   get gnawing() { return !!buildings.target(arena.me); },
   get crew() { return units.aboard(arena.me).total; },
   get fought() { return heated > 0; },
-  get broadside() { return !combat.salvo.mine.shown ? '' : combat.salvo.of(arena.me).charge >= 1 ? 'pleine' : combat.salvo.of(arena.me).charge < 0.2 ? 'partie' : ''; },
-  get gash() { return arena.foes(arena.me).some((o) => combat.armour.open(o) > 0 && o.machine.position.distanceTo(player.position) < 80); },
-  get reach() { return !!combat.fists.target(arena.me); },
-  get struck() { return combat.fists.charge(arena.me) < 1; },
   get titan() { return cargo.prizes.length ? rival.position.distanceTo(player.position) : Infinity; },
 });
 parts.push(guide);

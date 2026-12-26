@@ -249,7 +249,7 @@
     const raid = document.querySelector('#raid');
     raid.hidden = false; raid.className = 'danger'; raid.textContent = 'Rouille t’aborde : 3 à bord !';
     J.hud.note('La moitié de ta coque est partie', 9);
-    const boxes = ['#level', '#voie', '#ranks', '#raid', '#note', '#hint', '#hooked', '#chart', '#pause'].map((q) => [q, document.querySelector(q)]).filter(([, o]) => o && !o.hidden && getComputedStyle(o).visibility !== 'hidden' && o.getBoundingClientRect().width > 0).map(([q, o]) => [q, o.getBoundingClientRect()]);
+    const boxes = ['#rival', '#ranks', '#raid', '#note', '#hint', '#hooked', '#chart', '#pause'].map((q) => [q, document.querySelector(q)]).filter(([, o]) => o && !o.hidden && getComputedStyle(o).visibility !== 'hidden' && o.getBoundingClientRect().width > 0).map(([q, o]) => [q, o.getBoundingClientRect()]);
     const bad = [];
     boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, t]) => { const [w, h] = [Math.min(r.right, t.right) - Math.max(r.left, t.left), Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)]; if (w > 1 && h > 1) bad.push(`${a}/${b} ${w.toFixed(0)}x${h.toFixed(0)}`); }));
     return `vus : ${boxes.map(([q]) => q).join(' ')} ; se recouvrent : ${bad.join(', ') || 'aucun'}`;

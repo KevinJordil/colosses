@@ -62,5 +62,7 @@ const NOTICE = 4;
 const ONSET = 14;
 /** De 0 à 1 : ce que le mur ronge après `lost` secondes dedans. */
 export const biteOf = (lost: number) => Math.min(1, Math.max(0, (lost - NOTICE) / ONSET));
+/** Secondes à l'abri du mur après un abordage : de quoi en sortir. */
+export const SPARE = 10;
 /** Ce que le mur laisse de vitesse : assez pour toujours pouvoir en sortir. */
 export const MIRE = 0.88;

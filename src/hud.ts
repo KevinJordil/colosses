@@ -17,10 +17,10 @@ import { pieceColor, pieceVoie } from './voies';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 /** Étiquettes visibles en même temps. */
-const LABELS = 3;
+const LABELS = 2;
 /** Géants d'une partie, au plus ; et combien de noms à la fois tant qu'on n'a pas choisi de but. */
 const MARKS = 96;
-const CROWD = 3;
+const CROWD = 2;
 /** Au-delà, on ne marque plus les pièces à harponner, en mètres. */
 const REACH = 220;
 /** Une annonce qui presse se reconnaît à sa couleur. */

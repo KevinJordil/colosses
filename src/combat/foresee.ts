@@ -32,6 +32,8 @@ export class Foresee {
   private rams = new Map<Fighter, { ram: Ram; left: number }>();
   /** Part de ma vie que prendraient les obus qui tombent là où je suis. */
   shells = 0;
+  /** Secondes avant le premier d'entre eux. */
+  falls = 0;
   /** Ma salve, si on la tient : sur qui, et la part de sa vie si tout touche. */
   salvo: { foe: Fighter; share: number } | null = null;
 
@@ -105,7 +107,9 @@ export class Foresee {
     for (const s of combat.shells.threats) {
       if (s.by === me.id) continue;
       const { near, amount } = combat.shells.reaches(me, s);
-      if (near) falling.push(amount * combat.weigh(s.by, 'obus'));
+      if (!near) continue;
+      this.falls = falling.length ? Math.min(this.falls, s.left) : s.left;
+      falling.push(amount * combat.weigh(s.by, 'obus'));
     }
     this.shells = combat.foretell(me, falling, 'obus');
   }

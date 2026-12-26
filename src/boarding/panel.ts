@@ -54,6 +54,8 @@ export class Panel {
   /** Ce que chaque camp vient de perdre, et pourquoi. */
   private lost = [{ was: 100, sum: 0, why: '', since: 9 }, { was: 100, sum: 0, why: '', since: 9 }];
   private peek = 0;
+  /** Secondes avant de regarder à nouveau qui est au bout du viseur. */
+  private gaze = 0;
   private shown = '';
   private p = new THREE.Vector3();
   private lives: Lives;
@@ -143,13 +145,16 @@ export class Panel {
         li.append(el('b', '', title), said);
         return li;
       };
+      // Avant tout : qui est qui.
+      const camps = el('p', 'camps');
+      camps.append(el('b', 'enemy', 'En rouge'), ' les ennemis. ', el('b', 'mate', 'En bleu'), ' les tiens.');
       const list = el('ol');
       list.append(
         row('Ouvre sa vanne', 'Au fond de son pont. C’est ce qui lui fait le plus mal'),
         row('Mets ses gens à terre', finger ? 'Pistolet ou marteau. Chacun qui tombe lui coûte du moral' : '[Clic] pistolet, [ClicD] marteau. Chacun qui tombe lui coûte du moral'),
         row('Protège ta vanne', 'Il cherche à faire pareil chez toi'),
       );
-      brief.replaceChildren(el('h2', '', b.by === me ? 'Comment gagner l’abordage' : `${foe.name} t’aborde : comment gagner`), el('p', '', 'Celui dont le moral tombe à zéro a perdu.'), list);
+      brief.replaceChildren(el('h2', '', b.by === me ? 'Comment gagner l’abordage' : `${foe.name} t’aborde : comment gagner`), el('p', '', 'Celui dont le moral tombe à zéro a perdu.'), camps, list);
     }
     this.briefed = sign;
     brief.hidden = !b;
@@ -206,7 +211,6 @@ export class Panel {
     const [left, clock, right] = this.bars.children as unknown as HTMLElement[];
     const px = Math.max(8, Math.min(27, Math.floor((this.breadth(left) - 30) / 10)));
     for (const [box, f, i, g] of [[left, me, mine, 0], [right, foe, his, 1]] as const) {
-      box.style.setProperty('--team', f.color);
       say(box.children[0], f === me ? 'Ton moral' : `Moral de ${f.name}`);
       this.morals[g].update(dt, Math.max(0, b.moral[i] / 100), 10, px);
       const up = boarding.units.all.filter((u) => u.owner === f && u.alive).length;
@@ -264,9 +268,15 @@ export class Panel {
     // Ce que je viens de faire, écrit là où je regarde.
     const { dealt, taken } = captain;
     const [dot, count] = this.aim.children as unknown as HTMLElement[];
+    if ((this.gaze -= dt) <= 0) {
+      this.gaze = 0.08;
+      const at = down || b.end ? null : captain.facing();
+      this.aim.className = at ?? '';
+    }
     dot.className = dealt.since < 0.18 ? (dealt.felled ? 'felled' : 'hit') : '';
-    say(count, dealt.since > 0.9 ? '' : dealt.felled ? 'À terre !' : dealt.kick ? 'Dégage !' : `−${dealt.share} %`);
-    count.style.opacity = String(Math.min(1, (0.9 - dealt.since) * 3));
+    say(count, dealt.since > 0.9 ? (this.aim.className === 'enemy' ? 'Ennemi' : this.aim.className === 'mate' ? 'Allié' : '') : dealt.felled ? 'À terre !' : dealt.kick ? 'Dégage !' : `−${dealt.share} %`);
+    count.classList.toggle('who', dealt.since > 0.9);
+    count.style.opacity = String(dealt.since > 0.9 ? 1 : Math.min(1, (0.9 - dealt.since) * 3));
     this.hurt.style.opacity = String(b.end ? 0 : taken.since < 0.6 ? (0.6 - taken.since) / 0.6 : share && share < 0.3 ? 0.28 : 0);
     this.hurt.style.setProperty('--from', `${-taken.from}rad`);
     if (!b.end && !waiting) {

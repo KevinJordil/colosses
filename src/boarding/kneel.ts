@@ -78,16 +78,23 @@ export class Knees {
    * et le coup qui la met à genoux ne la tue jamais.
    */
   spare(f: Fighter, real: number, cause: string) {
-    // La tempête ne fait pas de cadeau.
-    if (cause === 'tempete') return real;
+    // Perdue toute seule dans la tempête, elle y reste. En plein duel, elle tombe à genoux comme sous un coup : l'autre a sa chance, et elle aussi.
+    if (cause === 'tempete' && !this.duelling(f)) return real;
     if (this.of(f)) return Math.min(real * KNEEL.soft, f.sturdy * KNEEL.most);
     return Math.min(real, Math.max(0, f.hull - f.sturdy * KNEEL.floor));
   }
 
   /** Après un coup : tombe-t-elle à genoux ? Chez son propriétaire. */
   check(f: Fighter, by: number, cause = '') {
-    if (this.of(f) || cause === 'tempete' || f.hull <= 0 || f.hull > f.sturdy * KNEEL.at) return;
-    this.combat.stage.arena.tell('kneel', { who: f.id, by });
+    if (this.of(f) || f.hull <= 0 || f.hull > f.sturdy * KNEEL.at) return;
+    const storm = cause === 'tempete';
+    if (storm && !this.duelling(f)) return;
+    this.combat.stage.arena.tell('kneel', { who: f.id, by: storm ? this.combat.of(f).foe : by });
+  }
+  /** Quelqu'un vient-il de la toucher ? */
+  private duelling(f: Fighter) {
+    const { grudge, foe } = this.combat.of(f);
+    return grudge < KNEEL.feud && foe !== NOBODY;
   }
 
   /** La remet debout. Chez son propriétaire. */

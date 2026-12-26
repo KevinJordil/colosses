@@ -1,4 +1,5 @@
 import type { PieceId } from '../pieces';
+import type { Blow } from './ledger';
 
 /** Ce que le combat dit aux autres joueurs, en plus de `hurt`, `down` et `reborn`. */
 declare module '../arena' {
@@ -20,6 +21,11 @@ declare module '../arena' {
     /** Écran de fumée, flaque de graisse. */
     smoke: { who: number; x: number; z: number; radius: number };
     grease: { by: number; x: number; z: number };
+    /**
+     * Ce qu'un coup a vraiment coûté, dit par celui qui l'encaisse : `share` de sa vie, avec quoi, et ses plaques encore en place.
+     * Lui seul connaît son blindage à cet instant ; les chiffres affichés viennent d'ici, jamais d'un calcul fait de loin.
+     */
+    felt: { who: number; by: number; blow: Blow; share: number; back: boolean; plates: number };
     /** Le blindage de `who` lâche ; dit par son propriétaire. */
     split: { who: number; by: number };
     /** `by` a `who` dans la gueule : son propriétaire vérifie qu'elle est encore ouverte. */

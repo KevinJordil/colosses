@@ -19,6 +19,8 @@
 @media (max-width: 900px) {
   #chart { top: calc(max(12px, env(safe-area-inset-top)) + 92px); width: 88px; height: 88px; }
   #chart kbd { display: none; }
+  /* La vie de l'autre et le classement prennent deux lignes : la carte passe dessous. */
+  body:has(#rival:not([hidden])) #chart { top: calc(max(12px, env(safe-area-inset-top)) + 130px); }
 }
 @media (max-width: 900px) { #atlas { right: 12px; margin: auto; } }
 /* Sur un écran étroit, les légendes passent sous la plaque. */

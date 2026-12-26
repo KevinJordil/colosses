@@ -1,7 +1,7 @@
 import { glass } from './say';
 
 /** Ce qui ne doit jamais être recouvert par un nom : les panneaux de l'écran. */
-const SOLID = '#hull, #level, #hooked, #raid, #note, #hint, #ranks, #chart, #atlas, #pause, #feed li, #crew, #board, #gauges .slot, #dial, #alone, #fresh, #offers, #alarm, #fallen, #stamp, #mode, #helm, #voie, #ready, #tier, #mine';
+const SOLID = '#hull, #rival, #cue, #hooked, #raid, #note, #hint, #ranks, #chart, #atlas, #pause, #feed li, #crew, #gauges .slot, #dial, #fresh, #offers, #alarm, #fallen, #stamp, #mode, #helm, #ready, #tier, #mine';
 const GAP = 6;
 
 interface Box {

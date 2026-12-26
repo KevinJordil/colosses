@@ -1,55 +1,41 @@
-/* Ma vie, juste au-dessus des commandes : une réglette de fonte, l'émail sous la vitre, et ce qui reste en chiffres. */
-#hull { --tall: 24px; position: relative; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 13px; width: max-content; max-width: 100%; margin-top: 34px; padding: 7px 26px 8px; border-radius: 3px; background: var(--boulons), var(--socle); box-shadow: var(--arete); pointer-events: none; }
-#hull > span { color: var(--gold); font-family: var(--plaque); font-size: 19px; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 -1px 0 #000, 0 1px 0 #ffe6bd1f; }
-#hull > span:not(:first-child) { position: absolute; left: 22px; bottom: calc(100% + 6px); padding: 3px 9px 4px; background: #14100df2; box-shadow: 0 0 0 1px var(--rim); font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; }
-#hull > em { position: absolute; right: 22px; bottom: calc(100% + 6px); padding: 3px 11px 4px; background: var(--email) 0 0 / 300px 60px, linear-gradient(#b5321a, #8a1d0e); box-shadow: 0 0 0 1px #2a0803, inset 0 1px 0 #ff9a7a80; color: #fff1df; font-size: 15px; font-style: normal; font-weight: 700; text-shadow: 0 1px 1px #000a; white-space: nowrap; }
-#hull > :is(span, em):empty { display: none; }
-#hull b { min-width: 66px; color: #f4e8cf; font-family: var(--plaque); font-size: 34px; font-weight: 400; line-height: 0.8; text-align: right; text-shadow: 0 2px 0 #000; font-variant-numeric: tabular-nums; }
-#hull b::after { content: '%'; margin-left: 3px; font-size: 18px; opacity: 0.75; }
+/* Ma vie, tout en bas : l'émail sous la vitre, ce qui reste en chiffres, et un filet pour la prochaine pièce. */
+#hull { --tall: 20px; position: relative; display: grid; grid-template-columns: auto auto; align-items: center; gap: 3px 13px; width: max-content; max-width: 100%; padding: 8px 16px 7px; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); pointer-events: none; }
+/* Ce qui m'arrive : à côté, pas au-dessus des commandes. */
+#hull > span { position: absolute; right: calc(100% + 11px); bottom: 5px; padding: 3px 10px 4px; border-radius: 2px; background: #14100df2; box-shadow: 0 0 0 1px var(--rim); color: var(--gold); font-size: 14px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+#hull > span:empty { display: none; }
+#hull > b { min-width: 62px; color: #f4e8cf; font-family: var(--plaque); font-size: 32px; font-weight: 400; line-height: 0.8; text-align: right; text-shadow: 0 2px 0 #000; font-variant-numeric: tabular-nums; }
+#hull > b::after { content: '%'; margin-left: 3px; font-size: 17px; opacity: 0.75; }
 #hull.low { box-shadow: inset 0 1px 0 #ffe6bd47, inset 0 0 0 1px #0007, 0 0 0 2px #ff4a26, 0 0 16px #ff3a16a6; }
-#hull.low b { color: #ff8364; }
+#hull.low > b { color: #ff8364; }
 #hull .jauge { --bas: #8f2c1c; }
 #hull.low .jauge { --bas: #ff3f1f; }
 #hull.safe .jauge { --bas: #7b776e; --haut: #a7a294; }
 
-/* La fiche d'un adversaire : une plaque vissée à son nom. En petit : son nom et sa vie. En grand, pour celui que je combats : ce qui va se passer, sa taille, sa voie, sa distance. */
-.foe { position: absolute; top: 0; left: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; padding: 4px 10px 7px 13px; border-radius: 2px; background: linear-gradient(90deg, var(--team) 0 5px, #0a0705 5px 6px, #0000 6px), var(--socle); box-shadow: inset 0 1px 0 #ffe6bd3d, 0 0 0 1px #0a0705, 0 2px 7px #0008; font-size: 13px; white-space: nowrap; }
-.foe > b { display: flex; gap: 8px; align-items: baseline; color: #efe3cb; font-family: var(--plaque); font-size: 17px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 -1px 0 #000, 0 1px 2px #000; }
-.foe .prize { color: var(--hot); font: 700 13px/1 'Bahnschrift', sans-serif; }
-.foe .prize:empty, .foe:not(.full) :is(.prize, .size, em, strong, .way, .left) { display: none; }
-.foe em { color: var(--bone); font-style: normal; font-variant-numeric: tabular-nums; }
-.foe .jauge { --tall: 8px; grid-column: 1; align-self: center; margin: 3px 0 1px 3px; }
-.foe .left { color: #f4e8cf; font-family: var(--plaque); font-size: 19px; line-height: 0.7; text-align: right; text-shadow: 0 1px 0 #000; font-variant-numeric: tabular-nums; }
+/* Sa vie, en haut au milieu : elle ne cache jamais les machines. */
+#rival { --tall: 16px; display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 12px; width: max-content; max-width: 100%; padding: 6px 16px 8px; border-radius: 3px; background: linear-gradient(var(--team) 0 4px, #0a0705 4px 5px, #0000 5px), var(--socle); box-shadow: var(--arete); }
+#rival[hidden] { display: none; }
+#rival > b { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: center; gap: 9px; margin-top: 2px; color: #efe3cb; font-family: var(--plaque); font-size: 19px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 1px 2px #000; }
+#rival > strong { min-width: 58px; color: #f4e8cf; font-family: var(--plaque); font-size: 23px; font-weight: 400; line-height: 0.8; text-align: right; text-shadow: 0 1px 0 #000; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#rival > p { grid-column: 1 / -1; margin-top: 1px; font-size: 15px; font-weight: 700; line-height: 1.2; text-align: center; text-shadow: 0 1px 2px #000; }
+#rival > p:empty { display: none; }
+#rival .gagne { color: #c6de86; }
+#rival :is(.egal, .tape) { color: #ffd38a; }
+#rival .perd { color: #ff9a7c; }
+#rival.low .jauge { --bas: #ff3f1f; }
+#rival.split { box-shadow: 0 0 0 2px var(--hot), 0 0 14px #ff7a1c99; }
+.seated #rival { margin-top: 0; }
+
+/* Le nom des autres, posé sur eux : tout petit, avec leur vie d'un trait. Celui d'en face n'a que son nom, sa vie est en haut. */
+.foe { position: absolute; top: 0; left: 0; display: grid; justify-items: center; gap: 3px; padding: 3px 9px 5px 12px; border-radius: 2px; background: linear-gradient(90deg, var(--team) 0 4px, #0a0705 4px 5px, #0000 5px), var(--socle); box-shadow: 0 0 0 1px #0a0705, 0 2px 5px #0007; font-size: 13px; white-space: nowrap; }
+.foe > b { display: flex; gap: 7px; align-items: baseline; color: #efe3cb; font-family: var(--plaque); font-size: 15px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 1px 2px #000; }
+.foe .prize { color: var(--hot); font: 700 12.5px/1 'Bahnschrift', sans-serif; }
+.foe .prize:empty, .foe.main .jauge { display: none; }
+.foe .jauge { --tall: 6px; margin: 2px 0 1px !important; }
+.foe .jauge .mail { display: none !important; }
 .foe.low .jauge { --bas: #ff3f1f; }
-.foe p { grid-column: 1 / -1; display: flex; gap: 10px; align-items: baseline; }
-.foe p:not(:has(:not(:empty))), .foe .state:empty, .foe .way:empty { display: none; }
-.foe:not(.full) p:not(:has(.state:not(:empty))) { display: none; }
-.foe .state { color: var(--gold); font-weight: 700; }
-/* La voie laisse sa place à ce qui se passe. */
-.foe .state:not(:empty) + .way { display: none; }
-.foe .way { margin-left: auto; padding-left: 7px; border-left: 3px solid var(--way); color: var(--bone); }
-.foe strong { font-size: 14.5px; text-shadow: 0 1px 2px #000; }
-.foe .gagne { color: #c6de86; }
-.foe :is(.egal, .tape) { color: #ffd38a; }
-.foe .perd { color: #ff9a7c; }
-.foe .tip { display: none; }
-/* La consigne : une seule, avec sa touche. Elle bat quand c'est maintenant ou jamais. */
-.foe.full .tip:not(:empty) { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 3px -4px -2px; padding: 4px 8px 5px; border-top: 1px solid #7a603680; color: #ffe9c4; font-size: 16px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
-.foe.full .tip.now { border-radius: 2px; background: linear-gradient(#b4560f, #7a350a); color: #fff4e0; animation: now 0.7s ease-in-out infinite alternate; }
-.foe .tip kbd { --k: 22px; margin: 0; flex: none; }
-.foe:has(.tip:not(:empty)):not(.omen) strong { display: none; }
-@keyframes now { to { filter: brightness(1.25); } }
-.foe.full { min-width: 210px; padding: 7px 12px 8px 16px; }
-.foe.full > b { font-size: 22px; }
-.foe.full .jauge { --tall: 14px; }
-/* Il va se passer quelque chose : la ligne passe devant tout le reste. */
-.foe.omen strong { font-size: 16.5px; }
-.foe.omen p { display: grid; gap: 3px; }
-.foe.omen .way { display: none; }
-.foe.angry { box-shadow: inset 0 1px 0 #ffe6bd3d, 0 0 0 1px #0a0705, 0 0 0 2px #e2401f, 0 2px 7px #0008; }
-.foe.split { box-shadow: 0 0 0 2px var(--hot), 0 0 14px #ff7a1c99; }
-/* Sa tête est mise à prix. */
-.foe.wanted { border-top: 2px solid var(--hot); }
+/* Rouge autour : il me tire dessus. */
+.foe.angry { box-shadow: 0 0 0 1px #0a0705, 0 0 0 2px #e2401f, 0 2px 5px #0007; }
+.foe.split { box-shadow: 0 0 0 2px var(--hot), 0 0 12px #ff7a1c99; }
 
 /* Ce que je lui fais : la part de sa vie qui part, un chiffre par sorte de coup, qui grimpe tant que ça tape. Plus la part est grosse, plus il est grand et chaud. */
 .dealt { --heat: 0; position: absolute; top: 0; left: 0; display: grid; justify-items: center; color: color-mix(in oklab, #ff7a22 calc(var(--heat) * 100%), #f3e7cc); font-family: var(--plaque); line-height: 0.92; text-shadow: 0 0 2px #0f0c0a, 0 0 3px #0f0c0a, 0 2px 0 #0f0c0a, 0 0 14px #0f0c0acc; white-space: nowrap; }
@@ -98,7 +84,7 @@
 /* Celle qu'on garde ; les autres restent dans l'épave. */
 .saved .card:not(.picked) { filter: brightness(0.55) saturate(0.6); }
 .saved .picked { outline: 2px solid #ffe2a8; outline-offset: 2px; }
-.fallen #bottom, .fallen #seat, .fallen #hint, .fallen #hull, .fallen #level, body.fallen #note, .fallen .pop, .fallen .foe, .fallen .label, .fallen .dealt, .fallen #struck { display: none; }
+.fallen #bottom, .fallen #seat, .fallen #hint, .fallen #hull, .fallen #rival, body.fallen #note, .fallen .pop, .fallen .foe, .fallen .label, .fallen .dealt, .fallen #struck { display: none; }
 .choosing #hull, .choosing #feed, .choosing #hooked, .choosing #fallen { display: none; }
 
 /* Au poste de tir : la chauffe à droite du viseur, la zone visée au-dessus. */
@@ -150,18 +136,14 @@
 
 /* Un téléphone couché : les mêmes plaques, plus fines. Ma machine doit rester visible entre elles. */
 @media (max-height: 500px) {
-  #hull { --tall: 14px; gap: 9px; margin-top: 26px; padding: 4px 22px 5px; }
-  #hull > span { font-size: 15px; }
-  #hull b { min-width: 46px; font-size: 24px; }
-  #hull b::after { font-size: 14px; }
-  #hull > span:not(:first-child) { left: 14px; padding: 1px 7px 2px; font-size: 13px; }
-  #hull > em { right: 14px; padding: 1px 8px 2px; font-size: 13px; }
-  .foe.full { min-width: 0; padding: 4px 9px 5px 12px; gap: 2px 9px; }
-  .foe.full > b { font-size: 17px; }
-  .foe.full .jauge { --tall: 9px; }
-  .foe .left { font-size: 16px; }
-  .foe strong, .foe.omen strong { font-size: 13.5px; }
-  .foe .way, .foe.omen .state { display: none; }
+  #hull { --tall: 13px; gap: 2px 9px; padding: 5px 12px 4px; }
+  #hull > b { min-width: 44px; font-size: 22px; }
+  #hull > b::after { font-size: 13px; }
+  #hull > span { padding: 1px 7px 2px; font-size: 13px; }
+  #rival { --tall: 9px; gap: 2px 9px; padding: 3px 11px 4px; }
+  #rival > b { font-size: 15px; }
+  #rival > strong { min-width: 44px; font-size: 17px; }
+  #rival > p { font-size: 13px; }
   .dealt b { font-size: calc(18px + 32px * var(--heat)); }
   .dealt span { font-size: 13px; }
   #struck > div, #struck .heavy { padding-block: 1px 2px; font-size: 13px; }
@@ -169,28 +151,16 @@
 
 /* Un grand écran se regarde de plus loin. */
 @media (min-width: 1900px) {
-  .foe { font-size: 16px; }
-  .foe > b { font-size: 20px; }
-  .foe .jauge { --tall: 10px; }
-  .foe .left { font-size: 24px; }
-  .foe strong { font-size: 18px; }
-  .foe.full { min-width: 260px; padding: 9px 15px 10px 19px; }
-  .foe.full > b { font-size: 27px; }
-  .foe.full .jauge { --tall: 18px; }
-  .foe.omen strong { font-size: 20px; }
+  .foe > b { font-size: 19px; }
+  .foe .prize { font-size: 15px; }
   .dealt b { font-size: calc(27px + 56px * var(--heat)); }
   .dealt span { font-size: 18px; }
   #struck > div { font-size: 17px; }
   #struck .heavy { font-size: 22px; }
 }
-/* Téléphone couché : niveau, voie et classement tiennent sur une rangée, la phrase sur une ligne dessous. */
+/* Téléphone couché : le classement passe à gauche, sa vie reste au milieu, la phrase sur une ligne dessous. */
 @media (max-height: 500px) and (min-width: 701px) {
-  #top { grid-template-columns: auto auto auto; justify-content: center; align-items: stretch; gap: 0 7px; }
-  #top > * { grid-column: 1 / -1; }
-  #top > #level { grid-column: 1; grid-row: 1; grid-template-columns: auto 60px; gap: 9px; width: auto; border-radius: 3px; }
-  #top > #voie { grid-column: 2; grid-row: 1; gap: 7px; width: auto; max-width: 270px; overflow: hidden; border-radius: 3px; font-size: 13px; white-space: nowrap; }
-  #top > #ranks { grid-column: 3; grid-row: 1; width: auto; margin: 0; }
-  #top > :is(#note, #hint) { position: absolute; inset-inline: 0; top: 100%; width: max-content; max-width: calc(100vw - 240px); margin: 7px auto 0; padding: 3px 26px 4px; font-size: 14px; line-height: 1.3; text-wrap: pretty; }
+  #top > :is(#note, #hint) { width: max-content; max-width: calc(100vw - 240px); margin: 6px auto 0; padding: 3px 26px 4px; font-size: 14px; line-height: 1.3; text-wrap: pretty; }
   #chart { top: calc(max(12px, env(safe-area-inset-top)) + 46px) !important; }
   #fallen { gap: 6px; bottom: 8px; }
   #fallen h2 { padding: 4px 40px 5px; font-size: 25px; }

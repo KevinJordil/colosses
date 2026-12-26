@@ -60,6 +60,11 @@ export class Armour {
     const c = this.of(f);
     return c.open > 0 ? 0 : c.left;
   }
+  /** Ses vraies plaques, dites par son propriétaire. */
+  settle(f: Fighter, plates: number) {
+    const c = this.of(f);
+    if (!f.local && c.open <= 0) c.left = plates;
+  }
   /** Secondes pendant lesquelles elle reste ouverte ; 0 si elle tient. */
   open(f: Fighter) {
     return this.of(f).open;
@@ -85,7 +90,8 @@ export class Armour {
   /** Des coups à la suite, avant qu'ils arrivent : par combien chacun compte. Celui qui arrache la dernière plaque en profite déjà. Même compte que `strike`. */
   foretell(f: Fighter, by: number, roughs: number[], cause: string) {
     const c = this.of(f);
-    let left = c.open > 0 ? 0 : c.left;
+    // Vue de loin, sa dernière plaque peut sembler partie avant qu'il ne l'ait dit : tant qu'il n'est pas ouvert, il lui en reste un bout.
+    let left = c.open > 0 ? 0 : Math.max(1e-4, c.left);
     const whole = !this.stops(cause);
     return roughs.map((rough) => {
       if (whole) return 1;

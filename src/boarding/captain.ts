@@ -505,6 +505,16 @@ export class Captain {
     return far;
   }
 
+  /** Qui est au bout du viseur : un ennemi, un des miens, ou personne. */
+  facing(): 'enemy' | 'mate' | null {
+    const u = this.body;
+    if (!u?.alive || this.wheel) return null;
+    this.eyes(u, this.ray.origin);
+    this.way(this.ray.direction);
+    const found = this.units.under(this.ray, this.clear(this.ray, PISTOL.reach * u.tall) + 0.4 * u.tall, -1, u);
+    return found && (found.unit.owner === this.me ? 'mate' : 'enemy');
+  }
+
   private fire(u: Person) {
     this.wait = PISTOL.pause;
     this.shots--;

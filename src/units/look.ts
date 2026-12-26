@@ -6,6 +6,9 @@ import type { Person } from './person';
 import { Troupe, type Helm } from './troupe';
 import type { Units } from './units';
 
+/** Les deux camps d'un abordage. Les mêmes que dans boarding.css : --ami et --ennemi. */
+export const CAMPS = { mine: '#3aa0cf', foe: '#e8321a' };
+
 /** Six équipages pleins, et ceux qui viennent de tomber. */
 const MOST = 110;
 /** Bouts par corde. */
@@ -108,6 +111,8 @@ export class Look {
     stage.scene.add(this.group);
   }
 
+  /** Pendant mon abordage, les couleurs des joueurs s'effacent : les miens en bleu, ceux d'en face en rouge. */
+  camps: { mine: Person['owner']; foe: Person['owner'] } | null = null;
   /** Celui dont on voit par les yeux : on ne le dessine pas. */
   inside: Person | null = null;
   /** Le volant qu'il est en train de tourner, s'il en tient un. */
@@ -116,7 +121,7 @@ export class Look {
   gone: (u: Person) => boolean = () => false;
 
   reset() {
-    this.inside = null;
+    this.inside = this.camps = null;
     for (const h of this.herds) {
       h.clear();
       h.show();
@@ -335,12 +340,14 @@ export class Look {
 
   private draw(u: Person, close: boolean, away: number) {
     this.gesture(u);
-    const tint = this.tint(u.owner.color);
+    const { camps } = this;
+    const foe = u.owner === camps?.foe;
+    const tint = this.tint(foe ? CAMPS.foe : u.owner === camps?.mine ? CAMPS.mine : u.owner.color);
     color.copy(tint);
     if (u.flash > 0) color.addScalar(u.flash);
     this.troupe.draw(u, pose, color, close, away, this.time);
     color.copy(tint);
-    if (u.alive && u.abroad && u.mode !== Mode.sand) {
+    if (u.alive && (camps ? foe : u.abroad) && u.mode !== Mode.sand) {
       // De près, on voit bien qui c'est : il se fait petit.
       const k = THREE.MathUtils.clamp(away / (16 * u.tall), 0.45, 1);
       v.set(u.p.x, u.p.y + u.tall * 1.55 + Math.sin(this.time * 2 + u.id) * 0.03 * u.tall, u.p.z);

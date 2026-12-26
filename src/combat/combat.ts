@@ -26,6 +26,7 @@ import { Titan } from './titan';
 import { BREACH, Wounds } from './wounds';
 import { Turrets } from './turrets';
 import { sink, wreckOf } from './wreck';
+import type { Blow as Wound } from './ledger';
 import { Knees } from '../boarding/kneel';
 import { forceOf, KNEEL } from '../boarding/tuning';
 import './combat.css';
@@ -180,6 +181,12 @@ export class Combat implements Piece {
       const f = arena.fighter(who);
       if (f?.alive) this.take(f, by, amount, at, cause, (zone ?? 'coque') as Part);
     });
+    arena.on('felt', (d) => {
+      const f = arena.fighter(d.who);
+      if (!f) return;
+      this.armour.settle(f, d.plates);
+      this.board.felt(f, d);
+    });
     arena.on('broken', ({ who, by, what, seconds }) => {
       const f = arena.fighter(who);
       if (!f) return;
@@ -232,6 +239,7 @@ export class Combat implements Piece {
   begin() {
     this.vitals.clear();
     this.blows.clear();
+    this.pains.clear();
     this.stomps.clear();
     this.gulps = [];
     for (const s of this.wrecks) sink(s);
@@ -407,6 +415,7 @@ export class Combat implements Piece {
       const { who, by, amount, at, cause, zone } = blow;
       arena.tell('hurt', { who: who.id, by, amount: Math.round(amount * 100) / 100, at: at.map((c) => Math.round(c * 100) / 100) as typeof at, cause, zone });
     }
+    for (const [key, p] of this.pains) if ((p.left -= dt) <= 0) this.avow(key);
     this.titan.update(dt);
     this.turrets.update(dt);
     this.gunner.update(dt);
@@ -441,7 +450,9 @@ export class Combat implements Piece {
     this.armour.strike(f, by, rough, cause, at);
     if (f === stage.arena.me) stage.shake(Math.min(0.5, 0.05 + rough * 3));
     if (!f.local) return;
-    f.hull -= this.bleeds(f, amount, cause);
+    const real = this.bleeds(f, amount, cause);
+    this.ache(f, by, Math.min(real, Math.max(0, f.hull)) / f.sturdy, HEAVY.has(cause) || f.hull <= real);
+    f.hull -= real;
     if (f.hull <= 0) return this.die(f, by, cause);
     this.knees.check(f, by, cause);
     // Au même endroit, coup sur coup, ça finit par lâcher.
@@ -456,6 +467,23 @@ export class Combat implements Piece {
     }
     vital.strain.set(zone, 0);
     stage.arena.tell('broken', { who: f.id, by, what: zone, seconds: zone === 'train' ? 4.5 : 7 });
+  }
+
+  /** Ce que mes machines viennent d'encaisser, pas encore dit aux autres. */
+  private pains = new Map<string, { who: Fighter; by: number; blow: Wound; share: number; back: boolean; left: number }>();
+  /** Un coup a coûté `share` de sa vie à `f` : les gros se disent tout de suite, les balles par paquets. */
+  private ache(f: Fighter, by: number, share: number, now: boolean, blow: Wound = this.board.ledger.last.blow, back = this.board.ledger.last.back) {
+    const key = [f.id, by, blow].join();
+    const p = this.pains.get(key) ?? { who: f, by, blow, share: 0, back, left: 0.25 };
+    p.share += share;
+    p.back = back;
+    this.pains.set(key, p);
+    if (now) this.avow(key);
+  }
+  private avow(key: string) {
+    const p = this.pains.get(key)!;
+    this.pains.delete(key);
+    this.stage.arena.tell('felt', { who: p.who.id, by: p.by, blow: p.blow, share: Math.round(p.share * 1e4) / 1e4, back: p.back, plates: Math.round(this.armour.plates(p.who) * 100) / 100 });
   }
 
   /** Étincelles, tôle percée, fumée au point d'impact. */
@@ -506,7 +534,10 @@ export class Combat implements Piece {
       if (vital.burning > 0) {
         vital.burning -= machine.buried ? dt * 6 : dt;
         // Ni à l'abri, ni une fois la partie finie.
-        if (this.open(f)) f.hull -= bowed ? 0 : sturdy * 0.01 * dt;
+        if (this.open(f) && !bowed) {
+          f.hull -= sturdy * 0.01 * dt;
+          this.ache(f, vital.by, 0.01 * dt, false, 'flammes', false);
+        }
         this.knees.check(f, vital.by);
         if (f.hull <= 0) return this.die(f, vital.by, 'flammes');
       }

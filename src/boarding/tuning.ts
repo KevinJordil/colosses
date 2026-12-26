@@ -28,6 +28,8 @@ export const KNEEL = {
   /** Elle rampe, et ses tourelles ne tirent plus qu'une fois sur quatre. */
   crawl: 0.14,
   silence: 4,
+  /** Secondes après un coup où l'on se bat encore : la tempête met alors à genoux au lieu de tuer. */
+  feud: 14,
   /** Achevée de loin : ce qui reste du butin. */
   loot: 0.5,
 } as const;

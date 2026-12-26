@@ -1,0 +1,18 @@
+/* La consigne : une seule, entre ma machine et ma vie. La touche en grand, trois mots, et le temps qui reste. */
+#cue { position: relative; grid-column: 1 / -1; overflow: hidden; padding: 6px 20px 7px; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); color: #ffe9c4; font-size: 18px; font-weight: 700; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+#cue[hidden] { display: none; }
+#cue span { display: flex; align-items: center; gap: 8px; }
+#cue kbd { --k: 30px; flex: none; margin: 0 0 var(--lip); }
+#cue i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffd08a; transform-origin: 0 50%; scale: 0 1; }
+#cue.now { padding: 8px 24px 10px; background: linear-gradient(#b4560f, #7a350a); box-shadow: 0 0 0 1px #0a0705, 0 0 0 2px #ffb35c, 0 0 0 3px #0a0705, 0 0 22px #ff7a1c80; color: #fff4e0; font-size: 21px; text-shadow: 0 1px 2px #3a1402; animation: cue 0.45s ease-in-out infinite alternate; }
+@keyframes cue { to { filter: brightness(1.28); } }
+/* Bien joué : le laiton. */
+#cue.done { background: var(--brassy); color: var(--on-ink); text-shadow: none; animation: none; }
+#cue.done i { scale: 0 1 !important; }
+.dealing #cue, .mapping #cue, .seated #cue, .fallen #cue { display: none; }
+@media (max-height: 500px), (max-width: 700px) {
+  #cue, #cue.now { padding: 4px 14px 5px; font-size: 15px; white-space: normal; }
+  #cue kbd { --k: 24px; }
+}
+@media (min-width: 1900px) { #cue { font-size: 20px; } #cue.now { font-size: 24px; } }
+@media (prefers-reduced-motion: reduce) { #cue.now { animation: none; } }

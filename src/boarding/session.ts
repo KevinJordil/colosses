@@ -239,6 +239,12 @@ export class Boarding implements Part, Mooring {
     for (const c of this.casts.values()) if (c.who === f) return c;
     return null;
   }
+  /** Prise dans un abordage, d'un côté ou de l'autre, dès le premier crochet planté. */
+  gripped(f: Fighter) {
+    if (this.of(f)) return true;
+    for (const c of this.casts.values()) if ((c.who === f || c.by === f) && c.ties.some((o) => o && o.age > CAST.flight)) return true;
+    return false;
+  }
   /** Qui elle veut aborder. */
   hunting(f: Fighter) {
     return this.casts.get(f.id)?.who ?? null;

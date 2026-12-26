@@ -30,8 +30,27 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | Souris au classement | Fait (C253), essayé en finissant au volant, au poste de tir et en plein abordage |
 | Mécanique et terre (passe de ChatGPT) | Intégré (C262 à C268) : le sable traverse la machine, le grappin mord la tôle, les géants laissent des décombres. Détail dans `RAPPORT-GRAPHISMES.md` |
 | Comprendre l'abordage | Fait : étapes, repère, fiche (C250, C251) |
+| Écran trop plein | Refait (C269, C270) : une seule vie adverse en haut, les commandes seulement quand elles servent |
+| Dégâts affichés | Fait (C271) : la vie vraiment perdue, vérifiée en ligne à trois |
+| Savoir quoi faire | Fait (C272, C273) : une consigne avec sa touche, et un rappel pour recruter |
+| Ennemis et alliés à l'abordage | Fait (C274) : rouge et bleu, toujours |
+| Tempête pendant un combat | Fait (C275, C276) : elle épargne ceux qui s'abordent |
 
 **À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix. Et aussi : la vitesse de la souris (réglable dans le menu), la force des coups (`FIST` dans `src/combat/fists.ts`), la solidité du blindage (`SPLIT` dans `src/combat/armour.ts`), et si l'on comprend l'abordage sans explication.
+
+## 26 décembre 2026, après une partie à plusieurs
+
+Verdict : « On arrive sur un truc assez fun », « on est dans la bonne direction ». Ce qui manque, c'est le retour d'information.
+
+- L'écran est beaucoup trop plein, avec des informations de tous les côtés. Il faut le nettoyer.
+- Pas fan d'un mode combat qui se déclenche tout seul.
+- Au début, si on n'a recruté personne, il faut que ça clignote.
+- À l'abordage, on ne sait pas qui est ennemi et qui est allié.
+- Quand la tempête arrive pendant un combat, les deux meurent sans rien pouvoir faire.
+- À plusieurs, on tape « −30 %, −30 %, −30 % » et l'autre a encore plein de vie.
+- Idée : une petite aide qui dit la bonne touche au bon moment, sans que ça devienne le cœur du jeu.
+
+**À sentir en jouant** : la consigne aide-t-elle, ou parle-t-elle trop ? Quatre fois, est-ce le bon moment pour se taire (`LEARNED` dans `src/combat/cue.ts`) ? Dix secondes pour sortir de la tempête, est-ce assez (`SPARE` dans `src/match/rules.ts`) ?
 
 ## 26 décembre 2026, version 2, en 1 contre 1 avec un ami
 
