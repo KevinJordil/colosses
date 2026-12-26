@@ -146,15 +146,21 @@ soil.onBeforeCompile = (shader) => {
         vec4 s0 = WALL(vec2(0.021, 0.033), O);
         vec4 s1 = WALL(vec2(0.11, 0.19), O);
         vec4 s2 = WALL(vec2(0.53, 0.71), O);
-        float layer = vLp.y * 0.42 + s0.r * 2.4;
+        // Des bancs presque plats, qui ondulent à peine : trop de courbes, et la paroi a l'air pétrie.
+        float layer = vLp.y * 0.42 + (textureLod(uDetail, vLp.zy * 0.013, 4.0).r * face.x + textureLod(uDetail, vLp.xy * 0.013 + 0.37, 4.0).r * face.y) * 1.5 + s1.r * 0.1;
         float band = texture2D(uDetail, vec2(layer * 0.11, far.r * 0.2)).g * 0.7 + s1.r * 0.3;
-        vec3 stone = mix(vec3(0.15, 0.082, 0.05), vec3(0.32, 0.19, 0.115), smoothstep(0.3, 0.7, band));
-        stone = mix(stone, vec3(0.42, 0.31, 0.21), smoothstep(0.6, 0.74, texture2D(uDetail, vec2(layer * 0.043, 0.7)).r) * 0.8);
+        vec3 stone = mix(vec3(0.125, 0.066, 0.04), vec3(0.255, 0.148, 0.09), smoothstep(0.3, 0.7, band));
+        stone = mix(stone, vec3(0.33, 0.235, 0.155), smoothstep(0.6, 0.74, texture2D(uDetail, vec2(layer * 0.043, 0.7)).r) * 0.8);
         // Le vernis du désert coule en rideaux sombres.
         stone *= 1.0 - 0.3 * smoothstep(0.52, 0.78, WALL(vec2(0.06, 0.011), O).r * 0.6 + s1.g * 0.2 + s0.g * 0.2);
         vec4 s3 = WALL(vec2(2.1, 2.6), O);
         float crack = smoothstep(0.8, 1.0, s1.a) * 0.3 + smoothstep(0.8, 0.96, s2.a) * 0.3;
-        stone *= (0.62 + 0.36 * s2.g + 0.34 * s3.g) * (1.0 - 0.5 * crack);
+        // Entre deux bancs, un joint creux et sombre ; en travers, des fentes qui découpent la pierre en blocs.
+        float sheet = texture2D(uDetail, vec2(layer * 0.19, 0.13)).g;
+        float sharp = 0.05 + 0.0014 * away;
+        float bedding = (1.0 - smoothstep(0.0, sharp, abs(sheet - 0.52 + (s2.r - 0.5) * 0.07))) * smoothstep(0.35, 0.6, s1.g * 0.6 + s0.g * 0.4) * (1.0 - smoothstep(60.0, 220.0, away));
+        float split = smoothstep(0.84, 0.97, WALL(vec2(0.075, 0.05), O).a) * (1.0 - smoothstep(90.0, 260.0, away));
+        stone *= (0.56 + 0.42 * s2.g + 0.42 * s3.g) * (1.0 - 0.5 * crack) * (1.0 - 0.5 * bedding) * (1.0 - 0.5 * split);
         earth = mix(earth, stone, cliff);
         // Le relief de la paroi : des bancs durs qui débordent, des joints verticaux, des bosses larges.
         // Lu flou exprès : du détail fin ici couvrirait la roche de taches noires, comme un pelage.
@@ -175,7 +181,7 @@ soil.onBeforeCompile = (shader) => {
         float seam = 1.0 - smoothstep(0.38, 0.5, JOINT(O));
         earth *= mix(1.0, (0.78 + 0.34 * ledge) * (1.0 - 0.22 * seam) * (1.0 - 0.3 * clamp(rise.y, 0.0, 1.0)), cliff);
         rise *= min(1.0, 0.7 / max(length(rise), 1e-3));
-        stoneH += (s2.g * 0.08 + s3.g * 0.03) * cliff * (1.0 - smoothstep(12.0, 45.0, away));
+        stoneH += (s2.g * 0.15 + s3.g * 0.05 - bedding * 0.1 - split * 0.14) * cliff * (1.0 - smoothstep(20.0, 80.0, away));
         crag = (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * (1.0 - smoothstep(300.0, 800.0, away));
       }
       // Le lac de sel : des plaques, leurs bourrelets, et la poussière qui les ternit.

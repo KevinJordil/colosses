@@ -15,7 +15,7 @@
 #menu-options fieldset button { flex: 1; padding: 0 6px; }
 #menu-options label { display: grid; grid-template-columns: 1fr auto; gap: 5px 0; font-size: 15px; }
 #menu-options output { color: var(--dim); font-variant-numeric: tabular-nums; }
-#menu-options input { grid-column: 1 / -1; height: 26px; margin: 0; appearance: none; background: linear-gradient(90deg, #d9701c var(--full), #070504 var(--full)) center / 100% 8px no-repeat; cursor: pointer; }
+#menu-options input { grid-column: 1 / -1; height: 26px; margin: 0; appearance: none; background: linear-gradient(#ffffff40, #0000 45%, #0007) center / calc(100% - 4px) 6px no-repeat, linear-gradient(90deg, #d9701c var(--full), #070504 var(--full)) center / calc(100% - 4px) 6px no-repeat, linear-gradient(#0a0705, #0a0705) center / calc(100% - 2px) 8px no-repeat, linear-gradient(#b8955c, #5e4727) center / 100% 11px no-repeat; cursor: pointer; }
 #menu-options input::-webkit-slider-thumb { appearance: none; width: 14px; height: 26px; border: 1px solid #1a120a; border-radius: 2px; background: var(--brassy); }
 #menu-options input::-moz-range-thumb { width: 14px; height: 26px; border: 1px solid #1a120a; border-radius: 2px; background: var(--brassy); }
 #menu-keys dl { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 5px 14px; margin: 0; font-size: 14px; line-height: 1.2; }

@@ -90,7 +90,8 @@ function ruin(b: Batch, rng: Rng, w: number, d: number, floors: number, far = fa
           for (let i = 0; i < n; i++) {
             if (rng() > alive[side] * (1.1 - t * 0.55)) continue;
             const x = -across / 2 + ((i + 0.5) * across) / n;
-            b.box(across / n + 0.05, far ? 2.3 : 1.9, 0.4, mat, [x, 0.7, 0]);
+            // De loin, une allège pour deux fenêtres.
+            if (!far || i % 2 === 0) b.box((across / n) * (far ? 2 : 1) + 0.05, far ? 2.3 : 1.9, 0.4, mat, [far ? Math.min(x + across / n / 2, across / 2 - across / n) : x, 0.7, 0]);
             b.box(far ? 1.6 : 0.7, step, 0.55, mat, [x - across / n / 2, step / 2, 0.02]);
             if (rng() < 0.12) b.box(across / n, 3, 0.3, pick(rng, SCRAP), [x, 3, 0.1], [0, 0, wobble(rng) * 0.15]);
           }

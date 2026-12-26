@@ -114,6 +114,11 @@
     const q = m.pack.scouts[0].at; const y = J.heightAt(q.x, q.z); eye(new THREE.Vector3(q.x, y + 2.6, q.z), 8, m.pack.scouts[0].yaw + 0.5, 1, 42);
   };
   /** Le vrai compte : en jeu les machines sont tissées (loom.ts), une photo prise tout de suite ne l'est pas. */
+  /** La même machine, montage fini. */
+  for (const name of ['chenilles3', 'roues3', 'pattes3', 'chenilles2', 'pattes2', 'roues2']) scenes['long_' + name] = () => {
+    scenes[name](); for (let k = 0; k < 10; k += 1 / 30) J.step(1 / 30);
+    portrait(J.arena.me, 0.75);
+  };
   for (const name of ['jeu3', 'duel', 'titan', 'abordage1', 'chenilles3']) scenes['tisse_' + name] = () => {
     scenes[name]();
     const count = () => { const { calls, triangles } = J.renderer.info.render; return `${calls} d ${(triangles / 1e6).toFixed(2)} M`; };
