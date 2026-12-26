@@ -31,7 +31,7 @@ export const air = {
   uDensity: { value: 0.012 },
   uHaze: { value: new THREE.Color('#8a5f3a') },
   uSun: { value: new THREE.Vector3(0.1, 0.33, 0.86).normalize() },
-  /** 1 : matières simplifiées, pour les petits ordinateurs. */
+  /** 1 : matières simplifiées, pour les petits ordinateurs ; 2 : au plus simple, pour une puce graphique intégrée. */
   uPlain: { value: 0 },
 };
 
@@ -198,15 +198,21 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       vec3 gw = pow(abs(up3), vec3(6.0));
       gw /= gw.x + gw.y + gw.z;
       // Trois échelles : grandes taches, dizaine de centimètres, grain du métal. Et l'usure.
-      vec4 broad = triplanar(vLp * 0.047, gw);
+      // Au plus simple, la même lecture sert trois fois.
+      bool rich = uPlain < 1.5;
       vec4 mid = triplanar(vLp * 0.31 + 0.37, gw);
-      vec4 fine = triplanar(vLp * 1.55 + 0.11, gw);
+      vec4 broad = mid.brga;
+      vec4 fine = mid.gbar;
+      if (rich) {
+        broad = triplanar(vLp * 0.047, gw);
+        fine = triplanar(vLp * 1.55 + 0.11, gw);
+      }
       vec4 worn = faces(uWear, vLp * 0.34 + 0.19, gw);
       float wall = turning ? 0.0 : 1.0 - gw.y;
       float run = 0.0;
       vec3 ax = dFdx(vLp);
       vec3 ay = dFdy(vLp);
-      if (!turning && wall > 0.02) {
+      if (rich && !turning && wall > 0.02) {
         // Un mur ne regarde que d'un côté ; sur un coin arrondi, les deux se fondent.
         float side = clamp((gw.x / max(gw.x + gw.z, 1e-4) - 0.04) / 0.92, 0.0, 1.0);
         if (uPlain > 0.5) side = step(0.5, side);
@@ -243,7 +249,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       float luck = hash21(vec2(floor(decay * 4000.0), 7.0));
       vec2 sheet = q;
       vec2 cell = vec2(span.x < 0.0 ? 1e4 : span.x, span.y);
-      if (vSurf.w != 0.0 && blur < 1.0) {
+      if (rich && vSurf.w != 0.0 && blur < 1.0) {
         float s = abs(vSurf.w);
         if (vSurf.w > 0.0) {
           cell = vec2(s * 4.1, s);
@@ -291,7 +297,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
 
       // --- Ce qui coule : de chaque rivet, de chaque joint, du bord du haut. Plus un voile de vieilles pluies.
       float leak = 0.0;
-      if (isMetal && lay > 0 && !turning && small < 900.0) {
+      if (rich && isMetal && lay > 0 && !turning && small < 900.0) {
         vec2 low = lay == 1 ? vec2(q.y, cell.x - sheet.x) : lay == 2 ? vec2(q.y, sheet.x) : lay == 3 ? vec2(q.x, cell.y - sheet.y) : vec2(q.x, sheet.y);
         if (low.y < 9.0) {
           float gap = pitch > 0.0 ? pitch : 0.13;
@@ -455,7 +461,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(gritMetal, 0.0, 1.0);')
     .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
       // Relief en mètres ; il s'efface quand un pixel devient plus gros que lui.
-      normal = bumped(-vViewPosition, normal, gritHeight, 1.0 - smoothstep(0.03, 0.4, grainPx));
+      if (rich) normal = bumped(-vViewPosition, normal, gritHeight, 1.0 - smoothstep(0.03, 0.4, grainPx));
       // Le plan de la face, retrouvé par ses propres coordonnées : pas besoin de tangentes dans la géométrie.
       float turnedQ = qx.x * qy.y - qx.y * qy.x;
       if (abs(turnedQ) > 1e-12 && dot(lean, lean) > 1e-7) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Woven } from './loom';
 import { Lot, type Piece } from './lot';
+import { Welder } from './weld';
 import { gritSown as gritHerd } from './desert';
 import { glow, grit, OVERLAY } from './materials';
 
@@ -43,8 +44,9 @@ function graded(source: THREE.BufferGeometry) {
   shapes.sort((a, b) => b.size - a.size);
   const index = new Uint32Array(p.count);
   let w = 0;
+  const welder = new Welder([p, ...Object.values(source.attributes).filter((a) => a !== p)] as THREE.BufferAttribute[]);
   const steps = shapes.map(({ from: first, count, size }) => {
-    for (let i = 0; i < count; i++) index[w++] = first + i;
+    w = welder.shape(index, w, first, count);
     return { size, end: w };
   });
   return { index: new THREE.BufferAttribute(index, 1), steps };

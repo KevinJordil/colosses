@@ -3,7 +3,7 @@ export type Layout = 'qwertz' | 'azerty' | 'qwerty';
 /** Ce que le joueur règle une fois pour toutes. Gardé dans ce navigateur. */
 export interface Options {
   /** `auto` : le jeu baisse la netteté tout seul si le PC ne suit pas. */
-  quality: 'auto' | 'basse' | 'moyenne' | 'haute';
+  quality: 'auto' | 'mini' | 'basse' | 'moyenne' | 'haute';
   /** Secousses de caméra, de 0 à 1. */
   shake: number;
   /** Vitesse de la souris, 1 au départ. */

@@ -14,6 +14,8 @@ const LEVELS = 7;
 /** Au-delà, il n'y a plus que de la poussière. */
 const SIGHT = 2700;
 const MOST = 1600;
+/** Rayon du plus fin des niveaux, en mètres : la qualité d'image le resserre (quality.ts). */
+export const finest = { reach: 400 };
 /** Hauteurs extrêmes de chaque carreau, à chaque niveau : ce qui est hors champ n'est pas dessiné. */
 function bounds() {
   const side = (EXTENT * 2) / (CELLS * GRID);
@@ -42,8 +44,6 @@ export class Ground {
   private frustum = new THREE.Frustum();
   private m = new THREE.Matrix4();
   private box = new THREE.Box3();
-  /** Rayon du plus fin des niveaux. */
-  reach = 400;
 
   constructor() {
     const heightMap = new THREE.DataTexture(heights, SIDE, SIDE, THREE.RedFormat, THREE.FloatType);
@@ -103,7 +103,7 @@ export class Ground {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { x, y, z } = camera.position;
     soilMaps.uEye.value.set(x, y, z);
-    soilMaps.uReach.value = this.reach;
+    soilMaps.uReach.value = finest.reach;
     this.count = 0;
     const size = CELLS * GRID * 2 ** (LEVELS - 1);
     const wide = Math.ceil(SIGHT / size);
@@ -129,7 +129,7 @@ export class Ground {
     box.max.x = x0 + size;
     box.max.z = z0 + size;
     if (!this.frustum.intersectsBox(box)) return;
-    if (level && d < this.reach * 2 ** (level - 1)) {
+    if (level && d < finest.reach * 2 ** (level - 1)) {
       // Du plus près au plus loin : ce qui est derrière une dune n'est pas calculé pour rien.
       const [a0, b0] = [x < x0 + size / 2 ? 0 : 1, z < z0 + size / 2 ? 0 : 1];
       for (let k = 0; k < 4; k++) this.split(level - 1, i * 2 + (a0 ^ (k & 1)), j * 2 + (b0 ^ (k >> 1)), x, z);

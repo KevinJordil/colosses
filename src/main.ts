@@ -69,6 +69,8 @@ import { flush, potter } from './ahead';
 import { warm } from './warm';
 import { Showcase } from './showcase';
 import { cardName, startQuality, type Grade } from './quality';
+import { Cadence } from './cadence';
+import { finest } from './ground';
 import { Columns, Particles } from './particles';
 import { seeded } from './random';
 import { onOptions, options, touch } from './settings';
@@ -1866,6 +1868,8 @@ let perched = 0;
 let shownFor = 0;
 /** La place de l'image dans la page, lue quand elle change : la lire à chaque image oblige le navigateur à finir sa mise en page. */
 const pane = { clientWidth: 1, clientHeight: 1 };
+/** Quand dessiner : pas plus souvent que ça ne se voit. */
+const cadence = new Cadence();
 const quality = startQuality((grade: Grade) => {
   const { shadow } = sun;
   if (shadow.mapSize.x !== grade.shadow) {
@@ -1878,8 +1882,10 @@ const quality = startQuality((grade: Grade) => {
     target.samples = grade.samples;
     target.dispose();
   }
-  air.uPlain.value = grade.plain ? 1 : 0;
+  air.uPlain.value = grade.plain;
   shade.enabled = !grade.plain;
+  bloom.enabled = grade.halo;
+  finest.reach = grade.reach;
   slant(renderer, grade.slant);
   resize();
 }, cardName(renderer.getContext()));
@@ -1926,11 +1932,13 @@ function frame() {
 function resize() {
   const { clientWidth: w, clientHeight: h } = renderer.domElement.parentElement!;
   [pane.clientWidth, pane.clientHeight] = [w, h];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality.grade.dots) * quality.grade.sharp);
+  const { dots, sharp, most } = quality.grade;
+  renderer.setPixelRatio(Math.min(Math.min(devicePixelRatio, dots) * sharp, Math.sqrt((most * 1e6) / Math.max(1, w * h))));
   renderer.setSize(w, h);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(w, h);
   camera.aspect = w / h;
+  cadence.hurry();
   frame();
   camera.updateProjectionMatrix();
 }
@@ -2511,7 +2519,6 @@ room.arrive();
 const heart = new Heart(() => online.playing, step);
 renderer.setAnimationLoop((now) => {
   clock.update(now);
-  quality.watch(clock.getDelta());
   sound.hold(menu.paused);
   // Le temps passe aussi en pause : sinon tout sauterait d'un coup en reprenant.
   const gone = Math.max(0, clock.getDelta());
@@ -2519,6 +2526,11 @@ renderer.setAnimationLoop((now) => {
   mouse.update(gone);
   sightUp(gone);
   if (impact.still(gone)) return;
+  // En pause rien ne bouge ; sur l'accueil, un petit PC attend ses amis sans souffler comme un four.
+  const slow = menu.paused ? 5 : choosing && quality.grade.plain ? 30 : 0;
+  if (!cadence.due(now, slow || (choosing ? 60 : quality.grade.rate))) return;
+  if (slow) quality.doze();
+  else quality.watch(cadence.gap);
   draw();
   caption();
 });

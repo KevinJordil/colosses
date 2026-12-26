@@ -145,7 +145,7 @@ const FRAGMENT = /* glsl */ `
         thick *= 1.0 - smoothstep(0.55, 1.05, length(q) - churn * 0.35);
         float body = smoothstep(0.02 + t * 0.35, 0.7 + t * 0.25, thick) * vAlpha * hem * smoothstep(-0.12, 0.3, vAbove);
         if (body < 0.004) discard;
-        float heat = clamp(1.15 + 0.4 * uPlain - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
+        float heat = clamp(1.15 + 0.4 * min(uPlain, 1.0) - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
         vec2 g = s.rg * 2.0 - 1.0;
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         vec3 soot = vColor * (uGlare * smoothstep(-0.4, 1.0, dot(N, vSunView)) * 0.6 + uAbove) * mix(0.3, 1.0, s.b);

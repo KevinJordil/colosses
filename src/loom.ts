@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Half } from './half';
 import { heightAt } from './terrain';
 import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomShadow, loomSlots, OVERLAY } from './materials';
+import { Welder } from './weld';
 
 /**
  * Le métier à tisser. Une machine, c'est deux cents morceaux qui bougent chacun à leur façon, donc deux cents appels de dessin,
@@ -108,6 +109,7 @@ export class Sheet {
       }
       geometry.setAttribute(name, new THREE.BufferAttribute(all, n));
     }
+    const welder = new Welder(fabric.kinds.map(([name]) => geometry.getAttribute(name) as THREE.BufferAttribute));
     geometry.setAttribute('aPart', new THREE.BufferAttribute(slots, 1));
     shapes.sort((a, b) => b.size - a.size);
     const index = new Uint32Array(verts);
@@ -115,7 +117,7 @@ export class Sheet {
     this.ends = new Uint32Array(shapes.length);
     let w = 0;
     shapes.forEach(({ from, count, size }, k) => {
-      for (let i = 0; i < count; i++) index[w++] = from + i;
+      w = welder.shape(index, w, from, count);
       this.sizes[k] = size;
       this.ends[k] = w;
     });

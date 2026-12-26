@@ -51,6 +51,8 @@ soil.onBeforeCompile = (shader) => {
       /* glsl */ `
       vec2 xz = vLp.xz;
       float away = length(vViewPosition);
+      // Au plus simple : les grandes couleurs, les petites rides et les ombres restent ; le détail qu'on lit de près s'en va.
+      bool rich = uPlain < 1.5;
       // Ce qui n'existe qu'ici ou là (roche, sel, bitume, ornières) n'est lu que là où il pèse. Dans une branche, la carte graphique
       // ne sait plus à quelle distance on lit : on lui donne le pas d'un pixel, mesuré avant.
       vec3 stepX = dFdx(vLp), stepY = dFdy(vLp);
@@ -106,7 +108,8 @@ soil.onBeforeCompile = (shader) => {
       vec2 bend = vec2(textureLod(uDetail, xz * 0.0042, 4.6).r, textureLod(uDetail, xz.yx * 0.0035 + 0.7, 4.6).r) - 0.5;
       vec2 bent = blow + bend * vec2(15.0, 8.0) + (textureLod(uDetail, xz * 0.031, 3.0).r - 0.5) * vec2(1.1, 0.0);
       vec4 small = texture2D(uRipples, bent / ${(WAVES * 0.42).toFixed(3)});
-      vec4 long4 = texture2D(uRipples, (blow + bend * vec2(17.0, 9.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
+      vec4 long4 = vec4(0.5, 0.5, 0.45, 0.0);
+      if (rich) long4 = texture2D(uRipples, (blow + bend * vec2(17.0, 9.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
       // Une pente raide coule : les rides s'y effacent, des langues de sable descendent.
       float slip = smoothstep(0.36, 0.6, steep) * loose;
       float calm = smoothstep(0.62, 0.36, fine.r * 0.35 + broad.g * 0.65);
@@ -117,7 +120,7 @@ soil.onBeforeCompile = (shader) => {
       vec2 tilt = (small.rg * 2.0 - 1.0) * 1.15 * ridged + (long4.rg * 2.0 - 1.0) * 0.62 * swell;
       // Les gros grains se rassemblent sur les crêtes ; le creux des rides garde une poussière plus sombre.
       earth *= 1.0 + (small.b - 0.45) * 0.11 * ridged + (long4.b - 0.45) * 0.05 * swell;
-      if (slip > LESS) {
+      if (rich && slip > LESS) {
         vec2 down = slope / max(steep, 0.001);
         // Seize directions fixes, mêlées deux à deux : en suivant la pente point par point, la texture s'enroule autour des bosses comme du bois.
         float turn = atan(down.y, down.x) * 2.5464791, near = floor(turn), between = smoothstep(0.25, 0.75, turn - near);
@@ -143,7 +146,11 @@ soil.onBeforeCompile = (shader) => {
       float rough = 0.95;
       float stoneH = 0.0;
       vec3 crag = vec3(0.0);
-      if (cliff > LESS) {
+      if (!rich) {
+        // La roche en deux lectures : ses bancs, et le vernis sombre.
+        vec4 bank = texture2D(uDetail, vec2(vLp.y * 0.046, (xz.x + xz.y) * 0.004));
+        earth = mix(earth, mix(vec3(0.125, 0.066, 0.04), vec3(0.285, 0.172, 0.108), smoothstep(0.3, 0.7, bank.g)) * (0.68 + 0.5 * fine.g), cliff);
+      } else if (cliff > LESS) {
         // Deux faces fixes plutôt que l'axe de la pente : il tourne d'un point à l'autre, et la roche prenait un air de bois veiné.
         vec2 face = pow(abs(slope), vec2(3.0)) + 1e-5;
         face /= face.x + face.y;
@@ -218,11 +225,11 @@ soil.onBeforeCompile = (shader) => {
       float near = 1.0 - smoothstep(26.0, 75.0, away);
       vec4 stones = vec4(0.0), stones2 = vec4(0.0);
       float bit = 0.0, bit2 = 0.0;
-      if (stony * near > LESS) {
+      if (rich && stony * near > LESS) {
         stones = AT(uPebbles, 0.25, bend * 0.3);
         bit = stones.b * smoothstep(0.0, 0.45, stony - stones.a * 0.55) * near;
       }
-      if (stony > 0.1) {
+      if (rich && stony > 0.1) {
         const mat2 askew = mat2(0.8, -0.6, 0.6, 0.8);
         stones2 = textureGrad(uPebbles, askew * xz * 0.097, askew * stepX.xz * 0.097, askew * stepY.xz * 0.097);
         bit2 = stones2.b * smoothstep(0.1, 0.5, stony - stones2.a * 0.5);
@@ -293,12 +300,13 @@ soil.onBeforeCompile = (shader) => {
       // Le grain : visible seulement de tout près.
       float close = 1.0 - smoothstep(4.0, 22.0, away);
       vec2 dustGrain = vec2(0.5);
-      if (close > 0.0) dustGrain = vec2(AT(uPebbles, 1.7, 0.0).a, TA(uPebbles, 1.7, 0.5).a);
+      if (rich && close > 0.0) dustGrain = vec2(AT(uPebbles, 1.7, 0.0).a, TA(uPebbles, 1.7, 0.5).a);
       earth *= 1.0 + ((dustGrain.x - 0.5) * 0.34 * close + (grain.g - 0.5) * 0.16 + (fine.g - 0.5) * 0.12) * (1.0 - tar * 0.5);
       tilt += (dustGrain - 0.5) * 0.3 * close * loose;
 
       // Des voiles de sable filent au ras du sol.
-      float veil = texture2D(uDetail, vec2(blow.x * 0.0065 - uTime * 0.16, blow.y * 0.035)).r * texture2D(uDetail, vec2(blow.x * 0.017 - uTime * 0.31, blow.y * 0.08 + 0.4)).g;
+      float veil = 0.0;
+      if (rich || uStorm > 0.25) veil = texture2D(uDetail, vec2(blow.x * 0.0065 - uTime * 0.16, blow.y * 0.035)).r * texture2D(uDetail, vec2(blow.x * 0.017 - uTime * 0.31, blow.y * 0.08 + 0.4)).g;
       veil = smoothstep(0.26, 0.5, veil) * (0.13 + 0.72 * uStorm) * (1.0 - 0.6 * max(cliff, zone.b * (1.0 - uStorm)));
       earth = mix(earth, vec3(0.47, 0.345, 0.225), veil);
       tilt *= 1.0 - veil * 0.6;

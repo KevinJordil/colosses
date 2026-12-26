@@ -361,6 +361,11 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C287. Quatre à cinq gros chocs pour mettre à genoux.** Un fracas de face retire environ 13 % de la vie, près du double quand le blindage est cassé. Mesuré sur des duels simulés, toutes tailles : une vingtaine de secondes quand les deux chargent sans jamais souffler ; plus long entre vrais joueurs. *(Claude)* **Je refais un choix** : C258 visait une minute.
 - **C288. En ligne, chacun est jugé sur ce qu'il voit.** Celui qui fonce annonce la durée de son élan, chaque écran la compte chez lui. Un peu de retard ne fait pas rater une parade. *(Claude)*
 
+### Pour les petits PC (27 décembre 2026)
+
+- **C289. Un choix d'image « Petit PC », deux fois plus léger que l'ancien plancher.** Image moins nette, matières simplifiées, lointain moins fin. En auto, le jeu part du niveau qui va avec la carte graphique, saute droit à celui qui tient si ça rame, et remonte rarement. En Haute et en Moyenne, l'image ne change pas. *(toi : « il y en a qui ont des petits PC » ; forme : Claude)* **Je refais un choix** : dans C245, une carte intégrée partait à Moyenne. Pas encore essayé sur un vrai petit PC.
+- **C290. On ne dessine pas plus souvent que ça ne se voit.** Cinq images par seconde en pause, 60 à l'accueil, et une image sur deux sur un écran très rapide quand la qualité est basse. Le jeu lui-même avance toujours à la même allure, pour rester pareil en ligne. *(Claude)*
+
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
 - **R2. Le jeu est lent et lourd dès le départ.** Remplacée par C8 : trop gros et pénible au début. La lourdeur se mérite.

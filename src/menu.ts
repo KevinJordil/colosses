@@ -120,7 +120,7 @@ export class Menu {
     volume.watch(slide('Musique', 'music', [0, 100], volume.music, (v) => volume.setMusic(v)));
     volume.watch(slide('Bruitages', 'noise', [0, 100], volume.noise, (v) => volume.setNoise(v)));
     place.append(Object.assign(document.createElement('h3'), { textContent: 'Image et commandes' }));
-    pick('Image', 'quality', [['Auto', 'auto'], ['Haute', 'haute'], ['Moyenne', 'moyenne'], ['Basse', 'basse']]);
+    pick('Image', 'quality', [['Auto', 'auto'], ['Haute', 'haute'], ['Moyenne', 'moyenne'], ['Basse', 'basse'], ['Petit PC', 'mini']]);
     slide('Secousses de caméra', 'shaking', [0, 100], () => options.shake, (shake) => setOptions({ shake }));
     slide('Vitesse de la souris', 'mousing', [30, 250], () => options.mouse, (mouse) => setOptions({ mouse }));
     pick('Clavier', 'keys', [['QWERTZ', 'qwertz'], ['AZERTY', 'azerty'], ['QWERTY', 'qwerty']]);
