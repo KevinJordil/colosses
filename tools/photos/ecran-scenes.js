@@ -103,6 +103,41 @@
     }
     return said.join('\n');
   };
+  /** La boiterie, en roulant : le même trajet, blessée puis saine, et ce qui change d'une image à l'autre. */
+  ecrans.boite = () => {
+    const said = [];
+    for (const [kit, a, b] of [['roues2', 0, 1], ['chenilles3', 0, 1], ['pattes1', 0, 1]]) {
+      const runs = [a, b].map((ache) => {
+        const [me, foe] = table([kit, 'roues1']);
+        facing(me, foe, 300, 0, 0); key('KeyW');
+        const run = [];
+        for (let i = 0; i < 240; i++) {
+          J.combat.of(me).ache = ache; J.step(1 / 30);
+          const { position: p, body, speed } = me.machine;
+          run.push({ x: p.x, z: p.z, v: speed, roll: (body.rotation.z * 180) / Math.PI, y: body.position.y });
+        }
+        drop();
+        return run;
+      });
+      const d = runs[1].map((b, i) => ({ roll: b.roll - runs[0][i].roll, y: b.y - runs[0][i].y, off: Math.hypot(b.x - runs[0][i].x, b.z - runs[0][i].z) })).slice(90);
+      const span = (k) => `${Math.min(...d.map((o) => o[k])).toFixed(2)} à ${Math.max(...d.map((o) => o[k])).toFixed(2)}`;
+      const beats = d.filter((o, i) => i && i < d.length - 1 && Math.abs(o.roll) > Math.abs(d[i - 1].roll) && Math.abs(o.roll) >= Math.abs(d[i + 1].roll) && Math.abs(o.roll) > 3.5).length;
+      said.push(`${kit} ${a}/${b} : gîte en plus ${span('roll')} degrés, hauteur ${span('y')} m, ${beats} à-coups en 5 s, écart de trajet ${Math.max(...d.map((o) => o.off)).toFixed(2)} m`);
+    }
+    return said.join('\n');
+  };
+  /** Où sont percés les trous de chaque machine : rien à voir, une ligne par machine. */
+  ecrans.trous = () => {
+    const said = [];
+    for (const kit of ['pattes2', 'roues3']) {
+      const [me] = table([kit, 'roues2']);
+      share(me, 0.2); go(1);
+      const { w, h, l } = me.machine.plan;
+      const parts = J.combat.wounds.bodies.get(me.machine)?.parts ?? [];
+      said.push(`${kit} ${[w, h, l].map((n) => n.toFixed(1))} : ` + parts.map((b) => b.at.map((o) => (o.size ? o.p.toArray().map((n) => n.toFixed(1)).join(',') : 'RIEN')).join(' ')).join(' | '));
+    }
+    return said.join('\n');
+  };
   /** Le menu d'accueil, la pause, et la fin d'une partie. */
   ecrans.accueil = async () => { drop(); J.choose(true); go(2); await wait(900); };
   ecrans.pause = async () => { ecrans.duel(); document.querySelector('#pause').click(); await wait(700); };

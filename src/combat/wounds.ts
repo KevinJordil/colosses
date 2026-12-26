@@ -103,13 +103,34 @@ export class Wounds {
   private c = new THREE.Color();
 
   /** Les places des trous sur cette caisse. */
-  private places(relief: Skin, plan: { w: number; h: number; l: number; u: number }, high: number): Body['at'] {
-    return SPOTS.map(([face, along, up]) => {
+  private places(relief: Skin, plan: { w: number; h: number; l: number; u: number }, high: number, way = 1): Body['at'] {
+    return SPOTS.map(([face, spot, up]) => {
+      const along = spot * way;
       const [u, v] = face === 'top' ? [up * plan.w, along * plan.l] : [along * (face === 'back' ? plan.w : plan.l), (up + high) * plan.h];
-      const found = relief.near(face, u, v, Math.min(plan.l, plan.h) * 0.4, 0, true) ?? relief.near(face, u, v, plan.l * 0.5, 0);
+      const found = this.spot(relief, plan, face, u, v);
       const out = new THREE.Vector3(...OUT[face]);
       return { p: found ? new THREE.Vector3(...found.at) : new THREE.Vector3(), q: new THREE.Quaternion().setFromUnitVectors(UP, out), out, size: found ? 0.7 * plan.u ** 0.85 : 0, open: 0 };
     });
+  }
+
+  /** Près de l'endroit voulu, la tôle la plus en dehors : un trou au fond d'un creux ne se voit pas. Mais sur la caisse, jamais au bout d'un mât ni sur une pièce qui dépasse. */
+  private spot(relief: Skin, plan: { w: number; h: number; l: number }, face: keyof typeof OUT, u: number, v: number) {
+    let best: ReturnType<Skin['near']> = null;
+    let most = -Infinity;
+    for (const flat of [true, false]) for (const r of [0, 0.08, 0.16, 0.24]) for (let k = 0; k < (r ? 8 : 1); k++) {
+      const turn = (k * Math.PI) / 4;
+      const du = Math.cos(turn) * r * (face === 'left' || face === 'right' ? plan.l : plan.w);
+      const dv = Math.sin(turn) * r * (face === 'top' ? plan.l : plan.h);
+      const found = relief.near(face, u + du, v + dv, plan.h * 0.12, 0, flat);
+      if (!found) continue;
+      const [x, y, z] = found.at;
+      if (face === 'top' ? y < plan.h * 0.2 : y < -plan.h * 0.1) continue;
+      const out = face === 'top' ? y / plan.h : face === 'back' ? -z / plan.l : Math.abs(x) / plan.w;
+      if (y > plan.h * 1.3 || out > (face === 'top' ? 1.3 : face === 'back' ? 0.62 : 0.8)) continue;
+      const worth = out * (face === 'top' ? 0.6 : 1.4) - r + (flat ? 0.12 : 0);
+      if (worth > most) [best, most] = [found, worth];
+    }
+    return best;
   }
 
   /** Rend le palier qui vient de céder (1, 2 ou 3), sinon 0. */
@@ -176,10 +197,10 @@ export class Wounds {
     // Tant que sa peau n'est pas relevée, on ne sait pas où percer.
     if (!m.relief) return;
     // Entre des pattes, le ventre ne se voit pas : on perce plus haut.
-    const parts = [this.fit(m.body, this.places(m.relief, m.plan, m.plan.base === 'pattes' ? 0.16 : 0))];
+    const parts = [this.fit(m.body, this.places(m.relief, m.plan, m.plan.base === 'pattes' ? 0.34 : 0))];
     m.carts.forEach((cart, i) => {
       const relief = m.cartRelief(i);
-      parts.push(this.fit(cart.body, relief ? this.places(relief, { ...cart.plan, u: m.plan.u }, 0) : []));
+      parts.push(this.fit(cart.body, relief ? this.places(relief, { ...cart.plan, u: m.plan.u }, 0, -1) : []));
     });
     const w = { stage, parts };
     this.bodies.set(m, w);

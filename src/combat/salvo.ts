@@ -40,8 +40,8 @@ interface Mark {
 export class Salvo {
   readonly group = new THREE.Group();
   private batteries = new Map<number, Battery>();
-  private ring = groundDisc(0.9, 1, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.7), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
-  private dot = groundDisc(0.02, 3, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.4), transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  private ring = groundDisc(0.9, 1, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.7), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
+  private dot = groundDisc(0.02, 3, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(1.4), transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   private p = new THREE.Vector3();
   private q = new THREE.Vector3();
 

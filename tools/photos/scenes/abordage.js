@@ -8,7 +8,7 @@
     const side = whose === 'his' ? 1 : 0, v = b.valves[side], u = captain.body;
     for (const o of J.units.all) if (o !== u && o.alive) o.life = 1e6;
     Object.assign(u.at, { host: v.host, deck: v.deck, x: v.x + 1.25 * u.tall, y: v.y, z: v.z + 0.1 * u.tall }); u.life = u.full;
-    b.grip[side] = 0.4;
+    b.grip[side] = whose === 'his' ? 0.4 : 0.95;
     run(0.1);
     const p = J.units.where(v, u.p.clone()); captain.look.yaw = Math.atan2(p.x - u.p.x, p.z - u.p.z); captain.look.pitch = -0.32;
     captain.wish.turn = true; J.step(1 / 60);

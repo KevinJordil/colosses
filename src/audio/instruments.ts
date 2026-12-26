@@ -254,7 +254,7 @@ export const INSTRUMENTS = {
     return t.crunch(3).cut(3300).cut(240, 'high');
   } },
   /** Des hommes qui tiennent une note, la bouche presque fermée, plus fort que ce qu'ils peuvent. */
-  choeur: { roots: [38, 45, 50, 55], loop: 3.3, make: (root, _, seed, long) => {
+  choeur: { roots: [38, 45, 50], loop: 2.5, make: (root, _, seed, long) => {
     const t = crowd(new Tape(long, seed, true), hertz(root), 6, { rasp: 0.5, float: 16, spread: 2, open: 1 });
     return t.body(0.03, root > 47 ? MOUTHS.a.map(([f, q, a]): [number, number, number] => [f * 0.93, q, a]) : MOUTHS.o).crunch(1.3).cut(2600);
   } },

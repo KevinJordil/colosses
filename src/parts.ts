@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { packed } from './half';
+import { Half, packed } from './half';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
@@ -101,7 +101,8 @@ function around(top: number, bottom: number, h: number, sides: number, soft: [bo
   // La largeur se mesure le long de la pente : le milieu d'un fond bombé, presque plat, n'est pas un ruban d'un centimètre.
   const wide = Math.hypot(h, top - bottom);
   return (i, u, v, out) => {
-    if (i < side) return edged(out, u * girth, v * wide + (soft[0] ? FAR : 0), -girth, wide + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
+    // Mesuré depuis le bord franc : sur deux octets, mille mètres plus deux centimètres font mille mètres, et l'arête grésille.
+    if (i < side) return edged(out, u * girth, soft[0] ? (soft[1] ? 4 + v * wide : (1 - v) * wide) : v * wide, -girth, soft[0] || soft[1] ? FAR : wide);
     const upper = top > 0 && i < side + sides * 3;
     const r = upper ? top : bottom;
     const k = i - side - (upper || top <= 0 ? 0 : sides * 3);
@@ -459,7 +460,7 @@ export class Batch {
   /** Des triangles qui brillent, point par point. */
   tinted(points: number[], tint: (x: number, y: number) => V3, pos: V3 = [0, 0, 0], rot?: V3) {
     const geo = new THREE.BufferGeometry();
-    const colors = new Float32Array(points.length);
+    const colors = new Half(points.length);
     for (let i = 0; i < points.length; i += 3) colors.set(tint(points[i], points[i + 1]), i);
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -671,7 +672,7 @@ export class Batch {
     geo.deleteAttribute('uv');
     geo.deleteAttribute('normal');
     const c = new THREE.Color(color).multiplyScalar(power);
-    const colors = new Float32Array(geo.getAttribute('position').count * 3);
+    const colors = new Half(geo.getAttribute('position').count * 3);
     for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.applyMatrix4(this.frame.clone().multiply(placed(pos, rot)));

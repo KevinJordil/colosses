@@ -5,7 +5,7 @@ import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
 import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, wearAt, type Moment } from './rules';
 import { yardDesert } from '../school/yard';
-import { bullyOf, REVANCHE } from '../revanche';
+import { bullyOf } from '../revanche';
 import { PLAY_RADIUS } from '../terrain';
 import { Tally, type Result } from './tally';
 import { Banner, Wall } from './wall';
@@ -261,9 +261,9 @@ export class Match implements Part {
       for (const f of fighters) if (f.local) f.evolution.bully = bullyOf(f, fighters);
       // Dit une seule fois par partie, et pas juste après une mort : le retour a déjà son message.
       const { me } = this.stage.arena;
-      if (!this.urged && me?.alive && me.evolution.haste === REVANCHE.behind && this.stage.time > 60) {
+      if (!this.urged && me?.alive && me.evolution.windfall > 1 && this.stage.time > 60) {
         this.urged = true;
-        this.stage.hud.note(`${me.evolution.bully!.name} a pris de l’avance : ta ferraille te fait grandir ${REVANCHE.behind} fois plus vite`, 5);
+        this.stage.hud.note(`${me.evolution.bully!.name} est loin devant : tout ce que tu ramasses compte double, le temps de le revoir de près`, 5);
       }
     }
     const { arena, hud, time } = this.stage;

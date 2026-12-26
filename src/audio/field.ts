@@ -57,7 +57,7 @@ export const FIELD = {
    * Un coup, de très loin : l'air a mangé tout ce qui claquait, il reste une poussée, puis le sol et les dunes qui la font rouler.
    * Se joue sous tous les gros bruits, d'autant plus fort qu'ils sont loin.
    */
-  tonnerre: { n: 4, make: (v, seed) => {
+  tonnerre: { n: 3, make: (v, seed) => {
     const t = new Tape([4.2, 3.6, 4.6, 3.9][v], seed);
     const hits = [[0, 1], [0.21 + 0.05 * v, 0.62], [0.55 + 0.07 * v, 0.5], [0.98 - 0.04 * v, 0.34], [1.5 + 0.1 * v, 0.24], [2.2, 0.13]];
     for (const [s, a] of hits) t.noise({ at: s, long: t.long - s, kind: 'low', f: (k) => (260 - 34 * s) * (1 - k) + 60, q: 0.8, amp: (k) => 2.2 * a * Math.min(1, k * (s ? 9 : 55)) * (1 - k) ** 3.4 });
@@ -84,7 +84,7 @@ export const FIELD = {
     return t.crunch(1.4).cut(2600);
   } },
   /** Un géant couché : le soleil tourne, le fer travaille, l'air se promène dans des couloirs où il n'y a plus personne. */
-  geant_dort: { n: 5, make: (v, seed) => {
+  geant_dort: { n: 4, make: (v, seed) => {
     const t = new Tape([4.4, 3.6, 5, 3.9, 4.6][v], seed);
     const k = [1, 1.16, 0.84, 1.07, 0.93][v];
     const breath = (x: number) => Math.sin(x * Math.PI) ** 1.2;
