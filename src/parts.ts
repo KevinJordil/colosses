@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
-import type { Rng } from './random';
+import { seeded, type Rng } from './random';
 
 /** Les métaux que le shader sait distinguer. */
 export const FINISH = { painted: 1, cast: 2, zinc: 3, brass: 4, burnt: 5, bare: 6 } as const;
@@ -93,11 +93,12 @@ const edged = (out: Float64Array, a: number, b: number, c: number, d: number) =>
 };
 
 /** Bords d'un cylindre : ses deux lèvres, et le tour de chaque fond. */
-function around(top: number, bottom: number, h: number, sides: number): Edge {
+/** `soft` : en bas, en haut, la tôle continue dans la suivante ; ce n'est pas un bord. */
+function around(top: number, bottom: number, h: number, sides: number, soft: [boolean, boolean] = [false, false]): Edge {
   const side = sides * 3 * ((top > 0 ? 1 : 0) + (bottom > 0 ? 1 : 0));
   const girth = Math.PI * (top + bottom);
   return (i, u, v, out) => {
-    if (i < side) return edged(out, u * girth, v * h, -girth, h);
+    if (i < side) return edged(out, u * girth, v * h + (soft[0] ? FAR : 0), -girth, h + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
     const upper = top > 0 && i < side + sides * 3;
     const r = upper ? top : bottom;
     const k = i - side - (upper || top <= 0 ? 0 : sides * 3);
@@ -124,7 +125,8 @@ function mold(key: string, make: () => THREE.BufferGeometry) {
   let geo = molds.get(key);
   if (!geo) {
     if (molds.size > 3000) molds.clear();
-    molds.set(key, (geo = make().toNonIndexed()));
+    geo = make();
+    molds.set(key, (geo = geo.index ? geo.toNonIndexed() : geo));
   }
   return geo;
 }
@@ -143,12 +145,25 @@ interface Cast {
   plate: number;
   color: THREE.Color;
   shade: number;
+  /** Pièce d'une roue ou d'une chenille. */
+  turning?: boolean;
 }
 const SIZES = { position: 3, normal: 3, color: 3, aSurf: 4, aEdge: 4 } as const;
 type Pour = Record<keyof typeof SIZES, Float32Array>;
 /** Les mêmes couleurs reviennent des milliers de fois. */
 const inks = new Map<string, THREE.Color>();
-const ink = (c: string) => inks.get(c) ?? inks.set(c, new THREE.Color(c)).get(c)!;
+const ink = (c: string, f?: Finish) => {
+  const key = f === 'painted' ? c : c + (f ?? '');
+  return inks.get(key) ?? inks.set(key, f === 'painted' ? faded(new THREE.Color(c)) : new THREE.Color(c)).get(key)!;
+};
+/** Vingt ans de soleil et de sable : une teinte vive perd de son feu et tire vers la craie ; un gris n'y perd rien. */
+function faded(c: THREE.Color) {
+  const [hi, lo] = [Math.max(c.r, c.g, c.b), Math.min(c.r, c.g, c.b)];
+  const vivid = THREE.MathUtils.smoothstep(hi - lo, 0.12, 0.6);
+  const grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+  c.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.94), 0.3 * vivid);
+  return c.multiplyScalar(THREE.MathUtils.lerp(1, 0.4 / Math.max(hi, 0.4), 0.85));
+}
 const edges = new Float64Array(4);
 
 /** Coule une forme à sa place dans la pièce, à partir du sommet `at`. */
@@ -196,6 +211,22 @@ function pour(shape: Cast, from: THREE.BufferGeometry, out: Pour, at: number) {
     normal[o + 1] = ny / long;
     normal[o + 2] = nz / long;
   }
+  // Où est le haut, vu de cette face : c'est de là que coule la rouille. Rangé avec la finition, en huitaines.
+  if (finish || shape.turning) for (let i = at; i < at + count; i += 3) {
+    const [q, t] = [i * 4, i * 3];
+    const lay = shape.turning ? TURNING : uphill(aEdge[q + 4] - aEdge[q], aEdge[q + 5] - aEdge[q + 1], aEdge[q + 8] - aEdge[q], aEdge[q + 9] - aEdge[q + 1], position[t + 4] - position[t + 1], position[t + 7] - position[t + 1]);
+    for (let c = 0; c < 12; c += 4) surf[q + c] += lay * 8;
+  }
+}
+/** Ce qui roule n'a ni haut ni bas : le sable y colle partout. */
+const TURNING = 5;
+/** De quel côté de la face monte la pente : 1 et 2 le long de x, 3 et 4 le long de y, 0 si elle est à plat. */
+function uphill(ax: number, ay: number, bx: number, by: number, ha: number, hb: number) {
+  const det = ax * by - ay * bx;
+  if (Math.abs(det) < 1e-9) return 0;
+  const [gx, gy] = [(ha * by - hb * ay) / det, (hb * ax - ha * bx) / det];
+  if (Math.max(Math.abs(gx), Math.abs(gy)) < 0.35) return 0;
+  return Math.abs(gx) > Math.abs(gy) ? (gx > 0 ? 1 : 2) : gy > 0 ? 3 : 4;
 }
 
 /** Une pièce coulée d'un bloc, et le nombre de sommets de chacune de ses formes. */
@@ -256,12 +287,21 @@ class Casting extends THREE.BufferGeometry {
   }
 }
 
+/** Ne se dessine jamais. */
+const PHANTOM = new THREE.MeshBasicMaterial({ visible: false });
+
 export class Batch {
   private shapes: Cast[] = [];
   private block: Block | null = null;
   readonly glowing: THREE.BufferGeometry[] = [];
   private stencils = new Quads();
   frame = new THREE.Matrix4();
+  /** À mettre avant de dessiner une pièce qui roule sur le sol : ni dessus ni dessous, du sable partout. */
+  turning = false;
+  /** Rivures, pièces rapportées, durites : ce qui ne fait que se voir. Tiré à part, et ignoré de tout ce qui mesure la machine. */
+  private fringe: Batch | null = null;
+  /** L'inverse : des formes que les règles continuent de lire, remplacées à l'écran par plus vrai qu'elles. */
+  private phantom: Batch | null = null;
 
   constructor(private rng: Rng) {}
 
@@ -292,6 +332,28 @@ export class Batch {
     this.shapes = list.map((source) => ({ source, matrix: null, k: 1, finish: 0, rust: 0, plate: 0, color: ink('#ffffff'), shade: 1 }));
   }
 
+  /** Dessine du détail sans rien changer aux règles : ni le tirage au sort, ni le relief où se posent les pièces et les gens. */
+  trim(draw: (b: Batch, rng: Rng) => void) {
+    const fringe = (this.fringe ??= Object.assign(new Batch(seeded(9137 + this.shapes.length * 31)), { glowing: this.glowing, stencils: this.stencils }));
+    fringe.frame = this.frame;
+    fringe.turning = this.turning;
+    draw(fringe, fringe.rng);
+  }
+
+  /** Dessine pour les règles seulement : mêmes tirages, même relief, mais rien à l'écran. `trim` montre ce qui le remplace. */
+  ghost(draw: () => void) {
+    const phantom = (this.phantom ??= new Batch(this.rng));
+    const { shapes } = this;
+    this.shapes = phantom.shapes;
+    draw();
+    this.shapes = shapes;
+  }
+
+  /** Ce qui compte pour les règles : les formes visibles, et celles qui ne le sont plus. */
+  footprint(): (() => Block)[] {
+    return this.phantom ? [this.sealed(), this.phantom.sealed()] : [this.sealed()];
+  }
+
   at(matrix: THREE.Matrix4, draw: () => void) {
     const before = this.frame;
     this.frame = before.clone().multiply(matrix);
@@ -307,7 +369,7 @@ export class Batch {
     if (size) matrix.multiply(stretched.makeScale(...size));
     const shade = 0.82 + this.rng() * 0.36;
     const rust = THREE.MathUtils.clamp(mat.r + (this.rng() - 0.5) * 0.25, 0, 1);
-    this.shapes.push({ source, matrix, edge, k, finish: mat.m ? FINISH[mat.f ?? 'painted'] : 0, rust, plate: mat.p ?? 0, color: ink(mat.c), shade });
+    this.shapes.push({ source, matrix, edge, k, finish: mat.m ? FINISH[mat.f ?? 'painted'] : 0, rust, plate: mat.p ?? 0, color: ink(mat.c, mat.f ?? 'painted'), shade, turning: this.turning });
   }
 
   box(w: number, h: number, d: number, mat: Mat, pos: V3, rot?: V3) {
@@ -319,7 +381,58 @@ export class Batch {
     }, plain ? [w, h, d] : undefined);
   }
 
+  /** Bloc aux flancs en pente : `kx` et `kz` disent ce qui reste de la largeur et de la profondeur en haut. */
+  wedge(w: number, h: number, d: number, kx: number, kz: number, mat: Mat, pos: V3, rot?: V3) {
+    const faces: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    this.push(mold(`coin|${kx}|${kz}`, () => {
+      const geo = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+      const at = geo.getAttribute('position');
+      for (let i = 0; i < at.count; i++) if (at.getY(i) > 0) at.setXYZ(i, at.getX(i) * kx, 0.5, at.getZ(i) * kz);
+      geo.computeVertexNormals();
+      return geo;
+    }), mat, placed(pos, rot), (i, u, v, out) => {
+      const face = faces[Math.floor(i / 6)];
+      edged(out, u * face[0], v * face[1], face[0], face[1]);
+    }, [w, h, d]);
+  }
+
+  /** Une couronne de `n` têtes de boulons autour de Y, posées en `y` ; `up` : de quel côté elles regardent. */
+  studs(n: number, r: number, size: number, y: number, mat: Mat, up: 1 | -1 = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      this.stud(size, mat, [Math.sin(a) * r, y, Math.cos(a) * r], up > 0 ? [0, a, 0] : [Math.PI, a, 0]);
+    }
+  }
+
+  /** Une tête de boulon, vers +Y : six pans et un dessus, rien dessous. */
+  stud(size: number, mat: Mat, pos: V3, rot?: V3) {
+    this.push(mold('tete', () => {
+      const [side, top] = [new THREE.CylinderGeometry(0.8, 1, 0.9, 6, 1, true).translate(0, 0.45, 0).toNonIndexed(), new THREE.CircleGeometry(0.8, 6, Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 0.9, 0).toNonIndexed()];
+      side.computeVertexNormals();
+      return mergeGeometries([side, top]);
+    }), mat, placed(pos, rot), undefined, [size, size, size]);
+  }
+
+  /** Une face qui brille, dont chaque point a sa couleur : `tint(u, v)` rend du rouge, du vert, du bleu. Face vers +Z. */
+  glass(w: number, h: number, nx: number, ny: number, tint: (u: number, v: number) => V3, pos: V3, rot?: V3) {
+    const at = new THREE.PlaneGeometry(w, h, nx, ny).toNonIndexed().getAttribute('position').array;
+    this.tinted(Array.from(at), (x, y) => tint(x / w + 0.5, y / h + 0.5), pos, rot);
+  }
+
+  /** Des triangles qui brillent, point par point. */
+  tinted(points: number[], tint: (x: number, y: number) => V3, pos: V3 = [0, 0, 0], rot?: V3) {
+    const geo = new THREE.BufferGeometry();
+    const colors = new Float32Array(points.length);
+    for (let i = 0; i < points.length; i += 3) colors.set(tint(points[i], points[i + 1]), i);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.applyMatrix4(this.frame.clone().multiply(placed(pos, rot)));
+    this.glowing.push(geo);
+  }
+
   cyl(top: number, bottom: number, h: number, mat: Mat, pos: V3, axis: 'x' | 'y' | 'z' | V3 = 'y', sides = 12) {
+    // Six ou huit pans, c'est voulu ; au-delà c'est du rond, et un gros rond ne montre pas ses pans.
+    if (sides > 8 && Math.max(top, bottom) * Math.cbrt(Math.abs(this.frame.determinant())) > 0.07) sides = sides < 14 ? 16 : sides < 20 ? 22 : sides < 30 ? 30 : sides;
     const plain = bottom > 0 && top >= 0 && h > 0;
     const slim = plain ? top / bottom : 0;
     this.push(plain ? mold(`${slim}|${sides}`, () => new THREE.CylinderGeometry(slim, 1, 1, sides)) : new THREE.CylinderGeometry(top, bottom, h, sides), mat, placed(pos, typeof axis === 'string' ? AXIS[axis] : axis), around(top, bottom, h, sides), plain ? [bottom, h, bottom] : undefined);
@@ -340,14 +453,41 @@ export class Batch {
     this.push(plain ? mold(`${slim}|${sides}|${inside}`, () => make(slim, 1, 1)) : make(top, bottom, h), mat, placed(pos, typeof axis === 'string' ? AXIS[axis] : axis), around(top, bottom, h, sides), plain ? [bottom, h, bottom] : undefined);
   }
 
-  /** Pièce tournée autour de Y : suite de [rayon, hauteur], de bas en haut. */
+  /** Pièce tournée autour de Y : suite de [rayon, hauteur], de bas en haut. D'un seul métal, et ronde là où le profil ne casse pas. */
   lathe(profile: [number, number][], mat: Mat, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], sides = 24) {
+    const steps = profile.slice(1).map(([r1, y1], i) => Math.atan2(y1 - profile[i][1], r1 - profile[i][0]));
+    /** Le profil casse-t-il à ce point, ou est-ce la même tôle qui tourne ? */
+    const smooth = (i: number) => i > 0 && i < steps.length && Math.abs(Math.atan2(Math.sin(steps[i] - steps[i - 1]), Math.cos(steps[i] - steps[i - 1]))) < 0.72;
+    const mean = (i: number, own: number) => (smooth(i) ? Math.atan2(Math.sin(steps[i]) + Math.sin(steps[i - 1]), Math.cos(steps[i]) + Math.cos(steps[i - 1])) : own);
     this.at(placed(pos, rot), () => {
       for (let i = 1; i < profile.length; i++) {
         const [[r0, y0], [r1, y1]] = [profile[i - 1], profile[i]];
         // Un palier à plat : une couronne très mince suffit.
         const h = Math.abs(y1 - y0) < 1e-4 ? 1e-4 : y1 - y0;
-        this.band(r1, r0, h, mat, [0, y0 + h / 2, 0], 'y', sides);
+        const joints: [boolean, boolean] = [smooth(i - 1), smooth(i)];
+        const [low, high] = [mean(i - 1, steps[i - 1]), mean(i, steps[i - 1])];
+        const lean = joints[0] || joints[1] ? [low, high] : undefined;
+        const p = placed([0, y0 + h / 2, 0]);
+        if (r0 > 0 && r1 >= 0 && h > 0) {
+          // La normale se plie d'avance de ce que l'étirement du modèle lui fera.
+          const key = lean ? lean.map((a) => Math.atan2(-Math.cos(a) * h, Math.sin(a) * r0).toFixed(3)) : [];
+          this.push(mold(`${r1 / r0}|${sides}|${key.join('|')}|tour`, () => {
+            const geo = new THREE.CylinderGeometry(r1 / r0, 1, 1, sides, 1, true);
+            if (lean) {
+              const [n, at] = [geo.getAttribute('normal'), geo.getAttribute('position')];
+              const uv = geo.getAttribute('uv');
+              for (let k = 0; k < n.count; k++) {
+                const a = Number(key[at.getY(k) > 0 ? 1 : 0]);
+                const turn = uv.getX(k) * Math.PI * 2;
+                n.setXYZ(k, Math.sin(turn) * Math.cos(a), Math.sin(a), Math.cos(turn) * Math.cos(a));
+              }
+            }
+            return geo;
+          }), mat, p, around(r1, r0, h, sides, joints), [r0, h, r0]);
+        } else this.band(r1, r0, h, mat, [0, y0 + h / 2, 0], 'y', sides);
+        // Une seule pièce de métal : la même teinte et la même usure du bas en haut.
+        const { shapes } = this;
+        if (i > 1) Object.assign(shapes[shapes.length - 1], { shade: shapes[shapes.length - i].shade, rust: shapes[shapes.length - i].rust });
       }
     });
   }
@@ -430,28 +570,28 @@ export class Batch {
   sheet(w: number, h: number, mat: Mat, pos: V3, rot?: V3, twoSided = false, pitch = 0.62) {
     const n = Math.max(2, Math.round(w / pitch));
     const p = w / n;
-    const depth = p * 0.26;
-    const profile: [number, number][] = [];
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + i * p;
-      profile.push([x, 0], [x + p * 0.3, 0], [x + p * 0.5, depth], [x + p * 0.8, depth]);
-    }
-    profile.push([w / 2, 0]);
-    const out: number[] = [];
-    const uv: number[] = [];
-    const quad = (a: [number, number], b: [number, number], flip: boolean) => {
+    const depth = p * 0.24;
+    // Une onde en cinq facettes, dont les normales suivent la vraie courbe : elle paraît ronde.
+    const FACETS = 5;
+    const count = n * FACETS;
+    const wave = (i: number) => { const a = (i / FACETS) * Math.PI * 2; return { x: -w / 2 + (i * p) / FACETS, z: depth * (0.5 - 0.5 * Math.cos(a)), lean: -(depth / p) * Math.PI * Math.sin(a) }; };
+    const [out, uv, normals]: number[][] = [[], [], []];
+    for (let i = 0; i < count; i++) for (const back of twoSided ? [false, true] : [false]) {
+      const [a, b] = [wave(i), wave(i + 1)];
       const corners = [[a, 0], [b, 0], [b, 1], [a, 1]] as const;
-      for (const k of flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) {
-        const [[x, z], v] = corners[k];
-        out.push(x, (v - 0.5) * h, z - (flip ? 0.03 : 0));
-        uv.push((x + w / 2) / w, v);
+      for (const k of back ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) {
+        const [q, v] = corners[k];
+        const long = Math.hypot(q.lean, 1) * (back ? -1 : 1);
+        out.push(q.x, (v - 0.5) * h, q.z - (back ? 0.03 : 0));
+        normals.push(q.lean / long, 0, 1 / long);
+        uv.push((q.x + w / 2) / w, v);
       }
-    };
-    for (let i = 0; i < profile.length - 1; i++) {
-      quad(profile[i], profile[i + 1], false);
-      if (twoSided) quad(profile[i], profile[i + 1], true);
     }
-    this.push(() => raw(out, uv), mat, placed(pos, rot), (_i, u, v, to) => edged(to, u * w, v * h, w, h));
+    this.push(() => {
+      const geo = raw(out, uv);
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      return geo;
+    }, mat, placed(pos, rot), (_i, u, v, to) => edged(to, u * w, v * h, w, h));
   }
 
   /** Bâche ou drapeau en lambeaux, pendu par le haut. */
@@ -527,6 +667,14 @@ export class Batch {
     if (!this.stencils.empty) {
       const mesh = this.stencils.build(decals);
       mesh.layers.set(OVERLAY);
+      group.add(mesh);
+    }
+    if (this.phantom?.shapes.length) group.add(new THREE.Mesh(this.phantom.geometry(), PHANTOM));
+    if (this.fringe?.shapes.length) {
+      const mesh = new THREE.Mesh(this.fringe.geometry(shade), grit);
+      // Le relief d'une machine se lit sur ce qui porte `aSurf` : ce détail-là répond qu'il n'en a pas.
+      mesh.geometry.hasAttribute = (name) => name !== 'aSurf' && name in mesh.geometry.attributes;
+      mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }
     return group;
@@ -727,7 +875,7 @@ export class Surface {
   private scale = 1;
 
   constructor(readonly side: Side, batches: Batch[]) {
-    this.map = { data: null, blocks: batches.map((b) => b.sealed()) };
+    this.map = { data: null, blocks: batches.flatMap((b) => b.footprint()) };
   }
 
   /** Relevé la première fois qu'on en a besoin. */

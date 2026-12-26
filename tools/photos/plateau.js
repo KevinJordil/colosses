@@ -21,6 +21,19 @@
     c.lookAt(target.x, target.y + lookUp, target.z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    follow(target);
+  };
+  /**
+   * Dans le jeu, le soleil, son ombre et le ciel suivent la machine ; ici ils suivent ce qu'on photographie.
+   * Sans ça le ciel, resté loin derrière, sort de la portée de la caméra : un grand trou noir à l'horizon.
+   */
+  const follow = (target) => {
+    const sun = J.scene.children.find((o) => o.isDirectionalLight && o.castShadow);
+    const way = sun.position.clone().sub(sun.target.position);
+    sun.target.position.copy(target);
+    sun.position.copy(target).add(way);
+    for (const o of J.scene.children) if (o.isMesh && o.material.side === THREE.BackSide) o.position.copy(J.camera.position);
+    J.parts.find((o) => o.fields && o.grown)?.update(0);
   };
   /** Habille une machine : formes, pièces, transformations. */
   const dress = (f, { forms = [], pieces = [], shapes = [] } = {}) => {
@@ -149,11 +162,13 @@
     f.purse = 1e5;
     for (const t of [...TRADES, ...TRADES]) J.units.buy(f, t);
     run(14);
-    const crew = J.units.people?.filter?.((u) => u.owner === f) ?? [];
+    const crew = J.units.all.filter((u) => u.owner === f && u.alive && u.mode === 0);
     const at = new THREE.Vector3();
-    const u = crew.find((o) => !o.gone) ?? crew[0];
-    if (u) J.units.where(u, at); else at.copy(f.machine.body.position);
-    eye(at.setY(at.y + 0.8), 5, f.machine.yaw + 0.9, 1.1, 40);
+    // Celui qui a le plus de monde autour de lui.
+    const near = (u) => crew.filter((o) => o.p.distanceTo(u.p) < 5).length;
+    const u = crew.sort((p, q) => near(q) - near(p))[0];
+    if (u) at.copy(u.p); else at.copy(f.machine.body.position);
+    eye(at.setY(at.y + 1.2), 8, sunAt() + 0.5, 2.6, 40);
     return `${crew.length} à bord`;
   };
   // --- L'abordage, dans les yeux du capitaine
@@ -185,27 +200,5 @@
     const p = me.machine.position;
     put(foe, p.x + 38, p.z + 16, 2.4); J.setView('commander'); run(5);
   };
-})();
-
-// Les ornières, de près et derrière chaque base.
-(() => {
-  const { scenes, J, party, run, dress, eye, THREE, V, sunAt } = window.studio;
-  for (const base of ['chenilles', 'roues', 'pattes']) scenes[`ornieres_${base}`] = () => {
-    party([base, 'roues']);
-    run(12);
-    const m = J.arena.me.machine;
-    const at = m.position.clone();
-    J.headTo(J.landmarks.list[2]);
-    run(8);
-    const back = Math.atan2(at.x - m.position.x, at.z - m.position.z);
-    eye(V(m.position.x + Math.sin(back) * 9, m.position.z + Math.cos(back) * 9), 20, back + 0.4, 9, 45);
-  };
-})();
-
-// Les cheminées de roche, le cratère et le bord du monde.
-(() => {
-  const { scenes, party, run, eye, V, J } = window.studio;
-  const see = (x, z, away, turn, up, fov = 52, look = 4) => () => { party(['roues', 'pattes']); run(0.5); eye(V(x, z, 8), away, turn, up, fov, look); };
-  scenes.falaise = see(0, -1330, 140, 0.3, 12);
-  scenes.bord = () => { party(['roues', 'pattes']); run(0.5); const p = J.arena.me.machine.position; eye(V(p.x * 1.5, p.z * 1.5, 10), 160, Math.atan2(-p.x, -p.z), 14, 50, 8); };
+  Object.assign(window.studio, { KITS, assault });
 })();

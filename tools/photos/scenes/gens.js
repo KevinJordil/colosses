@@ -1,0 +1,136 @@
+(() => {
+  const { J, THREE, scenes, take, party, run, eye, dress, put, portrait, V, sunAt, KITS, assault } = window.studio;
+  // --- Agent « gens » : des portraits en pose, sans jouer la partie, et des gestes à la première personne
+  const ACT = { idle: 0, walk: 1, climb: 2, shoot: 3, swing: 4, hurl: 5, hit: 6, smash: 7, loot: 8, fix: 9, down: 10, dead: 11, hang: 12, leap: 13, tumble: 14, roll: 15, run: 16, cheer: 19 };
+  /**
+   * Des gens debout dans le sable. Chacun : [métier, geste, instant du geste, x, z, cap, plus]. `plus.pace` : il marche, en tailles par seconde.
+   * Rend le milieu du groupe. `turn` : d'où l'œil les regarde, par rapport au soleil.
+   */
+  const pose = (list, { tall = 1.8, long = 1.6, turn = 0.7 } = {}) => {
+    party(['roues', 'pattes']); run(0.5);
+    const { units, arena } = J;
+    const f = arena.me, foe = arena.fighters[1];
+    J.units.hire?.(f, 'mecano');
+    const p = f.machine.position;
+    const mid = V(p.x + 34, p.z + 30);
+    const Person = units.all[0]?.constructor ?? window.studio.Person;
+    window.studio.Person = Person;
+    units.all.length = 0;
+    const face = sunAt() + turn;
+    const [s, c] = [Math.sin(face), Math.cos(face)];
+    const crowd = list.map(([kind, act, beat, x, z, yaw, more = {}], i) => {
+      const u = new Person(900 + i, kind, more.foe ? foe : f, 100, 100, 1, tall);
+      u.mode = more.mode ?? 0;
+      u.act = ACT[act];
+      u.load = more.load ?? 0;
+      const goal = { x: mid.x + c * x + s * z, z: mid.z - s * x + c * z };
+      return { u, act, beat, pace: more.pace ?? 0, yaw: face + yaw, goal, up: more.up ?? 0 };
+    });
+    let t = units.time;
+    const steps = Math.round(long * 60);
+    for (let k = 0; k <= steps; k++) {
+      const left = (steps - k) / 60;
+      t += 1 / 60;
+      for (const o of crowd) {
+        const { u } = o;
+        const back = left * o.pace * tall;
+        const [x, z] = [o.goal.x - Math.sin(o.yaw) * back, o.goal.z - Math.cos(o.yaw) * back];
+        u.at.x = x; u.at.z = z; u.at.y = J.heightAt(x, z) + o.up; u.at.host = -1;
+        u.p.set(x, u.at.y, z);
+        u.yaw = u.face = o.yaw;
+        u.beat = Math.max(0, o.beat - left);
+        u.stride = (steps - k) * -o.pace * 6.5 / 60;
+        if (!units.all.includes(u)) units.all.push(u);
+      }
+      units.look.update(1 / 60, t);
+    }
+    units.time = t;
+    return { mid, face, crowd };
+  };
+  const shot = (list, away, up, fov, lookUp, o = {}) => () => {
+    const { mid, face } = pose(list, o);
+    J.camera.position.set(mid.x + Math.sin(face) * away, mid.y, mid.z + Math.cos(face) * away);
+    eye(mid.clone().setY(mid.y + (lookUp ?? 1)), away, face + (o.side ?? 0), up, fov);
+  };
+  const FIVE = ['tireur', 'abordeur', 'pillard', 'mecano', 'capitaine'];
+  scenes.gens_rang = shot(FIVE.map((k, i) => [k, 'idle', 1, (i - 2) * 1.35, 0, 0.25 - i * 0.12, { load: 20 }]), 7.2, 0.35, 34, 0.95);
+  scenes.gens_dos = shot(FIVE.map((k, i) => [k, 'idle', 1, (i - 2) * 1.35, 0, Math.PI + 0.3, { load: 60 }]), 7.2, 0.5, 34, 0.95);
+  for (const k of FIVE) {
+    scenes[`gens_${k}`] = shot([[k, 'idle', 1, 0, 0, 0.35, { load: 25 }]], 3.1, 0.25, 36, 1.0);
+    scenes[`buste_${k}`] = shot([[k, 'idle', 1, 0, 0, 0.45, { load: 25 }]], 1.7, 0.1, 30, 1.5);
+  }
+  /** Au travail, au combat, à terre. */
+  scenes.gens_action = shot([['tireur', 'shoot', 0.4, -3.2, 0, 1.2], ['abordeur', 'hit', 0.12, -1.4, 0.2, 0.9], ['pillard', 'loot', 1, 0.1, 0.4, 0.5, { load: 40 }], ['mecano', 'fix', 1, 1.6, 0.4, -0.5], ['capitaine', 'shoot', 0.4, 3.1, 0, -0.9]], 7.6, 0.9, 36, 0.8);
+  scenes.gens_marche = shot([['tireur', 'walk', 1, -2.9, 0, 0.9, { pace: 0.9 }], ['abordeur', 'run', 1, -1.2, 0, 0.9, { pace: 2.2 }], ['pillard', 'run', 1, 0.5, 0.2, 0.9, { pace: 2.1, load: 60 }], ['mecano', 'walk', 1, 1.8, 0, 0.9, { pace: 0.8 }], ['capitaine', 'run', 1, 3.2, 0, 0.9, { pace: 2.4 }]], 7.6, 0.7, 36, 0.85);
+  scenes.gens_chute = shot([['tireur', 'down', 0.4, -3.2, 0, 1.4], ['abordeur', 'smash', 0.25, -1.5, 0, 0.9], ['pillard', 'dead', 1.2, 0.2, 0.3, 1.1], ['mecano', 'smash', 0.05, 1.7, 0, -0.6], ['capitaine', 'leap', 0.4, 3.1, 0, -1, { mode: 1, up: 0.5 }]], 7.6, 1.1, 36, 0.8);
+  /** Deux camps mêlés, comme on les voit d'en haut en jouant. */
+  scenes.gens_loin = shot(Array.from({ length: 24 }, (_, i) => [FIVE[i % 4], ['idle', 'walk', 'shoot', 'hit'][i % 4], 0.4, ((i * 7) % 12) - 6, ((i * 5) % 9) - 4, i * 1.3, { foe: i % 2 > 0, load: 20, pace: i % 4 === 1 ? 1 : 0 }]), 38, 26, 40, 0.8, { tall: 2.2 });
+  /** À la première personne : on refait vivre les mains image par image, sans rien changer à la partie. */
+  const fists = (key, after, turn = 0, pitch = null) => () => {
+    const note = assault(3)();
+    const { captain } = J.assault;
+    if (!captain.arms) return note;
+    for (let t = 0; t < 1; t += 1 / 60) captain.see(J.camera, 1 / 60);
+    captain.look.yaw += turn;
+    if (pitch !== null) captain.look.pitch = pitch;
+    for (const k of ['shot', 'swing', 'kick', 'load']) captain.arms[k] = 9;
+    if (key) captain.arms[key] = 0;
+    for (let t = 0; t < after; t += 1 / 60) captain.see(J.camera, 1 / 60);
+    return note;
+  };
+  scenes.mains = fists('', 0.1);
+  scenes.mains_tir = fists('shot', 0.05);
+  scenes.mains_coup = fists('swing', 0.26);
+  scenes.mains_leve = fists('swing', 0.14);
+  scenes.mains_recharge = fists('load', 0.9);
+  scenes.mains_botte = fists('kick', 0.2);
+  /** Le pont, sous les pieds puis derrière soi. */
+  scenes.pont_sol = fists('', 0.1, 0.6, -0.55);
+  scenes.pont_dos = fists('', 0.1, 2.75, -0.05);
+  scenes.pont_cote = fists('', 0.1, 1.2, -0.12);
+  scenes.pont_porte = fists('', 0.1, 2.2, 0.05);
+  scenes.pont_vanne = fists('', 0.1, -2.3, -0.05);
+  /** Ce que pèse chaque morceau des deux flancs, en milliers de triangles. */
+  scenes.pont_poids = () => {
+    fists('', 0.1)();
+    const all = [];
+    J.scene.traverse((o) => { if (o.name === 'flanc') { const one = []; o.traverse((m) => m.isMesh && one.push(((m.geometry.drawRange.count === Infinity ? m.geometry.attributes.position.count : m.geometry.drawRange.count) / 3000).toFixed(1))); all.push(one.join(' ')); } });
+    return all.join(' / ') + ` | ${J.renderer?.info?.render?.triangles ?? ''}`;
+  };
+  /** Les mains toutes seules au-dessus du sable : pour juger la matière sans attendre un abordage. `zoom` : [x, y, largeur] de la partie agrandie, en parts d'image. */
+  const alone = (key, after, { sun = 0.9, zoom = null, pitch = -0.12 } = {}) => async () => {
+    party(['roues', 'pattes']); run(0.5);
+    const { Arms } = await import('/src/boarding/arms.ts');
+    window.studio.arms?.group.removeFromParent();
+    const arms = (window.studio.arms = new Arms('#17b8ad'));
+    J.scene.add(arms.group);
+    const p = J.arena.me.machine.position, c = J.camera;
+    c.clearViewOffset();
+    c.fov = 74; c.near = 0.07;
+    const at = V(p.x + 34, p.z + 30, 1.7);
+    c.position.copy(at);
+    c.rotation.set(pitch, sunAt() + sun, 0, 'YXZ');
+    if (zoom) c.setViewOffset(1000, 562.5, zoom[0] * 1000, zoom[1] * 562.5, zoom[2] * 1000, zoom[2] * 562.5);
+    c.updateProjectionMatrix(); c.updateMatrixWorld();
+    for (let t = 0; t < 1; t += 1 / 60) arms.update(1 / 60, c, 0, 0, { x: 0, y: 0 });
+    if (key) arms[key] = 0;
+    for (let t = 0; t < after; t += 1 / 60) arms.update(1 / 60, c, 0, 0, { x: 0, y: 0 });
+    arms.group.visible = true;
+    arms.group.updateMatrixWorld(true);
+    // La scène suivante n'en veut pas.
+    const was = J.begin;
+    void was;
+    setTimeout(() => arms.group.removeFromParent(), 0);
+  };
+  scenes.poing = alone('', 0.1);
+  scenes.poing_dos = alone('', 0.1, { sun: 2.6 });
+  scenes.poing_arme = alone('', 0.1, { zoom: [0.55, 0.5, 0.42] });
+  scenes.poing_arme2 = alone('', 0.1, { sun: 2.6, zoom: [0.55, 0.5, 0.42] });
+  scenes.poing_marteau = alone('', 0.1, { zoom: [0.12, 0.3, 0.42] });
+  scenes.poing_marteau2 = alone('', 0.1, { sun: 2.6, zoom: [0.1, 0.55, 0.42] });
+  scenes.poing_tir = alone('shot', 0.07);
+  scenes.poing_leve = alone('swing', 0.13);
+  scenes.poing_coup = alone('swing', 0.24);
+  scenes.poing_recharge = alone('load', 0.95);
+  scenes.poing_botte = alone('kick', 0.18);
+})();

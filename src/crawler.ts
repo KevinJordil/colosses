@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { BRASS, machinery } from './machinery';
+import { BRASS, machinery, RUBBER } from './machinery';
 import { Batch, DARK, IRON, metal, placed, riveted, type Mat } from './parts';
 import type { Rng } from './random';
-import { CASTING, CREAM, STEEL } from './relics';
+import { CASTING, nut, STEEL } from './relics';
 
 // Un train de chenille, dessiné à l'échelle du géant : 8,6 de haut. Et ce qui le tient à la caisse : un arbre, pris dans une traverse qui
 // coulisse entre deux glissières, sous deux vérins droits.
@@ -67,6 +67,24 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
     b.cyl(0.95, 0.95, 0.52, CASTING, [x, pivot.y, pivot.z], 'x', 18);
     b.cyl(0.66, 0.66, 0.6, BRASS, [x, pivot.y, pivot.z], 'x', 14);
   }
+  b.trim((b) => {
+    const gap = nose - rear;
+    for (const s of [-1, 1]) {
+      const x = s * (FRAME * width + 0.15);
+      const lie = [0, 0, (-s * Math.PI) / 2] as [number, number, number];
+      // Goussets, tôle rapportée, écrous des paliers et des galets.
+      for (const k of [0.16, 0.5, 0.86]) b.box(0.12, 1.66, 0.14, CASTING, [x + s * 0.06, beam, rear + gap * k]);
+      b.box(0.07, 1.1, gap * 0.13, riveted(CASTING, -0.36), [x + s * 0.03, beam - 0.1, rear + gap * 0.62], [0.02, 0, 0]);
+      for (const [z, y] of rollers) b.at(placed([x + s * 0.17, y, z], lie), () => nut(b, 0.17));
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        b.at(placed([x + s * 0.06, sprocket[1] + Math.cos(a) * 0.95, rear + Math.sin(a) * 0.95], lie), () => nut(b, 0.09));
+        b.at(placed([x + s * 0.1, pivot.y + Math.cos(a) * 0.8, pivot.z + Math.sin(a) * 0.8], lie), () => nut(b, 0.08));
+      }
+      // Le graissage court le long du longeron.
+      b.tube([[x + s * 0.1, beam + 0.6, nose - 0.4], [x + s * 0.16, beam + 0.68, rear + gap * 0.6], [x + s * 0.12, beam + 0.6, rear + gap * 0.3], [x + s * 0.2, sprocket[1] + 0.4, rear + 0.4]], [0.05], RUBBER, 12, 5);
+    }
+  });
   // L'arbre : pris dans les deux longerons, il dépasse vers la caisse.
   const [out, into] = [side * width * 0.45, -side * pivot.reach];
   b.cyl(0.45, 0.45, Math.abs(out - into), STEEL, [(out + into) / 2, pivot.y, pivot.z], 'x', 16);
@@ -77,9 +95,18 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
 
 /** Un patin : semelle, crampon dehors ; dedans, les deux guides où mord le barbotin. */
 export function trackShoe(b: Batch, width: number, pitch: number) {
-  b.box(width, 0.36, pitch * 0.9, metal('#3a3835', 0.55, 'cast'), [0, 0, 0]);
-  b.box(width * 1.02, 0.5, 0.26, metal('#85827c', 0.7, 'bare'), [0, -0.36, 0]);
-  for (const s of [-1, 1]) b.box(0.44, DEEP - 0.16, pitch * 0.25, IRON, [s * HORN * width, (DEEP + 0.16) / 2, 0]);
+  b.turning = true;
+  // Semelle coulée, les bords cassés ; l'arête du crampon est polie par le sable, le reste garde sa crasse.
+  const cast = metal('#3a3835', 0.6, 'cast');
+  b.box(width, 0.24, pitch * 0.9, cast, [0, 0.03, 0]);
+  for (const s of [-1, 1]) b.wedge(width * 0.09, 0.2, pitch * 0.8, 0.5, 0.86, cast, [s * width * 0.45, -0.16, 0], [Math.PI, 0, 0]);
+  b.wedge(width * 1.01, 0.5, 0.36, 0.985, 0.42, metal('#85827c', 0.66, 'bare'), [0, -0.33, 0], [Math.PI, 0, 0]);
+  // Charnières de part et d'autre, et les quatre têtes qui tiennent la semelle.
+  for (const s of [-1, 1]) {
+    b.cyl(0.15, 0.15, width * 0.2, IRON, [s * width * 0.3, 0.16, pitch * 0.45], 'x', 5);
+    for (const z of [-1, 1]) b.wedge(0.24, 0.13, 0.22, 0.8, 0.8, IRON, [s * width * 0.3, -0.15, z * pitch * 0.29], [Math.PI, 0, 0]);
+    b.wedge(0.44, DEEP - 0.16, pitch * 0.32, 0.8, 0.5, STEEL, [s * HORN * width, (DEEP + 0.16) / 2, 0]);
+  }
 }
 
 /** Dents du barbotin, et son rayon juste : autant de dents que de patins sur un tour. */
@@ -87,15 +114,16 @@ export const teethOf = (r: number, pitch: number) => Math.round((Math.PI * 2 * r
 
 /** Barbotin : deux couronnes, une par rang de guides. Chaque dent tombe entre deux patins. */
 export function trackSprocket(b: Batch, r: number, width: number, teeth: number) {
+  b.turning = true;
   const root = r - DEEP - 0.12;
   for (const s of [-1, 1]) {
     const x = s * HORN * width;
-    b.cyl(root, root, 0.3, CREAM, [x, 0, 0], 'x', 20);
+    b.cyl(root, root, 0.3, CASTING, [x, 0, 0], 'x', 20);
     for (let i = 0; i < teeth; i++) {
       // À zéro, un patin est juste derrière l'essieu.
       const a = -Math.PI / 2 - ((i + 0.5) / teeth) * Math.PI * 2;
       const [low, high] = [root - 0.1, r - 0.29];
-      b.box(0.34, high - low, 0.25, CREAM, [x, (Math.cos(a) * (low + high)) / 2, (Math.sin(a) * (low + high)) / 2], [a, 0, 0]);
+      b.box(0.34, high - low, 0.25, STEEL, [x, (Math.cos(a) * (low + high)) / 2, (Math.sin(a) * (low + high)) / 2], [a, 0, 0]);
     }
     for (let i = 0; i < 5; i++) b.at(placed([x, 0, 0], [(i / 5) * Math.PI * 2, 0, 0]), () => b.box(0.44, root * 0.5, 0.36, IRON, [0, root * 0.62, 0]));
   }
