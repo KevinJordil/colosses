@@ -41,8 +41,8 @@ export function hang(s: Sculpt, from: number, to: number, rows: Ring[], mat: Stu
   const [low, high] = [up[0][0], up[up.length - 1][0]];
   const arc = Math.abs(to - from);
   const wide = Math.max(...up.map((r) => Math.max(r[1], r[2])));
-  const step = Sculpt.rough ? 0.16 : Sculpt.close ? 0.016 : Sculpt.mid ? 0.075 : 0.036;
-  cols ||= Math.max(4, Math.round(Sculpt.rough ? (arc * wide) / 0.12 : Math.max((arc * wide) / (Sculpt.close ? 0.012 : Sculpt.mid ? 0.05 : 0.024), arc * flutes * (Sculpt.close ? 2.2 : Sculpt.mid ? 0.6 : 0.95))));
+  const step = Sculpt.rough ? 0.16 : Sculpt.close ? 0.016 : Sculpt.lean ? 0.11 : Sculpt.mid ? 0.075 : 0.036;
+  cols ||= Math.max(4, Math.round(Sculpt.rough ? (arc * wide) / 0.12 : Math.max((arc * wide) / (Sculpt.close ? 0.012 : Sculpt.lean ? 0.07 : Sculpt.mid ? 0.05 : 0.024), arc * flutes * (Sculpt.close ? 2.2 : Sculpt.mid ? 0.6 : 0.95))));
   const n = Math.max(up.length, Math.round((high - low) / step) + 1);
   /** Le profil, arrondi entre ses cotes. */
   const ring = (y: number): number[] => {
@@ -216,7 +216,7 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
     return s.box(0.024, 0.045, 0.034, skin, [0, 0.135, 0.11]);
   }
   const field = visage(old);
-  const [R, S] = Sculpt.close ? [64, 72] : Sculpt.mid ? [18, 22] : [36, 42];
+  const [R, S] = Sculpt.close ? [64, 72] : Sculpt.lean ? [24, 24] : Sculpt.mid ? [24, 26] : [36, 42];
   const mid: V3 = [0, 0.135, 0.02];
   const tuft = new THREE.Color(hair.c as string).multiplyScalar(0.8);
   const [hue, blood, soot] = [new THREE.Color('#241a14'), new THREE.Color('#6d3b2b'), new THREE.Color('#17120e')];
@@ -242,16 +242,18 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
     }
     return rows;
   };
+  // Peu de points, de loin : la bouche s'étale, sinon elle tombe entre deux rangs et l'ombre du nez fait un sourire.
+  const line = Sculpt.mid ? 0.0065 : 0.0035;
   s.grid(skull, skin, (p) => {
     const [x, y, z] = p, ax = Math.abs(x);
     const front = clamp((z - 0.02) / 0.05, 0, 1);
-    const eye = g(y - 0.1545, 0.011) * g(ax - 0.0315, 0.018) * front, mouth = g(y - 0.09, 0.0035) * g(ax, 0.02) * front;
+    const eye = g(y - 0.1545, 0.011) * g(ax - 0.0315, 0.018) * front, mouth = g(y - 0.09, line) * g(ax, 0.02) * front;
     const light = 1 - 0.5 * eye - 0.55 * mouth - 0.3 * g(y - 0.118, 0.005) * g(ax - 0.007, 0.008) * front - 0.25 * (y < 0.06 ? 1 : 0);
     const stubble = beard * clamp((0.118 - y) / 0.03, 0, 1) * (z > -0.02 ? 1 : 0.2) * (1 - 0.75 * g(y - 0.09, 0.009) * g(ax, 0.02));
-    const tash = beard * g(y - 0.106, 0.008) * g(ax, 0.027) * front;
+    const tash = beard * g(y - 0.106, 0.008) * g(ax, Sculpt.mid ? 0.036 : 0.027) * front;
     const flush = 0.22 * (g(y - 0.128, 0.016) * g(ax, 0.02) + g(y - 0.128, 0.018) * g(ax - 0.045, 0.018)) * front + 0.3 * g(y - 0.09, 0.008) * g(ax, 0.018) * front;
     const smear = 0.55 * clamp(Math.sin(y * 71 + x * 53 + old * 5) * Math.sin(x * 83 - y * 31 + 1) * 1.6 - 0.35, 0, 1);
-    const hairy = Math.max(stubble, tash) * 0.85;
+    const hairy = Math.max(stubble, tash, Sculpt.mid ? mouth * 0.9 : 0) * 0.85;
     // La tempe, les favoris et la nuque : des cheveux ras, collés de sueur, sous le bord du chapeau.
     const { smoothstep } = THREE.MathUtils, wisp = 0.012 * Math.sin(y * 420 + x * 160) * Math.sin(z * 310);
     const crop = hat ? Math.max(smoothstep(0.034 - z + wisp, -0.004, 0.006) * smoothstep(y + wisp, 0.098, 0.112), smoothstep(-0.02 - z + wisp, -0.004, 0.008) * smoothstep(y, 0.07, 0.085)) : 0;
