@@ -1,6 +1,6 @@
 // --- Gros plans des machines (agent « machines ») : arrêtées, la poussière retombée, du côté du soleil
 (() => {
-  const { J, THREE, scenes, run, eye, sunAt } = window.studio;
+  const { J, THREE, scenes, run, eye, sunAt, party, dress, KITS } = window.studio;
   /** `turn` : par rapport au soleil. `x`, `y`, `z` : où l'on regarde, en part de la caisse. */
   const near = (kit, { x = 0, y = 0, z = 0, k = 0.4, up = 1, turn = 0.5, fov = 40 } = {}) => () => {
     scenes[kit]();
@@ -51,10 +51,21 @@
   for (const kit of ['chenilles1', 'chenilles2', 'chenilles3', 'roues1', 'roues2', 'roues3', 'pattes1', 'pattes2', 'pattes3']) scenes['pese_' + kit] = () => {
     scenes[kit](); run(8);
     const m = J.arena.me.machine, k = (n) => n.toFixed(0);
+    // Machine finie, sinon la pesée est trop légère.
+    let more = 0; for (; more < 30 && m.busy; more++) run(1);
     const parts = [];
     const dig = (o, d) => { for (const c of o.children) { const n = weight(c); if (d < 3 && n > 60 && c.children.length > 1) dig(c, d + 1); else if (n > 4) parts.push([c.name || c.type + d + '.' + o.children.indexOf(c), n]); } };
     dig(m.root, 0);
-    return `${k(weight(m.root))}k | pièces ${m.fittings.map((f) => f.id + ' ' + k(weight(f.group))).join(', ')} | équipage ${k(weight(m.crew.group) + weight(m.crew.works))} | ` + parts.sort((a, b) => b[1] - a[1]).slice(0, 12).map(([a, n]) => `${a} ${k(n)}`).join(', ');
+    return `${k(weight(m.root))}k${m.busy ? ' PAS FINIE' : ''} (+${more} s) | pièces ${m.fittings.map((f) => f.id + ' ' + k(weight(f.group))).join(', ')} | équipage ${k(weight(m.crew.group) + weight(m.crew.works))} | ` + parts.sort((a, b) => b[1] - a[1]).slice(0, 12).map(([a, n]) => `${a} ${k(n)}`).join(', ');
+  };
+  // Les caisses coupées en deux : l'accordéon s'ouvre au milieu, les ciseaux soulèvent le haut.
+  for (const [name, base, shape] of [['soufflet', 'chenilles', 'soufflet'], ['ciseaux', 'roues', 'ciseaux'], ['soufflet_roues', 'roues', 'soufflet'], ['ciseaux_pattes', 'pattes', 'ciseaux']]) scenes['coupe_' + name] = () => {
+    party([base, 'roues']); run(1);
+    const f = J.arena.me, kit = KITS[base + '3'] ?? KITS[base + '2'];
+    dress(f, { ...kit, shapes: [shape] }); run(8);
+    const m = f.machine;
+    eye(m.body.position.clone(), m.plan.view * 0.75, m.yaw + 1.5, m.plan.view * 0.12, 42);
+    return [...m.shapes.keys?.() ?? m.shapes].join(',');
   };
 })();
 // La même machine, montage terminé : plus rien ne doit flotter.

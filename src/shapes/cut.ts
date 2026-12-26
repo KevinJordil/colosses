@@ -32,7 +32,7 @@ function clip(geo: THREE.BufferGeometry, at: number, side: 1 | -1, axis: 'y' | '
   }
   if (!out[0].length) return null;
   const kept = new THREE.BufferGeometry();
-  names.forEach((n, k) => kept.setAttribute(n, new THREE.BufferAttribute(new Float32Array(out[k]), lists[k].itemSize)));
+  names.forEach((n, k) => kept.setAttribute(n, new THREE.BufferAttribute(new (lists[k].array.constructor as Float32ArrayConstructor)(out[k]), lists[k].itemSize)));
   return kept;
 }
 

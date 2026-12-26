@@ -86,7 +86,7 @@ export const RIXE = {
   weary: 1.4,
   most: 90,
   /** Moral de départ : attaquant, défenseur à genoux, défenseur debout ; et l'attaquant qui force une machine debout. */
-  start: { attack: 100, kneeling: 74, standing: 96, bold: 92 },
+  start: { attack: 100, kneeling: 68, standing: 94, bold: 100 },
   /**
    * Sur un pont, être plus gros ou plus nombreux aide, sans décider à soi seul : les coups du plus faible portent mieux.
    * `might`, `crew` : part de l'écart de force et de nombre qu'on lui rend ; `least`, `most` : bornes.

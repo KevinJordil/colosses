@@ -7,6 +7,7 @@ Il met le jeu dans des scènes toujours pareilles et rend l'image exacte. C'est 
 - `planche.py <sortie.jpg> <colonnes> <image…>` : réunit des photos sur une planche, avec leurs noms.
 - `dire.mjs <port 960n> "<code>"` : lance un bout de JavaScript dans la page. `window.jeu` et `window.studio` y donnent accès à tout.
 - `plateau.js` : la mise en scène commune. `scenes/*.js` : les scènes, une famille par fichier. On en ajoute une en une ligne : `scenes.nom = () => { party([...]); … eye(cible, recul, angle, hauteur, focale); }`.
+- `ecran.sh <poste> <dossier> <scènes…>` : la même chose AVEC l'interface du jeu (`ecran-scenes.js`). `L=844 H=390 DOIGT=1` pour un téléphone, `Q=basse`, `FRAIS=1` pour recharger. `promesses` compare le dégât annoncé, le dégât affiché et la coque perdue. Trois ou quatre scènes par lot : au-delà, l'onglet manque de mémoire.
 
 Une photo prend 3 à 5 secondes, le chargement du jeu environ 20.
 

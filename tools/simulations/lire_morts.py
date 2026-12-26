@@ -6,9 +6,10 @@ R=[json.loads(l) for f in sys.argv[1:] for l in open(f,encoding='utf8')]
 R=[r for r in R if r['job']['kind']=='party' and not r.get('crash') and r.get('rank')]
 med=lambda a:sorted(a)[len(a)//2] if a else 0
 def ci(w,n): return f'{100*w/n:.0f}±{196*math.sqrt(max(.01,(w/n)*(1-w/n))/n):.0f} % ({n})' if n else '-'
-for key in sorted({(r['job']['n'],r['job']['minutes'],bool(r['job'].get('fell'))) for r in R}):
-    n,m,fell=key; g=[r for r in R if (r['job']['n'],r['job']['minutes'],bool(r['job'].get('fell')))==key]
-    print(f"\n-- {n} joueurs, {m} min{', une mort au hasard' if fell else ''} : {len(g)} parties (gagner au hasard : {100//n} %)")
+kind=lambda r:(r['job']['n'],r['job']['minutes'],bool(r['job'].get('fell')),r['job'].get('version',''))
+for key in sorted({kind(r) for r in R}):
+    n,m,fell,version=key; g=[r for r in R if kind(r)==key]
+    print(f"\n-- {version} {n} joueurs, {m} min{', une mort au hasard' if fell else ''} : {len(g)} parties (gagner au hasard : {100//n} %)")
     if fell:
         h=[r for r in g if r.get('felled')]
         won=lambda k:sum(r['rank'][0]==r['felled'][k] for r in h)

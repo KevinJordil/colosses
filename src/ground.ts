@@ -143,8 +143,10 @@ export class Ground {
     soilMaps.uReach.value = this.reach;
     this.count = 0;
     const size = CELLS * GRID * 2 ** (LEVELS - 1);
-    for (let j = Math.floor((z - SIGHT) / size); j <= Math.floor((z + SIGHT) / size); j++) {
-      for (let i = Math.floor((x - SIGHT) / size); i <= Math.floor((x + SIGHT) / size); i++) this.split(LEVELS - 1, i, j, x, z);
+    const wide = Math.ceil(SIGHT / size);
+    const [i0, j0] = [Math.floor(x / size), Math.floor(z / size)];
+    for (let ring = 0; ring <= wide; ring++) for (let j = -ring; j <= ring; j++) for (let i = -ring; i <= ring; i++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) === ring) this.split(LEVELS - 1, i0 + i, j0 + j, x, z);
     }
     this.patches.clearUpdateRanges();
     this.patches.addUpdateRange(0, this.count * 3);
@@ -165,7 +167,9 @@ export class Ground {
     box.max.z = z0 + size;
     if (!this.frustum.intersectsBox(box)) return;
     if (level && d < this.reach * 2 ** (level - 1)) {
-      for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) this.split(level - 1, i * 2 + a, j * 2 + b, x, z);
+      // Du plus près au plus loin : ce qui est derrière une dune n'est pas calculé pour rien.
+      const [a0, b0] = [x < x0 + size / 2 ? 0 : 1, z < z0 + size / 2 ? 0 : 1];
+      for (let k = 0; k < 4; k++) this.split(level - 1, i * 2 + (a0 ^ (k & 1)), j * 2 + (b0 ^ (k >> 1)), x, z);
       return;
     }
     if (this.count < MOST) this.patches.setXYZ(this.count++, x0, z0, GRID * 2 ** level);

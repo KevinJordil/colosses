@@ -158,7 +158,9 @@ export function losses(me: Fighter, offer: Offer): { lose: string; but: string }
   const wide = Math.round((girth(twin) / girth(e) - 1) * 100);
   // Une transformation peut élargir la machine : c'est son vrai prix.
   if (wide >= 5) return { lose: `de la place : ta machine est ${wide} % plus large, et passe moins bien entre les ruines`, but };
-  return { lose: fast === slow ? 'rien, ta vitesse ne change pas' : fast < slow ? `${slow - fast} km/h de vitesse` : 'rien', but };
+  // Un sprint ou la pleine vapeur font aller plus vite par moments : dire que la vitesse ne change pas embrouillerait.
+  const burst = offer.kind === 'shape' ? offer.id === 'voiles' : !!(PIECES[offer.id].boost.sprint || PIECES[offer.id].boost.steam);
+  return { lose: fast === slow && !burst ? 'rien, ta vitesse ne change pas' : fast < slow ? `${slow - fast} km/h de vitesse` : 'rien', but };
 }
 
 /** En quoi une façon de grandir est meilleure que l'autre, et la voie que ça sert. Lu dans les cotes de la machine. */
