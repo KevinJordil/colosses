@@ -244,7 +244,7 @@ const FRAGMENT = /* glsl */ `
         // Un panache étiré est une seule matière : ses déchirures tiennent à l'air, pas à chaque bouffée. Sinon on compte les ronds.
         if (strung > 0.01 && uPlain < 0.5) {
           vec3 air = cameraPosition + (vec4(vEye, 0.0) * viewMatrix).xyz;
-          vec4 rip = texture2D(uDetail, vec2(air.x * 0.8 + air.z * 0.6, air.y * 1.9) * 0.045 - vec2(uTime * 0.012, uTime * 0.02));
+          vec4 rip = texture2D(uDetail, vec2(air.x * 0.8 + air.z * 0.6, air.y * 1.3) * 0.03 - vec2(uTime * 0.012, uTime * 0.02));
           a *= mix(1.0, smoothstep(0.22 + 0.3 * t, 0.6 + 0.12 * t, rip.r * 0.6 + rip.g * 0.4) * 1.25, strung * smoothstep(0.0, 0.35, t));
         }
         if (a < 0.004) discard;
@@ -599,19 +599,22 @@ export interface Column {
   wide: number;
   tall: number;
   thick: number;
+  /** Celle d'une machine qui roule : de combien son haut reste derrière, en x et z. */
+  lag?: THREE.Vector2;
 }
 const MOST = 40;
 const EACH = 36;
 
 /**
- * Les colonnes qu'on voit de loin : celles des géants, qui servent de cap, et celles du Titan. Tout se calcule dans la carte graphique,
+ * Les colonnes qu'on voit de loin : celles des géants, qui servent de cap, celles du Titan, et celle du premier. Tout se calcule dans la carte graphique,
  * et chacune est un vrai fil continu de volutes, jamais une bulle isolée.
  */
 export class Columns {
   readonly mesh: THREE.Mesh;
   private spots = Array.from({ length: MOST }, () => new THREE.Vector4());
   private tints = Array.from({ length: MOST }, () => new THREE.Vector4());
-  private talls = new Float32Array(MOST);
+  /** Hauteur, et retard du haut. */
+  private talls = Array.from({ length: MOST }, () => new THREE.Vector3());
   private geo = card();
 
   constructor() {
@@ -622,27 +625,31 @@ export class Columns {
     this.geo.setAttribute('aRank', new THREE.InstancedBufferAttribute(rank, 3));
     this.mesh = floating(this.geo, volume(/* glsl */ `
       attribute vec3 aRank;
-      uniform vec4 uSpots[${MOST}]; uniform vec4 uTints[${MOST}]; uniform float uTalls[${MOST}];
+      uniform vec4 uSpots[${MOST}]; uniform vec4 uTints[${MOST}]; uniform vec3 uTalls[${MOST}];
       void main() {
         int i = int(aRank.x + 0.5);
-        vec4 spot = uSpots[i]; vec4 tint = uTints[i]; float tall = uTalls[i];
+        vec4 spot = uSpots[i]; vec4 tint = uTints[i]; float tall = uTalls[i].x;
         float t = fract(aRank.y + uTime * 2.2 / max(tall, 1.0));
         float seed = aRank.z;
         vUv = uv; vColor = tint.rgb;
-        vLife = vec4(t * 0.86, seed, ${SMOKE.toFixed(1)}, 0.0);
+        vLife = vec4(t * 0.86, seed, ${SMOKE.toFixed(1)}, 0.5);
         float size = spot.w * (1.05 + 3.5 * pow(t, 0.75)) * (0.75 + 0.5 * aRank.z);
-        vAlpha = tint.w * smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.15);
+        vAlpha = min(1.0, tint.w * 1.3) * smoothstep(0.0, 0.03, t) * pow(1.0 - t, 1.05);
         float a = seed * 6.283 + uTime * 0.05 * (seed > 0.5 ? 1.0 : -1.0);
         float s = sin(a); float c = cos(a);
         vTurn = vec2(c, s);
         // Elle monte droit, puis le vent la couche ; elle serpente un peu.
         float high = tall * (1.0 - pow(1.0 - t, 1.5));
         vec3 at = spot.xyz + vec3(0.0, high, 0.0) + vec3(${WIND.x.toFixed(3)}, 0.0, ${WIND.y.toFixed(3)}) * tall * (0.75 * t * t * (1.0 + uStorm) + 0.12 * t);
-        at += vec3(sin(t * 7.0 + uTime * 0.21 + aRank.x), 0.0, cos(t * 6.0 + uTime * 0.17 + aRank.x * 2.0)) * spot.w * 1.1 * t + (vec3(seed, fract(seed * 7.0), fract(seed * 13.0)) - 0.5) * size * 0.8;
+        at.xz += uTalls[i].yz * t * (1.6 - 0.6 * t);
+        at += vec3(sin(t * 7.0 + uTime * 0.21 + aRank.x), 0.0, cos(t * 6.0 + uTime * 0.17 + aRank.x * 2.0)) * spot.w * 1.1 * t + (vec3(seed, fract(seed * 7.0), fract(seed * 13.0)) - 0.5) * size * (0.7 + 0.9 * t);
         vec2 off = mat2(c, s, -s, c) * position.xy * size;
         // Étirée vers le haut à la sortie, où elle file encore : les bouffées se fondent en un seul fil.
-        off += normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3)) * dot(off, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3))) * max(0.0, tall * ${(2.4 / EACH).toFixed(4)} / size - 0.6) * (1.0 - t);
+        off += normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3)) * dot(off, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3))) * max(0.0, tall * ${(5.6 / EACH).toFixed(4)} / size - 0.4) * (1.0 - 0.5 * t);
         settle(at, off, size, spot.y - 1e4);
+        // Tout près, ou dedans, on ne voit plus une fumée mais une vitre teinte : elle s'efface.
+        float gap = length(vEye);
+        vAlpha *= smoothstep(1.2, 3.6, gap / size) * smoothstep(7.0, 30.0, gap);
         // Un cap doit se voir de loin : le voile l'efface moins que le reste.
         vVeil *= 0.72; vClear = mix(vClear, 1.0, 0.28);
       }`, { uSpots: { value: this.spots }, uTints: { value: this.tints }, uTalls: { value: this.talls } }));
@@ -658,7 +665,7 @@ export class Columns {
       if (c.thick <= 0) continue;
       this.spots[i].set(c.at.x, c.at.y, c.at.z, c.wide);
       this.tints[i].set(c.color.r, c.color.g, c.color.b, c.thick);
-      this.talls[i++] = c.tall;
+      this.talls[i++].set(c.tall, c.lag?.x ?? 0, c.lag?.y ?? 0);
     }
     this.geo.instanceCount = i * EACH;
   }

@@ -64,6 +64,18 @@
     eye(c.setY(m.body.position.y), m.plan.view * k, m.yaw + turn, m.plan.view * 0.16, 44);
     return `${(m.speed * 3.6).toFixed(0)} km/h, ${J.stage.particles.live.length} bouffées, surface ${J.stage.particles.live.reduce((n, q) => n + (Math.hypot(q.p.x - m.position.x, q.p.z - m.position.z) < 90 ? (q.size + q.grow * Math.sqrt(q.age / q.life)) ** 2 * (q.kind === 0 && q.along ? (1 + q.along.length()) ** 0.28 : 1) : 0), 0).toFixed(0)} m²`;
   };
+  /** Le fumigène du premier : de loin, à portée de tir, puis de tout près. `who` : 0, moi, 1, l'autre. */
+  const flare = (who, far, tall, aim) => () => {
+    scenes.duel(); const f = J.arena.fighters[who]; J.arena.fighters.forEach((o) => { o.weight = o === f ? 900 : 10; });
+    for (let n = 0; n < 120; n++) J.step(1 / 30);
+    let u; J.scene.traverse((o) => { if (o.material?.uniforms?.uTalls) u = o.material.uniforms; });
+    const v = u.uSpots.value[0]; eye(new THREE.Vector3(v.x, v.y + aim, v.z), far, 2.4, tall, 42);
+    return `large ${v.w.toFixed(1)}, haut ${u.uTalls.value[0].x}, teinte ${u.uTints.value[0].toArray().map((n) => n.toFixed(2))}`;
+  };
+  scenes.fumigene_loin = flare(1, 420, 30, 20);
+  scenes.fumigene_moi = flare(0, 420, 30, 20);
+  scenes.fumigene_mi = flare(1, 70, 8, 16);
+  scenes.fumigene_pres = flare(1, 9, 3, 8);
   scenes.course_flanc = dash('roues1', 1.5, 1.15);
   scenes.course_blessee = dash('roues1', 1.5, 1.15, 0.45);
   scenes.course_dos = dash('roues1', 2.6, 1.1);
