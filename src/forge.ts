@@ -9,6 +9,7 @@ import { PIECES, type PieceId } from './pieces';
 import { pick, seeded, wobble, type Rng } from './random';
 import { anchor, BRICK, BURNT, CASTING, fangs, hatch, ladder, links, MINIUM, shack, STEEL, ZINC } from './relics';
 import { SIGNS } from './signs';
+import { Smith } from './smith';
 import type { Berth, Skin } from './skin';
 import { Struts, aim } from './struts';
 import { ACROSS, belt, lever, pulley, scan, settle, survey, swivel, trim, type Arc } from './works';
@@ -85,6 +86,7 @@ class Bench {
 
   constructor(readonly root: THREE.Object3D, readonly rng: Rng, readonly team: string, readonly base: DriveId, private seed: number) {}
 
+  private drawn = 0;
   /** L'avant de la machine est du côté +X sur le flanc gauche, -X sur le droit. */
   get fore() {
     return this.root.rotation.y < 0 ? 1 : -1;
@@ -99,7 +101,7 @@ class Bench {
   }
 
   draw(paint: (b: Batch) => void, parent = this.root) {
-    const b = new Batch(this.rng);
+    const b = new Smith(this.rng, this.seed + this.drawn++);
     paint(b);
     const object = b.build();
     parent.add(object);
@@ -1777,7 +1779,7 @@ export function weld(id: PieceId, host: Host, skin: Skin): Weld | null {
   group.add(holder);
   const bench = new Bench(holder, rng, host.team, host.base, host.seed);
   shape.draw(bench);
-  const props = new Batch(rng);
+  const props = new Smith(rng, host.seed + 7, k);
   brace(props, rng, skin, berth, k, shape.guy ?? 0, shape.prop ?? 0.42);
   group.add(props.build());
   // Chaque plateau relève ce qui l'entoure avant que la pièce ne s'y inscrive : il ne se gêne pas lui-même.
