@@ -96,10 +96,11 @@ soil.onBeforeCompile = (shader) => {
       earth *= 1.0 + 0.12 * crest * loose;
 
       // Les rides : petites partout où le sable est meuble, longues sur les étendues. Le vent tourne un peu d'un endroit à l'autre.
-      vec2 bend = (vec2(broad.r, texture2D(uDetail, xz.yx * 0.009 + 0.7).r) - 0.5);
-      vec2 bent = blow + bend * vec2(8.0, 6.0) + (fine.rg - 0.5) * vec2(0.5, 0.3);
+      // Lu flou exprès : un virage large et doux. Avec du détail, le sable prendrait des veines de bois.
+      vec2 bend = vec2(textureLod(uDetail, xz * 0.0042, 4.6).r, textureLod(uDetail, xz.yx * 0.0035 + 0.7, 4.6).r) - 0.5;
+      vec2 bent = blow + bend * vec2(26.0, 14.0) + (textureLod(uDetail, xz * 0.031, 3.0).r - 0.5) * vec2(1.1, 0.0);
       vec4 small = texture2D(uRipples, bent / ${(WAVES * 0.42).toFixed(3)});
-      vec4 long4 = texture2D(uRipples, (blow + bend * vec2(20.0, 26.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
+      vec4 long4 = texture2D(uRipples, (blow + bend * vec2(52.0, 30.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
       // Une pente raide coule : les rides s'y effacent, des langues de sable descendent.
       float slip = smoothstep(0.36, 0.6, steep) * loose;
       float calm = smoothstep(0.62, 0.36, fine.r * 0.35 + broad.g * 0.65);
@@ -141,16 +142,32 @@ soil.onBeforeCompile = (shader) => {
         vec3 stone = mix(vec3(0.15, 0.082, 0.05), vec3(0.32, 0.19, 0.115), smoothstep(0.3, 0.7, band));
         stone = mix(stone, vec3(0.42, 0.31, 0.21), smoothstep(0.6, 0.74, texture2D(uDetail, vec2(layer * 0.043, 0.7)).r) * 0.8);
         // Le vernis du désert coule en rideaux sombres.
-        stone *= 1.0 - 0.4 * smoothstep(0.55, 0.75, WALL(vec2(0.17, 0.009), O).r * 0.7 + s1.g * 0.3);
-        float crack = smoothstep(0.7, 0.92, s1.a) * 0.7 + smoothstep(0.78, 0.94, s2.a) * 0.3;
-        stone *= (0.72 + 0.5 * s2.g) * (1.0 - 0.55 * crack);
+        stone *= 1.0 - 0.3 * smoothstep(0.52, 0.78, WALL(vec2(0.06, 0.011), O).r * 0.6 + s1.g * 0.2 + s0.g * 0.2);
+        vec4 s3 = WALL(vec2(2.1, 2.6), O);
+        float crack = smoothstep(0.8, 1.0, s1.a) * 0.3 + smoothstep(0.8, 0.96, s2.a) * 0.3;
+        stone *= (0.62 + 0.36 * s2.g + 0.34 * s3.g) * (1.0 - 0.5 * crack);
         earth = mix(earth, stone, cliff);
-// Le relief de la paroi, mesuré dans la carte : une dérivée d'écran y ferait une trame.
-        float e = clamp(away * 0.004, 0.1, 1.6);
-        vec4 sx = WALL(vec2(0.11, 0.19), vec3(e, 0.0, e));
-        vec4 sy = WALL(vec2(0.11, 0.19), vec3(0.0, e, 0.0));
-        const vec4 BUMP = vec4(1.7, 0.4, 0.0, -0.6);
-        crag = (vec3(face.y, 0.0, face.x) * dot(sx - s1, BUMP) + vec3(0.0, 1.0, 0.0) * dot(sy - s1, BUMP)) / e * cliff * (1.0 - smoothstep(220.0, 600.0, away));
+        // Le relief de la paroi : des bancs durs qui débordent, des joints verticaux, des bosses larges.
+        // Lu flou exprès : du détail fin ici couvrirait la roche de taches noires, comme un pelage.
+        float e = clamp(away * 0.006, 0.22, 2.4);
+        float soft = 2.4 + log2(1.0 + away * 0.02);
+        #define LUMP(o) (textureLod(uDetail, (vLp.zy + o.zy) * vec2(0.05, 0.09), soft).r * face.x + textureLod(uDetail, (vLp.xy + o.xy) * vec2(0.05, 0.09) + 0.37, soft).r * face.y)
+        #define JOINT(o) (textureLod(uDetail, (vLp.zy + o.zy) * vec2(0.045, 0.011), soft).g * face.x + textureLod(uDetail, (vLp.xy + o.xy) * vec2(0.045, 0.011) + 0.37, soft).g * face.y)
+        #define BED(y) textureLod(uDetail, vec2((layer + (y) * 0.42) * 0.052, 0.31), 2.0 + log2(1.0 + away * 0.012)).r
+        #define RELIEF(o) (LUMP(o) * 2.3 + smoothstep(0.42, 0.6, BED(o.y)) * 0.75 + smoothstep(0.36, 0.56, JOINT(o)) * 0.55)
+        const vec3 OX = vec3(1.0, 0.0, 1.0);
+        const vec3 OY = vec3(0.0, 1.0, 0.0);
+        float r0 = RELIEF(O);
+        vec3 ex = OX * e;
+        vec3 ey = OY * e;
+        vec2 rise = vec2(RELIEF(ex) - r0, RELIEF(ey) - r0) / e;
+        // Sous un banc et dans un joint, l'ombre reste ; sur l'arête, la pierre est usée et claire.
+        float ledge = smoothstep(0.42, 0.6, BED(0.0));
+        float seam = 1.0 - smoothstep(0.38, 0.5, JOINT(O));
+        earth *= mix(1.0, (0.78 + 0.34 * ledge) * (1.0 - 0.22 * seam) * (1.0 - 0.3 * clamp(rise.y, 0.0, 1.0)), cliff);
+        rise *= min(1.0, 0.7 / max(length(rise), 1e-3));
+        stoneH += (s2.g * 0.08 + s3.g * 0.03) * cliff * (1.0 - smoothstep(12.0, 45.0, away));
+        crag = (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * (1.0 - smoothstep(300.0, 800.0, away));
       }
       // Le lac de sel : des plaques, leurs bourrelets, et la poussière qui les ternit.
       {
@@ -247,7 +264,7 @@ soil.onBeforeCompile = (shader) => {
       diffuseColor.rgb = earth;
       stoneH *= 1.0 - smoothstep(60.0, 260.0, away);`,
     )
-    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(rough, 0.42, glint), 0.38, oily * 0.8);')
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(rough, 0.42, glint), 0.5, oily * 0.7);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = glint * 0.5;')
     .replace('#include <normal_fragment_maps>', /* glsl */ `
       // Les rides penchent la pente du terrain. Le vent les pousse : leur axe suit la même rotation.

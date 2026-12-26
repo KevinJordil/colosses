@@ -2248,7 +2248,6 @@ function step(dt: number) {
 
   sun.position.copy(player.position).addScaledVector(air.uSun.value, 190);
   sun.target.position.copy(player.position);
-  sky.position.copy(camera.position);
 }
 
 function* woven() {
@@ -2261,6 +2260,7 @@ function draw() {
   renderer.info.reset();
   film.uniforms.time.value = time;
   lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
+  sky.position.copy(camera.position);
   terrain.look(camera);
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
