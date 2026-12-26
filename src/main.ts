@@ -1199,6 +1199,7 @@ parts.push(school);
 const sound = new Sound(combat, units, buildings, match);
 parts.push(sound);
 assault.sound = (id, options) => sound.shot(id, options);
+sound.boarding = assault.session;
 hoist.onSound = (name, at, rate) => sound.play(name, at, rate);
 // Ma salve a touché : un coup de masse sur ma propre tôle, pour l'entendre même de loin.
 combat.board.onSalvo = () => sound.play('massif', player.position, 1.35);

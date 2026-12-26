@@ -40,6 +40,14 @@ export function wheel(b: Batch, rng: Rng, look: WheelLook, r: number, w: number,
       const k = i % 2 ? 1 : -1;
       b.beam([k * w * 0.34, Math.cos(a) * r * 0.14, Math.sin(a) * r * 0.14], [k * w * 0.16, Math.cos(a + 0.22) * r * 0.92, Math.sin(a + 0.22) * r * 0.92], r * 0.022, i % 7 ? CASTING : MINIUM, true);
     });
+    // Le bandage est fait de quatre tôles cintrées : un couvre-joint et ses rivets à chaque raccord, et le pied de chaque rai rivé dedans.
+    b.trim((b) => {
+      around(4, (a) => b.at(placed([0, Math.cos(a + 0.12) * r * 0.957, Math.sin(a + 0.12) * r * 0.957], [a + 0.12, 0, 0]), () => {
+        b.box(w * 0.82, r * 0.014, r * 0.12, RUSTY, [0, 0, 0]);
+        for (const z of [-1, 1]) for (let i = 0; i < 6; i++) b.stud(r * 0.009, STEEL, [(i / 5 - 0.5) * w * 0.7, r * 0.007, z * r * 0.04]);
+      }));
+      for (const k of [-1, 1]) around(30, (a) => b.at(placed([k * w * 0.505, Math.cos(a) * r * 0.915, Math.sin(a) * r * 0.915], [0, 0, (-k * Math.PI) / 2]), () => b.stud(r * 0.011, IRON, [0, 0, 0])));
+    });
     b.cyl(r * 0.17, r * 0.17, w * 0.95, CASTING, [0, 0, 0], 'x', 20);
     for (const k of [-1, 1]) b.cyl(r * 0.21, r * 0.21, w * 0.1, IRON, [k * w * 0.36, 0, 0], 'x', 20);
     b.cyl(r * 0.075, r * 0.1, w * 0.3, CASTING, [s * w * 0.6, 0, 0], [0, 0, (-s * Math.PI) / 2], 16);

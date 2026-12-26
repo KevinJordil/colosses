@@ -18,6 +18,32 @@ const clamp = THREE.MathUtils.clamp;
 /** Un bonhomme, en mètres : tout est dessiné à cette taille, puis mis à celle de la machine. */
 const MAN = 1.7;
 
+/** Le volant : son inclinaison, la racine de sa tige sur la bouteille, sa longueur, son rayon. En mètres, depuis le pied de la vanne. */
+const HELM = (() => {
+  const [tilt, off, root] = [1.08, 0.62, [0.04, 0.95]];
+  return { tilt, off, root, r: 0.31, at: [root[0] + Math.sin(tilt) * off, root[1] + Math.cos(tilt) * off] } as const;
+})();
+/** Le manomètre de la vanne. */
+const DIAL: V3 = [0.02, 1.76, 0.0];
+const [q0, q1] = [new THREE.Vector3(), new THREE.Vector3()];
+
+/** Le volant d'une vanne, dans le monde : son centre, l'axe vers celui qui le tient, sa droite, le haut, et de combien il a tourné. */
+export interface Rim {
+  at: THREE.Vector3;
+  out: THREE.Vector3;
+  right: THREE.Vector3;
+  up: THREE.Vector3;
+  r: number;
+  /** Un mètre d'homme, dans le monde. */
+  u: number;
+  turn: number;
+  speed: number;
+  /** Où l'on se tient pour le tourner, et d'où on le regarde. */
+  stand: THREE.Vector3;
+  eye: THREE.Vector3;
+}
+export const rim = (): Rim => ({ at: new THREE.Vector3(), out: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), r: 1, u: 1, turn: 0, speed: 0, stand: new THREE.Vector3(), eye: new THREE.Vector3() });
+
 /** Une forme taillée, prête à poser. */
 function solid(draw: (s: Sculpt) => void, scale: number) {
   const s = new Sculpt();
@@ -36,6 +62,12 @@ export class Flank {
   private frame = new THREE.Group();
   private leaf = new THREE.Group();
   private wheel: THREE.Mesh;
+  private helm = new THREE.Group();
+  private needle: THREE.Mesh;
+  /** Le volant est lourd : il résiste, puis il cède. */
+  private turn = { speed: 0, goal: 0, since: 9, at: 0 };
+  private dial = { at: 0, speed: 0 };
+  private wide = false;
   private chains: { mesh: THREE.Mesh; links: Links }[] = [];
   private deck: THREE.MeshStandardMaterial;
   private nozzle = new THREE.Vector3();
@@ -109,9 +141,20 @@ export class Flank {
     }, u));
 
     this.nozzle.set(valve.x - back, 1.9 * MAN, valve.z - 0.62 * MAN).multiplyScalar(u);
-    this.wheel = solid((s) => handwheel(s, 0.42 * MAN, plate('#7a2c1e', 0.55)), u);
-    this.wheel.position.set(valve.x - back, 1.14 * MAN, valve.z).multiplyScalar(u);
-    this.leaf.add(this.wheel);
+    // Le volant penche vers celui qui l'empoigne, à hauteur de poitrine.
+    this.wheel = solid((s) => handwheel(s, HELM.r, plate('#7a2c1e', 0.55), 0.021), u);
+    this.helm.position.set(valve.x - back + HELM.at[0], HELM.at[1], valve.z).multiplyScalar(u);
+    this.helm.rotation.z = -HELM.tilt;
+    this.helm.add(this.wheel);
+    // L'aiguille du manomètre, vraie : elle monte avec la vanne.
+    this.needle = solid((s) => {
+      s.box(0.004, 0.105, 0.007, stuff('#7c1c10'), [0, 0.032, 0]);
+      s.at([0, 0, 0], [0, 0, -Math.PI / 2], () => s.turned([[-0.002, 0.011], [0.004, 0.009]], brass(), 10));
+    }, u);
+    this.needle.position.set(valve.x - back + DIAL[0] + 0.05, DIAL[1], valve.z + DIAL[2]).multiplyScalar(u);
+    this.needle.rotation.order = 'ZXY';
+    this.needle.rotation.z = -0.12;
+    this.leaf.add(this.helm, this.needle);
     this.leaf.position.x = back * u;
     // Deux chaînes du haut de la cloison au bout du plancher ; elles rentrent dans la cloison quand il se relève.
     const most = Math.hypot(deep * 0.94 + 0.09, FLOOR.wall * 0.88 * MAN);
@@ -269,24 +312,32 @@ export class Flank {
     });
   }
 
-  /** La vanne : une bouteille de fonte sur sa bride, son cou, son étrier, un manomètre, et le sifflet qui crache. */
+  /** La vanne : une bouteille de fonte sur sa bride, un chapeau penché vers nous, un manomètre, et le sifflet qui crache. */
   private bottle(s: Sculpt) {
-    s.loft([[0, 0.56, 0.56], [0.05, 0.56, 0.56], [0.052, 0.5, 0.5], [0.1, 0.47, 0.47]], cast('#38352f', 0.6), 22);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; bolt(s, [Math.cos(a) * 0.5, 0.05, Math.sin(a) * 0.5], 0.026); }
-    s.loft([[0.1, 0.3, 0.3], [0.2, 0.285, 0.285], [0.45, 0.29, 0.29], [0.62, 0.36, 0.36], [0.75, 0.425, 0.425], [0.92, 0.44, 0.44], [1.08, 0.415, 0.415], [1.2, 0.33, 0.33], [1.27, 0.25, 0.25]], cast('#4a4036', 0.7), 26);
-    s.at([0, 0, 0], [0, 0, 0], () => flange(s, 1.3, 0.33, cast('#3f3b36', 0.6), 8));
-    s.loft([[1.32, 0.2, 0.2], [1.42, 0.15, 0.15], [1.5, 0.13, 0.13], [1.52, 0.155, 0.155], [1.58, 0.155, 0.155], [1.6, 0.09, 0.09]], cast('#3f3b36', 0.55), 18);
-    // L'étrier, et la tige filetée qui monte au volant.
-    for (const e of [-1, 1]) s.run([[e * 0.2, 1.34, 0], [e * 0.25, 1.5, 0], [e * 0.21, 1.72, 0], [e * 0.05, 1.8, 0]], 0.034, cast('#3f3b36', 0.55), 9);
-    s.loft([[1.76, 0.085, 0.085], [1.85, 0.085, 0.085]], brass(), 12);
-    s.loft([[1.55, 0.042, 0.042], [1.95, 0.042, 0.042]], bare('#8f8b84', 0.4), 12);
-    for (let i = 0; i < 10; i++) s.turned([[1.6 + i * 0.017, 0.043], [1.607 + i * 0.017, 0.049], [1.614 + i * 0.017, 0.043]], bare('#8f8b84', 0.4), 12);
+    s.loft([[0, 0.5, 0.5], [0.05, 0.5, 0.5], [0.052, 0.45, 0.45], [0.1, 0.42, 0.42]], cast('#38352f', 0.6), 22);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; bolt(s, [Math.cos(a) * 0.45, 0.05, Math.sin(a) * 0.45], 0.026); }
+    s.loft([[0.1, 0.27, 0.27], [0.18, 0.225, 0.225], [0.4, 0.22, 0.22], [0.55, 0.255, 0.255], [0.7, 0.32, 0.32], [0.86, 0.345, 0.345], [1.02, 0.325, 0.325], [1.14, 0.25, 0.25], [1.21, 0.16, 0.16]], cast('#4a4036', 0.7), 26);
+    flange(s, 0.46, 0.31, cast('#3f3b36', 0.6), 8);
+    // Le chapeau : bride boulonnée, presse-étoupe de laiton, étrier, et la tige filetée qui porte le volant.
+    s.at([HELM.root[0], HELM.root[1], 0], [0, 0, -HELM.tilt], () => {
+      s.loft([[0.12, 0.2, 0.2], [0.3, 0.17, 0.17], [0.34, 0.155, 0.155]], cast('#4a4036', 0.7), 22);
+      flange(s, 0.36, 0.22, cast('#3f3b36', 0.6), 8);
+      s.loft([[0.38, 0.13, 0.13], [0.42, 0.09, 0.09], [0.45, 0.08, 0.08]], cast('#3f3b36', 0.55), 18);
+      s.loft([[0.44, 0.062, 0.062], [0.445, 0.068, 0.068], [0.475, 0.066, 0.066], [0.48, 0.05, 0.05]], brass(), 6);
+      for (const e of [-1, 1]) s.run([[0, 0.39, e * 0.13], [0, 0.45, e * 0.15], [0, 0.54, e * 0.13], [0, 0.575, e * 0.04]], 0.021, cast('#3f3b36', 0.55), 9);
+      s.loft([[0.55, 0.052, 0.052], [0.592, 0.052, 0.052]], brass(), 12);
+      s.loft([[0.42, 0.024, 0.024], [HELM.off + 0.04, 0.024, 0.024]], bare('#8f8b84', 0.4), 12);
+      for (let i = 0; i < 9; i++) s.turned([[0.47 + i * 0.0085, 0.024], [0.4735 + i * 0.0085, 0.028], [0.477 + i * 0.0085, 0.024]], bare('#8f8b84', 0.4), 12);
+    });
     // Le gros tuyau qui vient de la cloison.
-    s.at([-0.42, 0.92, 0], [0, 0, Math.PI / 2], () => { s.loft([[-0.05, 0.17, 0.17], [0.75, 0.17, 0.17]], plate('#5a4636', 0.8), 16); flange(s, 0.12, 0.26, cast('#3f3b36', 0.6), 8); });
+    s.at([-0.33, 0.92, 0], [0, 0, Math.PI / 2], () => { s.loft([[-0.12, 0.17, 0.17], [0.84, 0.17, 0.17]], plate('#5a4636', 0.8), 16); flange(s, 0.12, 0.26, cast('#3f3b36', 0.6), 8); });
     // L'échappement, vers le haut : cuivre bleui, sifflet de laiton.
-    s.run([[0, 1.02, -0.36], [0, 1.06, -0.7], [0, 1.2, -0.98], [0, 1.6, -1.05], [0, 2.92, -1.05]], 0.1, { c: '#7a6a58', f: 5, r: 0.4 }, 14);
+    s.run([[0, 0.9, -0.28], [0, 0.94, -0.66], [0, 1.12, -0.98], [0, 1.6, -1.05], [0, 2.92, -1.05]], 0.1, { c: '#7a6a58', f: 5, r: 0.4 }, 14);
     s.at([0, 0, -1.05], [0, 0, 0], () => { flange(s, 1.62, 0.17, brass(), 6); s.loft([[2.88, 0.11, 0.11], [2.92, 0.16, 0.16], [3.12, 0.21, 0.21], [3.14, 0.21, 0.21], [3.14, 0.18, 0.18], [2.98, 0.13, 0.13], [2.97, 1e-4, 1e-4]], brass('#a67c3e', 0.4), 18, 0, undefined, true); });
-    s.at([0.44, 0.98, 0.22], [0, -0.45, 0], () => { s.run([[-0.1, 0, 0], [0, 0, 0], [0.03, 0.05, 0], [0.03, 0.16, 0]], 0.018, brass(), 8); s.at([0.05, 0.28, 0], [0, 0, 0.12], () => gauge(s, 0.14)); });
+    // Le manomètre, au-dessus du volant : on le lit en tournant.
+    s.run([[0, 1.18, DIAL[2]], [-0.01, 1.32, DIAL[2]], [DIAL[0] - 0.05, 1.42, DIAL[2]], [DIAL[0] - 0.05, DIAL[1] - 0.13, DIAL[2]]], 0.021, brass(), 9);
+    s.at([DIAL[0], DIAL[1], DIAL[2]], [0, 0, -0.12], () => gauge(s, 0.15, true));
+    s.box(0.012, 0.075, 0.2, brass(), [HELM.root[0] + 0.33, 0.8, 0], [0, 0, 0.12]);
   }
 
   /** Ce qui traîne : cordes lovées, douilles, sacs, une caisse à outils, une planche. */
@@ -339,18 +390,84 @@ export class Flank {
       mesh.rotateX(-Math.atan2(dy, -dx));
       links.show((Math.hypot(dx, dy) * MAN) / floor.tall);
     }
-    this.wheel.rotation.y += (grip * 12 - this.wheel.rotation.y) * Math.min(1, dt * 5);
+    this.weigh(grip, dt);
     const slam = t >= 0.8 && !this.down;
     this.down = t >= 0.8;
     return slam;
   }
 
-  /** Plus la vanne est ouverte, plus elle crache. */
-  steam(stage: Stage, rate: number, dt: number) {
-    if (Math.random() > dt * rate) return;
+  /** Le poids du volant et celui de l'aiguille. */
+  private weigh(grip: number, dt: number) {
+    const { turn, dial, wheel, needle } = this;
+    const goal = grip * 12;
+    if (Math.abs(goal - turn.goal) > 0.12) turn.since = 0;
+    turn.goal = goal;
+    turn.since += dt;
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      // Il colle un instant, puis part d'un coup et se pose.
+      const give = 0.06 + 0.94 * THREE.MathUtils.smoothstep(turn.since, 0.07, 0.2);
+      turn.speed += ((goal - turn.at) * 85 * give - turn.speed * 15) * h;
+      turn.at += turn.speed * h;
+      // L'aiguille tremble de plus en plus ; grande ouverte, elle bute dans le rouge.
+      const want = grip >= 1 ? 1 : grip * 0.8;
+      dial.speed += ((want - dial.at) * 160 - dial.speed * 9 + (Math.random() - 0.5) * (grip >= 1 ? 160 : 26 * grip)) * h;
+      dial.at = clamp(dial.at + dial.speed * h, -0.02, 1.06);
+    }
+    wheel.rotation.y = turn.at;
+    wheel.position.y = grip * 0.022 * wheel.scale.x;
+    needle.rotation.x = 0.75 * Math.PI - dial.at * 1.5 * Math.PI;
+  }
+
+  /** Le volant dans le monde, pour les mains de celui qui le tient. */
+  rim(out: Rim) {
+    const { helm, leaf, wheel, floor } = this;
+    const u = floor.tall / MAN;
+    helm.updateWorldMatrix(true, false);
+    helm.localToWorld(out.at.copy(wheel.position));
+    out.out.set(0, 1, 0).transformDirection(helm.matrixWorld);
+    out.right.set(0, 0, -1).transformDirection(helm.matrixWorld);
+    out.up.crossVectors(out.out, out.right);
+    out.r = HELM.r * u;
+    out.u = u;
+    out.turn = this.turn.at;
+    out.speed = this.turn.speed;
+    const { x, z } = helm.position;
+    leaf.localToWorld(out.stand.set(x - HELM.at[0] * u + 1.24 * u, 0, z));
+    leaf.localToWorld(out.eye.set(x - HELM.at[0] * u + 1.4 * u, 1.6 * u, z));
+    return out;
+  }
+
+  /** Quelqu'un vient de donner un coup au volant : il souffle un peu, ou il se bloque et crache au visage. */
+  shove(stage: Stage, good: boolean) {
     const { tall } = this.floor;
+    this.helm.updateWorldMatrix(true, false);
+    const p = this.helm.localToWorld(q0.set(0, -0.2 * tall / MAN, 0)), n = q1.set(0, 1, 0).transformDirection(this.helm.matrixWorld);
+    const any = (k: number) => (Math.random() - 0.5) * k;
+    for (let i = 0; i < (good ? 5 : 16); i++) {
+      const v = good ? 0.5 : 1.6 + Math.random() * 2.2;
+      stage.particles.emit(p, [n.x * v + any(good ? 1.6 : 0.8), n.y * v + (good ? 1.1 : 0.5) + any(0.6), n.z * v + any(good ? 1.6 : 0.8)], { color: '#e6dfd3', size: 0.03 * tall, grow: (good ? 0.35 : 0.5) * tall, opacity: good ? 0.22 : 0.3, life: 0.35 + Math.random() * 0.4 });
+    }
+    if (!good) stage.particles.spark(p, 6, '#ffcf8a', 3);
+  }
+
+  /** Plus la vanne est ouverte, plus elle crache. */
+  steam(stage: Stage, rate: number, dt: number, open = false) {
+    const { tall } = this.floor;
+    const any = (k: number) => (Math.random() - 0.5) * k;
+    if (open && !this.wide) {
+      // Elle lâche : le sifflet hurle, les joints fusent tout autour.
+      const p = this.leaf.localToWorld(this.nozzle.clone());
+      for (let i = 0; i < 46; i++) stage.particles.emit(p, [any(5), 5 + Math.random() * 8, any(5)], { color: '#ece6da', size: 0.2 * tall, grow: 2.4 * tall, opacity: 0.5, life: 0.8 + Math.random() * 1.1 });
+      this.helm.updateWorldMatrix(true, false);
+      const g = this.helm.localToWorld(new THREE.Vector3(0, -0.24 * tall / MAN, 0));
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; stage.particles.emit(g, [Math.cos(a) * 3.4, 0.6 + Math.random() * 1.6, Math.sin(a) * 3.4], { color: '#ece6da', size: 0.05 * tall, grow: 0.8 * tall, opacity: 0.32, life: 0.4 + Math.random() * 0.4 }); }
+      stage.shake(0.3, p);
+    }
+    this.wide = open;
+    if (Math.random() > dt * rate) return;
     const p = this.leaf.localToWorld(this.nozzle.clone());
-    stage.particles.emit(p, [WIND.x * 0.6 + (Math.random() - 0.5), 4 + Math.random() * 3, WIND.y * 0.6 + (Math.random() - 0.5)], { color: '#ddd5c8', size: 0.14 * tall, grow: 1.3 * tall, opacity: 0.45, life: 0.9 });
+    stage.particles.emit(p, [WIND.x * 0.6 + any(1), 4 + Math.random() * 3, WIND.y * 0.6 + any(1)], { color: '#ddd5c8', size: 0.14 * tall, grow: 1.3 * tall, opacity: 0.45, life: 0.9 });
   }
 
   dispose() {

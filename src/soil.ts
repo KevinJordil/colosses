@@ -99,9 +99,9 @@ soil.onBeforeCompile = (shader) => {
       // Les rides : petites partout où le sable est meuble, longues sur les étendues. Le vent tourne un peu d'un endroit à l'autre.
       // Lu flou exprès : un virage large et doux. Avec du détail, le sable prendrait des veines de bois.
       vec2 bend = vec2(textureLod(uDetail, xz * 0.0042, 4.6).r, textureLod(uDetail, xz.yx * 0.0035 + 0.7, 4.6).r) - 0.5;
-      vec2 bent = blow + bend * vec2(26.0, 14.0) + (textureLod(uDetail, xz * 0.031, 3.0).r - 0.5) * vec2(1.1, 0.0);
+      vec2 bent = blow + bend * vec2(15.0, 8.0) + (textureLod(uDetail, xz * 0.031, 3.0).r - 0.5) * vec2(1.1, 0.0);
       vec4 small = texture2D(uRipples, bent / ${(WAVES * 0.42).toFixed(3)});
-      vec4 long4 = texture2D(uRipples, (blow + bend * vec2(52.0, 30.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
+      vec4 long4 = texture2D(uRipples, (blow + bend * vec2(17.0, 9.0)) / ${(WAVES * 3.6).toFixed(3)} + 0.31);
       // Une pente raide coule : les rides s'y effacent, des langues de sable descendent.
       float slip = smoothstep(0.36, 0.6, steep) * loose;
       float calm = smoothstep(0.62, 0.36, fine.r * 0.35 + broad.g * 0.65);
@@ -113,10 +113,18 @@ soil.onBeforeCompile = (shader) => {
       earth *= 1.0 + (small.b - 0.45) * 0.11 * ridged + (long4.b - 0.45) * 0.05 * swell;
       {
         vec2 down = slope / max(steep, 0.001);
-        vec2 fall = vec2(dot(xz, vec2(-down.y, down.x)), dot(xz, down));
-        vec4 tongue = texture2D(uDetail, fall * vec2(0.21, 0.016));
-        vec4 thread = texture2D(uDetail, fall * vec2(0.83, 0.05) + 0.4);
-        tilt += vec2(-down.y, down.x) * ((tongue.r - 0.5) * 0.35 + (thread.g - 0.5) * 0.22) * slip;
+        // Seize directions fixes, mêlées deux à deux : en suivant la pente point par point, la texture s'enroule autour des bosses comme du bois.
+        float turn = atan(down.y, down.x) * 2.5464791, near = floor(turn), between = smoothstep(0.25, 0.75, turn - near);
+        vec2 across = dFdx(xz), along = dFdy(xz);
+        vec4 tongue = vec4(0.0), thread = vec4(0.0);
+        for (int k = 0; k < 2; k++) {
+          float aim = (near + float(k)) * 0.3926991;
+          mat2 fall = mat2(-sin(aim), cos(aim), cos(aim), sin(aim));
+          float part = k == 0 ? 1.0 - between : between;
+          tongue += part * textureGrad(uDetail, (fall * xz) * vec2(0.21, 0.016), (fall * across) * vec2(0.21, 0.016), (fall * along) * vec2(0.21, 0.016));
+          thread += part * textureGrad(uDetail, (fall * xz) * vec2(0.83, 0.05) + 0.4, (fall * across) * vec2(0.83, 0.05), (fall * along) * vec2(0.83, 0.05));
+        }
+        tilt += vec2(-down.y, down.x) * ((tongue.r - 0.5) * 0.24 + (thread.g - 0.5) * 0.2) * slip;
         earth *= 1.0 + (tongue.r - 0.5) * 0.14 * slip;
       }
 

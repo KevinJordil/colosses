@@ -25,7 +25,7 @@ export interface Hit {
 }
 type Bar = Hit[];
 
-export type Place = 'accueil' | 'calme' | 'danger' | 'combat' | 'tempete' | 'mort' | 'rien';
+export type Place = 'accueil' | 'calme' | 'danger' | 'combat' | 'abordage' | 'tempete' | 'mort' | 'rien';
 /** Ce que le jeu dit à la musique. */
 export interface Mood {
   place: Place;
@@ -34,7 +34,7 @@ export interface Mood {
   /** De 0 à 1 : où en est le mur de tempête. */
   push: number;
 }
-export type Cue = 'depart' | 'taille' | 'proie' | 'mort' | 'victoire' | 'defaite';
+export type Cue = 'depart' | 'taille' | 'proie' | 'mort' | 'victoire' | 'defaite' | 'amarre' | 'prise' | 'repousse';
 
 // --- Les notes
 
@@ -72,6 +72,25 @@ const RIFFS = [
   ['D6 d d E6 d2', 'C6 c c B6 b2', 'D6 d d F4 E4', 'D12 d d d d', 'D6 d d E6 d2', 'C6 c c B6 b2', 'E6 e e C6 c2', 'D16'],
 ];
 const KICKS = ['x.....x.x.x.....', 'x..x..x.x.....x.', 'x.....xxx.....x.'];
+
+// --- L'abordage : la même noire, mais coupée en trois. Une gigue de pont, en ré phrygien, que la vielle ne lâche jamais.
+/** Ici les durées sont en tiers de temps. */
+const JIGS: Record<'base' | 'haut' | 'cri', Air[]> = {
+  base: [
+    [[0, 2], [1, 1], [0, 2], [-1, 1], [0, 1], [1, 1], [2, 1], [1, 2], [0, 1]], [[0, 2], [1, 1], [3, 2], [2, 1], [1, 1], [2, 1], [1, 1], [0, 3]],
+    [[0, 2], [1, 1], [0, 2], [-1, 1], [0, 1], [1, 1], [2, 1], [4, 2], [3, 1]], [[2, 1], [3, 1], [2, 1], [1, 2], [-1, 1], [0, 3], [0, 1], [0, 1], [0, 1]],
+  ],
+  haut: [
+    [[4, 2], [4, 1], [5, 2], [4, 1], [3, 1], [4, 1], [3, 1], [2, 3]], [[3, 2], [3, 1], [4, 2], [3, 1], [2, 1], [3, 1], [2, 1], [1, 3]],
+    [[4, 2], [4, 1], [5, 2], [4, 1], [6, 2], [5, 1], [4, 2], [2, 1]], [[1, 1], [2, 1], [3, 1], [2, 2], [1, 1], [0, 3], [1, 2], [0, 1]],
+  ],
+  cri: [
+    [[7, 3], [8, 2], [7, 1], [5, 2], [4, 1], [5, 3]], [[4, 2], [5, 1], [4, 2], [3, 1], [1, 6]],
+    [[7, 3], [8, 2], [7, 1], [6, 2], [5, 1], [4, 3]], [[3, 1], [4, 1], [3, 1], [2, 1], [3, 1], [2, 1], [1, 2], [0, 1], [0, 3]],
+  ],
+};
+/** Où se pose la basse sous chacune : une mesure, une marche. */
+const STEPS = { base: [0, 0, 6, 0], haut: [5, 3, 5, 0], cri: [0, 1, 6, 0] };
 
 /** Une main n'est jamais une machine. */
 const HUMAN = 0.012;
@@ -113,6 +132,7 @@ export class Composer {
       case 'calme': return this.calm();
       case 'danger': return this.danger(mood.heat);
       case 'combat': return this.fight(mood);
+      case 'abordage': return this.jig(mood.heat);
       case 'tempete': return this.storm(mood.push);
       case 'mort': return this.grave();
       default: this.pages.push([]);
@@ -166,6 +186,20 @@ export class Composer {
   /** Des coups écrits sur seize cases : `x` fort, `o` léger. */
   private beat(on: Instrument, steps: string, force: number, note = 0, side = 0): Bar {
     return [...steps].flatMap((c, i): Bar => (c === '.' ? [] : [{ at: i / 4, on, note, force: force * (c === 'x' ? 1 : 0.55), long: 1, side }]));
+  }
+
+  /** Douze cases par mesure : le pas de la gigue. */
+  private trot(on: Instrument, steps: string, force: number, note = 0, side = 0): Bar {
+    return [...steps].flatMap((c, i): Bar => (c === '.' ? [] : [{ at: i / 3, on, note, force: force * (c === 'x' ? 1 : 0.55), long: 0.8, side }]));
+  }
+  private reel(air: Air, on: Instrument, force: number, oct = 0, side = 0): Bar {
+    let at = 0;
+    return air.flatMap(([n, thirds]): Bar => {
+      const from = at;
+      at += thirds / 3;
+      // La longue s'écrase, la brève saute : c'est ça qui fait danser.
+      return n === null ? [] : [{ at: from, on, note: deg(n + 7 * oct), force: force * (thirds > 1 ? 1 : 0.8), long: (thirds / 3) * (thirds > 1 ? 0.95 : 0.8), side, rise: 0.05 }];
+    });
   }
 
   /** Une mesure de riff : deux guitares, une par oreille, jamais tout à fait ensemble, et la basse dessous. */
@@ -347,6 +381,46 @@ export class Composer {
     }
   }
 
+  /**
+   * L'abordage : une mesure à la fois, pour que la musique sache tout de suite que la vanne tourne.
+   * Des bottes et des bidons ; puis les guitares et les cris ; puis les gorges, et la basse qui monte d'une marche toutes les deux mesures.
+   */
+  private jig(heat: number) {
+    const bar = this.turn % 4;
+    if (!bar) this.strain = this.turn < 4 ? 'base' : heat > 0.65 ? this.other(['cri', 'haut'] as const) : heat > 0.3 ? this.other(['haut', 'base'] as const) : this.odds(0.3) ? 'haut' : 'base';
+    const [warm, hot] = [heat > 0.32, heat > 0.65];
+    const out: Bar = [];
+    // Tout en haut, le bourdon ne reste plus en place : il pousse.
+    const climb = hot ? [0, 0, 1, 1, 2, 2, 3, 3][this.turn % 8] : 0;
+    const root = STEPS[this.strain][bar];
+    const bass = low(root + climb) - 12 < 26 ? low(root + climb) : low(root + climb) - 12;
+    // La roue tourne : une quinte qui ne s'arrête jamais, et l'air par-dessus.
+    out.push({ at: 0, on: 'vielle', note: 38 + SCALE[climb], force: 0.5, long: 3.96, side: 0.15, rise: 0.08 }, { at: 0, on: 'vielle', note: 45 + (climb ? SCALE[climb] : 0), force: 0.42, long: 3.96, side: 0.15, rise: 0.08 });
+    out.push(...this.reel(JIGS[this.strain][bar], 'vielle', 0.92, 0, -0.15));
+    out.push(...this.trot('chien', warm ? 'x.xx.xx.xx.x' : 'x..x.xx..x.x', 0.5 + 0.2 * heat, 38, 0.2));
+    out.push(...this.trot('pieds', warm ? 'x..o..x..o..' : 'x.....x.....', 0.8), ...this.trot('bidon', ['..x..x..x.xx', '..x..xx.x..x', '..x..x..xxx.', 'x.xx.xx.x.xx'][bar], 0.62, bar % 2 ? 52 : 45, 0.45));
+    out.push(...this.trot('chaine', '..o..o..o..o', 0.4, 0, -0.5));
+    out.push({ at: 0, on: 'basse', note: bass, force: 0.75, long: 1.8 }, { at: 2, on: 'basse', note: bass, force: 0.68, long: warm ? 0.9 : 1.8 });
+    if (warm) out.push({ at: 3, on: 'basse', note: bass, force: 0.6, long: 0.9 });
+    // Ho ! Le premier tombe tout de suite : on sait où l'on est avant la fin de la mesure.
+    if (!this.turn) out.push({ at: 0, on: 'ho', note: 50, force: 1, long: 1.5 }, { at: 0, on: 'fracas', note: 0, force: 0.55, long: 3 }, { at: 1, on: 'ho', note: 50, force: 0.8, long: 1.5, side: 0.4 });
+    else if (bar === 3 || (warm && bar === 1)) out.push({ at: 3, on: 'ho', note: 50, force: warm ? 0.9 : 0.7, long: 1.5, side: bar === 3 ? -0.3 : 0.3 });
+    if (warm) {
+      const string = { 0: 38, 1: 39, 2: 41, 3: 43, 4: 33, 5: 34, 6: 36 }[(root + climb) % 7]!;
+      for (const side of [-0.8, 0.8]) out.push({ at: side > 0 ? 0.012 : 0, on: 'accord', note: string, force: 0.5, long: 1.5, side }, ...this.trot('etouffe', '.....xx.xx.x', 0.55, string, side));
+      out.push(...this.trot('pilon', bar === 3 ? 'x.....x..x.x' : 'x.....x.....', 0.8), ...this.trot('enclume', '...x.....x..', 0.34, 0, -0.6));
+    }
+    if (hot) {
+      out.push(...this.trot('fouet', '...x.....x..', 0.62), { at: 1, on: 'ho', note: 50, force: 0.7, long: 1, side: -0.4 });
+      // Les gorges tiennent la note qui monte : quand elle retombe, c'est qu'on a repris la vanne.
+      for (const [note, side] of [[38, 0], [45, -0.5], [50, 0.5]]) out.push({ at: 0, on: 'choeur', note: note + SCALE[climb], force: 0.72, long: 3.95, side, rise: 0.25 });
+      if (bar === 2) out.push({ at: 0, on: 'montee', note: 38 + SCALE[climb], force: 0.55, long: 7.8 });
+      if (bar === 3) out.push(...this.trot('fut', '......o.oxxx', 0.75, 43, 0.3));
+    } else if (bar === 3 && warm) out.push(...this.trot('fut', '.........oxx', 0.6, 43, 0.3));
+    this.pages.push(out);
+  }
+  private strain: keyof typeof JIGS = 'base';
+
   /** Le mur avance : la basse monte d'une marche à chaque page, et plus rien ne se pose. */
   private storm(push: number) {
     const step = [0, 1, 0, 2, 1, 3, 2, 4][this.turn % 8];
@@ -401,6 +475,29 @@ export class Composer {
         put(0, pound(0, 1), crash(0, 0.9), ...strum(0, 38, 3.8, 0.9), this.hum(3, 0.7));
         for (const [i, note] of [50, 48, 46, 45, 43, 41, 39].entries()) put(0, { at: 1 + i, on: 'cordes', note, force: 0.75 - 0.05 * i, long: i === 6 ? 4 : 1.05, side: 0, rise: 0.2 });
         put(1, this.bell(3, 0.7));
+        return { hits, bars: 3, clean: true };
+      case 'amarre': {
+        // Les treuils tirent : quatre secondes, le cliquet s'emballe, la vielle monte, et les passerelles tombent sur le premier temps d'après.
+        const click = [0, 0.67, 1.27, 1.8, 2.27, 2.67, 3, 3.25, 3.46, 3.63, 3.78, 3.9];
+        put(0, pound(0, 0.85), this.hum(1, 0.6), ...click.map((at, i): Hit => ({ at, on: i % 2 ? 'chaine' : 'bidon', note: i % 2 ? 0 : 45, force: 0.45 + 0.04 * i, long: 0.5, side: i % 2 ? 0.4 : -0.3 })));
+        for (const [i, note] of [38, 39, 41, 43, 45, 46, 48, 49].entries()) put(0, { at: i / 2, on: 'vielle', note, force: 0.5 + 0.06 * i, long: 0.52, side: 0, rise: 0.12 });
+        put(0, { at: 0, on: 'basse', note: 26, force: 0.7, long: 3.8 }, { at: 2.5, on: 'ho', note: 50, force: 0.6, long: 1, side: 0.5 }, ...this.trot('pieds', '......x..xxx', 0.7));
+        return { hits, bars: 1, clean: true };
+      }
+      case 'prise':
+        // Trois cris, l'air qui se pose, et tout le pont qui tape du pied.
+        for (const [i, at] of [0, 1, 2].entries()) put(0, { at, on: 'ho', note: 50, force: 0.85 + 0.07 * i, long: 1.5, side: [-0.4, 0.4, 0][i] }, pound(at, 0.8 + 0.1 * i));
+        put(0, ...strum(0, 34, 0.95, 0.7), ...strum(1, 36, 0.95, 0.75), ...strum(2, 38, 5.6, 0.9), crash(2, 0.85), ...this.trot('pieds', 'x..x..x..x.x', 0.9));
+        put(0, ...this.reel([[2, 2], [2, 1], [3, 2], [3, 1], [4, 6]], 'vielle', 0.9), ...this.reel([[2, 2], [2, 1], [3, 2], [3, 1], [4, 6]], 'corne', 0.7));
+        put(1, ...this.reel([[4, 1], [3, 1], [2, 1], [1, 2], [-1, 1], [0, 6]], 'vielle', 0.85), ...this.trot('bidon', 'x.xx.xx.....', 0.6, 45, 0.4), { at: 2, on: 'ho', note: 50, force: 1, long: 1.5 }, pound(2, 1), crash(2, 0.6));
+        put(1, ...[38, 45, 50].map((note, i): Hit => ({ at: 2, on: 'choeur', note, force: 0.6, long: 3.2, side: i / 2 - 0.5, rise: 0.2 })));
+        return { hits, bars: 3, clean: true };
+      case 'repousse':
+        // La roue ralentit : l'air descend, trébuche, et le bourdon s'éteint tout seul.
+        put(0, pound(0, 0.8), ...strum(0, 39, 3.6, 0.7), { at: 0, on: 'ho', note: 50, force: 0.45, long: 1 });
+        for (const [at, note, long] of [[0, 51, 0.7], [0.7, 50, 0.7], [1.4, 48, 0.8], [2.2, 46, 0.9], [3.1, 45, 1.1], [4.2, 43, 1.3], [5.5, 39, 1.9], [7.4, 38, 3.2]]) put(0, { at, on: 'vielle', note, force: 0.85 - 0.06 * at, long, side: 0, rise: 0.1 });
+        for (const [i, at] of [0.9, 2, 3.4, 5.2, 7.4].entries()) put(0, { at, on: 'pieds', note: 0, force: 0.7 - 0.1 * i, long: 1 }, { at: at + 0.1, on: 'chaine', note: 0, force: 0.4 - 0.05 * i, long: 1, side: 0.4 });
+        put(1, this.hum(2, 0.5), this.bell(3.4, 0.5));
         return { hits, bars: 3, clean: true };
       case 'victoire': {
         const airs: Air[] = [[[2, 3], [3, 1], [2, 2], [0, 2]], [[3, 3], [4, 1], [3, 2], [6, 2]], [[4, 3], [5, 1], [4, 4]], [[4, 2], [2, 2], [1, 4]], [[0, 3], [1, 1], [2, 2], [1, 2]], [[3, 3], [4, 1], [6, 4]], [[7, 8]], [[7, 6]]];
