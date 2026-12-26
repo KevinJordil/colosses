@@ -73,7 +73,7 @@
   /** Loin de tout : l'écran doit être calme. */
   ecrans.calme = () => { table(['roues1', 'pattes1']); J.headTo(J.landmarks.list[2]); go(6); };
   /** Le moment de choisir : trois pièces, dont une contre celui qui domine ; trois transformations ; deux façons de grandir. */
-  const deal = (kit, offers) => () => { const [me, foe] = table([kit, 'roues3']); foe.name = 'Bertille'; facing(me, foe, 60, 0.4, 2.2); me.evolution.offers = offers; J.choice.show(true); };
+  const deal = (kit, offers) => async () => { const [me, foe] = table([kit, 'roues3']); facing(me, foe, 60, 0.4, 2.2); me.evolution.offers = offers; J.choice.show(true); for (let i = 0; i < 90; i++) { go(1 / 60, 1 / 60); J.draw(); await wait(30); } const r = document.querySelector('#offers').getBoundingClientRect(); return `table de ${Math.round(r.top)} à ${Math.round(r.bottom)}`; };
   const piece = (id, against) => ({ kind: 'piece', id, ...(against ? { against: { name: 'Bertille', path: against } } : {}) });
   ecrans.cartes = deal('pattes2', [piece('grandroue'), piece('phare', 'bolide'), piece('helice')]);
   ecrans.cartes_formes = deal('roues2', ['ville', 'foreuse', 'voiles'].map((id) => ({ kind: 'shape', id })));
@@ -145,7 +145,7 @@
     return `avec ${avec}, sans ${sans} (appels, triangles)`;
   };
   /** Les cartes sur la table, en plein duel. */
-  ecrans.cartes = async () => { ecrans.duel(); document.querySelector('#next').click(); go(2); J.choice.show(true); await wait(900); };
+  ecrans.cartes = async () => { ecrans.duel(); document.querySelector('#next').click(); go(2); J.choice.show(true); go(3); await wait(3500); };
   /** Les annonces du haut, toutes à la fois : on les force, pour voir si elles se marchent dessus. */
   ecrans.annonces = () => {
     ecrans.duel();
@@ -156,6 +156,29 @@
     const bad = [];
     boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, t]) => { const [w, h] = [Math.min(r.right, t.right) - Math.max(r.left, t.left), Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)]; if (w > 1 && h > 1) bad.push(`${a}/${b} ${w.toFixed(0)}x${h.toFixed(0)}`); }));
     return `vus : ${boxes.map(([q]) => q).join(' ')} ; se recouvrent : ${bad.join(', ') || 'aucun'}`;
+  };
+  /** La salve : « jusqu'à » annoncé, contre ce qu'elle retire vraiment à une cible arrêtée, de flanc puis de dos. */
+  ecrans.promesses_salve = () => {
+    const said = [];
+    const { arena } = J, { board } = J.combat, hear = arena.hear;
+    for (const [kits, face, worn] of [[['chenilles2', 'roues2'], Math.PI / 2, 0], [['chenilles2', 'roues2'], 0, 0], [['chenilles3', 'roues1'], Math.PI / 2, 0], [['roues2', 'pattes2'], Math.PI / 2, 0.9]]) {
+      const [me, foe] = table(kits);
+      facing(me, foe, 30, 0.5, face); J.combat.salvo.of(me).charge = 1; go(1.2); J.combat.salvo.of(me).charge = 1;
+      if (worn) J.combat.armour.of(foe).worn = worn;
+      let vow = 0, lost = 0, hits = 0, back = 0;
+      arena.hear = function (type, data, from) {
+        const f = type === 'hurt' && data.who === foe.id && foe, was = foe.hull;
+        hear.call(this, type, data, from);
+        if (f && board.ledger.last.blow === 'salve') { hits++; back += board.ledger.last.back ? 1 : 0; lost += (was - Math.max(0, foe.hull)) / foe.sturdy; }
+      };
+      key('KeyQ');
+      for (let i = 0; i < 75; i++) { J.step(1 / 30); vow = board.foresee.salvo?.share ?? vow; }
+      key('KeyQ', false);
+      go(5);
+      delete arena.hear; drop();
+      said.push(`${kits.join(' > ')}${worn ? ' (blindage usé)' : ''} : annoncé jusqu'à ${(vow * 100).toFixed(1)}, perdu ${(lost * 100).toFixed(1)}, ${hits} obus au but sur ${J.combat.salvo.weight(me).n}, dont ${back} dans le dos`);
+    }
+    return said.join('\n');
   };
   /** Où sont percés les trous de chaque machine : rien à voir, une ligne par machine. */
   ecrans.trous = () => {
