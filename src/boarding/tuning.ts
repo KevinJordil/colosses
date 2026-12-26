@@ -86,7 +86,12 @@ export const RIXE = {
   weary: 1.4,
   most: 90,
   /** Moral de départ : attaquant, défenseur à genoux, défenseur debout ; et l'attaquant qui force une machine debout. */
-  start: { attack: 100, kneeling: 88, standing: 100, bold: 85 },
+  start: { attack: 100, kneeling: 74, standing: 96, bold: 92 },
+  /**
+   * Sur un pont, être plus gros ou plus nombreux aide, sans décider à soi seul : les coups du plus faible portent mieux.
+   * `might`, `crew` : part de l'écart de force et de nombre qu'on lui rend ; `least`, `most` : bornes.
+   */
+  even: { might: 1.25, crew: 0.5, least: 0.6, most: 1.9 },
   /** Perdre tout son équipage coûte ça ; à partager entre eux. Au moins tant de gens comptés, pour qu'un seul mort ne décide pas. */
   crew: 26,
   least: 3,
@@ -139,4 +144,6 @@ export const RIXE = {
   /** Entre robots, loin des joueurs : le combat se joue aux dés, en tant de secondes. */
   far: 260,
   dice: [16, 24],
+  /** Aux dés, ce que pèse l'écart de force. */
+  odds: 0.9,
 } as const;

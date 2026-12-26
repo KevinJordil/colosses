@@ -522,7 +522,8 @@ export class Captain {
     if (!calm()) this.boarding.combat.stage.shake(kick ? 0.16 : 0.12);
   }
 
-  private wound(foe: Person, amount: number, way: THREE.Vector3, boot: boolean) {
+  private wound(foe: Person, blow: number, way: THREE.Vector3, boot: boolean) {
+    const amount = blow * this.boarding.tilt(foe);
     this.dealt = { share: Math.round((100 * amount) / foe.full), since: 0, felled: foe.life - amount <= 0, kick: boot };
     this.boarding.combat.stage.arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: this.me.id, amount: Math.round(amount), push: [way.x, way.z], heavy: true, boot });
   }
