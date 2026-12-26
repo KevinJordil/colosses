@@ -32,7 +32,7 @@ export class Mark {
     geo.setIndex(index);
     // Net devant tout, et deviné à travers la dune ou la machine.
     for (const seen of [true, false]) {
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: seen ? 1 : 0.1, depthTest: seen, depthWrite: false, side: THREE.DoubleSide }));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: seen ? 1 : 0.1, depthTest: seen, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
       mesh.frustumCulled = false;
       mesh.renderOrder = 3;
       mesh.layers.set(OVERLAY);

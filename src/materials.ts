@@ -3,8 +3,6 @@ import { seeded } from './random';
 
 /** Calque des objets transparents ou sans relief, ignorés par la pré-passe de profondeur. */
 export const OVERLAY = 1;
-/** Calque de ce qui ne se dessine que dans la pré-passe de profondeur. */
-export const PRE = 2;
 export const IRON_INK = '#2b2a2c';
 
 const SIZE = 1024;

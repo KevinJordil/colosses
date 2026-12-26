@@ -58,7 +58,7 @@ import { RoomScreen } from './net/room';
 import { Herd } from './herd';
 import { kiln } from './kiln';
 import { Loom } from './loom';
-import { air, OVERLAY, PRE, WIND } from './materials';
+import { air, OVERLAY, WIND } from './materials';
 import { mode } from './modes';
 import { Ore } from './ore';
 import { warm } from './warm';
@@ -82,6 +82,7 @@ import { createTerrain, heightAt, PLAY_RADIUS, type Obstacle } from './terrain';
 import { createSky, reflections } from './sky';
 import { ruts } from './ruts';
 import { Shade } from './shade';
+import { Nap, settle } from './still';
 import { Wayside } from './wayside';
 import { applyWeather, stormAt } from './weather';
 
@@ -187,16 +188,9 @@ controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
 /** Images depuis le début, pour ne refaire les ombres que de temps en temps quand le PC est à la peine. */
 let painted = 0;
-// On pose d'abord la profondeur seule : la matière, coûteuse, n'est calculée que pour ce qui se voit.
-const depthPass = new (class extends RenderPass {
-  override render(...args: Parameters<RenderPass['render']>) {
-    camera.layers.disable(OVERLAY);
-    camera.layers.enable(PRE);
-    super.render(...args);
-    camera.layers.enable(OVERLAY);
-    camera.layers.disable(PRE);
-  }
-})(scene, camera, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.FrontSide }));
+// On pose d'abord la profondeur des machines : leur matière, coûteuse, n'est calculée que pour ce qui se voit.
+// Le reste du désert est semé trop clair pour que ça vaille de tout dessiner deux fois.
+const depthPass = new RenderPass(loom.depths, camera);
 composer.addPass(depthPass);
 const beauty = new (class extends RenderPass {
   override render(...args: Parameters<RenderPass['render']>) {
@@ -2260,6 +2254,7 @@ function* woven() {
   for (const { machine: m } of arena.fighters) yield { root: m.root, at: m.body.position, reach: m.longest + m.plan.handling.girth * 3 + 12 };
 }
 scene.matrixWorldAutoUpdate = false;
+const nap = new Nap();
 function draw() {
   renderer.info.reset();
   film.uniforms.time.value = time;
@@ -2268,7 +2263,7 @@ function draw() {
   terrain.look(camera);
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
-  scene.updateMatrixWorld();
+  settle(scene);
   camera.updateMatrixWorld();
   loom.view.eye.copy(camera.position);
   loom.view.pixel = (quality.grade.fine * 2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
@@ -2277,7 +2272,12 @@ function draw() {
   loom.weave(woven(), camera, sun.shadow.camera);
   herd.gather([landmarks.group, sites.group, ore.group, wayside.group], camera, sun.shadow.camera);
   if (!choosing) guard('cartes', () => showcase.paint(clockTime));
-  composer.render();
+  nap.begin(scene, camera.layers);
+  try {
+    composer.render();
+  } finally {
+    nap.end();
+  }
   lens.off(camera);
 }
 
