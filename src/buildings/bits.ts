@@ -9,11 +9,13 @@ import { stuff, type Stuff } from './matter';
 export const CONCRETE = [stuff('beton', '#a3967f', 0.5), stuff('beton', '#948a77', 0.55), stuff('beton', '#ab9f8b', 0.45), stuff('beton', '#867d6d', 0.6)];
 export const PAINTS = ['#c4ae84', '#b58355', '#94a08a', '#b48a78', '#8197a0', '#bfb5a2', '#a8794a'];
 export const PAPERS = ['#8f6a4a', '#7c8a6c', '#9c7f86', '#b39a62', '#6d8288', '#a35c46', '#b7a78e', '#5f7a76'];
-export const BRICKS = ['#8a4630', '#7a3f2c', '#96543a'];
+export const BRICKS = ['#7d4a38', '#6c4033', '#85553f'];
 export const REBAR = stuff('acier', '#5a3a26', 0.95);
 export const STEEL = stuff('acier', '#5d5148', 0.62);
 export const ZINC = stuff('tole', '#8d8c86', 0.45);
-export const GLASS = stuff('verre', '#1c2426', 0.5);
+export const GLASS = stuff('verre', '#4f5f52', 0.5);
+/** Entier mais étoilé. */
+const CRACKED = stuff('verre', '#4f5f52', 0.5, 1);
 export const TAR = stuff('goudron', '#3a3733', 0.5);
 export const WOOD = stuff('tissu', '#6d5238', 0.5);
 export const BLACK = stuff('tissu', '#191715', 0.3);
@@ -25,6 +27,75 @@ export function rebars(b: Mason, a: V3, c: V3, way: V3, count: number, long = 1.
     const t = (i + 0.3 + rng() * 0.4) / count;
     const l = Math.hypot(...way);
     b.bar([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t], [way[0] / l + wobble(rng) * 0.25, way[1] / l + wobble(rng) * 0.2, way[2] / l + wobble(rng) * 0.25], long * (0.4 + rng() * 0.9), REBAR, 0.024);
+  }
+}
+
+/**
+ * Un carreau, coin bas gauche en (x, y). `hit` : 0 entier, 1 presque tout parti. Le verre casse en étoile autour du choc,
+ * et ce qui reste tient dans le mastic : jamais une coupe droite d'un coin à l'autre.
+ */
+export function tile(b: Mason, x: number, y: number, w: number, h: number, hit = 0) {
+  const { rng } = b;
+  // Posés à la main : chacun penche un peu, donc chacun renvoie un autre bout de ciel.
+  const [lean, turn] = [wobble(rng) * 0.012, wobble(rng) * 0.012];
+  const at = (u: number, v: number): V3 => [x + u * w, y + v * h, (v - 0.5) * lean + (u - 0.5) * turn];
+  if (hit <= 0) return b.flat([at(0, 0), at(1, 0), at(1, 1), at(0, 1)], [[0, 0], [w, 0], [w, h], [0, h]], [0, 1, 2, 0, 2, 3], w, h, rng() < 0.12 ? CRACKED : GLASS);
+  const [cx, cy] = [0.3 + rng() * 0.4, 0.35 + rng() * 0.45];
+  const rim: [number, number][] = [];
+  for (const [u0, v0, u1, v1, n] of [[0, 0, 1, 0, 2], [1, 0, 1, 1, 3], [1, 1, 0, 1, 2], [0, 1, 0, 0, 3]]) for (let i = 0; i < n; i++) {
+    const t = (i + (i ? wobble(rng) * 0.7 : 0)) / n;
+    rim.push([u0 + (u1 - u0) * t, v0 + (v1 - v0) * t]);
+  }
+  // Une dent longue, une courte ; par endroits, plus rien que le mastic.
+  // Le verre tient mieux d'un côté : là il en reste la moitié du carreau, en face presque rien.
+  const side = rng() * 6.283;
+  const deep = rim.map(([u, v]) => {
+    const kept = 0.5 + 0.5 * Math.cos(Math.atan2(v - 0.5, u - 0.5) - side);
+    return Math.min(0.92, 0.05 + (1.05 - hit * 0.75) * kept ** 1.6 * (0.55 + 0.45 * rng()) + (rng() < 0.2 ? 0.22 * rng() : 0));
+  });
+  const bare = (Math.round(((side + Math.PI) / 6.283) * rim.length - rng() * 3) + 3 * rim.length) % rim.length;
+  const gap = Math.floor(hit * (1 + rng() * 6));
+  for (let i = 0; i < rim.length; i++) {
+    if ((i - bare + rim.length) % rim.length < gap) continue;
+    const j = (i + 1) % rim.length;
+    const [p, q] = [rim[i], rim[j]];
+    const into = ([u, v]: [number, number], t: number): [number, number] => [u + (cx - u) * t, v + (cy - v) * t];
+    const four = [p, q, into(q, deep[j]), into(p, deep[i])];
+    b.flat(four.map(([u, v]) => at(u, v)), four.map(([u, v]) => [u * w, v * h]), [0, 1, 2, 0, 2, 3], w, h, GLASS);
+  }
+}
+
+/** Une verrière : `cols` × `rows` petits carreaux dans des fers fins, coin bas gauche en 0. Les pierres sont tombées par endroits, pas partout. */
+export function glazing(b: Mason, w: number, h: number, cols: number, rows: number, frame: Stuff, lost = 0.42) {
+  const { rng } = b;
+  const [cw, ch] = [w / cols, h / rows];
+  // Un fer sur quatre ou cinq est un vrai montant, les autres sont des petits bois.
+  const main = Math.max(2, Math.round(cols / Math.max(1, Math.round(cols / 4.5))));
+  for (let k = 0; k <= cols; k++) {
+    const big = k % main === 0 || k === cols;
+    // Quelques petits bois se sont tordus quand le verre est parti.
+    if (big) b.box(0.06, h, 0.09, frame, [k * cw, h / 2, 0], undefined, 'yY');
+    else if (rng() < 0.93) b.box(0.026, h, 0.045, frame, [k * cw, h / 2, 0], rng() < 0.12 ? [wobble(rng) * 0.02, 0, wobble(rng) * 0.02] : undefined, 'yY');
+  }
+  for (let r = 0; r <= rows; r++) {
+    const edge = r === 0 || r === rows;
+    b.box(w, edge ? 0.07 : 0.026, edge ? 0.09 : 0.045, frame, [w / 2, r * ch, edge ? 0 : 0.004], undefined, 'xX');
+  }
+  const blows = Array.from({ length: 2 + Math.floor(rng() * 2) }, () => [rng() * cols, rng() * rows, 0.9 + rng() * 1.6]);
+  const patched = Math.floor(rng() * cols * rows * 1.4);
+  for (let k = 0; k < cols; k++) for (let r = 0; r < rows; r++) {
+    const [x, y] = [k * cw + 0.012, r * ch + 0.012];
+    if (k * rows + r === patched) {
+      // Bouché à la va-vite : une tôle trop grande, ou deux planches.
+      if (rng() < 0.5) b.box(cw * 1.15, ch * 1.08, 0.02, ZINC, [x + cw / 2, y + ch / 2, 0.05], [0, 0, wobble(rng) * 0.06], 'z');
+      else for (const s of [0.27, 0.72]) b.box(cw * 1.25, ch * 0.38, 0.025, WOOD, [x + cw / 2, y + ch * s, 0.05], [0, 0, wobble(rng) * 0.09], 'z');
+      continue;
+    }
+    let near = 0;
+    for (const [bx, by, br] of blows) near = Math.max(near, 1 - Math.hypot(k + 0.5 - bx, r + 0.5 - by) / br);
+    const fate = rng() - near * 0.75;
+    if (fate < lost * 0.62) continue;
+    tile(b, x, y, cw - 0.024, ch - 0.024, fate < lost ? 0.35 + rng() * 0.65 : 0);
   }
 }
 
@@ -51,17 +122,7 @@ export function pane(b: Mason, w: number, h: number, frame: Stuff, fate = b.rng(
   for (let k = 0; k * half < w - 0.1; k++) {
     const roll = rng();
     const x = k * half;
-    if (roll < 0.28) b.quad([x + t, t, 0], [x + half - t / 2, t, 0], [x + half - t / 2, h - t, 0], [x + t, h - t, 0], GLASS, true);
-    else if (roll < 0.75) {
-      // Des dents de verre restées dans le mastic.
-      for (let i = 0; i < 3; i++) {
-        const top = rng() < 0.5;
-        const y = top ? h - t : t;
-        const s = x + t + rng() * half * 0.6;
-        const e = Math.min(x + half - t, s + 0.2 + rng() * half * 0.5);
-        b.tri([s, y, 0], [e, y, 0], [s + (e - s) * rng(), y + (top ? -1 : 1) * h * (0.15 + rng() * 0.4), 0], GLASS);
-      }
-    }
+    if (roll < 0.75) tile(b, x + t, t, half - t * 1.5, h - t * 2, roll < 0.28 ? 0 : 0.45 + rng() * 0.55);
   }
   if (rng() < 0.16) {
     // Un reste de rideau.

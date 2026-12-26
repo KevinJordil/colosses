@@ -178,6 +178,18 @@ export class Mason {
     }
   }
 
+  /** Un morceau plat quelconque pris dans un carreau de `w` sur `h` : la matière sait où il est dans son carreau. `tris` : trois numéros de point par triangle. */
+  flat(points: V3[], on: [number, number][], tris: number[], w: number, h: number, m: Stuff) {
+    const [tint, k] = this.paint(m);
+    const [a, c, d] = tris.slice(0, 3).map((i) => new THREE.Vector3(...points[i]));
+    const out = c.sub(a).cross(d.sub(a)).normalize();
+    for (const side of [1, -1]) {
+      n.copy(out).multiplyScalar(side).transformDirection(this.frame);
+      const id = points.map((q, i) => this.vertex(q, n, tint, k, on[i][0], on[i][1], w, h));
+      for (let t = 0; t < tris.length; t += 3) this.index.push(id[tris[t]], id[tris[t + (side > 0 ? 1 : 2)]], id[tris[t + (side > 0 ? 2 : 1)]]);
+    }
+  }
+
   /** Barre entre deux points : carrée, ou ronde et sans bouts si `round`. */
   beam(a: V3, b: V3, size: number, m: Stuff, sides = 4, wide = size) {
     const from = new THREE.Vector3(...a);
