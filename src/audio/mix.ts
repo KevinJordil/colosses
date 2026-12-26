@@ -154,6 +154,12 @@ export const ORCHESTRA: Record<Instrument, { db: number; room: number }> = {
   bourdon: { db: -13, room: 0 },
   souffle: { db: -15, room: 1 },
   montee: { db: -8, room: 1 },
+  vielle: { db: -9, room: 0 },
+  chien: { db: -11, room: 0 },
+  choeur: { db: -8, room: 2 },
+  ho: { db: -4, room: 1 },
+  pieds: { db: -3, room: 0 },
+  bidon: { db: -6, room: 0 },
 };
 /** Ce que chaque distance renvoie du hangar : contre l'ampli, au milieu, au fond. */
 export const ROOMS = [0.1, 0.3, 0.7];

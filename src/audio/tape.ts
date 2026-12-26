@@ -76,6 +76,46 @@ export class Tape {
     return this;
   }
 
+  /**
+   * Une masse en frappe une autre : tous les modes partent d'un coup, chacun doublé d'un jumeau à peine faux, et les deux se battent.
+   * `hard` : jusqu'où le contact réveille les aigus, en Hz. Un bélier mou ne fait que le grave ; deux tranches d'acier font tout sonner.
+   */
+  strike(t: number, modes: Mode[], amp: number, hard: number, bend = 0) {
+    for (const [f0, fade, force] of modes) {
+      const f = f0 * this.about(0.03);
+      const a = amp * force * this.about(0.25) * Math.exp(-((f / hard) ** 2));
+      if (a < 0.004) continue;
+      this.ring(t, f, a * 0.62, fade * this.about(0.15), bend).ring(t, f * (1.004 + 0.009 * this.rng()), a * 0.38, fade * 0.8, bend);
+    }
+    return this;
+  }
+
+  /** Un morceau retombe : il rebondit, de plus en plus vite et de moins en moins fort, jamais tout à fait sur la même face. */
+  bounce(t: number, f: number, amp: number, { gap = 0.22, keep = 0.62, count = 7, fade = 0.11, dull = 0.35 } = {}) {
+    for (let i = 0, s = t, a = amp; i < count && a > amp * 0.05; i++) {
+      this.plate(s, f * this.about(0.16), a, fade * (0.6 + (0.4 * a) / amp), dull, 5).puff(s, a * 0.5, 0.0008, 0.012, Math.min(5200, f * 3.4), 0.6);
+      s += gap * keep ** i * this.about(0.18);
+      a *= keep * this.about(0.2);
+    }
+    return this;
+  }
+
+  /**
+   * De la tôle qui plie : elle ne plie pas, elle claque par à-coups. Beaucoup de petits, quelques gros, serrés au début, rares à la fin.
+   * `low`, `high` : entre quelles hauteurs ; `tight` : 1, étalé sur toute la durée ; 3, presque tout au début.
+   */
+  buckle(o: { at?: number; long: number; count: number; amp: number; low: number; high: number; fade?: number; tight?: number }) {
+    const { at: t = 0, long, count, amp, low, high, fade = 0.06, tight = 2 } = o;
+    for (let i = 0; i < count; i++) {
+      const s = t + long * this.rng() ** tight;
+      // Un pli sur dix fait plus de bruit que tous les autres.
+      const a = amp * Math.min(1, 0.16 / (0.1 + 0.9 * this.rng())) * (1 - (0.6 * (s - t)) / long);
+      const f = low * (high / low) ** this.rng();
+      this.plate(s, f, a, fade * (low / f) ** 0.4 * (0.6 + this.rng()), 0.1, 6).puff(s, a * 1.3, 0.0006, 0.009 + 0.012 * this.rng(), Math.min(6200, f * 4.2), 0.5);
+    }
+    return this;
+  }
+
   /** Du souffle filtré. `amp`, `f` : fixes, ou courbes de 0 à 1 sur la durée. */
   noise(o: { at?: number; long?: number; amp: Curve; kind?: 'low' | 'band' | 'high'; f: Curve; q?: number }) {
     const { at: t = 0, long = this.long, amp, kind = 'band', f, q = 0.8 } = o;
@@ -239,6 +279,25 @@ export class Tape {
       s1 = 2 * v1 - s1;
       s2 = 2 * v2 - s2;
       if (pass) data[i] = kind === 'low' ? v2 : data[i] - Math.SQRT2 * v1 - v2;
+    }
+    return this;
+  }
+
+  /** Un choc commence clair et finit sourd : l'aigu meurt d'abord. De `from` à `to` hertz, à `fade` secondes près. */
+  dusk(from: number, to: number, fade: number) {
+    const { data } = this;
+    let [s1, s2, g, a1] = [0, 0, 0, 0];
+    for (let i = 0; i < data.length; i++) {
+      if (!(i & 63)) {
+        g = Math.tan((Math.PI * Math.min(SR * 0.45, to + (from - to) * Math.exp(-i / SR / fade))) / SR);
+        a1 = 1 / (1 + g * (g + Math.SQRT2));
+      }
+      const v3 = data[i] - s2;
+      const v1 = a1 * (s1 + g * v3);
+      const v2 = s2 + g * v1;
+      s1 = 2 * v1 - s1;
+      s2 = 2 * v2 - s2;
+      data[i] = v2;
     }
     return this;
   }

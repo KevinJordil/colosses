@@ -4,6 +4,7 @@ import type { DriveId } from './drives';
 import { granted, HEARTS, LEANS, PATH_IDS, PATHS, pathOf, shapePath, STEPS, tally, tierOf, type PathId, type Tally } from './paths';
 import { eclipsed, IN_PLAY, legendOdds, PIECES, total, type Boost, type PieceId } from './pieces';
 import type { Rng } from './random';
+import { COUNTERS, REVANCHE, type Bully } from './revanche';
 import { clashes, SHAPE_IDS, SHAPE_LEVELS, SHAPES, type ShapeId } from './shapes/kinds';
 
 export type Family = 'acier' | 'moteurs' | 'cuivre' | 'chimie';
@@ -25,8 +26,8 @@ export const BASES: Record<DriveId, { name: string; pitch: string; growth: strin
     pitch: 'Une chaudière posée de travers, la gueule grande ouverte : il tire les épaves avec ses chaînes, droit devant',
     growth: 'Devient une usine',
     forms: {
-      A: { name: 'Usine large', effect: 'S’élargit et se pose sur une rangée de chenilles en plus' },
-      B: { name: 'Convoi blindé', effect: 'S’allonge, un train de chenilles en plus derrière' },
+      A: { name: 'Usine large', effect: 'Plus large, sur une rangée de chenilles en plus' },
+      B: { name: 'Convoi blindé', effect: 'Plus longue, avec un train de chenilles en plus derrière' },
     },
   },
   roues: {
@@ -34,8 +35,8 @@ export const BASES: Record<DriveId, { name: string; pitch: string; growth: strin
     pitch: 'Un morceau de paquebot sur des roues dépareillées, le plus rapide, avec un grappin qui porte loin',
     growth: 'Devient un train de la route',
     forms: {
-      A: { name: 'Train de route', effect: 'Attelle une remorque de plus, avec ses modules' },
-      B: { name: 'Monstre', effect: 'Roues énormes, cabine perchée' },
+      A: { name: 'Train de route', effect: 'Une remorque de plus derrière toi' },
+      B: { name: 'Monstre', effect: 'Des roues énormes, et une cabine perchée tout en haut' },
     },
   },
   pattes: {
@@ -43,13 +44,14 @@ export const BASES: Record<DriveId, { name: string; pitch: string; growth: strin
     pitch: 'Un haut-fourneau qui marche : il attrape et pivote sur place',
     growth: 'Devient une tour qui marche',
     forms: {
-      A: { name: 'Plateforme', effect: 'S’allonge et gagne deux pattes' },
-      B: { name: 'Tour', effect: 'Monte d’un étage sur des pattes bien plus longues' },
+      A: { name: 'Plateforme', effect: 'Plus longue, avec deux pattes en plus' },
+      B: { name: 'Tour', effect: 'Un étage de plus, sur des pattes bien plus longues' },
     },
   },
 };
 
-export type Offer = { kind: 'piece'; id: PieceId } | { kind: 'form'; form: Form } | { kind: 'shape'; id: ShapeId };
+/** `against` : proposée exprès contre celui qui me domine, son nom et sa voie. */
+export type Offer = { kind: 'piece'; id: PieceId; against?: { name: string; path: PathId } } | { kind: 'form'; form: Form } | { kind: 'shape'; id: ShapeId };
 
 /** Ferraille cumulée pour atteindre chaque niveau. Pas de niveaux plus lointains : seul le premier les atteindrait, et il s'envolerait. */
 const LEVELS = [0, 35, 105, 220, 390, 620, 920, 1330, 1900, 2650, 3600, 4800];
@@ -170,20 +172,30 @@ export class Evolution {
   /** Toute la ferraille gagnée avec ce corps ; la soute et le classement s'en nourrissent. */
   earned = 0;
 
-  /** Niveau à rattraper après une destruction : jusque-là, la ferraille compte triple pour grandir. */
+  /** Ferraille à retrouver après une destruction : jusque-là, elle compte plusieurs fois pour grandir. */
   arrears = 0;
+  /** Celui qui me domine en ce moment, dit par la partie ; rien quand je mène. */
+  bully: Bully | null = null;
+  /** Tirages déjà faits : le tout premier est du pur hasard. */
+  drawn = 0;
+
+  /** Combien de fois la ferraille compte pour grandir. Le poids, lui, n'y gagne rien. */
+  get haste() {
+    if (this.scrap < this.arrears) return REVANCHE.back;
+    return this.bully && this.scrap < this.bully.weight * REVANCHE.near ? REVANCHE.behind : 1;
+  }
 
   gain(scrap: number, family?: Family, points = 1) {
     const won = scrap * this.stats.greed;
-    this.scrap += won * (this.scrap < this.arrears ? 3 : 1);
+    this.scrap += won * this.haste;
     this.earned += won;
     if (family) this.finds[family] += points;
     this.advance();
   }
 
-  /** Ferraille reprise telle quelle, sans bonus. */
+  /** Ferraille reprise telle quelle, sans bonus ; elle aide quand même à rattraper son retard. */
   recover(scrap: number) {
-    this.scrap += scrap;
+    this.scrap += scrap * this.haste;
     this.earned += scrap;
     this.advance();
   }
@@ -265,8 +277,8 @@ export class Evolution {
 
   /** Où on en est : niveau, trouvailles, cartes sur la table. Le corps, lui, est dans `kit`. */
   get progressed() {
-    const { scrap, level, arrears, finds, hearts, gift, offers, fed, quarters, stakes } = this;
-    return { scrap, level, arrears, finds, hearts, gift, offers, fed, quarters, stakes };
+    const { scrap, level, arrears, drawn, finds, hearts, gift, offers, fed, quarters, stakes } = this;
+    return { scrap, level, arrears, drawn, finds, hearts, gift, offers, fed, quarters, stakes };
   }
 
   /** Reprend un parcours là où un autre ordinateur l'avait laissé. */
@@ -305,7 +317,7 @@ export class Evolution {
 
   /** Détruite : on repart de la plus petite taille, avec une seule pièce sauvée. */
   restart(kept: PieceId | null) {
-    this.arrears = Math.max(this.arrears * 0.6, this.scrap * 0.6);
+    this.arrears = Math.max(this.arrears * 0.6, this.scrap * REVANCHE.whole);
     this.scrap = 0;
     this.level = 1;
     this.wear({ base: this.base, forms: [], shapes: [], pieces: [['mitrailleuse', 1]] });
@@ -387,6 +399,7 @@ export class Evolution {
    * Trois cartes, trois directions : la voie qu'on suit, celle qui vient ensuite, et une ouverture.
    * Choisir, c'est donc choisir où on va. Jamais quelle carte est la plus rare : elles se valent.
    * Le cœur d'un géant ne donne que ses voies à lui.
+   * Le tout premier tirage est du pur hasard. Ensuite, si quelqu'un me domine, la troisième carte sert contre lui.
    */
   private draw(only?: Family): Offer[] {
     const { pieces, rng } = this;
@@ -406,8 +419,12 @@ export class Evolution {
     const order = this.leaning;
     const [main, second, ...rest] = order;
     const other = rest[Math.floor(rng() * rest.length)];
+    const blind = !this.drawn++ && !only;
+    const luck = [...PATH_IDS].map((id) => ({ id, k: blind ? rng() : 0 })).sort((a, b) => a.k - b.k).map(({ id }) => id);
+    const { bully } = this;
+    const foe = blind || only || !bully?.path ? null : { name: bully.name, path: bully.path };
     // Bien engagé dans une voie, elle offre deux de ses cartes ; sinon, trois voies différentes.
-    const wants = only ? [...HEARTS[only], ...HEARTS[only], ...HEARTS[only]].slice(0, 3) : n[main] >= STEPS[0] ? [main, rng() < 0.5 ? main : second, other] : [main, second, other];
+    const wants = only ? [...HEARTS[only], ...HEARTS[only], ...HEARTS[only]].slice(0, 3) : blind ? luck.slice(0, 3) : n[main] >= STEPS[0] ? [main, rng() < 0.5 ? main : second, other] : [main, second, other];
     // Une combinaison possible passe toujours en premier, à la place d'une carte de sa voie si elle y est.
     const [combo] = pool.filter((id) => PIECES[id].combo && !only);
     if (combo) {
@@ -415,15 +432,21 @@ export class Evolution {
       const same = wants.indexOf(pathOf(combo)!);
       wants.splice(same < 0 ? 1 : same, 1);
     }
-    if (rng() < legendOdds(!!only, this.size, this.legends)) {
+    if (rng() < legendOdds(!!only, this.size, this.legends) * (bully ? REVANCHE.luck : 1)) {
       const gold = from(wants[0], true);
       if (gold) {
         picked.push(gold);
         wants.shift();
       }
     }
-    for (const path of wants) {
-      const id = from(path);
+    const helps = (id: PieceId) => !!foe && id in COUNTERS[foe.path];
+    for (const [i, path] of wants.entries()) {
+      let id = from(path);
+      // La dernière place, si rien de déjà tiré ne sert contre lui.
+      if (foe && i === wants.length - 1 && !picked.some(helps)) {
+        const against = pool.filter((o) => helps(o) && !picked.includes(o) && !picked.some((p) => eclipsed(o, p) || eclipsed(p, o)));
+        if (against.length) id = against[Math.floor(rng() * against.length)];
+      }
       if (id) picked.push(id);
     }
     // Une voie épuisée : on complète avec ce qui reste, en suivant ses préférences.
@@ -432,7 +455,8 @@ export class Evolution {
       if (!id) break;
       picked.push(id);
     }
-    return this.shuffle(picked.map((id): Offer => ({ kind: 'piece', id })));
+    const [marked] = picked.filter(helps).reverse();
+    return this.shuffle(picked.map((id): Offer => (foe && id === marked ? { kind: 'piece', id, against: foe } : { kind: 'piece', id })));
   }
 
   /** La carte conseillée n'est pas toujours à la même place. */

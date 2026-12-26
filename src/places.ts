@@ -81,6 +81,12 @@ class Places {
     return [x, y + shown];
   }
 
+  /** Ce qui s'écrit sous une étiquette sans jamais mordre dessus. */
+  below(id: string, x: number, y: number, w: number, h: number) {
+    const o = this.spots.get(id);
+    return o && Math.abs(o.x - x) < (o.w + w) / 2 && y - h / 2 < o.y + o.h / 2 + 2 && y + h / 2 > o.y - o.h / 2 ? o.y + (o.h + h) / 2 + 2 : y;
+  }
+
   /** Une plaque de passage, elle, s'écarte des panneaux et des fiches ennemies. Rend la hauteur où elle ne cache rien. */
   dodge(x: number, y: number, w: number, h: number) {
     this.look();

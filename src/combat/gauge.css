@@ -1,0 +1,34 @@
+/*
+ * Les vies : un canal creusé dans la fonte, des crans d'émail, une vitre sale par-dessus.
+ * Les matières sont des bruits éclairés de côté (feDiffuseLighting) : de vrais creux, sans image à charger.
+ */
+:root {
+  --fer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='4' seed='3' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='1.5' diffuseConstant='1.05' lighting-color='%23453d36'%3E%3CfeDistantLight azimuth='250' elevation='52'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.021 .03' numOctaves='5' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .17 0 0 0 0 .07 0 0 0 3.2 -1.75'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23a)'/%3E%3Crect width='240' height='240' filter='url(%23b)' opacity='.55'/%3E%3C/svg%3E");
+  /* Deux écrous six pans, un à chaque bout. */
+  --boulon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='.6' y2='1'%3E%3Cstop stop-color='%23b9a27c'/%3E%3Cstop offset='.5' stop-color='%23695743'/%3E%3Cstop offset='1' stop-color='%232b2119'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='8' cy='8.4' r='7.3' fill='%23000' opacity='.6'/%3E%3Ccircle cx='8' cy='8' r='6.7' fill='%232a221b'/%3E%3Cpath d='M8 2.2L13 5.1V10.9L8 13.8L3 10.9V5.1Z' fill='url(%23g)' stroke='%23110c08' stroke-width='.7'/%3E%3Ccircle cx='8' cy='8' r='2.7' fill='%2347392b' stroke='%23140f0a' stroke-width='.6'/%3E%3Cpath d='M6.4 6.9A2.2 2.2 0 0 1 9 6' stroke='%23d9c49b' stroke-width='.6' fill='none'/%3E%3C/svg%3E");
+  --boulons: var(--boulon) left 5px center / 15px no-repeat, var(--boulon) right 5px center / 15px no-repeat;
+  /* L'émail : piqué, taché, écaillé par endroits. En transparence, il se pose sur la couleur qu'on veut. */
+  --email: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='60'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045 .09' numOctaves='5' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .34 0 0 0 0 .20 0 0 0 0 .09 0 0 0 2.6 -1.3'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.23' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .07 0 0 0 0 .05 0 0 0 11 -8.1'/%3E%3C/filter%3E%3Crect width='300' height='60' filter='url(%23a)' opacity='.7'/%3E%3Crect width='300' height='60' filter='url(%23b)'/%3E%3C/svg%3E");
+  /* La vitre : traînées de doigts et poussière dans les coins. */
+  --crasse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='60'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .07' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .86 0 0 0 0 .76 0 0 0 0 .6 0 0 0 1.5 -.72'/%3E%3C/filter%3E%3Crect width='400' height='60' filter='url(%23a)' opacity='.5'/%3E%3C/svg%3E");
+  --fele: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='24' fill='none' stroke-linejoin='bevel'%3E%3Cg id='g' stroke='%23fff' stroke-opacity='.85'%3E%3Cpath d='M96 0L91 7 98 11 93 17 95 24M91 7L80 5 71 9M98 11L112 9 121 13 133 11M93 17L82 20 77 24M112 9L116 0'/%3E%3C/g%3E%3Cpath d='M97 1L92 8 99 12 94 18 96 24M92 8L81 6M99 12L113 10' stroke='%23000' stroke-opacity='.6'/%3E%3C/svg%3E");
+}
+.jauge { --red: calc(var(--w) * 0.3); position: relative; width: var(--w); height: var(--tall, 10px); background: linear-gradient(#050302, #17100b 70%, #241911); box-shadow: 0 0 0 1px #050302, 0 -0.5px 0 2.5px #b8955c, 0 0.5px 0 2.5px #5e4727, 0 0 0 3.5px #0a0705, inset 0 2px 3px #000; }
+.jauge > i { position: absolute; left: 0; top: 0; bottom: 0; }
+/* L'émail : rouge dans la zone où l'on tombe à genoux, ivoire au-delà. */
+.jauge .life { background: linear-gradient(#ffffff4d, #ffffff00 28%, #0000 62%, #00000059), var(--email) 0 0 / 300px 60px, linear-gradient(90deg, var(--bas, #a5301c) 0 var(--red), var(--haut, #e2d5b8) var(--red)); }
+.jauge .gone { background: linear-gradient(#0000, #0006), #c1400f; box-shadow: 0 0 7px #ff6a1ccc; }
+.jauge .gone.hot { background: linear-gradient(#0000, #0004), #ffb14a; box-shadow: 0 0 10px #ff9a3c; }
+/* Ce qui partirait : des hachures de chantier qui battent. */
+.jauge .stake { background: repeating-linear-gradient(-55deg, #1a0a04 0 4px, #ff7a24 4px 9px); box-shadow: inset 0 0 0 1px #ffb46a; animation: stake 0.62s steps(2, jump-none) infinite; }
+@keyframes stake { from { opacity: 1; } to { opacity: 0.18; } }
+/* Les barreaux entre les crans, un gros tous les cinq ; puis la vitre. */
+.jauge .glass { right: 0; background: linear-gradient(#fff3 0 1px, #ffffff1f 1px 34%, #fff0 36%), var(--crasse) 0 0 / 400px 60px, linear-gradient(90deg, #0000 calc(100% - 3px), #0a0604 0) 0 0 / calc(var(--c) * 5) 100%, linear-gradient(90deg, #0000 calc(100% - 1px), #0a0604d9 0) 0 0 / var(--c) 100%; }
+.jauge .glass::after { content: ''; position: absolute; inset: 0; background: var(--fele) right 0 center / auto 100% no-repeat; opacity: 0; }
+.jauge .glass[data-crack='1']::after { opacity: 0.45; clip-path: inset(0 0 0 calc(100% - 60px)); }
+.jauge .glass[data-crack='2']::after { opacity: 0.75; }
+.jauge .glass[data-crack='3']::after { opacity: 1; background-repeat: repeat-x; }
+/* Blindage ouvert : plus de vitre, et la forge derrière. */
+.jauge:has([data-crack='4']) { box-shadow: 0 0 0 1px #2a0d03, 0 0 0 2.5px #ff8a3c, 0 0 11px 3px #ff6a1c, inset 0 0 9px #ff6a1c; }
+.jauge .glass[data-crack='4'] { background: linear-gradient(90deg, #0000 calc(100% - 3px), #0a0604 0) 0 0 / calc(var(--c) * 5) 100%, linear-gradient(90deg, #0000 calc(100% - 1px), #0a0604d9 0) 0 0 / var(--c) 100%; }
+@media (prefers-reduced-motion: reduce) { .jauge .stake { animation: none; } }

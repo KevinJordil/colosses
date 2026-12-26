@@ -88,6 +88,15 @@
   scenes.pont_sol = fists('', 0.1, 0.6, -0.55);
   scenes.pont_dos = fists('', 0.1, 2.75, -0.05);
   scenes.pont_cote = fists('', 0.1, 1.2, -0.12);
+  scenes.pont_porte = fists('', 0.1, 2.2, 0.05);
+  scenes.pont_vanne = fists('', 0.1, -2.3, -0.05);
+  /** Ce que pèse chaque morceau des deux flancs, en milliers de triangles. */
+  scenes.pont_poids = () => {
+    fists('', 0.1)();
+    const all = [];
+    J.scene.traverse((o) => { if (o.name === 'flanc') { const one = []; o.traverse((m) => m.isMesh && one.push(((m.geometry.drawRange.count === Infinity ? m.geometry.attributes.position.count : m.geometry.drawRange.count) / 3000).toFixed(1))); all.push(one.join(' ')); } });
+    return all.join(' / ') + ` | ${J.renderer?.info?.render?.triangles ?? ''}`;
+  };
   /** Les mains toutes seules au-dessus du sable : pour juger la matière sans attendre un abordage. `zoom` : [x, y, largeur] de la partie agrandie, en parts d'image. */
   const alone = (key, after, { sun = 0.9, zoom = null, pitch = -0.12 } = {}) => async () => {
     party(['roues', 'pattes']); run(0.5);
