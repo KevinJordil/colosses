@@ -29,6 +29,25 @@
   };
   /** Ce que pèse chaque machine montée, tout compris, en milliers de triangles : caisse, train, pièces, équipage. */
   const weight = (root) => { let n = 0; root.traverse((o) => { if (o.isMesh && o.material.visible !== false) { const g = o.geometry; n += (g.index?.count ?? g.attributes.position?.count ?? 0) / 3 * (o.isInstancedMesh ? o.count : 1); } }); return n / 1e3; };
+  /** Les plus gros maillages d'une machine : formes de même poids comptées ensemble, `t` pour le détail, `i` pour les répétés. */
+  scenes.lourd = () => {
+    scenes.chenilles3(); run(8);
+    const list = [];
+    J.arena.me.machine.root.traverse((o) => {
+      if (!o.isMesh || o.material.visible === false) return;
+      const g = o.geometry, one = (g.index?.count ?? g.attributes.position?.count ?? 0) / 3, n = one * (o.isInstancedMesh ? o.count : 1);
+      const by = new Map(); for (const c of g.userData.counts ?? []) by.set(c / 3, (by.get(c / 3) ?? 0) + 1);
+      const path = []; for (let q = o; q && path.length < 5; q = q.parent) path.push(q.name || (q.parent ? q.parent.children.indexOf(q) : 'racine'));
+      list.push([n, `${o.isInstancedMesh ? `i${o.count}x${one}` : g.hasAttribute('aSurf') ? 'p' : 't'} ${path.reverse().join('/')} : ` + [...by].sort((a, b) => b[0] * b[1] - a[0] * a[1]).slice(0, 9).map(([c, k]) => `${c}x${k}`).join(' ')]);
+    });
+    const every = new Map();
+    J.arena.me.machine.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.material.visible !== false) for (const c of o.geometry.userData.counts ?? []) { const k = (o.geometry.hasAttribute('aSurf') ? 'p' : 't') + c / 3, e = every.get(k) ?? [0, 0]; e[0]++; e[1] += c / 3; every.set(k, e); } });
+    const sums = [...every].sort((a, b) => b[1][1] - a[1][1]).slice(0, 40).map(([k, [n, t]]) => `${k}x${n}=${(t / 1e3).toFixed(1)}k`).join(' ');
+    const root = J.arena.me.machine.root, branches = [];
+    const walk = (o, d, path) => o.children.forEach((c, i) => { const n = weight(c); if (n < 6 || d > 5) return; const kinds = new Map(); c.traverse((q) => { if (q.isMesh && !q.isInstancedMesh && q.material.visible !== false) for (const k of q.geometry.userData.counts ?? []) kinds.set(k / 3, (kinds.get(k / 3) ?? 0) + 1); }); const here = `${path}/${i}${c.name ? '=' + c.name : ''}`; branches.push(`${here} ${n.toFixed(0)}k ${[...kinds].sort((a, b) => b[0] * b[1] - a[0] * a[1]).slice(0, 5).map(([k, m]) => `${k}x${m}`).join(' ')}`); walk(c, d + 1, here); });
+    walk(root, 0, '');
+    return sums + '\n' + branches.join('\n') + '\n' + list.sort((a, b) => b[0] - a[0]).slice(0, 6).map(([n, t]) => `${(n / 1e3).toFixed(0)}k ${t}`).join('\n');
+  };
   for (const kit of ['chenilles1', 'chenilles2', 'chenilles3', 'roues1', 'roues2', 'roues3', 'pattes1', 'pattes2', 'pattes3']) scenes['pese_' + kit] = () => {
     scenes[kit](); run(8);
     const m = J.arena.me.machine, k = (n) => n.toFixed(0);

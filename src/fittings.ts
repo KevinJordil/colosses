@@ -116,7 +116,7 @@ export function backhead(b: Batch, rng: Rng, r: number) {
     const [x, z] = [i * step, j * step];
     const d = Math.hypot(x, z);
     if (d > 0.86 || (x < 0.02 && Math.abs(z) < 0.36) || (x > 0.05 && x < 0.62 && z < -0.05 && z > -0.66)) continue;
-    on(x, z, () => b.stud(Math.min(r * 0.017, 0.045), CASTING, [0, -r * 0.012, 0]));
+    on(x, z, () => b.peg(Math.min(r * 0.014, 0.036), Math.min(r * 0.017, 0.045), Math.min(r * 0.015, 0.04), CASTING, -r * 0.012, 5));
   }
   // La porte du foyer : un cadre épais, deux vantaux entrouverts, la braise derrière la grille.
   on(-0.36, 0, () => {
@@ -312,9 +312,11 @@ export function domed(b: Batch, r: number, tall: number) {
 
 /** Bout d'un axe d'articulation de rayon `r`, vers +Y : chapeau de palier boulonné, axe creux poli par le jeu, plaque d'arrêt, graisseur et sa bavure. */
 export function trunnion(b: Batch, r: number, mat: Mat = CASTING) {
-  b.lathe([[r, 0], [r * 0.99, r * 0.05], [r * 0.93, r * 0.08], [r * 0.62, r * 0.1], [r * 0.56, r * 0.2], [r * 0.47, r * 0.22], [r * 0.45, r * 0.12]], mat, [0, 0, 0], [0, 0, 0], 22);
-  b.studs(12, r * 0.8, r * 0.045, r * 0.09, STEEL);
-  b.lathe([[r * 0.42, 0], [r * 0.42, r * 0.27], [r * 0.38, r * 0.31], [r * 0.17, r * 0.31], [r * 0.14, r * 0.2], [0, r * 0.19]], STEEL, [0, 0, 0], [0, 0, 0], 18);
+  // Petit ou loin de l'œil, il n'a pas besoin d'être si rond.
+  const [round, bore, bolts] = r * Math.cbrt(Math.abs(b.frame.determinant())) > 0.5 ? [22, 18, 12] : [14, 12, 8];
+  b.lathe([[r, 0], [r * 0.99, r * 0.05], [r * 0.93, r * 0.08], [r * 0.62, r * 0.1], [r * 0.56, r * 0.2], [r * 0.47, r * 0.22], [r * 0.45, r * 0.12]], mat, [0, 0, 0], [0, 0, 0], round);
+  b.studs(bolts, r * 0.8, r * 0.045, r * 0.09, STEEL);
+  b.lathe([[r * 0.42, 0], [r * 0.42, r * 0.27], [r * 0.38, r * 0.31], [r * 0.17, r * 0.31], [r * 0.14, r * 0.2], [0, r * 0.19]], STEEL, [0, 0, 0], [0, 0, 0], bore);
   // La plaque mord dans une encoche de l'axe : c'est elle qui l'empêche de tourner et de sortir.
   b.box(r * 0.62, r * 0.06, r * 0.17, IRON, [0, r * 0.29, r * 0.4], [0, 0.03, 0]);
   for (const s of [-1, 1]) b.stud(r * 0.045, STEEL, [s * r * 0.23, r * 0.32, r * 0.42]);

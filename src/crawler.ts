@@ -36,7 +36,15 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
   const [rear, nose] = [sprocket[0], idler[0] - 2.5];
   const beam = 3.9;
   for (const [z, y, r] of [idler, carrier, ...rollers]) {
-    for (const s of [-1, 1]) b.cyl(r - 0.25, r - 0.25, thick, r > 1.2 ? CASTING : STEEL, [s * wheel, y, z], 'x', r > 1.2 ? 20 : 14);
+    for (const s of [-1, 1]) {
+      const cheek = () => b.cyl(r - 0.25, r - 0.25, thick, r > 1.2 ? CASTING : STEEL, [s * wheel, y, z], 'x', r > 1.2 ? 20 : 14);
+      if (s === side) cheek();
+      else {
+        // La joue du fond ne se voit qu'en silhouette, entre deux patins.
+        b.ghost(cheek);
+        b.at(placed([s * (wheel - thick / 2), y, z], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => kit.peg(r - 0.25, r - 0.25, thick, r > 1.2 ? CASTING : STEEL, 0, 12)));
+      }
+    }
     b.cyl(0.28, 0.28, FRAME * width * 2, IRON, [0, y, z], 'x', 8);
   }
   b.box(FRAME * width * 2, 1.4, nose - rear - sprocket[2] - 0.6, DARK, [0, beam, (nose + rear + sprocket[2] + 0.4) / 2]);
@@ -46,8 +54,9 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
     for (const y of [-1, 1]) b.box(0.34, 0.2, nose - rear, CASTING, [x + s * 0.12, beam + y * 0.95, (nose + rear) / 2]);
     // Réducteur du barbotin, au bout du longeron.
     b.cyl(1.15, 1.15, 0.42, CASTING, [x, sprocket[1], rear], 'x', 18);
-    b.ghost(() => b.cyl(0.62, 0.7, 0.3, BRASS, [x + s * 0.28, sprocket[1], rear], 'x', 12));
-    b.at(placed([x + s * 0.21, sprocket[1], rear], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 1.05)));
+    const hub = () => b.cyl(0.62, 0.7, 0.3, BRASS, [x + s * 0.28, sprocket[1], rear], 'x', 12);
+    if (s === side) b.ghost(hub); else hub();
+    if (s === side) b.at(placed([x + s * 0.21, sprocket[1], rear], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 1.05)));
     // Chaque galet pend sous le longeron par sa chape.
     for (const [z, y] of rollers) {
       b.box(0.26, beam - 0.9 - y + 0.5, 0.62, CASTING, [x, (beam - 0.9 + y - 0.5) / 2, z]);
@@ -67,12 +76,14 @@ export function trackFrame(b: Batch, rng: Rng, { length, width, side, pulleys, p
     // Le palier de l'arbre, à cheval sur le longeron.
     b.box(0.36, pivot.y - beam, 1.9, CASTING, [x, (pivot.y + beam) / 2, pivot.z]);
     b.cyl(0.95, 0.95, 0.52, CASTING, [x, pivot.y, pivot.z], 'x', 18);
-    b.ghost(() => b.cyl(0.66, 0.66, 0.6, BRASS, [x, pivot.y, pivot.z], 'x', 14));
-    b.at(placed([x + s * 0.26, pivot.y, pivot.z], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 0.9)));
+    const bush = () => b.cyl(0.66, 0.66, 0.6, BRASS, [x, pivot.y, pivot.z], 'x', 14);
+    if (s === side) b.ghost(bush); else bush();
+    if (s === side) b.at(placed([x + s * 0.26, pivot.y, pivot.z], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, 0.9)));
   }
   b.trim((b) => {
     const gap = nose - rear;
-    for (const s of [-1, 1]) {
+    // Du seul côté qu'on voit : entre deux trains, il fait noir.
+    for (const s of [side]) {
       const x = s * (FRAME * width + 0.15);
       const lie = [0, 0, (-s * Math.PI) / 2] as [number, number, number];
       // Goussets, tôle rapportée, écrous des paliers et des galets.

@@ -27,9 +27,9 @@ export const pitchOf = (size: number) => THREE.MathUtils.clamp(size * 0.1, 0.075
 
 /** Un écrou sur sa rondelle, et le bout du filetage qui dépasse. Vers +Y, posé en 0. */
 export function nut(b: Batch, r: number, mat: Mat = IRON) {
-  b.cyl(r * 1.55, r * 1.6, r * 0.22, STEEL, [0, r * 0.11, 0], 'y', 12);
-  b.cyl(r * 1.02, r * 1.12, r * 0.85, mat, [0, r * 0.62, 0], 'y', 6);
-  b.cyl(r * 0.52, r * 0.58, r * 0.5, STEEL, [0, r * 1.2, 0], 'y', 8);
+  b.peg(r * 1.55, r * 1.6, r * 0.22, STEEL, 0, 8);
+  b.peg(r * 1.02, r * 1.12, r * 0.85, mat, r * 0.2);
+  b.peg(r * 0.52, r * 0.58, r * 0.5, STEEL, r * 0.95);
 }
 
 /** Un morceau de tôle courbe boulonné sur un corps rond d'axe Y : une réparation. Angles en radians, depuis +Z vers +X. */
