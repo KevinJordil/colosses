@@ -173,8 +173,7 @@ export class Turrets {
       q.set((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.7).multiplyScalar(plan.u ** 0.5).add(p);
       combat.tracers.fire(muzzle, q, tint, 0.15 * k ** 0.7, hit ? (at) => particles.spark(at, 4, '#ffb35c', 5) : (at) => stage.dust(at, 1, 0.35 * k ** 0.5, 3), i * 0.06);
     }
-    particles.emit(muzzle, [0, 0.3, 0], { color: '#ffd08a', power: 5, size: 0.3 * k ** 0.8, grow: 0.36 * k ** 0.8, heat: 1, life: 0.09 });
-    if (Math.random() < 0.4) particles.emit(muzzle, [0, 1.4, 0], { color: '#6a5a4a', size: 0.25 * k, grow: 1.1 * k, opacity: 0.35, life: 0.9 });
+    particles.muzzle(muzzle, q.copy(p).sub(muzzle).normalize(), 0.95 * k ** 0.8);
     if (!hit || !f.local) return;
     combat.hurt(foe, f.id, this.force(f) * pause * combat.soft(target, machine.position, machine), null, 'balles');
   }

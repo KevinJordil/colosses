@@ -60,10 +60,19 @@ const CLAWS = [[0.16, 0.14, 0.24], [-0.12, 0.24, 0.32], [0.05, 0.5, 0.6]].map(([
 /** Couleurs d'un lit de braises : `x`, `z` de -1 à 1. */
 function smoulder(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute, spots: Float32Array, power: number, a: number, b: number, round: boolean) {
   const color = ink as THREE.BufferAttribute;
+  // Des charbons tassés : chacun sa chaleur, et le feu qui passe dans les fentes.
+  const rng = seeded(Math.round((a * 97 + b) * 1000));
+  const coals = Array.from({ length: 30 }, () => [rng() * 2.4 - 1.2, rng() * 2.4 - 1.2, rng()]);
   for (let i = 0; i < color.count; i++) {
     const [x, z] = [spots[i * 2], spots[i * 2 + 1]];
+    let [near, next, own] = [9, 9, 0];
+    for (const [cx, cz, hot] of coals) {
+      const g = Math.hypot(x - cx, z - cz);
+      if (g < near) [near, next, own] = [g, near, hot];
+      else if (g < next) next = g;
+    }
     const d = round ? Math.min(1, Math.hypot(x, z)) : Math.max(Math.abs(x), Math.abs(z)) ** 3;
-    const lump = 0.5 + 0.5 * Math.sin(x * 9 + a + Math.sin(z * 7 + b) * 1.6) * Math.sin(z * 8 + b + Math.sin(x * 6 + a) * 1.4);
+    const lump = Math.max(own ** 1.6 * 0.8, 1 - THREE.MathUtils.smoothstep(next - near, 0, 0.13));
     const k = Math.min(power, 2.4) * (0.1 + 0.7 * lump * lump) * (1 - 0.85 * d * d);
     // Plus c'est chaud, plus ça tire au jaune.
     color.setXYZ(i, color.getX(i) * k, color.getY(i) * k * (0.6 + 0.7 * lump * (1 - d)), color.getZ(i) * k * 0.7);
@@ -281,7 +290,7 @@ export class Smith extends Batch {
     const flat = source.type === 'CylinderGeometry' && !p.openEnded && p.radiusTop === p.radiusBottom && p.height < p.radiusTop * 0.3;
     if (!flat || p.radiusTop < 0.08 * this.u) return super.shine(source, color, Math.min(power, 3.2), pos, rot);
     const { radiusTop: r, height } = p;
-    const disc = new THREE.RingGeometry(0, r, 28, 7).rotateX(-Math.PI / 2).translate(0, height / 2, 0).toNonIndexed();
+    const disc = new THREE.RingGeometry(0, r, 34, 10).rotateX(-Math.PI / 2).translate(0, height / 2, 0).toNonIndexed();
     const at = disc.getAttribute('position');
     // Relevé avant que `shine` ne déplace le disque.
     const spots = Float32Array.from({ length: at.count * 2 }, (_, i) => (i % 2 ? at.getZ(i >> 1) : at.getX(i >> 1)) / r);

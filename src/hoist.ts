@@ -6,7 +6,8 @@ import { Chain, Heat } from './heat';
 import { YELLOW } from './chassis';
 import type { Machine } from './machine';
 import { truss } from './machinery';
-import { Batch, DARK, IRON, RUSTY } from './parts';
+import { DARK, IRON, RUSTY } from './parts';
+import { Smith } from './smith';
 import { seeded } from './random';
 import type { Skin } from './skin';
 import type { Part, Stage } from './stage';
@@ -170,8 +171,8 @@ export class Hoist implements Part {
   private derrick(high: number, reach: number, u: number) {
     const rng = seeded(7);
     const s = 0.3 * u;
-    const make = (draw: (b: Batch) => void) => {
-      const b = new Batch(rng);
+    const make = (draw: (b: Smith) => void) => {
+      const b = new Smith(rng, 71, u);
       draw(b);
       const g = b.build();
       g.traverse((o) => (o.receiveShadow = o.castShadow));

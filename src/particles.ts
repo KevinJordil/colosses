@@ -213,10 +213,10 @@ const FRAGMENT = /* glsl */ `
         cover *= 0.6;
       } else {
         // Le bord s'effiloche : pas de contour, et jamais deux bouffées aussi denses.
-        float rim = 1.0 - smoothstep(0.18, 0.96, length(q) + (n.g - 0.5) * 0.5 + (n.r - 0.5) * 0.4);
-        thick *= mix(0.3, 1.0, rim);
+        float rim = 1.0 - smoothstep(0.42, 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
+        thick *= mix(0.25, 1.0, rim);
         float eat = mix(0.0, 0.34, t * t);
-        float a = smoothstep(eat, eat + 1.0, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.55, 1.0, rim);
+        float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);
         a *= 1.5 - 0.5 * a;
         // Elle se pose sur le sable sans y dessiner un trait.
         a *= smoothstep(-0.1, 0.55, vAbove);
@@ -225,7 +225,7 @@ const FRAGMENT = /* glsl */ `
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         // Un nuage n'a pas d'ombre franche : la lumière y rentre et en ressort.
         float lit = dot(N, vSunView);
-        float direct = smoothstep(-0.55, 1.0, lit) * mix(0.2, 1.0, s.b * s.b) * 0.62;
+        float direct = smoothstep(-0.4, 0.95, lit) * mix(0.14, 1.0, s.b * s.b) * 0.8;
         float through = pow(max(dot(normalize(vEye), vSunView), 0.0), 6.0) * (1.0 - a) * 0.8;
         vec3 ambient = mix(uBelow, uAbove, dot(N, vUpView) * 0.5 + 0.5) * mix(0.5, 1.1, s.b);
         rgb = vColor * (uGlare * (direct + through) * (1.0 - 0.55 * uStorm) + ambient);
@@ -379,6 +379,25 @@ export class Particles {
       const r = Math.random() ** 1.5 * speed * 1.25;
       this.emit(at, [Math.cos(a) * r, (0.1 + Math.random()) * speed * 0.85, Math.sin(a) * r], { color, power: 9, size: 0.07 + Math.random() ** 2 * 0.13, heat: 1, gravity: 16, life: 0.25 + Math.random() ** 2 * 1.1 });
     }
+  }
+
+  /** Le coup part : un dard de feu dans l'axe, deux flammes par les fentes du frein de bouche, et la poudre qui traîne. `way` unitaire, `r` : la longueur du dard. */
+  muzzle(at: THREE.Vector3, way: THREE.Vector3, r: number, heavy = false) {
+    const { p } = this;
+    const any = (n: number) => (Math.random() - 0.5) * n;
+    const life = heavy ? 0.13 : 0.055;
+    for (let i = 0; i < 4; i++) {
+      const k = i / 3;
+      this.emit(p.copy(at).addScaledVector(way, r * (0.1 + k * 0.75)), [way.x * r * 5, way.y * r * 5, way.z * r * 5], { color: i ? '#ff9a4a' : '#ffd9a0', power: 5 - k * 2.4, size: r * (0.34 - k * 0.2), grow: r * 0.22, heat: 1, life: life * (0.8 + Math.random() * 0.5) });
+    }
+    const side = OFF.set(-way.z, 0, way.x).normalize().multiplyScalar(r * 7);
+    const [sx, sz] = [side.x, side.z];
+    for (const s of [-1, 1]) this.emit(at, [sx * s, any(r * 2), sz * s], { color: '#ff8a3a', power: 3, size: r * 0.12, grow: r * 0.26, heat: 1, life: life * 0.8 });
+    for (let i = 0; i < (heavy ? 12 : 1); i++) {
+      const v = r * (heavy ? 0.6 + Math.random() * 3 : 2);
+      this.emit(p.copy(at).addScaledVector(way, r * 0.5), [way.x * v + any(r) + WIND.x, way.y * v + any(r) + 0.6, way.z * v + any(r) + WIND.y], { color: i % 3 ? '#cabfae' : '#8d8172', size: r * 0.2, grow: r * (heavy ? 0.9 : 0.6), opacity: heavy ? 0.5 : 0.28, life: (heavy ? 1.6 : 0.7) * (0.7 + Math.random() * 0.6) });
+    }
+    if (heavy) this.spark(p.copy(at).addScaledVector(way, r * 0.4), 12, '#ffb35c', r * 2.4);
   }
 
   /** Un souffle : éclair, boule de feu qui noircit, sable chassé en couronne, gerbe de terre et de ferraille rouge. `r` : rayon en mètres. */

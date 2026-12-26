@@ -684,7 +684,7 @@ function createDecals() {
     c.clip();
     c.fillStyle = c.strokeStyle = ['#b3a88f', '#a3822a', '#8f3524'][i % 3];
     if (kind === 'stripes') {
-      c.fillStyle = '#c9a227';
+      c.fillStyle = '#9c7d2c';
       c.fillRect(0, 60, 256, 136);
       c.fillStyle = '#141312';
       for (let k = -2; k < 8; k++) {
@@ -698,7 +698,7 @@ function createDecals() {
     } else if (kind === 'dents') {
       c.fillStyle = '#8f1f14';
       c.fillRect(0, 40, 256, 176);
-      c.fillStyle = '#d8cdb8';
+      c.fillStyle = '#b5a98f';
       for (let k = 0; k < 5; k++) {
         c.beginPath();
         c.moveTo(k * 52, 40);

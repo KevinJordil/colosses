@@ -113,8 +113,7 @@ export class Shells {
       if (!s.fired) {
         s.fired = true;
         fire(combat, combat.stage.arena.fighter(s.data.by), s.tube, s.from);
-        particles.emit(s.from, [0, 1, 0], { color: '#ffd08a', power: 9, size: radius * 0.42, grow: radius * 0.3, heat: 1, life: 0.12 });
-        for (let i = 0; i < 9; i++) particles.emit(s.from, [(Math.random() - 0.5) * 7, 2 + Math.random() * 3, (Math.random() - 0.5) * 7], { color: '#4a3d32', size: radius * 0.16, grow: radius * 0.6, opacity: 0.5, life: 1.6 });
+        particles.muzzle(s.from, this.along(s.from, s.aim, 0.05, q).sub(s.from).normalize(), radius * 0.7, true);
         combat.stage.shake(0.35, s.from);
       }
       if (k >= s.stop) {
