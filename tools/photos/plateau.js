@@ -245,4 +245,25 @@
   scenes.explose1 = wreckage(0.2);
   scenes.explose2 = wreckage(0.8);
   scenes.explose3 = wreckage(6);
+  /** Une pièce, montée, de près : `p_canon`, `p_aimant`… et `p2_…` pour l'autre côté. */
+  const PIECES = 'mitrailleuse affuts canon fumigene scie flanc etrave coffre wagon herisson boule marteau chaudiere cheminees volant refroidisseur camion reacteur helice graisse alambic enseigne phare longuevue vigie bidonville cloche rafistoleurs ferrailleurs rejeton trieurs bras aimant treuil soufflerie acide harpon flammes cracheur orgue donjon meute grandroue godets machoire avion clocher rateau pics fouets tunnelier moissonneuse arrosage tamis brasero bandit chalut ancre'.split(' ');
+  for (const id of PIECES) for (const [tag, more] of [['p_', 0], ['p2_', 1.6]]) scenes[tag + id] = () => {
+    party(['chenilles', 'roues']); run(1);
+    const f = J.arena.me;
+    dress(f, { forms: ['A'], pieces: id === 'mitrailleuse' ? [] : [id] });
+    run(1);
+    const m = f.machine;
+    // Les tôles se coulent par petits bouts : on attend que la pièce soit posée.
+    for (let k = 0; k < 40 && (m.busy || !m.fittings.some((x) => x.id === id)); k++) run(0.25);
+    run(1);
+    const w = m.fittings.find((x) => x.id === id);
+    if (!w) return 'pas montée';
+    w.group.updateWorldMatrix(true, true);
+    const box = new THREE.Box3();
+    w.group.traverse((o) => { if (o.isMesh) box.union(new THREE.Box3().setFromObject(o)); });
+    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+    const b = m.body.position;
+    const out = Math.hypot(c.x - b.x, c.z - b.z) > m.plan.w * 0.3 ? Math.atan2(c.x - b.x, c.z - b.z) : sunAt() + 0.7;
+    eye(c, size * 0.95, out + 0.45 + more, size * 0.22, 36);
+  };
 })();
