@@ -139,7 +139,7 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         vec2 rod = (1.0 - smoothstep(vec2(0.007), vec2(0.012 + far), gapTo)) * kept;
         float bar = max(rod.x, rod.y) * (1.0 - smoothstep(0.02, 0.1, far));
         coat = mix(coat, mix(stone, rust * 1.2, bar * 0.9), bare);
-        high -= bare * 0.022 * (1.0 - bar * 0.6);
+        high -= smoothstep(0.7, 0.78, spall) * 0.03 * (1.0 - bar * 0.6 * bare);
         // L'eau ne coule que là où elle trouve un passage : une coulure ici, rien sur trois mètres, puis deux ensemble.
         float way = smoothstep(0.5, 0.74, texture2D(uDetail, vec2(on.x * 0.057 + luck * 1.7, on.y * 0.004)).r);
         float thin = smoothstep(0.46, 0.74, texture2D(uDetail, vec2(on.x * 0.72, on.y * 0.011 + luck)).g);
@@ -260,11 +260,14 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         vec4 near2 = texture2D(uDetail, vRest.xz * 0.083);
         vec4 grain2 = texture2D(uDetail, vRest.zx * 0.61);
         coat = sandAt(vRest.xz, vLie);
+        // Autour d'un métal, la rouille descend dans le sable avec la rosée ; luck dit combien.
+        float stain = smoothstep(0.4, 1.0, luck) * smoothstep(0.35, 0.6, near2.r * 0.5 + grain2.g * 0.3 + wide.g * 0.2);
+        coat = mix(coat, vec3(0.17, 0.078, 0.04), stain * 0.6);
         coat *= (0.8 + 0.2 * near2.g + 0.18 * grain2.g) * (1.0 - 0.5 * knob);
         float ripple = (sin(dot(vRest.xz, -uWindward) * 2.6 + wide.r * 26.0 + near2.r * 3.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.12, 0.5, far));
         ripple *= 1.0 - vLie.r * 0.94;
         coat *= 0.93 + 0.12 * ripple;
-        high = ripple * 0.07 + near2.g * 0.08 + grain2.g * 0.03;
+        high = ripple * 0.03 + near2.g * 0.05 + grain2.g * 0.012;
         rough = 0.96;
       } else if (kind == 13) {
         // --- Bronze et cuivre : brun sombre, mangé de vert-de-gris qui coule, doré sur les arêtes. La teinte donnée est celle du vert.
@@ -352,7 +355,7 @@ const shade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         float cover = max(lash, drowned);
         coat = mix(coat, here, cover);
         rough = mix(rough, 0.97, cover); metal *= 1.0 - cover;
-        high = mix(high, g2.g * 0.05 + g1.g * 0.05, drowned);
+        high = mix(high, g2.g * 0.02 + g1.g * 0.02, drowned);
         coat *= mix(0.62 + 0.38 * up3.y * up3.y, 1.0, smoothstep(0.0, 0.55, above + 0.08));
       }
       diffuseColor.rgb = coat; diffuseColor.a = vFade;`)

@@ -30,6 +30,8 @@
     sun.target.position.copy(target);
     sun.position.copy(target).add(way);
     for (const o of J.scene.children) if (o.isMesh && o.material.side === THREE.BackSide) o.position.copy(J.camera.position);
+    // La jonchée suit la machine du joueur, ou l'œil s'il est parti loin.
+    J.parts.find((o) => o.constructor.name === 'Scree' || o.fields)?.update(0);
   };
   /** Habille une machine : formes, pièces, transformations. */
   const dress = (f, { forms = [], pieces = [], shapes = [] } = {}) => {
@@ -227,4 +229,33 @@
   const CASSE = { x: -850, z: -520 };
   scenes.casse = zone('casse', 26, 4);
   scenes.route = () => { party(['roues', 'pattes']); run(0.5); eye(V(-231, 40), 40, 1.2, 4, 50); };
+  /** L'étalage : les débris d'un géant, ou le menu fretin, rangés sur le sel pour juger leur dessin. */
+  const etalage = (make, step, back, perRow = 3) => async () => {
+    party(['roues', 'pattes']);
+    put(J.arena.me, -500, 620);
+    run(0.5);
+    const { grit } = await import('/src/materials.ts');
+    const { Batch } = await import('/src/parts.ts');
+    const { seeded } = await import('/src/random.ts');
+    const at = V(-330, 640);
+    J.ore.group.children.filter((o) => o.name === 'étalage').forEach((o) => o.removeFromParent());
+    const list = await make(Batch, seeded);
+    const a = sunAt() + 0.9;
+    list.forEach((geo, i) => {
+      const mesh = new THREE.InstancedMesh(geo, grit, 1);
+      const [u, v] = [((i % perRow) - (perRow - 1) / 2) * step, -Math.floor(i / perRow) * step];
+      const [x, z] = [at.x + u * Math.cos(a) + v * Math.sin(a), at.z - u * Math.sin(a) + v * Math.cos(a)];
+      mesh.setMatrixAt(0, new THREE.Matrix4().makeRotationY(a + 0.4).setPosition(x, J.heightAt(x, z), z));
+      mesh.name = 'étalage';
+      mesh.castShadow = mesh.receiveShadow = true;
+      J.ore.group.add(mesh);
+    });
+    eye(at.clone().add(new THREE.Vector3(-Math.sin(a) * step * 0.5, 0, -Math.cos(a) * step * 0.5)), back * 0.72, a, back * 0.26, 44);
+    return list.map((g) => (g.attributes.position.count / 3) | 0).join(' ');
+  };
+  const drawn = (list) => async (Batch, seeded) => (await list()).map((draw, i) => { const rng = seeded(40 + i); const b = new Batch(rng); draw(b, rng); return b.geometry(); });
+  for (const [family, kind] of [['acier', 0], ['acier', 1], ['moteurs', 0], ['cuivre', 0], ['chimie', 0]]) scenes[`etal_${family}${kind + 1}`] = etalage(async () => (await import('/src/debris.ts')).debrisOf(family, kind), 3.6, 11);
+  scenes.etal_petits = etalage(drawn(async () => (await import('/src/litter.ts')).SMALL), 2.2, 7.5, 4);
+  scenes.etal_moyens = etalage(drawn(async () => (await import('/src/litter.ts')).MIDDLE), 2.3, 8.5, 4);
+  scenes.etal_pierres = etalage(drawn(async () => { const l = await import('/src/litter.ts'); return [...l.ROCKS, l.PEBBLES, l.DEADWOOD]; }), 3.6, 9);
 })();
