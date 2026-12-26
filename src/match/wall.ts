@@ -259,7 +259,7 @@ export class Banner {
     // De loin, c'est la fumée qu'on suit : un fil qui ne s'interrompt jamais, plus gros vu de loin, et qui traîne derrière une machine lancée.
     const { plume } = this;
     plume.at.copy(this.group.position).y += plan.h * 0.3;
-    plume.wide = 0.62 * Math.sqrt(plan.u) * Math.min(2.6, 0.9 + plume.at.distanceTo(camera.position) / 240);
+    plume.wide = 1.05 * Math.sqrt(plan.u) * Math.min(2.6, 0.9 + plume.at.distanceTo(camera.position) / 240);
     plume.color.set(leader.color).offsetHSL(0, -0.34, 0.02).lerp(SOOTY, 0.6);
     const speed = leader.machine.speed * -1.7;
     plume.lag.lerp(this.pull.set(Math.sin(yaw) * speed, Math.cos(yaw) * speed), 1 - Math.exp(-0.5 * dt));

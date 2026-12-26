@@ -16,6 +16,7 @@
     const Person = units.all[0]?.constructor ?? window.studio.Person;
     window.studio.Person = Person;
     units.all.length = 0;
+    J.scene.getObjectByName('gaillards')?.removeFromParent();
     const face = sunAt() + turn;
     const [s, c] = [Math.sin(face), Math.cos(face)];
     const crowd = list.map(([kind, act, beat, x, z, yaw, more = {}], i) => {
@@ -69,7 +70,6 @@
   scenes.gens_bord = () => {
     const { mid, face } = pose([]);
     const man = J.player.crew.men[0], Cast = man.cast.constructor, Figure = man.figure.constructor;
-    const old = J.scene.getObjectByName('gaillards'); old?.removeFromParent();
     const group = Object.assign(new THREE.Group(), { name: 'gaillards' });
     J.scene.add(group);
     const tools = ['marteau', 'chalumeau', 'burette', 'pelle'];

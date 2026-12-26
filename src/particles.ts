@@ -588,7 +588,7 @@ export class Columns {
         at += vec3(sin(t * 7.0 + uTime * 0.21 + aRank.x), 0.0, cos(t * 6.0 + uTime * 0.17 + aRank.x * 2.0)) * spot.w * 1.1 * t + (vec3(seed, fract(seed * 7.0), fract(seed * 13.0)) - 0.5) * size * (0.7 + 0.9 * t);
         vec2 off = mat2(c, s, -s, c) * position.xy * size;
         // Étirée vers le haut à la sortie, où elle file encore : les bouffées se fondent en un seul fil.
-        off += normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3)) * dot(off, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3))) * max(0.0, tall * ${(5.6 / EACH).toFixed(4)} / size - 0.4) * (1.0 - 0.5 * t);
+        off += normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3)) * dot(off, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy + vec2(0.0, 1e-3))) * clamp(tall * ${(5.6 / EACH).toFixed(4)} / size - 0.4, 0.0, 2.0) * (1.0 - 0.5 * t);
         settle(at, off, size, spot.y - 1e4);
         // Tout près, ou dedans, on ne voit plus une fumée mais une vitre teinte : elle s'efface.
         float gap = length(vEye);

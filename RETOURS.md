@@ -2,7 +2,7 @@
 
 ## Pour reprendre le travail ailleurs
 
-- **Prendre la branche `realisme`** : c'est la suite de `version-2`, qui est en ligne. `main` contient l'ancienne, celle du serveur. `npm install`, puis `npm run dev`.
+- **Prendre la branche `realisme`** : c'est la suite de `version-2`, qui est en ligne. `main` contient une version plus ancienne. `npm install`, puis `npm run dev`.
 - **Lire dans l'ordre** : `CONCEPT.md`, `DECISIONS.md`, puis ce fichier.
 - **D'abord proposer des idées et choisir ensemble**, ensuite coder. C'est la demande la plus récente.
 - **Noter chaque choix** dans `DECISIONS.md`, avant la ligne « Remplacées ». Si un choix contredit un ancien, l'écrire : « Je refais un choix ».

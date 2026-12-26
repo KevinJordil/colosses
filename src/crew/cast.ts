@@ -17,12 +17,12 @@ export class Cast {
   constructor(look: number, tools: readonly Tool[], team: string) {
     const paint = new THREE.Color(team);
     // On ne les voit jamais de tout près : la taille moyenne suffit, et les boulons tombent les premiers (loom.ts).
-    Sculpt.mid = true;
+    Sculpt.mid = Sculpt.lean = true;
     try {
       for (const part of PARTS) if (part !== 'tool') this.meshes.push(this.mesh(shape(part, look), paint));
       for (const t of tools) this.tools.set(t, this.mesh(toolShape(t), white));
     } finally {
-      Sculpt.mid = false;
+      Sculpt.mid = Sculpt.lean = false;
     }
   }
 

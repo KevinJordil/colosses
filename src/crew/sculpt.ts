@@ -90,6 +90,8 @@ export class Sculpt {
   static rough = false;
   /** Entre les deux : à dix pas, moins de facettes, sans les rivets ni les coutures. */
   static mid = false;
+  /** Avec `mid` : pour l'équipage du bord, qu'on voit de plus loin encore. */
+  static lean = false;
   /** Vu à un bras de distance : deux fois plus de facettes. */
   static close = false;
   /**
@@ -104,14 +106,14 @@ export class Sculpt {
   /** Tout de suite, ou à la suite de ce qui est noté. */
   static later(task: Task) {
     if (!Sculpt.tape) return through(task);
-    const { rough, mid, close } = Sculpt;
+    const { rough, mid, close, lean } = Sculpt;
     Sculpt.tape.push(() => {
-      const was = [Sculpt.rough, Sculpt.mid, Sculpt.close];
-      [Sculpt.rough, Sculpt.mid, Sculpt.close] = [rough, mid, close];
+      const was = [Sculpt.rough, Sculpt.mid, Sculpt.close, Sculpt.lean];
+      [Sculpt.rough, Sculpt.mid, Sculpt.close, Sculpt.lean] = [rough, mid, close, lean];
       try {
         return task();
       } finally {
-        [Sculpt.rough, Sculpt.mid, Sculpt.close] = was;
+        [Sculpt.rough, Sculpt.mid, Sculpt.close, Sculpt.lean] = was;
       }
     });
   }
@@ -222,18 +224,20 @@ export class Sculpt {
   }
 
   /** Une forme montée anneau par anneau le long de Y, bouchée aux deux bouts. `fold` : plis de la toile. */
+  /** Pans du plus petit rond. Plus haut pour un verre de lunettes, qui doit rester rond même de loin. */
+  round = 4.6;
   loft(rings: Ring[], mat: Stuff, sides = 12, fold = 0, shade?: Shade, open = false) {
+    sides = Math.min(sides, Math.round(this.round + 110 * Math.max(...rings.map((q) => Math.min(q[1], q[2])))));
     const [phase, tone] = [this.rng() * 6, this.rng()];
     return this.cut(() => this.mount(rings, mat, sides, fold, phase, tone, shade, open));
   }
   private mount(rings: Ring[], mat: Stuff, sides: number, fold: number, phase: number, tone: number, shade: Shade | undefined, open: boolean) {
-    sides = Math.min(sides, Math.round(4.6 + 110 * Math.max(...rings.map((q) => Math.min(q[1], q[2])))));
     if (Sculpt.rough) sides = Math.max(5, Math.ceil(sides * 0.5));
-    else sides = Math.round(sides * (Sculpt.close ? 2.4 : Sculpt.mid ? 0.85 : 1.6));
+    else sides = Math.max(5, Math.round(sides * (Sculpt.close ? 2.4 : Sculpt.lean ? 0.68 : Sculpt.mid ? 0.85 : 1.6)));
     const soft = isCloth(mat);
     // Assez d'anneaux pour que les plis aient du relief.
     if (!Sculpt.rough && soft && fold > 0) {
-      const step = Sculpt.close ? 0.009 : Sculpt.mid ? 0.045 : 0.02;
+      const step = Sculpt.close ? 0.009 : Sculpt.lean ? 0.07 : Sculpt.mid ? 0.045 : 0.02;
       const dense: Ring[] = [];
       for (let k = 1; k < rings.length; k++) {
         const [p, q] = [rings[k - 1], rings[k]];
@@ -330,7 +334,7 @@ export class Sculpt {
     const long = curve.getLength();
     const steps = Math.min(most, Math.max(points.length * (Sculpt.mid ? 1 : 2), Math.min(points.length * (Sculpt.close ? 9 : Sculpt.mid ? 2 : 4), Math.round(long / (r * (Sculpt.close ? 0.9 : Sculpt.mid ? 3.4 : 1.8))))));
     const { tangents, normals, binormals } = curve.computeFrenetFrames(steps, closed);
-    const around = Sculpt.mid ? Math.max(4, Math.round(sides * 0.7)) : Math.max(sides, Math.round(sides * (Sculpt.close ? 1.8 : 1.15)));
+    const around = Sculpt.mid ? Math.max(4, Math.round(sides * (Sculpt.lean ? 0.55 : 0.7))) : Math.max(sides, Math.round(sides * (Sculpt.close ? 1.8 : 1.15)));
     const put = this.pen(mat, tone);
     const flip = this.m.determinant() < 0;
     const girth = Math.PI * 2 * r;
@@ -459,7 +463,7 @@ export class Sculpt {
   /** Une forme fondue d'un seul tenant (blend.ts). `others` : ce qui lui fait de l'ombre. */
   blob(field: Field, lo: V3, hi: V3, step: number, mat: Stuff, shade?: (p: V3, light: number, n: V3) => number | [number, THREE.Color, number, number?], others?: Field) {
     const tone = this.rng();
-    return this.cut(() => this.melted(this.pen(mat, tone), this.m.determinant() < 0, trace(field, lo, hi, Sculpt.mid ? step * 1.75 : step, others), mat, shade));
+    return this.cut(() => this.melted(this.pen(mat, tone), this.m.determinant() < 0, trace(field, lo, hi, Sculpt.lean ? step * 2.6 : Sculpt.mid ? step * 1.75 : step, others), mat, shade));
   }
   /** C'est long : par bouchées. */
   private *melted(put: ReturnType<Sculpt['pen']>, flip: boolean, tracing: ReturnType<typeof trace>, mat: Stuff, shade?: (p: V3, light: number, n: V3) => number | [number, THREE.Color, number, number?]): Generator<void, void> {
@@ -547,10 +551,13 @@ export class Sculpt {
   /** La forme finie. */
   done() {
     const geo = new THREE.BufferGeometry();
-    Sculpt.later(() => pour(geo, Sculpt.rough || Sculpt.mid ? this.lumps.filter((l) => size(l.p) > (Sculpt.mid ? 0.045 : 0.13)) : this.lumps));
+    // Vide jusqu'à ce qu'on l'ait taillée, mais avec tous ses tableaux : dessinée sans normales, three lui préparerait une autre matière, qui ne marche pas.
+    for (const [name, size] of SLOTS) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), size));
+    Sculpt.later(() => pour(geo, Sculpt.rough || Sculpt.mid ? this.lumps.filter((l) => size(l.p) > (Sculpt.mid ? 0.038 : 0.13)) : this.lumps));
     return geo;
   }
 }
+const SLOTS = [['position', 3], ['normal', 3], ['color', 3], ['aSurf', 4], ['aEdge', 4], ['aTint', 1]] as const;
 /** Verse ces formes, bout à bout, dans les tableaux de `geo`. */
 function* pour(geo: THREE.BufferGeometry, lumps: Lump[]): Generator<void, void> {
   const total = lumps.reduce((s, l) => s + l.p.length / 3, 0);
@@ -563,6 +570,9 @@ function* pour(geo: THREE.BufferGeometry, lumps: Lump[]): Generator<void, void> 
     }
   }
   for (const [name, , size, out] of made) geo.setAttribute(name, new THREE.BufferAttribute(out, size));
+  // Mesurée quand elle était encore vide : à refaire.
+  if (geo.boundingSphere && geo.boundingSphere.radius <= 0) geo.boundingSphere = null;
+  if (geo.boundingBox?.isEmpty()) geo.boundingBox = null;
   // De loin, loom.ts laisse tomber les plus petites formes.
   geo.userData.counts = lumps.map((l) => l.p.length / 3);
 }
