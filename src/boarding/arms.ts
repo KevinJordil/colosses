@@ -3,7 +3,7 @@ import { BORE, cock, DRUM, drum, hammer, MUZZLE, revolver } from '../crew/arsena
 import { faded } from '../crew/dye';
 import { FAB, handStuff } from '../crew/fabric';
 import { FIST, glove } from '../crew/glove';
-import { Sculpt, slim, stuff, type Ring, type Stuff } from '../crew/sculpt';
+import { Sculpt, sound, stuff, type Ring, type Stuff } from '../crew/sculpt';
 import type { V3 } from '../parts';
 import { OVERLAY } from '../materials';
 import type { Rim } from './flank';
@@ -30,7 +30,7 @@ function near<T>(make: () => T) {
 }
 const made = new Map<string, THREE.BufferGeometry>();
 /** Une main demande un vingtième de seconde à tailler : on ne le fait qu'une fois par partie de jeu. */
-const once = (key: string, make: () => Sculpt) => made.get(key) ?? made.set(key, near(() => slim(make().done()))).get(key)!;
+const once = (key: string, make: () => Sculpt) => made.get(key) ?? made.set(key, near(() => sound(make().done()))).get(key)!;
 
 /** Un tour de cuir plat et sa boucle, autour du bras. */
 function buckled(s: Sculpt, y: number, r: number, wide: number, mat: Stuff, a: number) {
@@ -58,11 +58,11 @@ function forearm(e: number, team: string) {
     const r = 0.034 + (y * 0.19), w = a + e * -1.4;
     s.at([Math.sin(w) * (r + 0.0035), y, Math.cos(w) * (r + 0.0045)], [Math.PI / 2, 0, -w, ] as V3, () => s.loft([[0, 0.0038, 0.0038], [0.0014, 0.0036, 0.0036], [0.0026, 0.0018, 0.0018]], STEEL, 9));
   }
-  // La manche : une grosse toile doublée, qui casse au coude.
-  s.loft([[0.085, 0.041, 0.0425], [0.1, 0.0465, 0.048], [0.14, 0.0555, 0.057], [0.2, 0.0605, 0.062], [0.27, 0.0655, 0.067], [0.34, 0.072, 0.074], [0.42, 0.08, 0.083], [0.5, 0.086, 0.09]], COAT, 22, 0.05, (p) => 0.9 - 0.25 * Math.max(0, 1 - (p[1] - 0.085) / 0.05));
+  // La manche : une grosse toile doublée, qui casse au coude. Elle file bien plus loin que lui : sur aucun écran on n'en voit le bout.
+  s.loft([[0.085, 0.041, 0.0425], [0.1, 0.0465, 0.048], [0.14, 0.0555, 0.057], [0.2, 0.0605, 0.062], [0.27, 0.0655, 0.067], [0.34, 0.072, 0.074], [0.42, 0.08, 0.083], [0.5, 0.086, 0.09], [0.62, 0.089, 0.093], [0.76, 0.094, 0.097], [0.92, 0.1, 0.103], [1.15, 0.108, 0.11]], COAT, 22, 0.05, (p) => 0.9 - 0.25 * Math.max(0, 1 - (p[1] - 0.085) / 0.05));
   s.loft([[0.12, 0.05, 0.051], [0.13, 0.052, 0.053]], LINING, 18);
   // Le brassard à la couleur du bord, noué, avec un pan qui pend.
-  const band = stuff(faded(team), FAB.toile, 0.35);
+  const band = stuff(faded(team, 0.5, 0.34), FAB.toile, 0.55);
   s.loft([[0.142, 0.0585, 0.06], [0.146, 0.0615, 0.063], [0.163, 0.0635, 0.065], [0.181, 0.0645, 0.066], [0.186, 0.062, 0.0635]], band, 20, 0.022);
   s.at([Math.sin(e * -1.9) * 0.0655, 0.164, Math.cos(e * -1.9) * 0.067], [0, e * -1.9, 0], () => {
     s.loft([[-0.013, 0.007, 0.005], [-0.006, 0.0115, 0.0085], [0.006, 0.0115, 0.0085], [0.013, 0.007, 0.005]], band, 10, 0.05);
@@ -173,7 +173,7 @@ export class Arms {
       m.layers.set(OVERLAY);
       return m;
     };
-    const rag = faded(team);
+    const rag = faded(team, 0.4, 0.36);
     const limb = (e: number, held: THREE.Object3D[], grip: THREE.Quaternion, hand: THREE.Mesh, elbow: V3): Side => {
       const fist = new THREE.Group();
       hand.quaternion.copy(grip);

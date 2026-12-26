@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cock, drum, DRUM, hammer, BORE, MUZZLE as MOUTH, revolver } from '../crew/arsenal';
 import { CHEST, goggles, onChest, PARTS, Sculpt, shape, strap, stuff, toolShape, type Ring, type Stuff } from '../crew/body';
-import { slim } from '../crew/sculpt';
+import { sound } from '../crew/sculpt';
 import { armband, face, greasy, hang, lowerArm, lowerLeg, nape, pouch, soiled, swathe, upperArm, upperLeg } from '../crew/garment';
 import { FAB } from '../crew/fabric';
 import { FINISH, type V3 } from '../parts';
@@ -602,7 +602,9 @@ const capitaine: Outfit = {
         const out = line.map((a, i) => onChest(a, y, 0.036 - i * 0.003)), back = line.map((a) => onChest(a, y, 0.016)).reverse();
         return e > 0 ? [...out, ...back] : [...out, ...back].reverse();
       });
-      s.grid(rows, TEAM, soiled(0.0, 0.5, 0.25));
+      // Le revers est du drap du manteau, usé jusqu'à la trame ; il n'en reste de couleur qu'un liseré.
+      s.grid(rows, signal(0, 1) ? TEAM : HIDE2, soiled(0.0, 0.5, 0.35));
+      if (!Sculpt.rough) s.run([0.115, 0.17, 0.25, 0.33, 0.39, 0.425].map((y, r) => onChest(e * (0.11 + r * 0.045 + [0.03, 0.2, 0.42, 0.62, 0.68, 0.5][r]), y, 0.034)), 0.0062, TEAM, 6);
     }
     collar(s, COAT, 0.62, 0.535);
     // Le baudrier et le ceinturon.
@@ -690,8 +692,7 @@ export function dress(kind: Trade, sight: 'near' | 'mid' | 'far'): THREE.BufferG
       return [g];
     });
     const geo = mergeGeometries(parts);
-    // Ma vue de loin garde ses chiffres : on y prend la boîte de chaque membre.
-    if (sight !== 'far') slim(geo);
+    sound(geo);
     made.set(key, geo);
     return geo;
   } finally {

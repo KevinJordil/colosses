@@ -113,10 +113,10 @@ export function createCloth() {
   material.onBeforeCompile = (shader, renderer) => {
     grit.onBeforeCompile(shader, renderer);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aTint;\nvarying vec2 vHot;')
+      .replace('#include <common>', '#include <common>\nattribute float aTint;\nvarying vec3 vHot;')
       .replace('#include <color_vertex>', `vColor = vec4(1.0);
         vColor.rgb = color.rgb;
-        vHot = vec2(aTint > 2.5 ? 0.55 : aTint > 1.5 ? 2.6 : 0.0, 0.0);
+        vHot = vec3(aTint > 2.5 ? 0.55 : aTint > 1.5 ? 2.6 : 0.0, 0.0, aTint > 0.5 && aTint < 1.5 ? 1.0 : 0.0);
         #ifdef USE_INSTANCING_COLOR
           // Au-dessus de 1, c'est l'éclair d'un coup reçu.
           vHot.y = max(0.0, max(instanceColor.r, max(instanceColor.g, instanceColor.b)) - 1.0);
@@ -127,8 +127,17 @@ export function createCloth() {
           }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vHot;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vHot.x + vec3(1.0, 0.75, 0.45) * vHot.y * 0.22;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHot;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (vHot.z > 0.5) {
+        // De près, la couleur du bord est une vieille teinture, salie par plaques ; de loin elle reste un signal.
+        vec3 way = fwidth(vLp);
+        float close = 1.0 - smoothstep(0.004, 0.03, max(way.x, max(way.y, way.z)));
+        float spot = texture2D(uDetail, vLp.xy * 1.9 + vLp.z * 0.7).g * 0.6 + texture2D(uDetail, vLp.zy * 6.1 + vLp.x).r * 0.4;
+        float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+        diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.15, 0.94, 0.7) * mix(1.0, 0.62, smoothstep(0.45, 0.7, spot)), close * (0.38 + 0.5 * smoothstep(0.38, 0.66, spot)));
+      }
+      totalEmissiveRadiance += vColor.rgb * vHot.x + vec3(1.0, 0.75, 0.45) * vHot.y * 0.22;`);
   };
   material.customProgramCacheKey = () => 'troupe';
   return material;
