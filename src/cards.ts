@@ -71,7 +71,7 @@ function gauges(card: HTMLElement, list: Reading[]) {
 /** Ce qu'on y perd, et sa limite : une carte ne cache rien. */
 function cost(card: HTMLElement, { lose, but }: ReturnType<typeof losses>) {
   const line = el('span', 'cost');
-  line.append(el('b', '', 'Tu perds'), ...keyed(` : ${lose}.${but ? ` ${but}` : ''}`));
+  line.append(el('b', '', 'Tu perds'), ...keyed(`\u00a0: ${lose}.${but ? ` ${but}` : ''}`));
   card.append(line);
 }
 
@@ -81,9 +81,13 @@ function progress(card: HTMLElement, { path, from, to, opens }: Advice) {
   const foot = el('span', `foot${opens ? ' opens' : ''}`);
   const said = el('span');
   const next = nextTier(path, to);
-  if (opens) said.append('Ouvre le palier ', el('b', '', tiers[opens - 1].name), ' : ', ...keyed(lower(tiers[opens - 1].what)));
-  else if (next) said.append(`Encore ${next.left} pour le palier `, el('b', '', next.name), ' : ', ...keyed(lower(next.what)));
-  else said.append(`${name} est au complet : elle te renforce encore`);
+  if (opens) said.append('Ouvre le palier ', el('b', '', tiers[opens - 1].name), '\u00a0: ', ...keyed(lower(tiers[opens - 1].what)));
+  else if (next) {
+    // Au téléphone, la place manque : le nom du palier suffit tant que la carte ne l'ouvre pas.
+    const then = el('span', 'then');
+    then.append('\u00a0: ', ...keyed(lower(next.what)));
+    said.append(`Encore ${next.left} pour le palier `, el('b', '', next.name), then);
+  } else said.append(`${name} est au complet : elle te renforce encore`);
   foot.append(rivets(from, to - from), said);
   card.append(foot);
 }
@@ -124,7 +128,7 @@ export function offerCard(offer: Offer, me: Fighter, key: number, advice: Advice
   if (against && offer.kind === 'piece') {
     card.classList.add('against');
     const line = el('span', 'versus');
-    line.append(el('b', '', `Contre ${OF[against.path]} ${against.name}`), ` : ${COUNTERS[against.path][offer.id]}.`);
+    line.append(el('b', '', `Contre ${OF[against.path]} ${against.name}`), `\u00a0: ${COUNTERS[against.path][offer.id]}.`);
     card.append(line);
   }
   if (advice) progress(card, advice);

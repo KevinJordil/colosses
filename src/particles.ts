@@ -183,16 +183,26 @@ const FRAGMENT = /* glsl */ `
       float tile = floor(seed * 3.999);
       vec4 s = texture2D(map, (vec2(mod(tile, 2.0), floor(tile * 0.5)) + clamp(uv, 0.006, 0.994)) * 0.5);
       float thick = s.a * (0.5 + 0.65 * n.r + 0.35 * n.a);
+      // Tout s'éteint dans le cercle inscrit, mesuré avant les remous : le bord du carré ne se voit jamais, même grossi ou tourné.
+      float hem = 1.0 - smoothstep(0.42 + 0.4 * n.g, 0.96, length(q));
+      if (hem < 0.004) discard;
       if (kind == ${BALL}) {
         // Tout brûle d'abord ; puis la suie gagne sur les bosses et le feu ne luit plus que dans les plis.
-        float body = smoothstep(0.03 + t * 0.35, 0.36 + t * 0.5, thick) * vAlpha * smoothstep(-0.12, 0.3, vAbove);
+        // Du remous fin dans le feu : sans lui, chaque bouffée fait un pétale lisse.
+        vec4 m = vec4(0.5);
+        if (uPlain < 0.5) m = texture2D(uDetail, uv * 0.62 + seed * 5.7 + vec2(-t * 0.12, -t * 0.3));
+        float churn = (m.r - 0.5) + (m.g - 0.5) * 0.7;
+        thick *= 1.0 + churn * 1.1;
+        thick *= 1.0 - smoothstep(0.55, 1.05, length(q) - churn * 0.35);
+        float body = smoothstep(0.02 + t * 0.35, 0.7 + t * 0.25, thick) * vAlpha * hem * smoothstep(-0.12, 0.3, vAbove);
         if (body < 0.004) discard;
-        float heat = clamp(1.15 - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.5 - (1.0 - s.b) * 0.35 - 0.45 * (1.0 - smoothstep(0.1, 0.7, thick)), 0.0, 1.0);
+        float heat = clamp(1.15 + 0.4 * uPlain - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
         vec2 g = s.rg * 2.0 - 1.0;
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         vec3 soot = vColor * (uGlare * smoothstep(-0.4, 1.0, dot(N, vSunView)) * 0.6 + uAbove) * mix(0.3, 1.0, s.b);
         vec3 fire = mix(vec3(0.5, 0.05, 0.008), vec3(2.1, 0.62, 0.09), smoothstep(0.15, 0.65, heat));
-        fire = mix(fire, vec3(2.9, 1.55, 0.45), smoothstep(0.7, 1.0, heat));
+        fire = mix(fire, vec3(3.0, 1.25, 0.24), smoothstep(0.55, 0.85, heat));
+        fire = mix(fire, vec3(4.2, 2.6, 1.0), smoothstep(0.86, 1.0, heat));
         rgb = (mix(soot, fire, smoothstep(0.1, 0.45, heat)) * vClear + vVeil) * body;
         cover = body;
       } else if (kind == ${FLAME}) {
@@ -201,7 +211,7 @@ const FRAGMENT = /* glsl */ `
         if (uPlain < 0.5) lick = texture2D(uDetail, vec2(vUv.x * 0.5, vUv.y * 0.19 - t * 0.2) + seed * 3.3).r * 0.62 + texture2D(uDetail, vec2(vUv.x * 0.9, vUv.y * 0.34 - t * 0.35) + seed * 1.7).g * 0.38;
         float core = max(0.0, 1.0 - dot(q, q));
         thick = core * smoothstep(0.24, 0.72, lick + 0.12 * core) * (0.6 + 0.6 * s.a);
-        float body = smoothstep(0.02 + t * 0.3, 0.42 + t * 0.35, thick);
+        float body = smoothstep(0.02 + t * 0.3, 0.42 + t * 0.35, thick) * hem;
         if (body * vAlpha < 0.004) discard;
         float heat = clamp(thick * (1.55 - t * 1.15), 0.0, 1.0);
         // Rouge sombre au bord, orange, puis jaune au cœur ; à peine transparent, sinon dix flammes font une tache blanche.
@@ -213,13 +223,13 @@ const FRAGMENT = /* glsl */ `
         cover *= 0.6;
       } else {
         // Le bord s'effiloche : pas de contour, et jamais deux bouffées aussi denses.
-        float rim = 1.0 - smoothstep(mix(0.42, 0.02, smoothstep(0.15, 0.7, t)), 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
+        float rim = 1.0 - smoothstep(mix(0.26, 0.02, smoothstep(0.1, 0.6, t)), 1.0, length(q) + (n.g - 0.5) * 0.62 + (n.r - 0.5) * 0.5);
         thick *= mix(0.25, 1.0, rim);
         float eat = mix(0.0, 0.34, t * t);
         float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);
         a *= 1.5 - 0.5 * a;
         // Elle se pose sur le sable sans y dessiner un trait.
-        a *= smoothstep(-0.1, 0.55, vAbove);
+        a *= smoothstep(-0.1, 0.55, vAbove) * hem;
         if (a < 0.004) discard;
         vec2 g = (s.rg * 2.0 - 1.0) * (1.0 - 0.35 * t);
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
@@ -394,8 +404,8 @@ export class Particles {
     const [sx, sz] = [side.x, side.z];
     for (const s of [-1, 1]) this.emit(at, [sx * s, any(r * 2), sz * s], { color: '#ff8a3a', power: 3, size: r * 0.12, grow: r * 0.26, heat: 1, life: life * 0.8 });
     for (let i = 0; i < (heavy ? 12 : 1); i++) {
-      const v = r * (heavy ? 0.6 + Math.random() * 3 : 2);
-      this.emit(p.copy(at).addScaledVector(way, r * 0.5), [way.x * v + any(r) + WIND.x, way.y * v + any(r) + 0.6, way.z * v + any(r) + WIND.y], { color: i % 3 ? '#cabfae' : '#8d8172', size: r * 0.2, grow: r * (heavy ? 0.9 : 0.6), opacity: heavy ? 0.5 : 0.28, life: (heavy ? 1.6 : 0.7) * (0.7 + Math.random() * 0.6) });
+      const v = r * (heavy ? 0.3 + Math.random() ** 1.6 * 7 : 2);
+      this.emit(p.copy(at).addScaledVector(way, r * 0.5), [way.x * v + any(r) + WIND.x, way.y * v + any(r) + 0.6, way.z * v + any(r) + WIND.y], { color: i % 3 ? '#cabfae' : '#8d8172', size: r * (0.12 + Math.random() * 0.12), grow: r * (heavy ? 0.4 + Math.random() * 0.7 : 0.6), opacity: heavy ? 0.2 + Math.random() * 0.28 : 0.28, life: (heavy ? 1.6 : 0.7) * (0.5 + Math.random() * 0.8) });
     }
     if (heavy) this.spark(p.copy(at).addScaledVector(way, r * 0.4), 12, '#ffb35c', r * 2.4);
   }
@@ -408,7 +418,7 @@ export class Particles {
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * 6.283;
       const v = r * (0.35 + Math.random() * 0.9);
-      this.emit(p.copy(at).add(OFF.set(any(r * 0.5), any(r * 0.2), any(r * 0.5))), [Math.cos(a) * v, r * (0.4 + Math.random() * 1.1), Math.sin(a) * v], { color: '#ff6a1c', size: r * 0.24, grow: r * 0.5, heat: 1, ball: true, life: 0.7 + Math.random() * 0.8 });
+      this.emit(p.copy(at).add(OFF.set(any(r * 0.5), any(r * 0.2), any(r * 0.5))), [Math.cos(a) * v, r * (0.4 + Math.random() * 1.1), Math.sin(a) * v], { color: '#ff6a1c', size: r * 0.24, grow: r * 0.5, heat: 1, ball: true, life: 0.9 + Math.random() * 0.9 });
     }
     // La fumée noire part après le feu, et monte plus longtemps.
     for (let i = 0; i < 13; i++) {
@@ -455,6 +465,8 @@ export class Particles {
         }
       } else {
         q.v.multiplyScalar(airy);
+        // Chaude, elle continue de monter, et le vent la couche : sinon tout s'arrête à la même hauteur et fait une boule.
+        if (q.kind === SMOKE) q.v.set(q.v.x + WIND.x * 0.9 * dt, q.v.y + 1.2 * dt, q.v.z + WIND.y * 0.9 * dt);
         // Une étincelle rebondit une ou deux fois avant de mourir.
         if (q.kind === SPARK && q.p.y < q.ground + 0.03 && q.v.y < 0) {
           q.p.y = q.ground + 0.03;

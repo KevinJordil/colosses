@@ -51,8 +51,9 @@ interface Body {
   fist: THREE.Vector3;
 }
 
-/** Au-delà de tant de fois sa taille, la forme simplifiée suffit. */
-const NEAR = 13;
+/** Au-delà de tant de fois sa taille, plus de coutures ni de rivets ; puis la forme simplifiée suffit. */
+const CLOSE = 3.6;
+const NEAR = 15;
 /** Au-delà, on ne le fait bouger qu'une image sur trois. */
 const FAR = 32;
 /** Corpulence : l'abordeur dépasse tout le monde, le pillard se faufile. */
@@ -89,19 +90,22 @@ function woven<T extends THREE.Material>(material: T, slots: THREE.DataTexture, 
 }
 
 /** De près, de loin, ou seulement l'ombre : elle se contente de la forme simplifiée. */
-type Sight = 'near' | 'far' | 'shade';
+type Sight = 'near' | 'mid' | 'far' | 'shade';
 /** Tous ceux d'un même métier, vus de la même façon. */
 class Rank {
   readonly mesh: THREE.InstancedMesh;
   private rows: THREE.InstancedBufferAttribute;
   private shift: THREE.InstancedBufferAttribute;
   count = 0;
-  constructor(parent: THREE.Object3D, private sight: Sight, from: THREE.BufferGeometry, material: THREE.Material, shadow: THREE.Material, private most: number) {
+  constructor(parent: THREE.Object3D, name: string, private sight: Sight, from: THREE.BufferGeometry, material: THREE.Material, shadow: THREE.Material, private most: number) {
     const geo = new THREE.BufferGeometry();
-    for (const [name, at] of Object.entries(from.attributes)) geo.setAttribute(name, at);
+    for (const [key, at] of Object.entries(from.attributes)) geo.setAttribute(key, at);
+    from.boundingSphere ?? from.computeBoundingSphere();
+    geo.boundingSphere = from.boundingSphere;
     geo.setAttribute('aRow', (this.rows = new THREE.InstancedBufferAttribute(new Float32Array(most), 1)));
     geo.setAttribute('aShift', (this.shift = new THREE.InstancedBufferAttribute(new Float32Array(most), 1)));
     const mesh = (this.mesh = new THREE.InstancedMesh(geo, material, most));
+    mesh.name = name;
     for (let i = 0; i < most; i++) mesh.setMatrixAt(i, mat.identity());
     mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     for (const at of [this.rows, this.shift, mesh.instanceColor!]) at.setUsage(THREE.DynamicDrawUsage);
@@ -176,12 +180,12 @@ export class Troupe {
     const cloth = woven(createCloth(), this.slots, 'troupe-tissee');
     const shadow = woven(new THREE.MeshDepthMaterial(), this.slots, 'troupe-ombre');
     for (const kind of TRADES) {
-      const { position, aPart } = dress(kind, true).attributes;
+      const { position, aPart } = dress(kind, 'far').attributes;
       const boxes = Array.from({ length: N }, () => new THREE.Box3());
       for (let i = 0; i < position.count; i++) boxes[Math.round(aPart.getX(i))].expandByPoint(a.fromBufferAttribute(position, i));
       this.boxes.set(kind, boxes);
     }
-    for (const kind of TRADES) for (const sight of ['near', 'far', 'shade'] as const) this.ranks.set(kind + sight, new Rank(parent, sight, dress(kind, sight !== 'near'), cloth, shadow, kind === 'capitaine' ? 12 : most));
+    for (const kind of TRADES) for (const sight of ['near', 'mid', 'far', 'shade'] as const) this.ranks.set(kind + sight, new Rank(parent, `${kind}-${sight}`, sight, dress(kind, sight === 'shade' ? 'far' : sight), cloth, shadow, kind === 'capitaine' ? 12 : most));
   }
 
   clear() {
@@ -258,7 +262,7 @@ export class Troupe {
     if (kind === 'capitaine') tip.fromArray(PISTOL).applyMatrix4(now[AT.gear]).applyMatrix4(world);
     else tip.fromArray(flame ? FLAME : MUZZLE).applyMatrix4(now[flame ? AT.gear : AT.tool]).applyMatrix4(world);
     fist.set(0, -BONES.grip, 0).applyMatrix4(now[AT.handR]).applyMatrix4(world);
-    this.ranks.get(kind + (away > NEAR * u.tall ? 'far' : 'near'))!.put(this.row, tint, u.id % 23);
+    this.ranks.get(kind + (away > NEAR * u.tall ? 'far' : away > CLOSE * u.tall ? 'mid' : 'near'))!.put(this.row, tint, u.id % 23);
     if (close) this.ranks.get(`${kind}shade`)!.put(this.row, tint, u.id % 23);
     this.row++;
   }

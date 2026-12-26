@@ -13,14 +13,22 @@ export class Bank {
   weight = 0;
 
   constructor() {
+    // Deux ouvriers quand la machine a de la place : un son sur deux chacun, et tout est prêt deux fois plus tôt.
+    const hands = (navigator.hardwareConcurrency ?? 2) >= 4 ? 2 : 1;
+    const crew: Worker[] = [];
     try {
-      const worker = new Worker(new URL('./forge.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = ({ data: { key, data, rate } }: MessageEvent<Cut & { key: string }>) => this.store(key, { data, rate });
-      worker.onerror = () => {
-        worker.terminate();
-        this.fallback();
-      };
+      for (let i = 0; i < hands; i++) {
+        const worker = new Worker(new URL('./forge.worker.ts', import.meta.url), { type: 'module' });
+        crew.push(worker);
+        worker.onmessage = ({ data: { key, data, rate } }: MessageEvent<Cut & { key: string }>) => this.store(key, { data, rate });
+        worker.onerror = () => {
+          for (const w of crew) w.terminate();
+          this.fallback();
+        };
+        worker.postMessage([i, hands]);
+      }
     } catch {
+      for (const w of crew) w.terminate();
       this.fallback();
     }
   }

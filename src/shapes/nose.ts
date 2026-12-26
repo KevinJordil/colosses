@@ -304,7 +304,7 @@ export class Jaws implements Shape {
         // L'axe de la charnière, dans son œil.
         b.cyl(lip.r, lip.r, lip.thick, CASTING, [s * lip.eye, gum, hinge], 'x', 24);
         b.ghost(() => b.cyl(lip.r * 0.45, lip.r * 0.45, lip.thick * 1.6, CHROME, [s * lip.eye, gum, hinge], 'x', 16));
-        for (const k of [-1, 1]) b.at(placed([s * lip.eye + k * lip.thick * 0.5, gum, hinge], [0, 0, (-k * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, lip.r * 0.96)));
+        for (const k of [s]) b.at(placed([s * lip.eye + k * lip.thick * 0.5, gum, hinge], [0, 0, (-k * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, lip.r * 0.96)));
         b.beam([s * (lip.eye - 0.02 * u), gum, hinge], [s * w * 0.46, tight ? gum - 0.5 * u : -h * 0.36, hinge + l * 0.2], lip.thick, s > 0 ? YELLOW : TAR);
       }
       b.at(placed([0, gum - 0.05 * u, nose], [0, 0, Math.PI]), () => bucket(b, w * (tight ? 0.98 : 1.06), Math.min(h * 0.14, 0.36 * u), long * 0.88, u, MINIUM, team, false));

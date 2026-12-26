@@ -356,7 +356,7 @@ export class Sound implements Part {
     this.wind.set('vent', gainOf(HUM.vent) * (0.55 + 0.5 * this.blow + 0.5 * storm) * (choosing ? 0.7 : 1) * (zone > 1 ? 1.2 : 1), (0.86 + 0.16 * this.blow + 0.2 * storm) * zone, dt);
     // Le sable qui file au ras du sol, par bouffées : seulement quand le vent force.
     const bare = this.zone === 'casse' || this.zone === 'port' ? 0.6 : 1;
-    this.skim.set('file', choosing ? 0 : gainOf(HUM.file) * bare * (0.25 + 1.5 * this.blow ** 2) * (1 + 3 * storm), 0.8 + 0.3 * this.blow + 0.15 * storm, dt);
+    this.skim.set('file', choosing ? 0 : gainOf(HUM.file) * bare * (0.1 + 1.6 * this.blow ** 2) * (1 + 3 * storm), 0.8 + 0.3 * this.blow + 0.15 * storm, dt);
     this.storm.set('tempete', force > 0.04 ? gainOf(HUM.tempete) * force ** 1.3 : 0, 0.86 + 0.24 * force, dt);
   }
 

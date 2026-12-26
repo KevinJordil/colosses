@@ -250,6 +250,17 @@ export class Armour {
     return this.of(f).open > SPLIT.lasts - SPLIT.dumb;
   }
 
+  /** Des coups à la suite, avant qu'ils arrivent : lesquels la trouveront ouverte ? Celui qui fait lâcher le blindage en profite déjà. Même compte que `strike`. */
+  foretell(f: Fighter, roughs: number[], cause: string) {
+    let { worn } = this.of(f);
+    const { open } = this.of(f);
+    let split = open > 0;
+    return roughs.map((rough) => {
+      if (!split && open <= -SPLIT.rest) split = (worn += rough * (CRACK[cause] ?? 0.8)) >= 1;
+      return split;
+    });
+  }
+
   /** Un coup arrive. `rough` : part de coque perdue. Tout le monde compte pareil ; seul son propriétaire dit quand ça lâche. */
   strike(f: Fighter, by: number, rough: number, cause: string, at: readonly number[]) {
     const c = this.of(f);

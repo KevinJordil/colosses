@@ -108,7 +108,7 @@ export class Struts {
    * Pour que ça marche en vrai, la distance entre les deux bouts doit rester entre 1,1 et 1,85 fois `long`.
    */
   ram(a: End, b: End, r: number, long: number, mat: Mat = pick(this.rng, [CASTING, LAGGING, TAR])) {
-    const eye = (batch: Batch) => batch.add(new THREE.SphereGeometry(1.02 * r, 14, 10), IRON, [0, 0, 0]);
+    const eye = (batch: Batch) => batch.add(new THREE.SphereGeometry(1.02 * r, 10, 6), IRON, [0, 0, 0]);
     const tube = new Batch(this.rng);
     eye(tube);
     tube.cyl(0.62 * r, 0.9 * r, 0.9 * r, CASTING, [0, -1.1 * r, 0], 'y', 14);
@@ -118,9 +118,9 @@ export class Struts {
       // Le presse-étoupe : une bague boulonnée, un joint racleur, et la graisse noire qu'il pousse devant lui.
       const y = -long + 0.02 * r;
       b.at(placed([0, y, 0], [Math.PI, 0, 0]), () => {
-        b.lathe([[1.24 * r, -0.62 * r], [1.24 * r, -0.02 * r], [0.94 * r, 0.05 * r], [0.9 * r, 0.24 * r], [0.6 * r, 0.27 * r]], CASTING, [0, 0, 0], [0, 0, 0], 20);
-        b.studs(8, 1.08 * r, 0.09 * r, 0, STEEL);
-        b.lathe([[0.74 * r, 0.25 * r], [0.68 * r, 0.38 * r], [0.57 * r, 0.42 * r]], GREASE, [0, 0, 0], [0, 0, 0], 16);
+        b.lathe([[1.24 * r, -0.62 * r], [1.24 * r, -0.02 * r], [0.94 * r, 0.05 * r], [0.9 * r, 0.24 * r], [0.6 * r, 0.27 * r]], CASTING, [0, 0, 0], [0, 0, 0], 14);
+        b.studs(6, 1.08 * r, 0.09 * r, 0, STEEL);
+        b.lathe([[0.74 * r, 0.25 * r], [0.68 * r, 0.38 * r], [0.57 * r, 0.42 * r]], GREASE, [0, 0, 0], [0, 0, 0], 10);
       });
       // Deux colliers, un raccord à chaque bout de tube, et une plaque de constructeur.
       for (const s of [0.4, 0.7]) {
@@ -131,7 +131,7 @@ export class Struts {
       b.box(0.5 * r, 0.3 * r, 0.03 * r, BRASS, [0.7 * r, -long * 0.55, 0.72 * r], [0, 0.78, 0]);
     });
     // L'huile arrive par un tuyau couché le long du tube.
-    tube.tube([[0, -1.9 * r, 1.1 * r], [0, -2.4 * r, 1.3 * r], [0, -long * 0.6, 1.3 * r], [0, -long + 0.7 * r, 1.1 * r]], [0.16 * r], BRASS, 9, 6);
+    tube.tube([[0, -1.9 * r, 1.1 * r], [0, -2.4 * r, 1.3 * r], [0, -long * 0.6, 1.3 * r], [0, -long + 0.7 * r, 1.1 * r]], [0.16 * r], BRASS, 7, 5);
     const [end, rod] = [new Batch(this.rng), new Batch(this.rng)];
     eye(end);
     end.cyl(0.7 * r, 0.62 * r, 0.8 * r, CASTING, [0, -1.1 * r, 0], 'y', 14);

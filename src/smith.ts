@@ -81,6 +81,18 @@ function smoulder(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute 
   }
 }
 
+/** Un regard sur une cuve : du liquide trouble aux deux tiers, un dépôt au fond, une ligne d'écume, du verre noirci au-dessus. */
+function murk(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute, spots: Float32Array, power: number) {
+  const color = ink as THREE.BufferAttribute;
+  for (let i = 0; i < color.count; i++) {
+    const [x, y] = [spots[i * 2], -spots[i * 2 + 1]];
+    const line = 0.22 + 0.05 * Math.sin(x * 5);
+    const edge = 1 - 0.75 * Math.min(1, Math.hypot(x, y)) ** 3;
+    const k = power * edge * (y > line + 0.1 ? 0.07 : y > line - 0.04 ? 0.85 : 0.16 + 0.42 * (y + 1) * (0.8 + 0.2 * Math.sin(x * 7 + y * 4)));
+    color.setXYZ(i, color.getX(i) * k + 0.004, color.getY(i) * k + 0.004, color.getZ(i) * k + 0.003);
+  }
+}
+
 /** Un phare : le verre strié est sale, seule l'ampoule éclaire vraiment. */
 function lens(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute, spots: Float32Array, power: number) {
   const color = ink as THREE.BufferAttribute;
@@ -286,10 +298,48 @@ export class Smith extends Batch {
     }));
   }
 
+  /** Un charbon : une croûte grise, le feu dans les cassures. */
+  private coal(r: number, color: string, power: number, pos: V3) {
+    const { own } = this;
+    const geo = new THREE.IcosahedronGeometry(r, 2);
+    const at = geo.getAttribute('position') as THREE.BufferAttribute;
+    const [a, b, c] = [own() * 6, own() * 6, own() * 6];
+    const lump = (x: number, y: number, z: number) => 1 + 0.24 * Math.sin(x * 5 / r + a) * Math.sin(y * 4 / r + b) + 0.14 * Math.sin(z * 7 / r + c);
+    for (let i = 0; i < at.count; i++) {
+      const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+      const k = lump(x, y, z);
+      at.setXYZ(i, x * k, y * k * 0.8, z * k);
+    }
+    const under = Float32Array.from({ length: at.count }, (_, i) => Math.max(0, -at.getY(i) / r));
+    // Le même point du charbon garde sa chaleur d'une facette à l'autre.
+    const seeds = Float32Array.from({ length: at.count }, (_, i) => 0.5 + 0.5 * Math.sin(at.getX(i) * 9 / r + a * 3) * Math.sin(at.getZ(i) * 8 / r + b * 3 + at.getY(i) * 5 / r));
+    super.shine(geo, color, 1, pos);
+    const ink = this.glowing[this.glowing.length - 1].getAttribute('color') as THREE.BufferAttribute;
+    for (let i = 0; i < ink.count; i++) {
+      // Cendre grise dessus, rouge sombre dessous, et le feu dans quelques creux.
+      const v = seeds[i];
+      const k = power * (0.16 * under[i] + 0.55 * Math.max(0, v - 0.62) * 2.6);
+      const ash = 0.016 + 0.05 * (1 - v) * (1 - under[i]);
+      ink.setXYZ(i, ink.getX(i) * k + ash, ink.getY(i) * k * (0.4 + v * 0.7) + ash * 0.9, ink.getZ(i) * k * 0.5 + ash * 0.82);
+    }
+  }
+
   /** Une gueule de feu vue de face : des braises, pas un disque de lumière. Le reste brille moins fort qu'avant. */
   override shine(source: THREE.BufferGeometry, color: string, power: number, pos: V3 = [0, 0, 0], rot?: V3) {
     const p = (source as THREE.CylinderGeometry).parameters;
     const flat = source.type === 'CylinderGeometry' && !p.openEnded && p.radiusTop === p.radiusBottom && p.height < p.radiusTop * 0.3;
+    if (source.type === 'IcosahedronGeometry') return this.coal((source as THREE.IcosahedronGeometry).parameters.radius, color, power, pos);
+    if (source.type === 'SphereGeometry') {
+      // Une ampoule : le filament au milieu, le verre fumé vers le culot.
+      const { radius } = (source as THREE.SphereGeometry).parameters;
+      const bulb = source.toNonIndexed();
+      const y = bulb.getAttribute('position');
+      const heat = Float32Array.from({ length: y.count }, (_, i) => 0.22 + 0.78 * Math.exp(-(((y.getY(i) / radius) * 1.7 + 0.2) ** 2)));
+      super.shine(bulb, color, Math.min(power, 2.6), pos, rot);
+      const ink = this.glowing[this.glowing.length - 1].getAttribute('color') as THREE.BufferAttribute;
+      for (let i = 0; i < ink.count; i++) ink.setXYZ(i, ink.getX(i) * heat[i], ink.getY(i) * heat[i], ink.getZ(i) * heat[i]);
+      return;
+    }
     if (!flat || p.radiusTop < 0.08 * this.u) return super.shine(source, color, Math.min(power, 3.2), pos, rot);
     const { radiusTop: r, height } = p;
     const disc = new THREE.RingGeometry(0, r, 34, 10).rotateX(-Math.PI / 2).translate(0, height / 2, 0).toNonIndexed();
@@ -298,7 +348,19 @@ export class Smith extends Batch {
     const spots = Float32Array.from({ length: at.count * 2 }, (_, i) => (i % 2 ? at.getZ(i >> 1) : at.getX(i >> 1)) / r);
     super.shine(disc, color, 1, pos, rot);
     if (new THREE.Color(color).g > 0.4) return lens(this.glowing[this.glowing.length - 1].getAttribute('color'), spots, power);
+    const { r: red, g: green } = new THREE.Color(color);
+    if (green > red) return murk(this.glowing[this.glowing.length - 1].getAttribute('color'), spots, power);
     smoulder(this.glowing[this.glowing.length - 1].getAttribute('color'), spots, power, this.own() * 9, this.own() * 9, true);
+    if (r < 0.13 * this.u) return;
+    // La grille du foyer, un barreau tordu.
+    this.extra((kit) => kit.at(placed(pos, rot), () => {
+      const bent = Math.floor(this.own() * 5);
+      for (let i = 0; i < 5; i++) {
+        const x = ((i - 2) / 2.6) * r;
+        kit.box(r * 0.09, r * 0.1, Math.sqrt(r * r - x * x) * 2, LEAD, [x, height / 2 + r * 0.08, 0], [0, i === bent ? 0.13 : 0, 0]);
+      }
+      kit.box(r * 2, r * 0.08, r * 0.1, LEAD, [0, height / 2 + r * 0.15, 0]);
+    }));
   }
 
   /** Une vraie toile : lourde, plissée, plus longue par endroits, percée et effilochée en bas. */
@@ -396,5 +458,21 @@ export function deadlights(b: Smith, rng: Rng, n: number, gap: number, r: number
       });
       if (rng() < 0.55) b.shine(new THREE.CircleGeometry(r * 0.86, 10), rng() < 0.8 ? '#e08a3a' : '#c9b98a', 0.35 + rng() * 0.75, [x, 0, r * 0.3]);
     }
+  });
+}
+
+/**
+ * Les petits ouvriers montés sur les machines : ni tête ni yeux. Un tronc, un moteur en travers, une tôle de garde en biais,
+ * et une seule lampe à l'épaule, du côté `s`. Tronc centré en y = 0,62, face vers +Z.
+ */
+export function outfit(b: Batch, s: number) {
+  b.shine(new THREE.SphereGeometry(0.028, 8, 6), '#ffb45a', 1.6, [s * 0.25, 0.93, 0.17]);
+  b.trim((k) => {
+    k.cyl(0.055, 0.035, 0.09, LEAD, [s * 0.25, 0.93, 0.13], [Math.PI / 2, 0, 0], 12);
+    k.beam([s * 0.17, 0.8, 0.02], [s * 0.25, 0.92, 0.1], 0.025, IRON);
+    k.box(0.32, 0.26, 0.022, { ...RUSTY, p: -0.04 }, [-s * 0.05, 0.74, 0.25], [-0.2, s * 0.16, s * 0.1]);
+    for (let i = 0; i < 4; i++) k.cyl(0.14, 0.14, 0.012, IRON, [-0.12 + i * 0.08, 1, 0], 'x', 16);
+    k.cyl(0.065, 0.065, 0.36, metal('#6a4a34', 0.6), [-s * 0.1, 0.68, -0.27], 'y', 12);
+    k.tube([[-s * 0.1, 0.88, -0.27], [-s * 0.3, 0.98, -0.12], [-s * 0.26, 0.84, 0.06], [-s * 0.12, 0.9, 0.12]], [0.016], matte('#1c1b1a'), 12, 6);
   });
 }

@@ -2,7 +2,6 @@ import type { Fighter } from '../arena';
 import { bearing, gapOf, hidden } from './body';
 import { RAM_SPEED } from './close';
 import type { Combat } from './combat';
-import { TITAN } from './events';
 import { KNEEL } from '../boarding/tuning';
 
 /** On annonce un choc tant de secondes avant, et jamais de plus loin. */
@@ -100,15 +99,15 @@ export class Foresee {
     if (combat.salvo.of(me).held !== null) {
       const foe = combat.salvo.target(me)?.who;
       const { n, amount } = combat.salvo.weight(me);
-      if (foe) this.salvo = { foe, share: combat.toll(foe, me, n * amount, 'obus') };
+      if (foe) this.salvo = { foe, share: combat.toll(foe, me, amount, 'obus', n) };
     }
-    let sum = 0;
+    const falling: number[] = [];
     for (const s of combat.shells.threats) {
       if (s.by === me.id) continue;
       const { near, amount } = combat.shells.reaches(me, s);
-      if (near) sum += combat.toll(me, s.by === TITAN ? null : arena.fighter(s.by) ?? null, amount, 'obus');
+      if (near) falling.push(amount * combat.weigh(s.by, 'obus'));
     }
-    this.shells = Math.min(sum, me.hull / me.sturdy);
+    this.shells = combat.foretell(me, falling, 'obus');
   }
 }
 
