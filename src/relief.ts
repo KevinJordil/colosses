@@ -1,6 +1,6 @@
 import { mound } from './buildings/mounds';
+import { BREEZE, EXTENT, GRID, SIDE } from './grid';
 import { lieOf, newLie, PLAY_RADIUS } from './areas';
-import { WIND } from './materials';
 import { mix, noise, smooth } from './noise';
 import { ROAD_HALF, ROAD_REACH, ROADS } from './roads';
 
@@ -9,10 +9,7 @@ import { ROAD_HALF, ROAD_REACH, ROADS } from './roads';
  * Le sol affiché passe par les mêmes points avec les mêmes triangles : une roue posée sur `heightAt` touche le sable, exactement.
  * Aucun hasard ici : tous les ordinateurs obtiennent le même désert.
  */
-export const GRID = 2;
-/** Demi-côté couvert ; au-delà, le plateau est plat. */
-export const EXTENT = 1504;
-export const SIDE = (EXTENT * 2) / GRID + 1;
+export { EXTENT, GRID, SIDE };
 /** Altitude du plateau, derrière la falaise. */
 const PLATEAU = 60;
 const VOID = PLAY_RADIUS + 200;
@@ -35,8 +32,8 @@ function wild(x: number, z: number): number {
   const l = lieOf(x, z, lie);
   let h = 0;
   if (l.rim < 1) {
-    const along = x * WIND.x + z * WIND.y;
-    const across = -x * WIND.y + z * WIND.x;
+    const along = x * BREEZE.x + z * BREEZE.y;
+    const across = -x * BREEZE.y + z * BREEZE.x;
     const roll = (noise(x / 280 + 7, z / 280 + 3) - 0.5) * 20;
     const bend = noise(across / 105 + 3, along / 260) * 1.25;
     const big = dune(along / 165 + bend) * (5 + 20 * noise(x / 150 + 5, z / 150 + 9));

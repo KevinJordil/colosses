@@ -1,181 +1,27 @@
 import * as THREE from 'three';
+import { bake } from './baker';
+import { BREEZE } from './grid';
 import { seeded } from './random';
 
 /** Calque des objets transparents ou sans relief, ignorés par la pré-passe de profondeur. */
 export const OVERLAY = 1;
 export const IRON_INK = '#2b2a2c';
 
-const SIZE = 1024;
-
-/** Bruit fractal qui se répète sans couture. */
-function tileable(cells: number, octaves: number, seed: number, ridged = false): Float32Array {
-  const rng = seeded(seed);
-  const out = new Float32Array(SIZE * SIZE);
-  let amplitude = 1;
-  for (let o = 0; o < octaves; o++) {
-    const n = cells * 2 ** o;
-    const lattice = Float32Array.from({ length: n * n }, () => rng());
-    for (let y = 0; y < SIZE; y++) {
-      const fy = (y / SIZE) * n;
-      const iy = Math.floor(fy);
-      const ty = fy - iy;
-      const v = ty * ty * (3 - 2 * ty);
-      const row = (iy % n) * n;
-      const row2 = ((iy + 1) % n) * n;
-      for (let x = 0; x < SIZE; x++) {
-        const fx = (x / SIZE) * n;
-        const ix = Math.floor(fx);
-        const tx = fx - ix;
-        const u = tx * tx * (3 - 2 * tx);
-        const jx = (ix + 1) % n;
-        const a = lattice[row + ix] * (1 - u) + lattice[row + jx] * u;
-        const b = lattice[row2 + ix] * (1 - u) + lattice[row2 + jx] * u;
-        const value = a * (1 - v) + b * v;
-        out[y * SIZE + x] += amplitude * (ridged ? 1 - Math.abs(value * 2 - 1) : value);
-      }
-    }
-    amplitude *= 0.55;
-  }
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const v of out) {
-    lo = Math.min(lo, v);
-    hi = Math.max(hi, v);
-  }
-  return out.map((v) => (v - lo) / (hi - lo));
-}
-
-/** R : grandes taches. V : grain. B : rayures. A : crevasses. */
-function createDetail(): THREE.DataTexture {
-  const broad = tileable(4, 6, 1);
-  const grain = tileable(24, 4, 2);
-  const cracks = tileable(8, 5, 3, true);
-  const scratches = new Float32Array(SIZE * SIZE);
-  const rng = seeded(4);
-  for (let i = 0; i < 1500; i++) {
-    let x = rng() * SIZE;
-    let y = rng() * SIZE;
-    const a = rng() * Math.PI * 2;
-    const length = 8 + rng() ** 3 * 130;
-    const strength = 0.35 + rng() * 0.65;
-    for (let s = 0; s < length; s++) {
-      x += Math.cos(a);
-      y += Math.sin(a);
-      scratches[((Math.floor(y) + SIZE * 4) % SIZE) * SIZE + ((Math.floor(x) + SIZE * 4) % SIZE)] = strength;
-    }
-  }
-  const data = new Uint8Array(SIZE * SIZE * 4);
-  for (let i = 0; i < SIZE * SIZE; i++) {
-    data[i * 4] = broad[i] * 255;
-    data[i * 4 + 1] = grain[i] * 255;
-    data[i * 4 + 2] = scratches[i] * 255;
-    data[i * 4 + 3] = cracks[i] * 255;
-  }
-  const texture = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
+/** Une carte de matière, qui se répète ; ses points arrivent plus tard (baker.ts). */
+function pattern(name: 'detail' | 'wear') {
+  const texture = new THREE.DataTexture(null, 1024, 1024, THREE.RGBAFormat);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
+  return bake(name, texture);
 }
-
-export const detail = createDetail();
-
-/** Étale les valeurs : chaque niveau couvre autant de surface. Un seuil à 0,8 laisse alors exactement un cinquième de la tôle. */
-function leveled(field: Float32Array): Float32Array {
-  const BINS = 4096;
-  const [lo, hi] = field.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
-  const bin = (v: number) => Math.min(BINS - 1, ((v - lo) / (hi - lo)) * BINS) | 0;
-  const rank = new Float32Array(BINS);
-  for (const v of field) rank[bin(v)]++;
-  for (let i = 1; i < BINS; i++) rank[i] += rank[i - 1];
-  return field.map((v) => rank[bin(v)] / field.length);
-}
-
-/** Pavage d'éclats : chaque cellule a sa valeur, et son bord est franc. Se répète sans couture. */
-function shards(out: Float32Array, cells: number, weight: number, seed: number) {
-  const rng = seeded(seed);
-  const [px, py, value] = [0, 1, 2].map(() => Float32Array.from({ length: cells * cells }, () => rng()));
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
-    const [fx, fy] = [(x / SIZE) * cells, (y / SIZE) * cells];
-    const [ix, iy] = [fx | 0, fy | 0];
-    let near = 9;
-    let v = 0;
-    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
-      const k = ((iy + j + cells) % cells) * cells + ((ix + i + cells) % cells);
-      const [dx, dy] = [ix + i + px[k] - fx, iy + j + py[k] - fy];
-      const d = dx * dx + dy * dy;
-      if (d < near) {
-        near = d;
-        v = value[k];
-      }
-    }
-    out[y * SIZE + x] += v * weight;
-  }
-}
-
-/** Usure de la tôle, sur trois mètres. R : écailles de peinture, à couper au seuil. V : coulures verticales. B : rayures fines. A : piqûres de rouille. */
-function createWear(): THREE.DataTexture {
-  const flakes = tileable(10, 6, 21).map((v) => v * 1.5);
-  shards(flakes, 44, 0.2, 22);
-  shards(flakes, 128, 0.12, 23);
-  const chips = leveled(flakes);
-  const pits = leveled(tileable(96, 3, 24));
-  const rng = seeded(25);
-  // Coulures : chaque colonne naît quelque part, file vers le bas et se perd.
-  const runs = new Float32Array(SIZE * SIZE);
-  for (let i = 0; i < 900; i++) {
-    const [x0, y0, long, wide, force] = [rng() * SIZE, rng() * SIZE, SIZE * (0.06 + rng() ** 2 * 0.7), 1 + rng() ** 3 * 9, 0.25 + rng() * 0.75];
-    let x = x0;
-    for (let s = 0; s < long; s++) {
-      x += (rng() - 0.5) * 0.35;
-      const t = s / long;
-      const half = wide * (1 - 0.55 * t);
-      for (let o = -Math.ceil(half); o <= half; o++) {
-        const k = ((((y0 - s) | 0) + SIZE) % SIZE) * SIZE + ((((x + o) | 0) + SIZE) % SIZE);
-        runs[k] = Math.max(runs[k], force * (1 - t) * (1 - (Math.abs(o) / (half + 1)) ** 2) * Math.min(1, s / 6));
-      }
-    }
-  }
-  const lines = new Float32Array(SIZE * SIZE);
-  for (let i = 0; i < 520; i++) {
-    // Par faisceaux : ce qui a frotté là n'a pas laissé qu'une seule trace.
-    const [cx, cy, a, long] = [rng() * SIZE, rng() * SIZE, rng() * Math.PI, 14 + rng() ** 3 * 190];
-    for (let n = 1 + rng() ** 2 * 6; n > 0; n--) {
-      const t = a + (rng() - 0.5) * 0.12;
-      let [x, y] = [cx + (rng() - 0.5) * 22, cy + (rng() - 0.5) * 22];
-      const force = 0.3 + rng() * 0.7;
-      for (let s = 0; s < long; s++, x += Math.cos(t), y += Math.sin(t)) {
-        const [ix, iy] = [Math.floor(x), Math.floor(y)];
-        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const k = ((iy + j + SIZE * 2) % SIZE) * SIZE + ((ix + i + SIZE * 2) % SIZE);
-          lines[k] = Math.max(lines[k], force * (1 - Math.abs(x - ix - i)) * (1 - Math.abs(y - iy - j)) * Math.sin((s / long) * Math.PI));
-        }
-      }
-    }
-  }
-  const data = new Uint8Array(SIZE * SIZE * 4);
-  for (let i = 0; i < SIZE * SIZE; i++) {
-    data[i * 4] = chips[i] * 255;
-    data[i * 4 + 1] = Math.min(1, runs[i]) * 255;
-    data[i * 4 + 2] = Math.min(1, lines[i]) * 255;
-    data[i * 4 + 3] = pits[i] * 255;
-  }
-  const texture = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
-}
-const wear = { value: createWear() };
+export const detail = pattern('detail');
+const wear = { value: pattern('wear') };
 
 /** L'air du désert, partagé par toutes les matières. */
-export const WIND = new THREE.Vector2(0.86, 0.51);
+export const WIND = new THREE.Vector2(BREEZE.x, BREEZE.y);
 export const air = {
   uDetail: { value: detail as THREE.Texture },
   uTime: { value: 0 },
