@@ -143,12 +143,25 @@ interface Cast {
   plate: number;
   color: THREE.Color;
   shade: number;
+  /** Pièce d'une roue ou d'une chenille. */
+  turning?: boolean;
 }
 const SIZES = { position: 3, normal: 3, color: 3, aSurf: 4, aEdge: 4 } as const;
 type Pour = Record<keyof typeof SIZES, Float32Array>;
 /** Les mêmes couleurs reviennent des milliers de fois. */
 const inks = new Map<string, THREE.Color>();
-const ink = (c: string) => inks.get(c) ?? inks.set(c, new THREE.Color(c)).get(c)!;
+const ink = (c: string, f?: Finish) => {
+  const key = f === 'painted' ? c : c + (f ?? '');
+  return inks.get(key) ?? inks.set(key, f === 'painted' ? faded(new THREE.Color(c)) : new THREE.Color(c)).get(key)!;
+};
+/** Vingt ans de soleil et de sable : une teinte vive perd de son feu et tire vers la craie ; un gris n'y perd rien. */
+function faded(c: THREE.Color) {
+  const [hi, lo] = [Math.max(c.r, c.g, c.b), Math.min(c.r, c.g, c.b)];
+  const vivid = THREE.MathUtils.smoothstep(hi - lo, 0.12, 0.6);
+  const grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+  c.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.94), 0.3 * vivid);
+  return c.multiplyScalar(THREE.MathUtils.lerp(1, 0.4 / Math.max(hi, 0.4), 0.85));
+}
 const edges = new Float64Array(4);
 
 /** Coule une forme à sa place dans la pièce, à partir du sommet `at`. */
@@ -196,6 +209,22 @@ function pour(shape: Cast, from: THREE.BufferGeometry, out: Pour, at: number) {
     normal[o + 1] = ny / long;
     normal[o + 2] = nz / long;
   }
+  // Où est le haut, vu de cette face : c'est de là que coule la rouille. Rangé avec la finition, en huitaines.
+  if (finish) for (let i = at; i < at + count; i += 3) {
+    const [q, t] = [i * 4, i * 3];
+    const lay = shape.turning ? TURNING : uphill(aEdge[q + 4] - aEdge[q], aEdge[q + 5] - aEdge[q + 1], aEdge[q + 8] - aEdge[q], aEdge[q + 9] - aEdge[q + 1], position[t + 4] - position[t + 1], position[t + 7] - position[t + 1]);
+    for (let c = 0; c < 12; c += 4) surf[q + c] += lay * 8;
+  }
+}
+/** Ce qui roule n'a ni haut ni bas : le sable y colle partout. */
+const TURNING = 5;
+/** De quel côté de la face monte la pente : 1 et 2 le long de x, 3 et 4 le long de y, 0 si elle est à plat. */
+function uphill(ax: number, ay: number, bx: number, by: number, ha: number, hb: number) {
+  const det = ax * by - ay * bx;
+  if (Math.abs(det) < 1e-9) return 0;
+  const [gx, gy] = [(ha * by - hb * ay) / det, (hb * ax - ha * bx) / det];
+  if (Math.max(Math.abs(gx), Math.abs(gy)) < 0.35) return 0;
+  return Math.abs(gx) > Math.abs(gy) ? (gx > 0 ? 1 : 2) : gy > 0 ? 3 : 4;
 }
 
 /** Une pièce coulée d'un bloc, et le nombre de sommets de chacune de ses formes. */
@@ -262,6 +291,8 @@ export class Batch {
   readonly glowing: THREE.BufferGeometry[] = [];
   private stencils = new Quads();
   frame = new THREE.Matrix4();
+  /** À mettre avant de dessiner une pièce qui roule sur le sol : ni dessus ni dessous, du sable partout. */
+  turning = false;
 
   constructor(private rng: Rng) {}
 
@@ -307,7 +338,7 @@ export class Batch {
     if (size) matrix.multiply(stretched.makeScale(...size));
     const shade = 0.82 + this.rng() * 0.36;
     const rust = THREE.MathUtils.clamp(mat.r + (this.rng() - 0.5) * 0.25, 0, 1);
-    this.shapes.push({ source, matrix, edge, k, finish: mat.m ? FINISH[mat.f ?? 'painted'] : 0, rust, plate: mat.p ?? 0, color: ink(mat.c), shade });
+    this.shapes.push({ source, matrix, edge, k, finish: mat.m ? FINISH[mat.f ?? 'painted'] : 0, rust, plate: mat.p ?? 0, color: ink(mat.c, mat.f ?? 'painted'), shade, turning: this.turning });
   }
 
   box(w: number, h: number, d: number, mat: Mat, pos: V3, rot?: V3) {

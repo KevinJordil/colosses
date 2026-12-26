@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from './terrain';
 import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomShadow, loomSlots, OVERLAY, PRE } from './materials';
 
 /**
@@ -177,6 +178,8 @@ class Cloth {
   used = 0;
   /** À l'écran, ou assez près pour y jeter une ombre. */
   near = true;
+  /** Hauteur du sable dessous : la poussière monte depuis là. */
+  sand = 0;
   constructor(readonly root: THREE.Object3D) {}
 }
 
@@ -235,6 +238,7 @@ export class Loom {
       let cloth = this.cloths.get(root);
       if (!cloth) this.cloths.set(root, (cloth = new Cloth(root)));
       cloth.used = this.stamp;
+      cloth.sand = heightAt(at.x, at.z);
       ball.center.copy(at);
       ball.radius = reach;
       cloth.near = sights.some((s) => s.intersectsSphere(ball));
@@ -333,6 +337,7 @@ export class Loom {
           part.seen = this.stamp;
           part.shown = true;
           this.data.set(mesh.matrixWorld.elements, part.slot * 16);
+          this.data[part.slot * 16 + 3] = cloth.sand;
         }
       } else if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
         if (!(mesh.layers instanceof Shy)) mesh.layers = new Shy(cloth, mesh.layers.mask);
@@ -367,6 +372,7 @@ export class Loom {
     const sheet = new Sheet(taken, verts, stuff, this.view);
     for (const p of taken) {
       this.data.set(p.mesh.matrixWorld.elements, p.slot * 16);
+      this.data[p.slot * 16 + 3] = cloth.sand;
       if (!(p.mesh.layers instanceof Woven)) {
         const hidden = new Woven();
         hidden.mask = p.layers.mask;
