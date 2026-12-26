@@ -38,6 +38,8 @@ export interface Puff {
   life: number;
   /** Une boule d'explosion : le feu rentre dans les plis et la suie gagne. */
   ball?: boolean;
+  /** Hauteur d'un plancher, au-dessus du sable : elle s'y pose sans y dessiner un trait. */
+  floor?: number;
 }
 
 const TILE = 256;
@@ -357,7 +359,7 @@ export class Particles {
     q.seed = Math.random();
     q.age = 0;
     q.life = life;
-    q.ground = heightAt(at.x, at.z);
+    q.ground = Math.max(heightAt(at.x, at.z), o.floor ?? -Infinity);
     if (heat < 0.5) {
       q.color.multiplyScalar(o.power ?? 1);
       // Même la suie renvoie un peu de soleil : sans ça, c'est un trou noir découpé dans l'image.
