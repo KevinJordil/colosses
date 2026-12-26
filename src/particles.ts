@@ -212,9 +212,12 @@ const FRAGMENT = /* glsl */ `
         rgb = (fire * (0.35 + force * 0.27) * vClear + vVeil) * cover;
         cover *= 0.6;
       } else {
-        float eat = mix(0.02, 0.42, t * t);
-        float a = smoothstep(eat, eat + 0.85, thick) * vAlpha;
-        a *= 1.6 - 0.6 * a;
+        // Le bord s'effiloche : pas de contour, et jamais deux bouffées aussi denses.
+        float rim = 1.0 - smoothstep(0.18, 0.96, length(q) + (n.g - 0.5) * 0.5 + (n.r - 0.5) * 0.4);
+        thick *= mix(0.3, 1.0, rim);
+        float eat = mix(0.0, 0.34, t * t);
+        float a = smoothstep(eat, eat + 1.0, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.55, 1.0, rim);
+        a *= 1.5 - 0.5 * a;
         // Elle se pose sur le sable sans y dessiner un trait.
         a *= smoothstep(-0.1, 0.55, vAbove);
         if (a < 0.004) discard;

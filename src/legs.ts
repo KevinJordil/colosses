@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BRASS, CHROME } from './machinery';
+import { BRASS, CHROME, RUBBER } from './machinery';
 import { Batch, DARK, IRON, placed, riveted, type Mat, type V3 } from './parts';
-import { CASTING, STEEL } from './relics';
+import { CASTING, nut, STEEL } from './relics';
 
 // La ferraille d'une jambe d'engin, comme sur une pelle : une fourche sur son pivot, une cuisse, une jambe, un pied à rotule.
 // Tout se plie dans un seul plan, celui de la fourche ; c'est elle qui tourne vers le pied. Cotes pour un segment de 13.
@@ -23,7 +23,11 @@ export const TREAD = 7.4;
 /** Une goupille d'axe Z, avec ses deux écrous. */
 function bolt(b: Batch, r: number, long: number, [x, y]: [number, number], mat: Mat = BRASS) {
   b.cyl(r, r, long, CHROME, [x, y, 0], 'z', 10);
-  for (const s of [-1, 1]) b.cyl(r * 1.45, r * 1.45, 0.34, mat, [x, y, s * (long / 2 - 0.1)], 'z', 6);
+  // Une bague qui s'use, puis l'écrou, noir de graisse.
+  for (const s of [-1, 1]) {
+    b.cyl(r * 1.62, r * 1.62, 0.16, mat, [x, y, s * (long / 2 - 0.19)], 'z', 14);
+    b.at(placed([x, y, s * (long / 2 - 0.13)], [(s * Math.PI) / 2, 0, 0]), () => nut(b, Math.min(r * 1.1, 0.5)));
+  }
 }
 
 /** Une joue découpée dans la tôle, d'un œil à l'autre. */
@@ -79,6 +83,14 @@ export function thigh(b: Batch, paint: Mat, body: (long: number) => void) {
   // Selles soudées, où se boulonnent les deux vérins.
   for (const s of [-1, 1]) for (const y of [-LIFT.lug[0], -BEND.lug[0]]) b.box(0.9, 1.7, 2.5, CASTING, [s * (SKIN - 0.45), y, 0]);
   for (const z of [-1.55, 1.55]) cheek(b, [0, -9.2], [0, -13], 1.35, 1.75, 0.42, z, paint);
+  b.trim((b) => {
+    // L'huile passe d'un vérin à l'autre par des durites bridées sur la cuisse.
+    for (const [z, o] of [[1.42, 0], [1.42, 0.3], [-1.42, 0.1]]) {
+      b.tube([[-1.2 + o, -2.4, z * 0.8], [-0.9 + o, -3.6, z * 1.16], [-0.8 + o, -6, z * 1.2], [-0.5 + o, -8.3, z * 1.24], [0.6 + o, -9.4, z * 0.85]], [0.11], RUBBER, 14, 6);
+      for (const y of [-4.2, -7.6]) b.box(0.62, 0.22, 0.34, IRON, [-0.75 + o * 0.5, y, z * 1.1]);
+    }
+    for (const [y, x] of [[-2.95, 1.2], [-8.95, 1.2]]) for (const s of [-1, 1]) for (const z of [-1, 0, 1]) b.at(placed([s * x, y + (y > -5 ? -0.25 : 0.45), z], y > -5 ? [Math.PI, 0, 0] : [0, 0, 0]), () => nut(b, 0.17));
+  });
   bolt(b, 0.62, 4.1, [0, -13]);
 }
 

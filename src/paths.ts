@@ -39,7 +39,7 @@ export const PATHS: Record<PathId, Path> = {
     tiers: [
       { name: 'Double tôle', what: 'Coque +15 %', boost: { hull: 0.15 } },
       { name: 'Bélier', what: 'Tes chocs font 60 % de dégâts en plus', boost: { bash: 0.6 } },
-      { name: 'Inarrêtable', what: 'Coque +30 %, et plus rien ne te freine', boost: { hull: 0.3, grip: 1, shelter: 1 } },
+      { name: 'Inarrêtable', what: 'Coque +30 %, et ni la tempête, ni un câble, ni le métal dur ne te freinent', boost: { hull: 0.3, grip: 1, shelter: 1 } },
     ],
   },
   bolide: {
@@ -48,9 +48,9 @@ export const PATHS: Record<PathId, Path> = {
     wins: 'Frappe par l’arrière, repars, reviens.',
     fears: 'Les harpons et l’abordage : à l’arrêt, tu es fragile.',
     tiers: [
-      { name: 'Sous pression', what: 'Pleine vapeur 80 % plus forte', boost: { steam: 0.8 } },
-      { name: 'Anguille', what: 'Dans le dos, tes coups font 80 % de dégâts en plus, et tu tournes 50 % plus vite', boost: { ambush: 0.8, agility: 0.5, speed: 0.03 } },
-      { name: 'Comète', what: '3 secondes de sprint en plus, avec Espace', boost: { sprint: 3 } },
+      { name: 'Sous pression', what: 'Rouler droit sans te battre te lance bien plus vite : pleine vapeur +80 %', boost: { steam: 0.8 } },
+      { name: 'Anguille', what: 'De près, dans le dos, tes coups font 80 % de dégâts en plus, et tu tournes 50 % plus vite', boost: { ambush: 0.8, agility: 0.5, speed: 0.03 } },
+      { name: 'Comète', what: 'Tu sprintes 3 secondes de plus, avec Espace', boost: { sprint: 3 } },
     ],
   },
   arsenal: {
@@ -70,20 +70,20 @@ export const PATHS: Record<PathId, Path> = {
     wins: 'Accroche l’ennemi et envahis-le.',
     fears: 'Un Bolide que tu n’attrapes jamais.',
     tiers: [
-      { name: 'Hameau', what: '2 places de plus à bord', boost: { room: 2 } },
-      { name: 'Milice', what: 'Tes recrues sont 30 % plus fortes, 2 places de plus', boost: { might: 0.3, room: 2 } },
-      { name: 'Capitale', what: '6 places de plus, équipage 30 % moins cher', boost: { room: 6, hire: 0.3 } },
+      { name: 'Hameau', what: 'Tu peux recruter 2 personnes de plus', boost: { room: 2 } },
+      { name: 'Milice', what: 'Ton équipage est 30 % plus fort, et tu peux recruter 2 personnes de plus', boost: { might: 0.3, room: 2 } },
+      { name: 'Capitale', what: 'Tu peux recruter 6 personnes de plus, et chacune coûte 30 % de moins', boost: { room: 6, hire: 0.3 } },
     ],
   },
   ogre: {
     name: 'Ogre', tag: 'Manger, grossir', color: '#b59a45',
     plays: 'Tu avales plus de désert que les autres, et tu grandis avant eux.',
-    wins: 'Évite les bagarres du début. À la fin, tu es le plus lourd.',
+    wins: 'Évite les bagarres du début. Une fois gros, tiens bon et réponds avec ta salve.',
     fears: 'Tout le monde, tant que tu es petit.',
     tiers: [
-      { name: 'Appétit', what: 'Ferraille +7 % partout', boost: { greed: 0.07 } },
-      { name: 'Grande gueule', what: 'Chaque épave rapporte 15 % de plus', boost: { loot: 0.15 } },
-      { name: 'Insatiable', what: 'Ferraille +12 % partout, et ton grappin porte 40 % plus loin', boost: { greed: 0.12, reach: 0.4 } },
+      { name: 'Appétit', what: 'Ferraille +7 % partout, et coque +10 %', boost: { greed: 0.07, hull: 0.1 } },
+      { name: 'Grande gueule', what: 'Épaves +15 %, et ta salve recrache de la ferraille : +40 % de dégâts', boost: { loot: 0.15, salvo: 0.4 } },
+      { name: 'Insatiable', what: 'Ferraille +12 % partout, coque +20 %, et ton grappin porte 40 % plus loin', boost: { greed: 0.12, reach: 0.4, hull: 0.2 } },
     ],
   },
 };

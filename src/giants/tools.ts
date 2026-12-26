@@ -5,12 +5,12 @@ import type { V3 } from '../parts';
 import { wobble, type Rng } from '../random';
 
 /** Les métaux des géants. Tout est passé au soleil ; seule la famille garde une couleur franche. */
-export const IRON = stuff('acier', '#4d4640', 0.55);
+export const IRON = stuff('acier', '#47433f', 0.52);
 export const SOMBRE = stuff('acier', '#332f2c', 0.45);
-export const RUST = stuff('acier', '#6b4128', 0.85);
-export const GREY = stuff('acier', '#8b867b', 0.5);
-export const OCHRE = stuff('acier', '#b07f2c', 0.52);
-export const WHITE = stuff('acier', '#b9b2a2', 0.5);
+export const RUST = stuff('acier', '#5b4030', 0.82);
+export const GREY = stuff('acier', '#7d7a72', 0.5);
+export const OCHRE = stuff('acier', '#94753c', 0.54);
+export const WHITE = stuff('acier', '#a9a394', 0.52);
 export const SHEET = stuff('tole', '#8a7a64', 0.6);
 export const VOID = stuff('tissu', '#0b0a09', 0.1);
 export const CEMENT = stuff('beton', '#93897a', 0.55);

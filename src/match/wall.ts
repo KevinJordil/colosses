@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
-import { air, DUST, OVERLAY, WIND } from '../materials';
+import { air, DUST, OVERLAY, weathered, WIND } from '../materials';
+import { seeded } from '../random';
 import type { Stage } from '../stage';
 import { heightAt } from '../terrain';
 
@@ -90,8 +91,100 @@ export class Wall {
   }
 }
 
-const [LONG, HIGH] = [9, 5];
-/** L'étendard du premier : un grand drapeau de tôle et de toile, et une fumée à sa couleur. On le voit de l'autre bout du désert. */
+const [LONG, HIGH] = [26, 14];
+
+/** Une vieille bâche cousue, vue de face : lés, coutures, taches de graisse, poussière en bas, trous et bord effiloché. En gris, la teinture vient après. */
+function canvas() {
+  const [w, h] = [512, 290];
+  const el = document.createElement('canvas');
+  [el.width, el.height] = [w, h];
+  const c = el.getContext('2d')!;
+  const rng = seeded(415);
+  c.fillStyle = '#ece6da';
+  c.fillRect(0, 0, w, h);
+  // Des lés de toile qui n'ont pas passé pareil au soleil.
+  for (let i = 0; i < 4; i++) {
+    c.fillStyle = `rgba(${i % 2 ? '255,250,235' : '70,60,50'},${0.08 + rng() * 0.14})`;
+    c.fillRect(0, (i * h) / 4, w, h / 4);
+  }
+  const blot = (x: number, y: number, r: number, ink: string, a: number) => {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${ink},${a})`);
+    g.addColorStop(0.6, `rgba(${ink},${a * 0.6})`);
+    g.addColorStop(1, `rgba(${ink},0)`);
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (let i = 0; i < 90; i++) blot(rng() * w, rng() * h, 12 + rng() ** 2 * 90, i % 3 ? '66,50,34' : '225,205,170', 0.05 + rng() * 0.16);
+  for (let i = 0; i < 9; i++) blot(rng() * w, rng() * h, 6 + rng() * 22, '22,17,13', 0.35 + rng() * 0.35);
+  // La crasse coule depuis la hampe et les coutures.
+  for (let i = 0; i < 60; i++) {
+    const [x, y, long] = [rng() ** 2 * w, Math.floor(rng() * 4) * (h / 4), 20 + rng() * 90];
+    const g = c.createLinearGradient(0, y, 0, y + long);
+    g.addColorStop(0, `rgba(48,34,22,${0.12 + rng() * 0.2})`);
+    g.addColorStop(1, 'rgba(48,34,22,0)');
+    c.fillStyle = g;
+    c.fillRect(x, y, 1 + rng() * 5, long);
+  }
+  for (let i = 1; i < 4; i++) for (const d of [-3, 3]) {
+    c.strokeStyle = 'rgba(35,26,18,0.55)';
+    c.setLineDash([5, 4]);
+    c.beginPath();
+    c.moveTo(0, (i * h) / 4 + d);
+    c.lineTo(w, (i * h) / 4 + d + (rng() - 0.5) * 3);
+    c.stroke();
+  }
+  // Deux pièces recousues.
+  for (const [x, y, a, b, t] of [[120, 62, 74, 52, 0.08], [300, 176, 58, 66, -0.12]]) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(t);
+    c.fillStyle = 'rgba(96,80,62,0.55)';
+    c.fillRect(-a / 2, -b / 2, a, b);
+    c.strokeRect(-a / 2 + 3, -b / 2 + 3, a - 6, b - 6);
+    c.restore();
+  }
+  // Le grain du tissage.
+  const px = c.getImageData(0, 0, w, h);
+  for (let i = 0; i < px.data.length; i += 4) {
+    const k = 0.93 + rng() * 0.1 - ((i >> 2) % 3 ? 0 : 0.04);
+    for (let q = 0; q < 3; q++) px.data[i + q] *= k;
+  }
+  c.putImageData(px, 0, 0);
+  // Trous et accrocs : du vide.
+  c.globalCompositeOperation = 'destination-out';
+  c.setLineDash([]);
+  for (let i = 0; i < 17; i++) {
+    const [x, y, r] = [w * (0.18 + rng() * 0.8), rng() * h, 2 + rng() ** 3 * 17];
+    c.beginPath();
+    for (let k = 0; k < 9; k++) c.lineTo(x + Math.cos(k * 0.7) * r * (0.5 + rng()), y + Math.sin(k * 0.7) * r * (0.5 + rng() * 0.8));
+    c.fill();
+  }
+  for (let y = 0; y < h; y += 2) {
+    // De grandes langues : le vent a tiré sur les coutures.
+    const deep = 16 + 150 * Math.abs(Math.sin(y * 0.034 + 0.5)) ** 2.2 * (0.45 + 0.55 * Math.sin(y * 0.013 + 1) ** 2) + rng() * 14;
+    c.fillRect(w - deep, y, deep, 2);
+  }
+  for (const [x, y, long, wide] of [[w, 88, 210, 13], [w, 214, 150, 9], [330, h, -14, 60]]) {
+    // Deux déchirures franches.
+    c.beginPath();
+    c.moveTo(x, y - wide);
+    c.lineTo(x - long * 0.5, y - wide * 0.2 + 4);
+    c.lineTo(x - long, y + 6);
+    c.lineTo(x - long * 0.45, y + wide * 0.5);
+    c.lineTo(x, y + wide);
+    c.fill();
+  }
+  for (let x = w * 0.2; x < w; x += 2) c.fillRect(x, h - rng() ** 3 * 16 - (x > w * 0.7 ? rng() * 8 : 0), 2, 26);
+  const map = new THREE.CanvasTexture(el);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+const SOOTY = new THREE.Color('#5d5147');
+const DIRT = new THREE.Color('#6b5b48');
+
+/** L'étendard du premier : une grande bâche teinte, et un fumigène de sa couleur. On le voit de l'autre bout du désert. */
 export class Banner {
   readonly group = new THREE.Group();
   private cloth: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
@@ -108,15 +201,12 @@ export class Banner {
     const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6).rotateX(Math.PI / 2).translate(0, 4.05, 0), iron);
     const g = new THREE.PlaneGeometry(3, 1.7, LONG, HIGH).translate(1.55, 3.1, 0);
     const p = g.getAttribute('position');
-    // Le bord libre est déchiré, comme tout le reste ici.
     for (let i = 0; i < p.count; i++) {
       const far = (p.getX(i) - 0.05) / 3;
-      const j = Math.floor(i / (LONG + 1));
-      p.setX(i, p.getX(i) - far * [0.1, 0.75, 0.2, 0.9, 0.35, 0.65][j]);
       p.setY(i, 3.1 + (p.getY(i) - 3.1) * (1 - far * 0.25));
     }
     this.rest = (p.array as Float32Array).slice();
-    this.cloth = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.95, emissiveIntensity: 0.35 }));
+    this.cloth = new THREE.Mesh(g, weathered(new THREE.MeshStandardMaterial({ map: canvas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.8 }), 'banner'));
     this.group.add(pole, yard, this.cloth);
     this.group.traverse((o) => o instanceof THREE.Mesh && (o.castShadow = true));
     this.group.visible = false;
@@ -130,8 +220,8 @@ export class Banner {
     const { body, plan, yaw } = leader.machine;
     if (this.shade !== leader.color) {
       this.shade = leader.color;
-      this.cloth.material.color.set(leader.color);
-      this.cloth.material.emissive.set(leader.color);
+      // La teinture a passé : on reconnaît l'équipe, on ne la lit plus en fluo.
+      this.cloth.material.color.set(leader.color).lerp(DIRT, 0.27);
     }
     const k = 1.15 * plan.u ** 0.75;
     this.group.position.set(-Math.sin(yaw) * plan.l * 0.36, plan.h * 0.5, -Math.cos(yaw) * plan.l * 0.36).add(body.position);
@@ -141,10 +231,15 @@ export class Banner {
     const p = this.cloth.geometry.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const [x, y] = [this.rest[i * 3], this.rest[i * 3 + 1]];
-      p.setZ(i, Math.sin(x * 2.3 - this.time * 6 + y) * 0.17 * x);
-      p.setY(i, y - x * x * 0.03 + Math.sin(x * 1.7 - this.time * 5) * 0.05 * x);
+      const t = this.time;
+      // Lourde : de grandes ondes lentes, des plis en biais qui partent du haut de la hampe, et un claquement au bout.
+      const slant = x * 2.1 + (y - 3.1) * 1.3;
+      p.setZ(i, (Math.sin(slant - t * 4.3) * 0.2 + Math.sin(slant * 2.3 - t * 6.1 + y * 2) * 0.075) * Math.min(1, x * 0.7) + Math.sin(x * 7 - t * 13) * 0.018 * x);
+      p.setY(i, y - x * x * 0.055 - (3.95 - y) * x * 0.02 + Math.sin(slant * 0.9 - t * 3.7) * 0.05 * x);
+      p.setX(i, x * (0.955 + 0.03 * Math.cos(slant * 2 - t * 8)));
     }
     p.needsUpdate = true;
+    this.cloth.geometry.computeVertexNormals();
     // De loin, c'est la fumée qu'on suit.
     this.smoke += dt * 8;
     while (this.smoke > 1) {
@@ -152,8 +247,8 @@ export class Banner {
       this.at.copy(this.group.position);
       this.at.y += plan.h * 0.3;
       const far = Math.min(2.2, 0.8 + this.at.distanceTo(camera.position) / 260);
-      this.tint.set(leader.color).multiplyScalar(0.6 + Math.random() * 0.4);
-      particles.emit(this.at, [WIND.x * 7 + Math.random() - 0.5, 30 + Math.random() * 8, WIND.y * 7 + Math.random() - 0.5], { color: `#${this.tint.getHexString()}`, size: 0.8 * far * Math.sqrt(plan.u), grow: 6.5 * far, opacity: 0.5, life: 7 });
+      this.tint.set(leader.color).lerp(SOOTY, 0.34 + Math.random() * 0.2);
+      particles.emit(this.at, [WIND.x * 7 + Math.random() - 0.5, 30 + Math.random() * 8, WIND.y * 7 + Math.random() - 0.5], { color: `#${this.tint.getHexString()}`, size: 0.8 * far * Math.sqrt(plan.u), grow: 6.5 * far, opacity: 0.4 + Math.random() * 0.14, life: 7 });
     }
   }
 

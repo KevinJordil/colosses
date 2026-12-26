@@ -21,6 +21,19 @@
     c.lookAt(target.x, target.y + lookUp, target.z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    follow(target);
+  };
+  /**
+   * Dans le jeu, le soleil, son ombre et le ciel suivent la machine ; ici ils suivent ce qu'on photographie.
+   * Sans ça le ciel, resté loin derrière, sort de la portée de la caméra : un grand trou noir à l'horizon.
+   */
+  const follow = (target) => {
+    const sun = J.scene.children.find((o) => o.isDirectionalLight && o.castShadow);
+    const way = sun.position.clone().sub(sun.target.position);
+    sun.target.position.copy(target);
+    sun.position.copy(target).add(way);
+    for (const o of J.scene.children) if (o.isMesh && o.material.side === THREE.BackSide) o.position.copy(J.camera.position);
+    J.parts.find((o) => o.fields && o.grown)?.update(0);
   };
   /** Habille une machine : formes, pièces, transformations. */
   const dress = (f, { forms = [], pieces = [], shapes = [] } = {}) => {
@@ -149,11 +162,13 @@
     f.purse = 1e5;
     for (const t of [...TRADES, ...TRADES]) J.units.buy(f, t);
     run(14);
-    const crew = J.units.people?.filter?.((u) => u.owner === f) ?? [];
+    const crew = J.units.all.filter((u) => u.owner === f && u.alive && u.mode === 0);
     const at = new THREE.Vector3();
-    const u = crew.find((o) => !o.gone) ?? crew[0];
-    if (u) J.units.where(u, at); else at.copy(f.machine.body.position);
-    eye(at.setY(at.y + 0.8), 5, f.machine.yaw + 0.9, 1.1, 40);
+    // Celui qui a le plus de monde autour de lui.
+    const near = (u) => crew.filter((o) => o.p.distanceTo(u.p) < 5).length;
+    const u = crew.sort((p, q) => near(q) - near(p))[0];
+    if (u) at.copy(u.p); else at.copy(f.machine.body.position);
+    eye(at.setY(at.y + 1.2), 8, sunAt() + 0.5, 2.6, 40);
     return `${crew.length} à bord`;
   };
   // --- L'abordage, dans les yeux du capitaine
@@ -185,132 +200,5 @@
     const p = me.machine.position;
     put(foe, p.x + 38, p.z + 16, 2.4); J.setView('commander'); run(5);
   };
-
-  // --- Agent « pieces » : le Titan sous toutes les coutures, les pièces de près, les effets de tir
-  const titan = (turn, away, up, look, fov = 44) => () => {
-    party(['roues', 'pattes']); run(6);
-    const t = J.rival.body.position;
-    eye(new THREE.Vector3(t.x, t.y + look, t.z), away, sunAt() + turn, up, fov);
-  };
-  scenes.titan_loin = titan(0.7, 150, -8, 12, 40);
-  scenes.titan_face = () => { party(['roues', 'pattes']); run(6); const t = J.rival.body.position; eye(new THREE.Vector3(t.x, t.y + 4, t.z), 78, J.rival.yaw + 0.55, -6, 44); };
-  scenes.titan_flanc = () => { party(['roues', 'pattes']); run(6); const t = J.rival.body.position; eye(new THREE.Vector3(t.x, t.y + 3, t.z), 46, J.rival.yaw + 1.45, 2, 44); };
-  scenes.titan_dos = () => { party(['roues', 'pattes']); run(6); const t = J.rival.body.position; eye(new THREE.Vector3(t.x, t.y + 6, t.z), 70, J.rival.yaw + 2.7, 14, 44); };
-  /** À hauteur d'homme, au pied : c'est là qu'il doit écraser. */
-  scenes.titan_pied = () => { party(['roues', 'pattes']); run(6); const t = J.rival.body.position; const a = J.rival.yaw + 0.9; const c = J.camera; const x = t.x + Math.sin(a) * 52, z = t.z + Math.cos(a) * 52; c.clearViewOffset(); c.fov = 58; c.near = 0.1; c.position.set(x, J.heightAt(x, z) + 1.8, z); c.lookAt(t.x, t.y + 4, t.z); c.updateProjectionMatrix(); c.updateMatrixWorld(); };
-  /** Les effets, sur un bout de sable nu : `t` secondes après le départ. */
-  const show = (draw, t, away = 26, turn = 1.1, up = 4) => () => {
-    party(['roues', 'pattes']); run(0.5);
-    const p = J.arena.me.machine.position;
-    const at = V(p.x + 60, p.z + 60, 0.5);
-    draw(at);
-    for (let k = 0; k < t; k += 1 / 60) J.stage.particles.update(1 / 60);
-    eye(at.setY(at.y + 3), away, sunAt() + turn, up, 46);
-  };
-  const blast = (at) => J.stage.particles.blast?.(at, 7);
-  scenes.souffle1 = show(blast, 0.05);
-  scenes.souffle2 = show(blast, 0.3);
-  scenes.souffle3 = show(blast, 0.8);
-  scenes.souffle4 = show(blast, 2);
-  scenes.fumees = () => {
-    party(['roues', 'pattes']); run(0.5);
-    const p = J.arena.me.machine.position; const at = V(p.x + 60, p.z + 60, 0.5); const q = at.clone(); const j = (n) => (Math.random() - 0.5) * n;
-    for (let k = 0; k < 4; k += 1 / 60) {
-      if (Math.random() < 0.13) J.stage.particles.emit(q.copy(at).setX(at.x - 7), [j(1) + 2, 5, j(1)], { color: '#171210', size: 0.7, grow: 4, opacity: 0.8, life: 3 });
-      if (Math.random() < 0.13) J.stage.particles.emit(q.copy(at).setX(at.x + 9), [j(1) + 1, 4, j(1)], { color: '#d8cdbd', size: 0.5, grow: 3, opacity: 0.45, life: 2 });
-      if (Math.random() < 0.5) J.stage.particles.emit(q.copy(at), [j(4), 1 + Math.random() * 3, j(4)], { color: '#8a6340', size: 0.6, grow: 2.6, opacity: 0.5, life: 1.6 });
-      if (Math.random() < 0.6) J.stage.particles.emit(q.copy(at).setZ(at.z + 6), [j(2), 5, j(2)], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.5, grow: 0.9, heat: 1, life: 0.6 });
-      if (Math.random() < 0.06) J.stage.particles.spark(q.copy(at).setZ(at.z - 6), 14);
-      J.stage.particles.update(1 / 60);
-    }
-    eye(at.setY(at.y + 3), 24, sunAt() + 1.6, 3, 46);
-  };
-  /** Une pièce seule sur une machine de taille 2, de près. */
-  const close = (kit, k, turn, up = 0.1, lift = 0.5) => () => { scenes[kit](); const m = J.arena.me.machine; const c = m.body.position; eye(new THREE.Vector3(c.x, c.y + m.plan.h * lift, c.z), m.plan.view * k, m.yaw + turn, m.plan.view * up, 42); };
-  scenes.pres_chenilles3 = close('chenilles3', 0.6, 0.9);
-  scenes.pres_chenilles3b = close('chenilles3', 0.6, 2.6);
-  scenes.pres_roues3 = close('roues3', 0.6, 2.2);
-  scenes.pres_pattes3 = close('pattes3', 0.6, 1.2);
-  scenes.pres_roues2 = close('roues2', 0.6, 2);
-  scenes.pres_pattes2 = close('pattes2', 0.6, 0.9);
-  /** Une machine qui saute, vue par une autre. */
-  const wreckage = (t) => () => {
-    scenes.duel();
-    const [me, foe] = J.arena.fighters;
-    const at = foe.machine.position.clone().setY(foe.machine.body.position.y);
-    J.combat.destroy?.(foe, me.id, 'tir') ?? (foe.hull = 0);
-    for (let k = 0; k < t; k += 1 / 30) J.step(1 / 30);
-    eye(at, 34, me.machine.yaw + 0.6, 6, 46);
-  };
-  scenes.explose1 = wreckage(0.2);
-  scenes.explose2 = wreckage(0.8);
-  scenes.explose3 = wreckage(6);
-  /** Une pièce, montée, de près : `p_canon`, `p_aimant`… et `p2_…` pour l'autre côté. */
-  const PIECES = 'mitrailleuse affuts canon fumigene scie flanc etrave coffre wagon herisson boule marteau chaudiere cheminees volant refroidisseur camion reacteur helice graisse alambic enseigne phare longuevue vigie bidonville cloche rafistoleurs ferrailleurs rejeton trieurs bras aimant treuil soufflerie acide harpon flammes cracheur orgue donjon meute grandroue godets machoire avion clocher rateau pics fouets tunnelier moissonneuse arrosage tamis brasero bandit chalut ancre'.split(' ');
-  for (const id of PIECES) for (const [tag, more] of [['p_', 0], ['p2_', 1.6]]) scenes[tag + id] = () => {
-    party(['chenilles', 'roues']); run(1);
-    const f = J.arena.me;
-    dress(f, { forms: ['A'], pieces: id === 'mitrailleuse' ? [] : [id] });
-    run(1);
-    const m = f.machine;
-    // Les tôles se coulent par petits bouts : on attend que la pièce soit posée.
-    for (let k = 0; k < 40 && (m.busy || !m.fittings.some((x) => x.id === id)); k++) run(0.25);
-    run(1);
-    const w = m.fittings.find((x) => x.id === id);
-    if (!w) return 'pas montée';
-    w.group.updateWorldMatrix(true, true);
-    const box = new THREE.Box3();
-    w.group.traverse((o) => { if (o.isMesh) box.union(new THREE.Box3().setFromObject(o)); });
-    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
-    const b = m.body.position;
-    const out = Math.hypot(c.x - b.x, c.z - b.z) > m.plan.w * 0.3 ? Math.atan2(c.x - b.x, c.z - b.z) : sunAt() + 0.7;
-    eye(c, size * 0.95, out + 0.45 + more, size * 0.22, 36);
-  };
-})();
-
-// Les ornières, de près et derrière chaque base.
-(() => {
-  const { scenes, J, party, run, dress, eye, THREE, V, sunAt } = window.studio;
-  for (const base of ['chenilles', 'roues', 'pattes']) scenes[`ornieres_${base}`] = () => {
-    party([base, 'roues']);
-    run(12);
-    const m = J.arena.me.machine;
-    const at = m.position.clone();
-    J.headTo(J.landmarks.list[2]);
-    run(8);
-    const back = Math.atan2(at.x - m.position.x, at.z - m.position.z);
-    eye(V(m.position.x + Math.sin(back) * 9, m.position.z + Math.cos(back) * 9), 20, back + 0.4, 9, 45);
-  };
-})();
-
-// Les cheminées de roche, le cratère et le bord du monde.
-(() => {
-  const { scenes, party, run, eye, V, J } = window.studio;
-  const see = (x, z, away, turn, up, fov = 52, look = 4) => () => { party(['roues', 'pattes']); run(0.5); eye(V(x, z, 8), away, turn, up, fov, look); };
-  scenes.falaise = see(0, -1330, 140, 0.3, 12);
-  scenes.bord = () => { party(['roues', 'pattes']); run(0.5); const p = J.arena.me.machine.position; eye(V(p.x * 1.5, p.z * 1.5, 10), 160, Math.atan2(-p.x, -p.z), 14, 50, 8); };
-})();
-
-// --- Gros plans des machines (agent « machines ») : arrêtées, la poussière retombée, du côté du soleil
-(() => {
-  const { J, THREE, scenes, run, eye, sunAt } = window.studio;
-  /** `turn` : par rapport au soleil. `x`, `y`, `z` : où l'on regarde, en part de la caisse. */
-  const near = (kit, { x = 0, y = 0, z = 0, k = 0.4, up = 1, turn = 0.5, fov = 40 } = {}) => () => {
-    scenes[kit]();
-    J.arena.me.machine.destination = null;
-    run(9);
-    const m = J.arena.me.machine, { w, h, l, view } = m.plan;
-    const at = m.body.localToWorld(new THREE.Vector3(x * w, y * h, z * l));
-    eye(at, view * k, sunAt() + turn, up, fov);
-  };
-  scenes.pres_chaudiere = near('chenilles2', { y: 0.3, k: 0.42, up: 2.5 });
-  scenes.pres_chenille = near('chenilles1', { x: 0.55, y: -0.5, k: 0.45, up: 1.2 });
-  scenes.pres_gueule = near('chenilles1', { z: 0.4, k: 0.55, up: 1 });
-  scenes.pres_roue = near('roues2', { x: 0.6, y: -0.4, z: 0.3, k: 0.4, up: 0.8 });
-  scenes.pres_coque = near('roues2', { x: 0, y: 0.1, z: -0.2, k: 0.45, up: 1.2, turn: -0.6 });
-  scenes.pres_cabane = near('roues1', { y: 0.7, z: 0, k: 0.4, up: 1.4 });
-  scenes.pres_patte = near('pattes2', { x: 0.9, y: -0.2, z: 0.2, k: 0.42, up: 1.2 });
-  scenes.pres_cuve = near('pattes1', { y: 0.4, k: 0.42, up: 1.5 });
-  scenes.pres_geante = near('roues3', { x: 0.7, y: 0, z: 0.2, k: 0.5, up: 2 });
-  scenes.pres_machoires = near('chenilles3', { y: 0.4, z: 0.3, k: 0.5, up: 3 });
+  Object.assign(window.studio, { KITS, assault });
 })();

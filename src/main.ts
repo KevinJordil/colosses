@@ -18,7 +18,7 @@ import { School } from './school';
 import { Chase, Lens, shaking, type Block, type Scene } from './chase';
 import { Colossus } from './colossus';
 import { hidden } from './combat/body';
-import { Combat } from './combat/combat';
+import { Combat, LOSS, AMBUSH } from './combat/combat';
 import type { Target } from './combat/target';
 import type { DriveId } from './drives';
 import { BASES, Evolution, FAMILIES } from './evolution';
@@ -28,6 +28,9 @@ import { PATHS } from './paths';
 import { pieceColor } from './voies';
 import { Feeding } from './feeding';
 import { Graze } from './graze';
+import { FORCE } from './boarding/tuning';
+import { TAPER } from './combat/gunner';
+import { REVANCHE } from './revanche';
 import { TRAITS } from './figures';
 import { machinePhoto } from './photos';
 import { Guide } from './guide';
@@ -108,7 +111,7 @@ const terrain = createTerrain();
 scene.add(terrain.group);
 
 // Des ombres un peu bleues : le ciel les éclaire, et le sable renvoie du chaud par-dessous.
-scene.add(new THREE.HemisphereLight('#8fa3bd', '#7a5434', 0.3));
+scene.add(new THREE.HemisphereLight('#93a6be', '#a87a4e', 0.75));
 const SUNLIGHT = 11;
 const sun = new THREE.DirectionalLight('#ffcf98', SUNLIGHT);
 sun.castShadow = true;
@@ -120,7 +123,7 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.2;
 scene.add(sun, sun.target);
 // Contre-jour froid : détache la silhouette de la suie.
-const rim = new THREE.DirectionalLight('#8fb0cc', 0.7);
+const rim = new THREE.DirectionalLight('#a3bcd2', 1.3);
 rim.position.set(-0.8, 0.35, -0.6);
 scene.add(rim);
 
@@ -221,7 +224,7 @@ const film = new ShaderPass({
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
       c = clamp(c, 0.0, 1.0);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.52);
       float l = dot(c, vec3(0.3, 0.59, 0.11));
       c = mix(vec3(l), c, 1.16);
       c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
@@ -2248,7 +2251,6 @@ function step(dt: number) {
 
   sun.position.copy(player.position).addScaledVector(air.uSun.value, 190);
   sun.target.position.copy(player.position);
-  sky.position.copy(camera.position);
 }
 
 function* woven() {
@@ -2261,6 +2263,7 @@ function draw() {
   renderer.info.reset();
   film.uniforms.time.value = time;
   lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
+  sky.position.copy(camera.position);
   terrain.look(camera);
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
@@ -2327,5 +2330,5 @@ function caption() {
   }
 }
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { ruts, shade, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, caption, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 

@@ -104,6 +104,18 @@ export const RIXE = {
   valve: 9,
   valveCost: 20,
   leak: 0.8,
+  /**
+   * Le volant de la vanne, à la main : l'aiguille va et vient en `sweep` secondes, et il faut pousser quand elle passe dans le laiton.
+   * Un bon tour avance de `good`, un peu plus à chaque tour réussi d'affilée ; raté, le volant se bloque et crache.
+   */
+  turn: { sweep: 1.05, zone: 0.24, tight: 0.14, good: 0.11, streak: 0.015, best: 0.17, slip: 0.02, stall: 0.55, burn: 4, close: 1.5, reach: 2.1 },
+  /**
+   * Le dernier carré : une fois par abordage, le camp le plus faible au départ joue son va-tout quand son moral passe sous `at`.
+   * Ses assommés ressortent d'un coup, son capitaine retrouve ses forces, et il reprend un peu de cœur.
+   */
+  stand: { at: 34, heart: 14, lasts: 9 },
+  /** Un attaquant retourné : la part de sa bourse qu'il laisse, et la coque que retrouve celui qui a tenu. */
+  turned: { purse: 0.2, hull: 0.6 },
   /** Secondes pendant lesquelles les robots laissent une machine relâchée tranquille. */
   mercy: 45,
   /** Le mécano soigne son capitaine : jusqu'à cette distance (en hauteurs), cette part de sa vie par seconde. */
