@@ -34,7 +34,7 @@ export const POWER = [3, 5.4, 8.8];
 const CALM = 8;
 const MEND = 0.012;
 /** Part du poids qui reste dans la carcasse, selon la taille : un gros perd gros, un petit qui vient de renaître presque rien. */
-export const LOSS = { shed: [0.12, 0.22, 0.3], purse: 0.5 };
+export const LOSS = { shed: [0.1, 0.18, 0.24], purse: 0.5 };
 /** Le coup dans le dos d'un Bolide (`ambush`) : entier collé à l'autre, plus rien au-delà. En mètres, bord à bord. Le reste du monde garde le même bonus à toute distance. */
 export const AMBUSH = { near: 14, far: 34 };
 /** Secondes entre la destruction et le retour. */
