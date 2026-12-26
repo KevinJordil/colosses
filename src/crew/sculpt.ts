@@ -459,7 +459,7 @@ export class Sculpt {
     const geo = sound(this.done());
     const m = new THREE.Mesh(geo, material);
     const spot = new THREE.Vector3();
-    const [inShadow, inDepth] = [upTo(0.3), upTo(0.4)];
+    const [inShadow, inDepth] = [upTo(0.38), upTo(0.8)];
     m.castShadow = m.receiveShadow = true;
     m.onBeforeShadow = () => geo.setDrawRange(0, inShadow);
     m.onAfterShadow = () => geo.setDrawRange(0, total);

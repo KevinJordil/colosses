@@ -45,7 +45,7 @@ const WOOD = stuff('#6b4c2e', FAB.bois, 0.5);
 const GLASS = stuff('#12100c', FAB.verre);
 const SKIN = stuff('#8a614c', FAB.peau);
 const HAIR = stuff('#1f1813', FAB.laine);
-const GREYING = stuff('#5b544b', FAB.laine);
+const GREYING = stuff('#463e36', FAB.laine);
 const THREAD = stuff('#8f7a54', FAB.corde);
 const EMBER: Stuff = { c: '#5a2d08', lit: true };
 
@@ -584,6 +584,8 @@ const plateOf = (c: string): Stuff => stuff(c, FINISH.painted, 0.66);
 
 // ------------------------------------------------------------ Le capitaine
 
+/** De combien le revers s'ouvre, du bouton au col. */
+const LAPEL = [0.02, 0.13, 0.25, 0.36, 0.42, 0.34];
 const capitaine: Outfit = {
   pelvis: () => hips(HIDE2, (s) => {
     // L'étui vide sur la cuisse, une sacoche à cartes.
@@ -597,18 +599,18 @@ const capitaine: Outfit = {
     // Une chemise, un gilet de cuir ; les revers s'ouvrent dessus, doublés à la couleur du bord.
     for (const e of [-1, 1]) {
       const rows = [0.1, 0.17, 0.25, 0.33, 0.39, 0.43].map((y, r) => {
-        const inner = 0.1 + r * 0.045, wide = [0.02, 0.2, 0.42, 0.62, 0.68, 0.5][r];
+        const inner = 0.1 + r * 0.045, wide = LAPEL[r];
         const line = [0, 0.33, 0.66, 1].map((t) => e * (inner + wide * t));
         const out = line.map((a, i) => onChest(a, y, 0.036 - i * 0.003)), back = line.map((a) => onChest(a, y, 0.016)).reverse();
         return e > 0 ? [...out, ...back] : [...out, ...back].reverse();
       });
       // Le revers est du drap du manteau, usé jusqu'à la trame ; il n'en reste de couleur qu'un liseré.
       s.grid(rows, signal(0, 1) ? TEAM : HIDE2, soiled(0.0, 0.5, 0.35));
-      if (!Sculpt.rough) s.run([0.115, 0.17, 0.25, 0.33, 0.39, 0.425].map((y, r) => onChest(e * (0.11 + r * 0.045 + [0.03, 0.2, 0.42, 0.62, 0.68, 0.5][r]), y, 0.034)), 0.0062, TEAM, 6);
+      if (!Sculpt.rough) s.run([0.115, 0.17, 0.25, 0.33, 0.39, 0.425].map((y, r) => onChest(e * (0.11 + r * 0.045 + LAPEL[r]), y, 0.032)), 0.0045, TEAM, 6);
     }
     collar(s, COAT, 0.62, 0.535);
     // Le baudrier et le ceinturon.
-    strap(s, [[2.5, 0.38], [1.35, 0.43], [0.6, 0.35], [-0.3, 0.2], [-1.2, 0.05], [-2.4, 0.03]], 0.044, HIDE, 0.024);
+    strap(s, [[2.5, 0.38], [1.35, 0.43], [0.6, 0.35], [-0.3, 0.2], [-1.2, 0.05], [-2.4, 0.03]], 0.044, HIDE, 0.044);
     s.loft([[-0.01, 0.166, 0.127, 0, 0, 2.3], [-0.006, 0.171, 0.132, 0, 0, 2.3], [0.04, 0.171, 0.132, 0, 0, 2.3], [0.044, 0.166, 0.127, 0, 0, 2.3]], HIDE, 17);
     s.box(0.066, 0.056, 0.01, BRASS, [0, 0.018, 0.139]);
     // Le foulard de cou, une chaîne de montre.
@@ -621,14 +623,14 @@ const capitaine: Outfit = {
     face(s, SKIN, GREYING, 1, true, 0.8);
     // La casquette de mécanicien, visière cirée, lunettes de route relevées. Le bandeau est à la couleur du bord.
     s.loft([[0.186, 0.0785, 0.0985, 0, 0.012], [0.19, 0.0815, 0.1015, 0, 0.012], [0.214, 0.083, 0.103, 0, 0.012], [0.218, 0.08, 0.1, 0, 0.012]], TEAM, 18, 0.01);
-    s.loft([[0.212, 0.082, 0.102, 0, 0.012], [0.232, 0.099, 0.118, 0, 0.006], [0.25, 0.108, 0.126, -0.004, 0.001], [0.264, 0.103, 0.12, -0.006, -0.002], [0.274, 0.07, 0.084, -0.006, -0.004], [0.27, 0.02, 0.03, -0.004, -0.004]].sort((a, b) => a[0] - b[0]) as Ring[], signal(0, 1) ? TEAM : COAT, 18, 0.03, greasy(0.4));
+    s.loft([[0.212, 0.082, 0.102, 0, 0.012], [0.232, 0.099, 0.118, 0, 0.006], [0.25, 0.108, 0.126, -0.004, 0.001], [0.264, 0.103, 0.12, -0.006, -0.002], [0.271, 0.07, 0.084, -0.006, -0.004], [0.2735, 0.03, 0.04, -0.004, -0.004], [0.274, 0.004, 0.005, -0.004, -0.004]] as Ring[], signal(0, 1) ? TEAM : COAT, 18, 0.03, greasy(0.4));
     s.at([0, 0.188, 0.096], [0.42, 0, 0], () => s.loft([[-0.004, 0.066, 0.056, 0, 0.012, 2.4], [0, 0.07, 0.06, 0, 0.012, 2.4], [0.004, 0.066, 0.056, 0, 0.012, 2.4]], stuff('#171310', FAB.cuir, 0.6), 18));
     goggles(s, 0.232, 0.113, -0.4);
     s.loft([[0.222, 0.0935, 0.113, 0, 0.008], [0.225, 0.0965, 0.116, 0, 0.007], [0.24, 0.1045, 0.123, -0.002, 0.004], [0.243, 0.103, 0.121, -0.003, 0.003]], HIDE2, 18);
-    // Des favoris, une moustache.
+    // Une moustache.
     if (!Sculpt.rough) for (const e of [-1, 1]) {
-      s.run([[0, 0.1055, 0.121], [e * 0.014, 0.106, 0.119], [e * 0.028, 0.099, 0.108], [e * 0.035, 0.088, 0.1]], 0.0068, GREYING, 6);
-      s.at([e * 0.067, 0.13, 0.03], [0.1, e * 0.7, 0], () => s.loft([[-0.055, 0.004, 0.012, -e * 0.012, 0.012], [-0.03, 0.007, 0.018, -e * 0.003, 0.004], [0.01, 0.007, 0.014], [0.05, 0.004, 0.01]], GREYING, 9, 0.08));
+      // Grosse au milieu, elle retombe en pointe au coin de la bouche.
+      s.at([e * 0.002, 0.1045, 0.1175], [0.25, e * 0.42, e * -1.85], () => s.loft([[-0.004, 0.0075, 0.007], [0.008, 0.0105, 0.0085], [0.022, 0.0092, 0.0075, 0.001, -0.001], [0.036, 0.005, 0.0045, 0.004, -0.003], [0.044, 0.0012, 0.0012, 0.0075, -0.004]], GREYING, 12, 0.1));
     }
     return s.done();
   },
@@ -660,7 +662,7 @@ const capitaine: Outfit = {
 function epaulette(e: number) {
   const s = new Sculpt().stout(1.2, 1, 1.2);
   s.loft([[0.092, 0.014, 0.034, -e * 0.055], [0.084, 0.056, 0.07, -e * 0.035], [0.058, 0.082, 0.089, -e * 0.008], [0.02, 0.09, 0.096, e * 0.004], [-0.006, 0.092, 0.098, e * 0.006], [-0.016, 0.087, 0.093, e * 0.006]], signal(0, 1) ? TEAM : COAT, 16, 0.02);
-  s.loft([[-0.004, 0.0925, 0.0985, e * 0.006], [0, 0.0945, 0.1005, e * 0.006], [0.026, 0.093, 0.099, e * 0.004], [0.03, 0.0905, 0.0965, e * 0.003]], TEAM, 16, 0.02);
+  s.loft([[-0.002, 0.0905, 0.0965, e * 0.006], [0.001, 0.0932, 0.0992, e * 0.006], [signal(0.013, 0.026), 0.0928, 0.0988, e * 0.005], [signal(0.016, 0.03), 0.09, 0.096, e * 0.004]], TEAM, 16, 0.03);
   if (!Sculpt.rough) s.at([-e * 0.012, 0.084, 0], [0, 0, -e * 0.32], () => { s.box(0.1, 0.01, 0.046, HIDE2, [0, 0, 0]); for (const x of [-0.03, 0.0, 0.03]) s.box(0.006, 0.004, 0.047, BRASS, [x, 0.006, 0]); });
   return s.done();
 }

@@ -47,7 +47,7 @@ const COLOR = /* glsl */ `
       float knit = fab == 1 ? sin(th.x + th.y) * 0.65 + sin(th.x - th.y) * 0.35 : sin(th.x) * sin(th.y) * 0.5 + (tiny.g - 0.5) * 1.6;
       knit *= 1.0 - smoothstep(0.22, 0.6, grain / pitch);
       float crease = smoothstep(0.62, 0.95, mid.a) * 0.6 + smoothstep(0.7, 0.98, big.a) * 0.6;
-      fabTall = knit * 0.00016 + (mid.r - 0.5) * 0.0075 - crease * 0.0016 + (tiny.g - 0.5) * 0.0007;
+      fabTall = knit * 0.00016 + (mid.r - 0.5) * 0.0038 - crease * 0.0016 + (tiny.g - 0.5) * 0.0007;
       ink *= 0.74 + 0.34 * mid.g + 0.24 * tiny.g + 0.1 * knit;
       float pale = dot(ink, vec3(0.3, 0.5, 0.2));
       ink = mix(ink, vec3(pale) * vec3(1.28, 1.2, 1.06) + 0.012, clamp(0.1 + 0.34 * big.r * smoothstep(-0.2, 0.9, rise) + wear * 0.3, 0.0, 0.5));
@@ -74,7 +74,9 @@ const COLOR = /* glsl */ `
       float line = smoothstep(0.74, 0.96, tiny.a);
       fabTall = (tiny.g - 0.5) * 0.0005 - line * 0.0004;
       ink *= 0.84 + 0.34 * tiny.g;
-      ink = mix(ink, ink * vec3(1.22, 0.78, 0.7), smoothstep(0.45, 0.75, mid.r) * 0.5);
+      ink = mix(ink, ink * vec3(1.12, 0.82, 0.74), smoothstep(0.45, 0.75, mid.r) * 0.4);
+      // Le hâle : des mois de soleil et de suie, plus sombre là où ça prend le jour.
+      ink *= mix(vec3(0.88, 0.86, 0.84), vec3(0.72, 0.68, 0.62), smoothstep(0.3, 0.7, big.r));
       ink = mix(ink, vec3(0.05, 0.036, 0.027), clamp(smoothstep(0.5, 0.78, big.g * 0.4 + mid.r * 0.6) * 0.55 + line * 0.3 * fabFar, 0.0, 0.75));
       ink += vec3(0.05, 0.014, 0.006) * rim;
       fabRough = 0.6 + 0.2 * (mid.g - 0.5);

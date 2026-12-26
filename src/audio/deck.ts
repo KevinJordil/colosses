@@ -95,7 +95,7 @@ export const DECK = {
     t.noise({ f: (k) => 410 + 130 * sway(2, 0.1)(k) + 50 * sway(5, 0.4)(k), q: 5, amp: (k) => 0.5 * sway(3, 0.2)(k) ** 2 });
     t.noise({ f: 1700, q: 0.6, amp: (k) => 0.07 + 0.05 * sway(23)(k) });
     // Les deux coques se frottent au bout des câbles.
-    t.rub({ rate: (k) => 13 + 6 * sway(3, 0.6)(k), amp: (k) => 0.26 * sway(2, 0.7)(k) ** 3, modes: [[74, 0.4, 0.8], [118, 0.36, 1], [187, 0.3, 0.9], [276, 0.22, 0.6], [431, 0.14, 0.4]], rough: 0.6 });
+    t.rub({ rate: (k) => 13 + 6 * sway(3, 0.6)(k), amp: (k) => 0.12 * (sway(2, 0.7)(k) * sway(3, 0.2)(k)) ** 2, modes: [[74, 0.4, 0.8], [118, 0.36, 1], [187, 0.3, 0.9], [276, 0.22, 0.6], [431, 0.14, 0.4]], rough: 0.6 });
     for (let i = 0; i < 11; i++) t.plate(6.7 * t.rng(), 700 * t.about(0.25), 0.1 * t.rng(), 0.06, 0.4, 4);
     return t.cut(2400);
   } },
