@@ -20,12 +20,14 @@ export interface Grip {
   leather?: Stuff;
   /** Coutures, plis, pièces : seulement si on la voit de très près. */
   fine?: boolean;
+  /** Rien dedans : la paume reçoit le jour. */
+  bare?: boolean;
 }
 
 const SOOT = new THREE.Color('#14100c');
 
 /** `e` : 1 à gauche, -1 à droite. */
-export function glove(s: Sculpt, e: number, { thick = 0.016, trigger = false, step = 0.0024, leather = stuff('#6b4a2e', FAB.cuir, 0.25), fine = true }: Grip = {}) {
+export function glove(s: Sculpt, e: number, { thick = 0.016, trigger = false, step = 0.0024, leather = stuff('#6b4a2e', FAB.cuir, 0.25), fine = true, bare = false }: Grip = {}) {
   const wrap = thick + 0.0105;
   const on = (deg: number, r: number, z: number): V3 => [Math.cos((deg * Math.PI) / 180) * r, -FIST + Math.sin((deg * Math.PI) / 180) * r, z];
   const ring = fine ? 0.0013 : 0;
@@ -74,9 +76,9 @@ export function glove(s: Sculpt, e: number, { thick = 0.016, trigger = false, st
       for (const k of knobs) worn = Math.max(worn, Math.exp(-(((x - k[0]) ** 2 + (y - k[1]) ** 2 + (z - k[2]) ** 2) / 0.00016)));
       for (const k of tips) worn = Math.max(worn, 0.6 * Math.exp(-(((x - k[0]) ** 2 + (y - k[1]) ** 2 + (z - k[2]) ** 2) / 0.0002)));
       // La paume est noire de graisse.
-      const inside = Math.max(0, Math.min(1, (x + 0.004) / 0.02)) * 0.4;
-      return [light, SOOT, inside, 0.12 + 0.62 * worn];
-    }, held);
+      const inside = Math.max(0, Math.min(1, (x + 0.004) / 0.02)) * (bare ? 0.2 : 0.4);
+      return [bare ? 0.35 + 0.65 * light : light, SOOT, inside, 0.12 + 0.62 * worn];
+    }, bare ? undefined : held);
     if (!fine) return;
     const thread = stuff('#a98f62', FAB.corde);
     // Trois nervures cousues sur le dos, entre les doigts ; une autre au pli du pouce.

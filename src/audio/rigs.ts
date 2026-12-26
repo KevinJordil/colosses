@@ -36,6 +36,8 @@ interface Effort {
   strain: number;
   /** Une épave traîne derrière, dans le sable. */
   tow: number;
+  /** Elle pousse contre quelque chose qui ne cède pas. */
+  shove: number;
   mine: boolean;
 }
 
@@ -43,10 +45,13 @@ interface Effort {
 class Rig {
   key = '';
   private spot: Spot;
-  private loops: Record<'engine' | 'gait' | 'ground' | 'tow' | 'sand' | 'metal' | 'crush' | 'steam' | 'strain', Loop>;
+  private loops: Record<'engine' | 'labour' | 'gait' | 'ground' | 'tow' | 'sand' | 'metal' | 'crush' | 'steam' | 'strain', Loop>;
   /** Régime, lissé : une chaudière ne change pas d'allure d'un coup. */
   private rate = 0.7;
   private push = 0;
+  /** Elle force : elle démarre, elle tire, elle pousse. */
+  private toil = 0;
+  private pace = 0;
   /** Le sol sous elle, relu trois fois par seconde. */
   private ground: Ground = 'sol_sable';
   private look = 0;
@@ -57,19 +62,23 @@ class Rig {
   constructor(mixer: Mixer) {
     this.spot = new Spot(mixer, 'machine');
     const loop = (ease?: number) => new Loop(mixer, this.spot.in, ease);
-    this.loops = { engine: loop(0.18), gait: loop(), ground: loop(0.16), tow: loop(0.2), sand: loop(0.2), metal: loop(0.07), crush: loop(0.09), steam: loop(0.1), strain: loop(0.15) };
+    this.loops = { engine: loop(0.18), labour: loop(0.12), gait: loop(), ground: loop(0.16), tow: loop(0.2), sand: loop(0.2), metal: loop(0.07), crush: loop(0.09), steam: loop(0.1), strain: loop(0.15) };
   }
 
   hold(e: Effort, dt: number) {
     if (this.key !== e.key) {
       this.stop();
-      [this.key, this.rate, this.push] = [e.key, 0.7, 0];
+      [this.key, this.rate, this.push, this.toil, this.pace] = [e.key, 0.7, 0, 0, e.pace];
     }
     const { loops } = this;
     const pace = Math.min(1.5, e.pace);
     const ease = Math.min(1, dt * 3);
     this.rate += (0.72 + 0.42 * pace + 0.14 * e.steam - 0.1 * e.load - this.rate) * ease;
     this.push += (clamp(0.5 + 0.28 * pace + 0.3 * e.load + 0.22 * e.steam) - this.push) * ease;
+    // Lancer quarante mètres de fer, ça s'entend ; les tenir lancés, non.
+    const gain = dt > 0 ? (e.pace - this.pace) / dt : 0;
+    this.pace = e.pace;
+    this.toil += (clamp(1.6 * clamp(gain - 0.06) + 0.8 * e.load + e.shove) - this.toil) * Math.min(1, dt * 2.6);
     // La mienne tourne en permanence, les autres s'ajoutent : aucune ne doit couvrir les coups.
     const near = e.mine ? 0.85 : 0.75;
     this.spot.place(e.at, CARRY[e.size - 1], e.mine ? 5200 : 7000, near);
@@ -80,7 +89,9 @@ class Rig {
       this.lean = 0.965 + 0.07 * Math.random();
     }
     this.drift += (this.lean - this.drift) * Math.min(1, dt * 0.8);
-    loops.engine.set(`moteur_${e.base}_${e.size}` as SoundId, gainOf(HUM.moteur) * this.push, this.rate * this.drift, dt);
+    loops.engine.set(`moteur_${e.base}_${e.size}` as SoundId, gainOf(HUM.moteur) * this.push * (1 - 0.3 * this.toil), this.rate * this.drift, dt);
+    // Elle peine : la même allure, plus basse, et les coups d'échappement passent devant.
+    loops.labour.set(`effort_${e.base}`, gainOf(HUM.effort) * this.toil, (this.rate - 0.12 * e.shove) * [1.14, 0.96, 0.8][e.size - 1] * this.drift, dt);
     if (e.base === 'pattes') loops.gait.set('chenilles', NONE, 1, dt);
     else loops.gait.set(e.base, gainOf(HUM[e.base]) * roll * (this.ground === 'sol_sable' ? 0.75 : 1), (0.55 + 0.6 * pace) * [1.12, 0.94, 0.8][e.size - 1] * this.drift, dt);
     // Les pattes ne roulent pas : leur sol s'entend à chaque pas.
@@ -115,7 +126,7 @@ export class Rigs {
   private beat = 0;
   private chosen = new Set<string>();
 
-  constructor(private mixer: Mixer, private combat: Combat) {
+  constructor(private mixer: Mixer, private combat: Combat, private lost: (id: number) => number) {
     this.all = Array.from({ length: RIGS }, () => new Rig(mixer));
   }
 
@@ -175,13 +186,14 @@ export class Rigs {
       steam: this.combat.armour.open(f) > 0 && f.alive ? 1 : this.combat.stakes.frenzied(f) ? 1 : Math.max(machine.sprinting ? 0.75 : 0, machine.steam),
       strain: Math.max(pulled, feeding.load * 0.45),
       tow: feeding.meals.some((m) => m.phase === 'haul') ? 1 : 0,
+      shove: clamp(this.lost(f.id) / 5),
       mine,
     };
   }
 
   private titan(): Effort {
     const { titan } = this.combat.bench;
-    return { key: 'titan', at: titan.position, base: 'pattes', size: 3, pace: Math.min(1, Math.abs(titan.speed) / 7), load: 0.6, floor: 0, sand: 0, metal: 0, crush: 0, heavy: false, chew: 1, steam: 0, strain: 0, tow: 0, mine: false };
+    return { key: 'titan', at: titan.position, base: 'pattes', size: 3, pace: Math.min(1, Math.abs(titan.speed) / 7), load: 0.6, floor: 0, sand: 0, metal: 0, crush: 0, heavy: false, chew: 1, steam: 0, strain: 0, tow: 0, shove: 0, mine: false };
   }
 
   stop() {

@@ -18,7 +18,9 @@ async function open(port, game) {
   const server = createServer((req, res) => {
     try {
       const path = new URL(req.url, 'http://x').pathname;
-      const data = readFileSync(join(game, path === '/' ? 'index.html' : path));
+      let data = readFileSync(join(game, path === '/' ? 'index.html' : path));
+      // On n'écoute que : dessiner sans carte graphique prendrait des minutes.
+      if (path === '/') data = String(data).replace('<head>', `<head><script>for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'generateMipmap', 'blitFramebuffer']) WebGL2RenderingContext.prototype[k] = () => {};</script>`);
       res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? (path === '/' ? 'text/html' : 'application/octet-stream') }).end(data);
     } catch { res.writeHead(404).end(); }
   });

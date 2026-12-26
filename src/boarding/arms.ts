@@ -5,6 +5,7 @@ import { FAB, handStuff } from '../crew/fabric';
 import { FIST, glove } from '../crew/glove';
 import { Sculpt, stuff, type Ring, type Stuff } from '../crew/sculpt';
 import type { V3 } from '../parts';
+import type { Rim } from './flank';
 
 /** Dessinés en vraies cotes, posés réduits tout près de l'œil : la même image, sans jamais traverser un mur. */
 const SMALL = 0.6;
@@ -90,7 +91,7 @@ class Spring {
   }
 }
 const { clamp, smoothstep } = THREE.MathUtils;
-const [v, w, y3, x3, z3] = Array.from({ length: 5 }, () => new THREE.Vector3());
+const [v, w, y3, x3, z3, o3, n3, r3, u3] = Array.from({ length: 9 }, () => new THREE.Vector3());
 const m4 = new THREE.Matrix4();
 const e3 = new THREE.Euler();
 const q1 = new THREE.Quaternion();
@@ -106,6 +107,24 @@ interface Side {
   elbow: THREE.Vector3;
   /** Du creux du poing au poignet, dans le repère du poing. */
   wrist: THREE.Vector3;
+}
+
+/** Ce qu'on sait du volant qu'on tient : où il est, le dernier coup, et si on le referme (il tourne alors à l'envers). */
+export interface Grab {
+  rim: Rim;
+  since: number;
+  good: boolean;
+  back: boolean;
+}
+/** Une main vide sur la jante. */
+interface Mitt extends Side {
+  e: number;
+  shut: THREE.Mesh;
+  open: THREE.Mesh;
+  /** L'angle de la jante qu'elle tient, celui d'où elle vient, et où elle en est de son passage. */
+  on: number | null;
+  from: number;
+  t: number;
 }
 
 /** Ce que je tiens : à droite le revolver, à gauche le marteau. L'axe +Z part devant, +X est à ma gauche. */
@@ -131,12 +150,16 @@ export class Arms {
   /** Le marteau traîne, puis rebondit. */
   private weigh = new Spring(240, 15);
   private time = 0;
-  /** Les deux mains sur un volant : de 0 à 1, et le dernier coup donné. */
+  /** Les mains vides, à droite puis à gauche : fermées sur la jante, ou ouvertes quand elles cherchent leur prise. */
+  private mitts: Mitt[] = [];
+  /** De 0 (les armes en main) à 1 (les deux mains sur le volant). */
   private held = 0;
-  private grab: { since: number; good: boolean } | null = null;
-  private heave = new Spring(150, 13);
-  hold(grab: { since: number; good: boolean } | null) {
+  private grab: Grab | null = null;
+  private last: Rim | null = null;
+  hold(grab: Grab | null) {
+    if (grab && !this.grab) for (const m of this.mitts) m.on = null;
     this.grab = grab;
+    if (grab) this.last = grab.rim;
   }
 
   constructor(team: string) {
@@ -165,6 +188,13 @@ export class Arms {
     this.nose.position.set(0, BORE, MUZZLE + 0.01);
     this.gun.fist.add(this.nose);
     this.club = limb(1, [mesh('marteau', () => hammer(new Sculpt()))], new THREE.Quaternion(), mesh('main-marteau', () => glove(new Sculpt(), 1, { thick: 0.0195, leather: GLOVE })), [0.36, -0.42, -0.16]);
+    for (const e of [-1, 1]) {
+      const side = limb(e, [], new THREE.Quaternion(), mesh(`main-volant${e}`, () => glove(new Sculpt(), e, { thick: 0.021, leather: GLOVE, step: 0.0028 })), [e * 0.47, -0.44, 0.24]);
+      const open = mesh(`main-ouverte${e}`, () => glove(new Sculpt(), e, { thick: 0.043, leather: GLOVE, bare: true, step: 0.0032 }));
+      open.position.set(0, FIST, 0);
+      side.fist.add(open);
+      this.mitts.push({ ...side, e, shut: side.fist.children[0] as THREE.Mesh, open, on: null, from: 0, t: 1 });
+    }
     // La jambe, pour le coup de pied : la cheville est à l'origine.
     const boot = mesh('botte', () => leg(new Sculpt()));
     this.leg.add(boot);
@@ -185,7 +215,7 @@ export class Arms {
     y3.copy(elbow).add(shift).sub(v).normalize();
     // Le dessus du bras suit le dos de la main.
     z3.set(0, 0, 1).applyQuaternion(fist.quaternion);
-    if (fist === this.gun.fist) z3.set(0, 1, 0).applyQuaternion(fist.quaternion);
+    if (fist === this.gun?.fist) z3.set(0, 1, 0).applyQuaternion(fist.quaternion);
     x3.crossVectors(y3, z3).normalize();
     z3.crossVectors(x3, y3);
     arm.quaternion.setFromRotationMatrix(m4.makeBasis(x3, y3, z3));
@@ -236,18 +266,7 @@ export class Arms {
     club.fist.quaternion.setFromEuler(e3.set(-1.42 - lift * 0.6 + fall * 1.42 - jar * 0.35, 0.02 - fall * 0.24 + lag, 0.16 + roll - fall * 0.2 + lift * 0.18, 'YXZ'));
     this.reach(club, w.set(lag * 0.3, lift * 0.16, lift * -0.05 + fall * 0.12));
 
-    // --- Les mains sur le volant : l'arme pend à la ceinture, on tire d'un côté, on pousse de l'autre.
-    this.held += ((this.grab ? 1 : 0) - this.held) * (1 - Math.exp(-dt * 11));
-    const heave = this.heave.step(this.grab && this.grab.since < 0.32 ? (this.grab.good ? 1 : 0.22) : 0, dt);
-    if (this.held > 0.01) {
-      const h = this.held * this.held * (3 - 2 * this.held);
-      const shiver = this.grab && !this.grab.good && this.grab.since < 0.4 ? Math.sin(this.time * 90) * 0.008 : 0;
-      for (const [side, e] of [[gun, -1], [club, 1]] as const) {
-        side.fist.position.lerp(v.set(e * (0.19 - heave * 0.05) - heave * 0.13 + shiver, -0.17 + breath + heave * 0.02, 0.5 + e * heave * 0.13), h);
-        side.fist.quaternion.slerp(q1.setFromEuler(e3.set(-0.25, e * 0.35 - heave * 0.5, e * -0.9, 'YXZ')), h);
-        this.reach(side, w.set(0, 0, e * heave * 0.1));
-      }
-    }
+    this.steer(dt, camera);
 
     // --- La botte
     const k = this.kick / 0.42;
@@ -257,6 +276,70 @@ export class Arms {
       this.leg.position.set(-0.03, -0.85 + out * 0.52, 0.3 + out * 0.52);
       this.leg.quaternion.copy(q1.setFromEuler(e3.set(-1.0 - out * 0.86, 0.04, 0.12)));
     }
+  }
+
+  /** Les armes rentrent par le bas ; les mains nues viennent serrer le vrai volant, là où il est. */
+  private steer(dt: number, camera: THREE.Camera) {
+    const { grab, last, group } = this;
+    this.held = clamp(this.held + (dt / (grab ? 0.5 : 0.34)) * (grab ? 1 : -1), 0, 1);
+    const h = this.held, stow = smoothstep(h, 0, 0.5), come = smoothstep(h, 0.32, 1);
+    for (const side of [this.gun, this.club]) {
+      side.fist.position.y -= 0.62 * stow * stow;
+      side.fist.position.z -= 0.1 * stow;
+      side.fist.visible = side.arm.visible = stow < 0.97;
+      if (stow) this.reach(side, w.set(0, -0.5 * stow * stow, 0));
+    }
+    const shown = !!last && come > 0;
+    for (const m of this.mitts) m.fist.visible = m.arm.visible = shown;
+    // Agrandir autour de l'œil ne change pas l'image ; à leur vraie taille, les doigts passent bien derrière la jante.
+    group.scale.setScalar(SMALL);
+    if (!shown) return;
+    group.scale.setScalar(SMALL + (last.u - SMALL) * smoothstep(h, 0.3, 0.62));
+    q1.copy(group.quaternion).invert();
+    const mid = o3.copy(last.at).sub(camera.position).divideScalar(last.u).applyQuaternion(q1);
+    const [out, right, up] = [n3, r3, u3].map((to, i) => to.copy([last.out, last.right, last.up][i]).applyQuaternion(q1));
+    const r = last.r / last.u, way = grab?.back ? -1 : 1;
+    const strain = grab ? (grab.good ? Math.max(0, 1 - grab.since / 0.16) * 0.0022 : Math.max(0, 1 - grab.since / 0.55) * 0.0075) : 0;
+    const busy = () => this.mitts.some((m) => m.t < 1);
+    for (const [i, m] of this.mitts.entries()) {
+      // Où cette main aime saisir la jante : du côté d'où elle peut pousser le plus loin.
+      const rest = (m.e < 0 ? 0 : Math.PI) - way * 0.42;
+      const at = () => m.on! + last.turn;
+      const off = (angle: number) => Math.atan2(Math.sin(angle - rest), Math.cos(angle - rest));
+      if (m.on === null) m.on = this.clear(rest - last.turn), m.from = m.on, m.t = 1;
+      const gone = off(at()) * way, slow = Math.abs(last.speed) < 1.6;
+      if (m.t >= 1 && grab && (gone > 1.35 || (gone > 0.5 && slow && !busy()) || gone < -0.9)) {
+        m.from = m.on, m.t = 0;
+        m.on = this.clear(rest - last.turn);
+      }
+      m.t = Math.min(1, m.t + dt / 0.3);
+      const k = m.t * m.t * (3 - 2 * m.t), lift = m.t < 1 ? Math.sin(m.t * Math.PI) : 0;
+      // Elle revient par le plus court, en passant devant la jante.
+      const a0 = m.from + last.turn, angle = a0 + Math.atan2(Math.sin(at() - a0), Math.cos(at() - a0)) * k;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const far = r + 0.045 * lift + (1 - come) * 0.05;
+      const { fist } = m;
+      v.copy(mid).addScaledVector(right, cos * far).addScaledVector(up, sin * far).addScaledVector(out, 0.075 * lift);
+      if (strain) v.addScaledVector(right, Math.sin(this.time * 83 + i * 2) * strain).addScaledVector(up, Math.sin(this.time * 97 + i) * strain);
+      // L'axe du poing suit la jante, le pouce vers le haut ; le poignet part vers le coude.
+      z3.copy(right).multiplyScalar(-sin).addScaledVector(up, cos).multiplyScalar(-m.e);
+      y3.copy(m.elbow).sub(v).normalize().addScaledVector(out, 0.75).addScaledVector(right, cos * 0.35).addScaledVector(up, sin * 0.35);
+      y3.addScaledVector(z3, -y3.dot(z3)).normalize();
+      x3.crossVectors(y3, z3);
+      fist.quaternion.setFromRotationMatrix(m4.makeBasis(x3, y3, z3));
+      fist.position.set(m.e * 0.34, -0.62, 0.5).lerp(v, come);
+      m.open.visible = lift > 0.3 || come < 0.93;
+      m.shut.visible = !m.open.visible;
+      // L'épaule accompagne : le coude descend du côté qui tire, monte du côté qui pousse.
+      this.reach(m, w.set(0, clamp(last.speed / 6, -1, 1) * -m.e * 0.07, Math.abs(clamp(last.speed / 6, -1, 1)) * 0.06));
+    }
+  }
+  /** La prise la plus proche qui ne tombe pas sur une branche du volant. */
+  private clear(angle: number) {
+    const step = (Math.PI * 2) / 5;
+    // Les branches du volant, vues d'ici : tous les cinquièmes de tour à partir du bas.
+    const k = ((((angle + Math.PI / 2) / step) % 1) + 1) % 1;
+    return angle + (clamp(k, 0.27, 0.73) - k) * step;
   }
 
   dispose() {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Half } from '../half';
 import type { V3 } from '../parts';
 import { seeded } from '../random';
 import { follow, type Field } from './blend';
@@ -447,7 +448,7 @@ export class Sculpt {
     if (Sculpt.rough) this.lumps = this.lumps.filter((l) => size(l.p) > 0.13);
     const geo = new THREE.BufferGeometry();
     const join = (k: keyof Lump, size: number) => {
-      const out = new Float32Array(this.lumps.reduce((s, l) => s + l[k].length, 0));
+      const out = new (k === 'p' || k === 't' ? Float32Array : Half)(this.lumps.reduce((s, l) => s + l[k].length, 0));
       let at = 0;
       for (const l of this.lumps) {
         out.set(l[k], at);
