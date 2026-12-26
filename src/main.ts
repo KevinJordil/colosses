@@ -165,7 +165,7 @@ scene.add(chunks.mesh);
 const loom = new Loom();
 scene.add(loom.group);
 /** Ce qui est semé dans le désert : seul ce qui se voit est dessiné. */
-const herd = new Herd(loom.view);
+const herd = new Herd(loom.view, renderer);
 scene.add(herd.group);
 
 const hud = new Hud();

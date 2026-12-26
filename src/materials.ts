@@ -149,6 +149,9 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         #ifdef LOOMED
           floorAt = sandLevel;
         #endif
+        #ifdef LOT
+          shift = grainShift * vec3(0.71, 1.37, 0.43);
+        #endif
       #endif
       #ifdef USE_INSTANCING
         #ifndef USE_BATCHING
@@ -466,7 +469,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vSurf.z * vSurf.z;\nreflectedLight.indirectSpecular *= vSurf.z * vSurf.z;\nreflectedLight.directDiffuse *= mix(0.5, 1.0, vSurf.z);\nreflectedLight.directSpecular *= mix(0.35, 1.0, vSurf.z);',
     );
 };
-function createGrit(planes?: THREE.Plane[]) {
+export function createGrit(planes?: THREE.Plane[]) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, clippingPlanes: planes ?? null, side: planes ? THREE.DoubleSide : THREE.FrontSide });
   material.onBeforeCompile = gritShader;
   return weathered(material, 'grit');
