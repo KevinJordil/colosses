@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { grit } from './materials';
-import { Batch, IRON, matte, metal, placed, type Mat, type Occlusion, type V3 } from './parts';
+import { Batch, DARK, IRON, matte, metal, placed, RUSTY, type Mat, type V3 } from './parts';
 import { seeded, type Rng } from './random';
 
 const BOLT = metal('#6a6b6c', 0.6, 'bare');
@@ -71,6 +70,17 @@ function smoulder(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute 
   }
 }
 
+/** Un phare : le verre strié est sale, seule l'ampoule éclaire vraiment. */
+function lens(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute, spots: Float32Array, power: number) {
+  const color = ink as THREE.BufferAttribute;
+  for (let i = 0; i < color.count; i++) {
+    const [x, z] = [spots[i * 2], spots[i * 2 + 1]];
+    const d = Math.min(1, Math.hypot(x, z));
+    const k = Math.min(power, 2.6) * (0.07 + 0.95 * Math.exp(-d * d * 11) + 0.16 * (1 - d) * (0.6 + 0.4 * Math.sin(x * 26)) + (d > 0.8 && d < 0.95 ? 0.07 : 0));
+    color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+  }
+}
+
 /**
  * Le même établi que Batch, tenu par un chaudronnier : un tube a des brides et leurs boulons, une poutre est un profilé laminé,
  * une vitre a des petits bois et des carreaux noircis, une dent est emmanchée dans son sabot, une bâche a des plis.
@@ -78,14 +88,10 @@ function smoulder(ink: THREE.BufferAttribute | THREE.InterleavedBufferAttribute 
  */
 export class Smith extends Batch {
   private own: Rng;
-  /** Ce qui ne fait que se voir : tiré à part, et ignoré de tout ce qui mesure la machine. */
-  private trimmings: Batch;
-
   /** `unit` : combien vaut, ici, un mètre de machine de taille 1. */
   constructor(private shared: Rng, seed: number, private unit = 1) {
     super(shared);
     this.own = seeded(seed * 977 + 13);
-    this.trimmings = new Batch(this.own);
   }
 
   /** La même mesure, dans le repère où l'on dessine. */
@@ -94,20 +100,7 @@ export class Smith extends Batch {
   }
   /** Dessine un détail en plus, sans rien changer ni aux tirages de la pièce ni à son relief. */
   extra(draw: (b: Batch) => void) {
-    this.trimmings.frame = this.frame;
-    draw(this.trimmings);
-  }
-
-  override build(shade?: Occlusion) {
-    const group = super.build(shade);
-    if (this.trimmings.filled) {
-      const mesh = new THREE.Mesh(this.trimmings.geometry(shade), grit);
-      // Le relief d'une machine se lit sur ce qui porte `aSurf` : ce détail-là répond qu'il n'en a pas.
-      mesh.geometry.hasAttribute = (name) => name !== 'aSurf' && name in mesh.geometry.attributes;
-      mesh.castShadow = mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-    return group;
+    this.trim(draw);
   }
 
   override cyl(top: number, bottom: number, h: number, mat: Mat, pos: V3, axis: 'x' | 'y' | 'z' | V3 = 'y', sides = 12) {
@@ -163,7 +156,7 @@ export class Smith extends Batch {
     if (!mat.m || b < 0.16 * u) return super.box(w, h, d, mat, pos, rot);
     // Des rivets au bord : c'est le shader qui les fait, ils ne coûtent rien.
     super.box(w, h, d, mat.p ? mat : { ...mat, p: -Math.min(0.13 * u, b * 0.3) }, pos, rot);
-    if (a < 0.2 * u || c > 6 * u) return;
+    if (a < 0.2 * u || c > 6 * u || c > b * 4) return;
     this.extra((kit) => kit.at(placed(pos, rot), () => {
       // Une caisse : un couvercle qui déborde, un socle, et des ouïes sur un flanc.
       const lip = 0.03 * u;
@@ -293,6 +286,7 @@ export class Smith extends Batch {
     // Relevé avant que `shine` ne déplace le disque.
     const spots = Float32Array.from({ length: at.count * 2 }, (_, i) => (i % 2 ? at.getZ(i >> 1) : at.getX(i >> 1)) / r);
     super.shine(disc, color, 1, pos, rot);
+    if (new THREE.Color(color).g > 0.4) return lens(this.glowing[this.glowing.length - 1].getAttribute('color'), spots, power);
     smoulder(this.glowing[this.glowing.length - 1].getAttribute('color'), spots, power, this.own() * 9, this.own() * 9, true);
   }
 
@@ -344,4 +338,52 @@ export class Smith extends Batch {
       });
     });
   }
+}
+
+/**
+ * Un grand pan de tôle n'est jamais une seule tôle : des viroles d'un homme de haut, à joints décalés, rapiécées, une arrachée de temps en temps.
+ * Posé dans le plan XY, face vers +Z ; `tall` est la hauteur d'une virole.
+ */
+export function cladding(kit: Batch, rng: Rng, w: number, h: number, tall: number, mats: Mat[], at: V3, rot: V3 = [0, 0, 0]) {
+  kit.at(placed(at, rot), () => {
+    const rows = Math.max(1, Math.round(h / tall));
+    const high = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = -h / 2 + (r + 0.5) * high;
+      const course = mats[Math.floor(rng() ** 1.7 * mats.length)];
+      for (let x = -w / 2 - rng() * tall; x < w / 2;) {
+        const long = tall * (1.1 + rng() * 1.3);
+        const [a, b] = [Math.max(x, -w / 2), Math.min(x + long, w / 2)];
+        x += long;
+        if (b - a < tall * 0.12) continue;
+        const luck = rng();
+        const p: V3 = [(a + b) / 2, y, 0.02 * tall * (r % 2) + rng() * 0.02 * tall];
+        if (luck < 0.045) {
+          // Arrachée : on voit les membrures.
+          kit.box(b - a, high, 0.02 * tall, SOOTED, p);
+          for (let k = 0; k < 2; k++) kit.box(0.07 * tall, high, 0.05 * tall, RUSTY, [a + (b - a) * (0.3 + k * 0.4), y, 0.03 * tall]);
+          continue;
+        }
+        const mat = luck < 0.7 ? course : mats[Math.floor(rng() * mats.length)];
+        kit.box(b - a + 0.03 * tall, high * 1.05, 0.045 * tall, { ...mat, p: -0.1 * tall }, p, [luck > 0.95 ? -0.09 : 0, 0, luck > 0.9 ? (rng() - 0.5) * 0.03 : 0]);
+        if (luck > 0.84 && luck < 0.92) kit.box((b - a) * 0.4, high * 0.45, 0.05 * tall, { ...RUSTY, p: -0.08 * tall }, [p[0] + (rng() - 0.5) * (b - a) * 0.4, y + (rng() - 0.5) * high * 0.4, 0.045 * tall], [0, 0, (rng() - 0.5) * 0.25]);
+      }
+    }
+  });
+}
+
+/** Une rangée de hublots le long de X, face vers +Z : tout petits, inégaux, souvent éteints. C'est à eux qu'on mesure le reste. */
+export function deadlights(b: Smith, rng: Rng, n: number, gap: number, r: number, at: V3, rot: V3 = [0, 0, 0]) {
+  b.at(placed(at, rot), () => {
+    for (let i = 0; i < n; i++) {
+      if (rng() < 0.16) continue;
+      const x = (i - (n - 1) / 2) * gap;
+      b.trim((kit) => {
+        kit.cyl(r * 1.5, r * 1.6, r * 0.5, IRON, [x, 0, 0], 'z', 14);
+        kit.cyl(r, r, r * 0.54, DARK, [x, 0, 0.01], 'z', 12);
+        if (rng() < 0.3) kit.box(r * 2.6, r * 0.24, r * 1.2, RUSTY, [x, r * 1.6, r * 0.5], [0.2, 0, 0]);
+      });
+      if (rng() < 0.55) b.shine(new THREE.CircleGeometry(r * 0.86, 10), rng() < 0.8 ? '#e08a3a' : '#c9b98a', 0.35 + rng() * 0.75, [x, 0, r * 0.3]);
+    }
+  });
 }
