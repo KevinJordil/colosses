@@ -197,7 +197,7 @@ soil.onBeforeCompile = (shader) => {
         earth *= mix(1.0, (0.78 + 0.34 * ledge) * (1.0 - 0.22 * seam) * (1.0 - 0.3 * clamp(rise.y, 0.0, 1.0)), cliff);
         rise *= min(1.0, 0.7 / max(length(rise), 1e-3));
         stoneH += (s2.g * 0.15 + s3.g * 0.05 - bedding * 0.1 - split * 0.14) * cliff * (1.0 - smoothstep(20.0, 80.0, away));
-        crag = (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * (1.0 - smoothstep(300.0, 800.0, away));
+        crag = (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * mix(1.0, 0.32, smoothstep(50.0, 240.0, away)) * (1.0 - smoothstep(300.0, 800.0, away));
       }
       // Le lac de sel : des plaques, leurs bourrelets, et la poussière qui les ternit.
       if (salt > LESS) {
@@ -299,7 +299,7 @@ soil.onBeforeCompile = (shader) => {
 
       // Des voiles de sable filent au ras du sol.
       float veil = texture2D(uDetail, vec2(blow.x * 0.0065 - uTime * 0.16, blow.y * 0.035)).r * texture2D(uDetail, vec2(blow.x * 0.017 - uTime * 0.31, blow.y * 0.08 + 0.4)).g;
-      veil = smoothstep(0.26, 0.5, veil) * (0.13 + 0.55 * uStorm) * (1.0 - 0.6 * max(cliff, zone.b * (1.0 - uStorm)));
+      veil = smoothstep(0.26, 0.5, veil) * (0.13 + 0.72 * uStorm) * (1.0 - 0.6 * max(cliff, zone.b * (1.0 - uStorm)));
       earth = mix(earth, vec3(0.47, 0.345, 0.225), veil);
       tilt *= 1.0 - veil * 0.6;
       diffuseColor.rgb = earth;

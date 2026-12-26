@@ -54,7 +54,8 @@ const fragmentShader = /* glsl */ `
     }
     col += vec3(26.0, 19.0, 12.0) * smoothstep(0.99955, 0.99975, toward) * (1.0 - 0.97 * uStorm);
     float bank = textureLod(uDetail, vec2(atan(n.x, n.z) * 0.477465 - uTime * 0.002, h * 0.8 + uTime * 0.0004), 0.0).r;
-    float veil = max(smoothstep(0.2 + 0.1 * bank, -0.02, n.y), uStorm * (0.82 + 0.18 * bank));
+    // Une tempête qui vient ou qui tombe remplit d'abord le bas du ciel : une tour au loin n'y est jamais plus claire que lui.
+    float veil = max(smoothstep(0.2 + 0.1 * bank, -0.02, n.y), min(1.0, uStorm * mix(4.0, 1.0, smoothstep(0.0, 0.65, n.y))) * mix(1.0, 0.82 + 0.18 * bank, smoothstep(0.0, 0.3, n.y)));
     col = mix(col, hazeToward(n, bank), veil * veil * (3.0 - 2.0 * veil));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
