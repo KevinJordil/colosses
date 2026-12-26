@@ -2,11 +2,11 @@ import type { Instrument } from './instruments';
 import type { SoundId } from './recipes';
 
 /** Les tranches du mélange. */
-export const BUSES = ['machine', 'action', 'combat', 'monde', 'ecran', 'alerte', 'musique'] as const;
+export const BUSES = ['machine', 'action', 'combat', 'monde', 'ecran', 'alerte', 'musique', 'choc', 'pont'] as const;
 export type Bus = (typeof BUSES)[number];
 
 /** Force de chaque tranche, en décibels. C'est le premier endroit à régler à l'oreille. */
-export const FADERS: Record<Bus, number> = { machine: -7, action: 3, combat: 6, monde: 0, ecran: 0, alerte: 0, musique: 6 };
+export const FADERS: Record<Bus, number> = { machine: -8, action: 3, combat: 6, monde: 0, ecran: 0, alerte: 0, musique: 6, choc: 9, pont: 0 };
 
 export interface Channel {
   bus: Bus;
@@ -86,6 +86,31 @@ export const MIX = {
   lointain: ch('monde', -7, 90, 1, 1, 4),
   corne: ch('alerte', 0, 0, 9, 1, 2),
   rail: ch('ecran', -3, 0, 8, 1),
+  // Un choc : plusieurs morceaux, joués ensemble par crash.ts.
+  choc_1: ch('choc', 0, 60, 8, 3, 0.05),
+  choc_2: ch('choc', 3, 85, 8, 2, 0.05),
+  choc_3: ch('choc', 6, 120, 9, 2, 0.05),
+  maillons: ch('choc', -3, 50, 5, 2, 0.05),
+  jantes: ch('choc', -3, 50, 5, 2, 0.05),
+  verins: ch('choc', -3, 50, 5, 2, 0.05),
+  mur_choc: ch('choc', 2, 80, 8, 2, 0.2),
+  plie: ch('choc', -2, 60, 6, 3, 0.05),
+  debris: ch('choc', -6, 45, 4, 3, 0.1),
+  coque: ch('choc', 2, 95, 7, 2, 0.05),
+  fuite: ch('choc', -13, 35, 2, 2, 0.4),
+  // Ce qui reste des gros coups quand ils sont loin, et le désert.
+  tonnerre: ch('monde', 6, 420, 4, 3, 0.2),
+  bat: ch('monde', -4, 45, 2, 2, 0.5),
+  geant_dort: ch('monde', -7, 60, 3, 1, 3),
+  // Sur le pont, à hauteur d'homme.
+  botte: ch('pont', -7, 9, 2, 6, 0.045),
+  cogne: ch('pont', 1, 14, 6, 3, 0.07),
+  ruade: ch('pont', 2, 14, 6, 2, 0.1),
+  tombe: ch('pont', 0, 16, 5, 2, 0.12),
+  tromblon: ch('pont', 3, 30, 7, 3, 0.08),
+  cri: ch('pont', -5, 20, 4, 3, 0.25),
+  chaine: ch('pont', -8, 16, 1, 2, 0.4),
+  passerelle: ch('pont', 5, 40, 8, 2, 0.3),
 } satisfies Partial<Record<SoundId, Channel>>;
 export type ShotId = keyof typeof MIX;
 
@@ -105,10 +130,17 @@ export const HUM = {
   tension: 0,
   scie: -3,
   chauffe: -4,
-  vent: -9,
-  tempete: -1,
+  vent: -10,
+  tempete: -2,
   mur: 0,
   chant: -13,
+  effort: -6,
+  elan: 2,
+  frotte: 0,
+  file: -28,
+  pont: -6,
+  vanne: -4,
+  fuite: -7,
 } as const;
 
 /** Ce que la musique laisse d'elle-même quand un gros coup tombe tout près, et pendant combien de secondes. */
@@ -120,6 +152,7 @@ export const BOW: Partial<Record<ShotId, [number, number]>> = {
   devore: [0.35, 1.6],
   fente: [0.4, 0.9],
   coup: [0.7, 0.25],
+  passerelle: [0.6, 0.5],
   pose: [0.6, 0.6],
   retombee: [0.6, 0.4],
   bloc: [0.6, 0.6],
@@ -131,6 +164,15 @@ export const BOW: Partial<Record<ShotId, [number, number]>> = {
   corne: [0.35, 3.2],
   alarme: [0.6, 1],
   cloche: [0.7, 0.9],
+};
+
+/** Les coups qui portent : de loin, il n'en reste qu'un roulement grave. Sa force. */
+export const ROLL: Partial<Record<ShotId, number>> = { canon: 0.55, bordee: 0.9, explosion: 0.75, destruction: 1.3, ecroulement: 1, geant_craque: 0.8, geant_coule: 1, choc_3: 0.8, choc_2: 0.45, retombee: 0.35 };
+
+/** Ce que l'endroit renvoie : combien, combien de fois, et jusqu'où en hertz. Le sable boit tout ; la faille rend coup pour coup. */
+export const ECHO: Record<string, [number, number, number]> = {
+  '': [0.12, 0.24, 850], sel: [0.05, 0.12, 700], dunes: [0.07, 0.15, 600], casse: [0.2, 0.32, 1300],
+  faille: [0.5, 0.52, 1900], cheminees: [0.36, 0.44, 1700], port: [0.24, 0.34, 1400], cratere: [0.32, 0.48, 1100],
 };
 
 /** L'orchestre : force de chacun, en décibels, et à quelle distance il joue dans le hangar. */
