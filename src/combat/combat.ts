@@ -530,29 +530,22 @@ export class Combat implements Piece {
     const hurt = BREACH.filter((at) => share <= at).length;
     vital.ache += ([0, 0.3, 0.65, 1][hurt] - vital.ache) * Math.min(1, dt * 1.6);
     machine.limpBy(vital.ache, f.id % 2 ? 1 : -1);
-    // En course, plus de bouffées et plus pâles, semées sur le chemin fait et couchées par lui : une traînée, pas une file de boules.
     const go = Math.min(1, Math.abs(machine.speed) / 14);
-    const [sin, cos] = [Math.sin(machine.yaw), Math.cos(machine.yaw)];
     vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 1.2 * go);
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);
       if (!this.wounds.leak(machine, from, p)) spot(from);
       const dark = hurt > 1 && from > 1;
-const late = Math.random() * machine.speed * dt;
-      const [size, big] = [(hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75, Math.random()];
-      p.x -= sin * late;
-      p.z -= cos * late;
-      const drag = machine.speed * 0.22;
-      particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2 + sin * drag, (4 + 2 * u) * (0.75 + Math.random() * 0.5), WIND.y * 3 + (Math.random() - 0.5) * 2 + cos * drag], {
-        color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size: size * (0.7 + 0.6 * big), grow: size * (3.6 - 1.7 * go + 1.7 * big),
-        opacity: (0.8 - 0.45 * go) * (0.55 + 0.45 * Math.random()), life: 1.7 + 1.4 * Math.random(), along: [sin * go * 1.3, cos * go * 1.3],
-      });
+      const size = (hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75;
+      particles.plume(p, machine.yaw, machine.speed, Math.random() * dt, 4 + 2 * u, { color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size, grow: size * 4.5, opacity: 0.7, life: 2.4 });
     }
     const flames = [0, 0, 7, 26][hurt] + (vital.burning > 0 ? 34 : 0);
     if (Math.random() < dt * flames) {
       if (vital.burning > 0 || !this.wounds.leak(machine, 2 + Math.floor(Math.random() * (hurt - 1)), p)) spot(Math.random() * 9);
-      particles.emit(p, [(Math.random() - 0.5) * 2, 2.5 + u, (Math.random() - 0.5) * 2], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.34 * u ** 0.8, grow: 0.5 * u ** 0.8, heat: 1, life: 0.5 });
+      // Elle tient à la tôle : elle avance avec la machine.
+      const along = machine.speed * 0.85;
+      particles.emit(p, [Math.sin(machine.yaw) * along + (Math.random() - 0.5) * 2, 2.5 + u, Math.cos(machine.yaw) * along + (Math.random() - 0.5) * 2], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.34 * u ** 0.8, grow: 0.5 * u ** 0.8, heat: 1, life: 0.5 });
     }
     if (vital.corroded > 0 && Math.random() < dt * 9) {
       spot(Math.random() * 9);
