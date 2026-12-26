@@ -2,7 +2,7 @@
 
 ## Pour reprendre le travail ailleurs
 
-- **Prendre la branche `version-2`** : c'est la version en cours. `main` contient l'ancienne, celle du serveur. `npm install`, puis `npm run dev`.
+- **Prendre la branche `realisme`** : c'est la suite de `version-2`, qui est en ligne. `main` contient l'ancienne, celle du serveur. `npm install`, puis `npm run dev`.
 - **Lire dans l'ordre** : `CONCEPT.md`, `DECISIONS.md`, puis ce fichier.
 - **D'abord proposer des idées et choisir ensemble**, ensuite coder. C'est la demande la plus récente.
 - **Noter chaque choix** dans `DECISIONS.md`, avant la ligne « Remplacées ». Si un choix contredit un ancien, l'écrire : « Je refais un choix ».
@@ -10,10 +10,26 @@
 - **Joueurs** : en français, mots simples, clavier suisse QWERTZ. Surtout des parties à 2, 3 ou 4.
 - **Équilibre** : `tools/simulations/README.md` (branche `version-2`) explique comment faire jouer les robots.
 
+## Où on en est (branche `realisme`, 26 décembre 2026)
+
+Tout ce qui suit est codé et vérifié sur des photos et des parties de robots. **Personne ne l'a encore joué pour de vrai.**
+
+| Point | État |
+|---|---|
+| Graphismes réalistes (demande de ce jour) | Fait : sable, roche, tempête, machines, pièces, géants, bâtiments, personnages, abordages, écrans |
+| 1. Revenir après une mort | Fait (C232 à C235). Le détruit finit plus près des autres. Gagne-t-il plus souvent ? Pas prouvé |
+| 2. Ogre contre Bolide | Le Bolide ne tue plus de loin (C236). L'Ogre reste faible contre l'Arsenal et la Ville |
+| 3. Abordage | Volant de vanne, dernier carré, équilibre, musique (C201 à C204, C217, C229) |
+| 4. Comprendre les cartes | Fait : gain et perte écrits sur chaque carte (C238) |
+| 4 bis. Comprendre les dégâts | Fait : le coup est annoncé avant, en part de vie (C221 à C223) |
+| 5. Bruit et ambiance | Fait et mesuré (C226 à C229), **jamais écouté par quelqu'un** |
+
+**À sentir en jouant** : la vitesse de rattrapage (huit fois), la ferraille double, la force de la Ville en duel, le volume des chocs et des voix.
+
 ## 26 décembre 2026, version 2, en 1 contre 1 avec un ami
 
 Verdict : c'est mieux, l'idée de l'abordage est bonne, les voies aussi. Il faut équilibrer.
-Rien n'est commencé. **Ensuite : d'abord proposer des idées et les choisir ensemble, ensuite seulement coder.**
+Ce qui suit est la liste d'origine, gardée telle quelle.
 
 ### 1. Quand on meurt, on ne revient plus (le plus important)
 - Détruit deux fois de suite, « impossible de revenir dans la game ». On perd trop d'un coup.
