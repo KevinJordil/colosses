@@ -85,7 +85,7 @@ export class Ledger {
       if (!f?.alive) return;
       const blow = this.name(by, cause, zone, !at.some((c) => c));
       const from = arena.fighter(by)?.machine.position;
-      this.last = { t: combat.stage.time, who, by, blow, amount: Math.min(combat.bleeds(f, amount, cause), Math.max(0, f.hull)), back: !!from && blow !== 'abordage' && fromBehind(f.machine, from) };
+      this.last = { t: combat.stage.time, who, by, blow, amount: combat.foretell(f, [amount], cause) * f.sturdy, back: !!from && blow !== 'abordage' && fromBehind(f.machine, from) };
       this.pages.push(this.last);
       if (this.pages.length > 60 && this.pages[0].t < this.last.t - SPAN) this.pages = this.pages.filter((e) => e.t > this.last.t - SPAN);
     });

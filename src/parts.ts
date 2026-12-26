@@ -98,8 +98,10 @@ const edged = (out: Float64Array, a: number, b: number, c: number, d: number) =>
 function around(top: number, bottom: number, h: number, sides: number, soft: [boolean, boolean] = [false, false]): Edge {
   const side = sides * 3 * ((top > 0 ? 1 : 0) + (bottom > 0 ? 1 : 0));
   const girth = Math.PI * (top + bottom);
+  // La largeur se mesure le long de la pente : le milieu d'un fond bombé, presque plat, n'est pas un ruban d'un centimètre.
+  const wide = Math.hypot(h, top - bottom);
   return (i, u, v, out) => {
-    if (i < side) return edged(out, u * girth, v * h + (soft[0] ? FAR : 0), -girth, h + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
+    if (i < side) return edged(out, u * girth, v * wide + (soft[0] ? FAR : 0), -girth, wide + (soft[0] ? FAR : 0) + (soft[1] ? FAR : 0));
     const upper = top > 0 && i < side + sides * 3;
     const r = upper ? top : bottom;
     const k = i - side - (upper || top <= 0 ? 0 : sides * 3);
@@ -237,6 +239,8 @@ function uphill(ax: number, ay: number, bx: number, by: number, ha: number, hb: 
 interface Block {
   arrays: Pour;
   counts: number[];
+  /** Tirage propre à chaque forme. */
+  luck: number[];
 }
 function melt(shapes: Cast[]): Block {
   const from = shapes.map(({ source }) => {
@@ -251,7 +255,7 @@ function melt(shapes: Cast[]): Block {
     pour(shape, from[i], arrays, at);
     at += counts[i];
   });
-  return { arrays, counts };
+  return { arrays, counts, luck: shapes.map((s) => s.rust * 7 + s.shade) };
 }
 
 /**
@@ -289,6 +293,20 @@ class Casting extends THREE.BufferGeometry {
     kiln.forget(this);
     super.dispose();
   }
+}
+
+/**
+ * Deux pièces dont les faces affleurent se disputent les mêmes pixels et scintillent : à l'écran, chacune est posée un millimètre de travers.
+ * Les anneaux d'une même pièce tournée ont le même tirage, donc ils bougent ensemble. Les règles, elles, lisent les places exactes.
+ */
+function askew(from: Float32Array, counts: number[], luck: number[]) {
+  const to = from.slice();
+  let at = 0;
+  counts.forEach((n, i) => {
+    const off = [131.7, 337.3, 719.1].map((k) => (((luck[i] * k) % 1) - 0.5) * 0.004);
+    for (const end = at + n * 3; at < end; at++) to[at] += off[at % 3];
+  });
+  return to;
 }
 
 /** Ne se dessine jamais. */
@@ -655,11 +673,12 @@ export class Batch {
   geometry(shade?: Occlusion): THREE.BufferGeometry {
     const block = this.sealed();
     return new Casting(() => {
-      const { arrays, counts } = block();
-      if (!shade) return { arrays, counts };
+      const { arrays, counts, luck } = block();
+      const position = askew(arrays.position, counts, luck);
+      if (!shade) return { arrays: { ...arrays, position }, counts };
       const aSurf = arrays.aSurf.slice();
       shade.bake(arrays, aSurf);
-      return { arrays: { ...arrays, aSurf }, counts };
+      return { arrays: { ...arrays, position, aSurf }, counts };
     });
   }
 

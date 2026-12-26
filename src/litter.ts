@@ -69,21 +69,21 @@ function grains(b: Batch, rng: Rng, n: number, spread: number) {
 function spill(b: Batch, rng: Rng, n: number, spread: number) {
   for (let i = 0; i < n; i++) {
     const [a, d] = [rng() * TAU, Math.sqrt(rng()) * spread];
-    const s = 0.13 + rng() ** 2 * 0.42;
-    const mat = pick(rng, [RUST, RUST, OLD, OLD, CASTING, ...SHEETS]);
+    const s = 0.11 + rng() ** 2.6 * 0.34;
+    const mat = pick(rng, [RUST, RUST, RUST, OLD, OLD, OLD, CASTING, CASTING, ...SHEETS]);
     const what = rng();
     lay(b, [Math.sin(a) * d, s * (0.02 + rng() * 0.16), Math.cos(a) * d], [wobble(rng) * 0.55, rng() * TAU, wobble(rng) * 0.6], () => {
       if (what < 0.42) {
-        // Une tôle pliée, un coin parti.
+        // Une tôle pliée, les bords déchirés.
         const [w, h, fold, f] = [s * (0.8 + rng()), s * (0.7 + rng() * 0.8), 0.3 + rng() * 0.9, rng() * 6];
         b.shell([0, 1, 2, 3].map((j) => [0, 1, 2, 3].map((k): V3 => {
           const [u, v] = [k / 3 - 0.5, j / 3 - 0.5];
-          const cut = j === 3 && k === 3 ? 0.6 : 1;
-          return [u * w * cut, Math.abs(u) * fold * s * 0.7 + Math.sin(v * 5 + f) * s * 0.09, v * h * cut * (1 + 0.14 * Math.sin(k * 3 + f))];
-        })), mat, true);
+          const torn = j % 3 === 0 || k % 3 === 0 ? 0.62 + rng() * 0.42 : 1;
+          return [u * w * torn, Math.abs(u) * fold * s * 0.7 + Math.sin(v * 5 + f) * s * 0.09, v * h * torn];
+        })), mat, true, true);
       } else if (what < 0.62) for (const t of [0, 1]) b.box(s * 2.4, t ? s * 0.26 : 0.012, t ? 0.012 : s * 0.26, mat, [0, t * s * 0.13, t * s * 0.13]);
-      else if (what < 0.78) b.tube([[-s, 0, 0], [0, s * 0.1 * wobble(rng), s * 0.2 * wobble(rng)], [s, wobble(rng) * s * 0.3, wobble(rng) * s * 0.5]], [s * 0.13], mat, 5, 7);
-      else if (what < 0.88) b.add(new THREE.TorusGeometry(s * 0.7, s * 0.12, 5, 12, 2 + rng() * 3.6), mat, [0, 0, 0], [1.4, 0, rng() * 6]);
+      else if (what < 0.78) b.tube([[-s, 0, 0], [0, s * 0.1 * wobble(rng), s * 0.2 * wobble(rng)], [s, wobble(rng) * s * 0.3, wobble(rng) * s * 0.5]], [s * 0.13], mat, 4, 6);
+      else if (what < 0.88) b.add(new THREE.TorusGeometry(s * 0.7, s * 0.12, 4, 8, 2 + rng() * 3.6), mat, [0, 0, 0], [1.4, 0, rng() * 6]);
       else b.cyl(s * 0.42, s * 0.42, s * 0.3, mat, [0, 0, 0], 'y', 6 + Math.floor(rng() * 5));
     });
   }
@@ -123,7 +123,7 @@ export const SMALL: Draw[] = [
   },
   (b, rng) => {
     // Un câble qui sort du sable, y rentre, en ressort.
-    b.tube([[-1.1, -0.06, 0.2], [-0.75, 0.05, 0], [-0.35, -0.03, 0.22], [0.05, 0.09, 0.3], [0.35, 0.02, -0.05], [0.7, 0.13, -0.2], [0.82, 0.05, 0.1], [0.55, -0.05, 0.3]], [0.017], DARK, 44, 5);
+    b.tube([[-1.1, -0.06, 0.2], [-0.75, 0.05, 0], [-0.35, -0.03, 0.22], [0.05, 0.09, 0.3], [0.35, 0.02, -0.05], [0.7, 0.13, -0.2], [0.82, 0.05, 0.1], [0.55, -0.05, 0.3]], [0.017], DARK, 30, 4);
     for (let i = 0; i < 5; i++) b.tube([[0.55, -0.04, 0.3], [0.5 - rng() * 0.1, 0.03, 0.4 + wobble(rng) * 0.08], [0.42 - rng() * 0.12, 0.02 + rng() * 0.07, 0.5 + rng() * 0.1]], [0.005], OLD, 4, 3);
     grains(b, rng, 6, 0.8);
   },

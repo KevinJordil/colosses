@@ -129,30 +129,36 @@
     a.machine.land(0, 0, 0); b.machine.land(0, 60 + 14 * job.size, Math.PI);
     open.clear(); cast.clear(); heat = {};
     job.seats.forEach((s, i) => (s.crew ?? []).forEach((k) => J.units.hire(arena.fighters[i], k)));
-    // Un joueur qui harcèle : il reste dans le dos de l'autre, à `kite` mètres, et tire lui-même au poste de tir (deux balles sur trois touchent, le reste du temps ça refroidit).
+    // Un joueur qui harcèle : il garde `kite` mètres entre les deux, hors de portée des tourelles, et tire lui-même au poste de tir
+    // (deux balles sur trois touchent, et l'arme refroidit quatre secondes sur dix). L'autre joue comme il veut : il mange, il fuit ou il se retourne.
     const kiter = job.kite ? arena.fighters[job.seats.findIndex((s) => s.path === job.by)] : null;
     if (kiter) {
       const foe = kiter === a ? b : a, m = kiter.machine, e = foe.machine;
+      let turn = 1, near = 0;
       J.bots.brains.set(kiter, { stall: 0, seen: new Map(), update(dt) {
-        const gap = J.combat.near.gapOf(m, e), d = Math.hypot(m.position.x - e.position.x, m.position.z - e.position.z);
-        const back = job.kite + d - gap, off = Math.atan2(Math.sin(Math.atan2(m.position.x - e.position.x, m.position.z - e.position.z) - e.yaw - Math.PI), Math.cos(Math.atan2(m.position.x - e.position.x, m.position.z - e.position.z) - e.yaw - Math.PI));
-        // Il contourne au lieu de traverser.
-        const at = e.yaw + Math.PI + Math.sign(off) * Math.max(0, Math.abs(off) - 0.6);
-        m.facing = null; m.destination = new J.THREE.Vector3(e.position.x + Math.sin(at) * back, 0, e.position.z + Math.cos(at) * back);
+        const gap = J.combat.near.gapOf(m, e), dx = m.position.x - e.position.x, dz = m.position.z - e.position.z, d = Math.hypot(dx, dz) || 1;
+        // Trop près, il file droit à l'opposé ; à la bonne distance, il tourne autour ; et il ne sort pas du désert.
+        const flee = J.THREE.MathUtils.clamp((job.kite + 12 - gap) / 24, -1, 1), out = Math.hypot(m.position.x, m.position.z) > 420;
+        if (out && !near) { turn = -turn; near = 1; } else if (!out) near = 0;
+        // Autour de lui, toujours du côté de son dos.
+        const off = J.combat.soft(e, m.position, m) > 1 ? 0 : 1; if (!out && off) turn = Math.sin(Math.atan2(dx, dz) - e.yaw) > 0 ? 1 : -1;
+        const x = (dx / d) * flee + (dz / d) * turn * off * (1 - Math.abs(flee)) - (out ? m.position.x / 420 : 0), z = (dz / d) * flee - (dx / d) * turn * off * (1 - Math.abs(flee)) - (out ? m.position.z / 420 : 0);
+        m.facing = null; m.destination = new J.THREE.Vector3(m.position.x + x * 60, 0, m.position.z + z * 60);
         m.boost = false;
         if (gap < J.combat.gunner.reach(m.plan.u) && !R.knees.length) {
           const one = J.combat.gunner.sting?.(kiter, foe, d) ?? ([3, 5.4, 8.8][m.plan.size - 1] * 1.4 / 11) * J.combat.soft(e, m.position, m);
           J.combat.hurt(foe, kiter.id, one * 11 * 0.61 * 0.67 * dt, null, 'balles');
+          add(R.n, 'feu', dt);
         }
         if (J.combat.salvo.ready(kiter)) J.combat.salvo.order(kiter, 1.3);
         add(R.n, 'dos', J.combat.soft(e, m.position, m) > 1 ? dt : 0); add(R.n, 'recul', gap * dt);
       } });
     }
     let t = 0; clock = () => t; const t0 = performance.now(); let i = 0;
-    while (t < 260 && !R.downs.length && !R.bouts.length) {
+    while (t < (kiter ? 150 : 260) && !R.downs.length && !R.bouts.length) {
       t += DT;
       for (const [f, o] of [[a, b], [b, a]]) {
-        f.evolution.offers = []; const br = J.bots.brains.get(f); if (!br || f === kiter) continue;
+        f.evolution.offers = []; const br = J.bots.brains.get(f); if (!br || kiter) { br?.seen.set(o.id, { x: o.machine.position.x, z: o.machine.position.z, at: J.stage.time, threat: 0.5 }); continue; }
         br.mood = 'chasse'; br.prey = o; br.until = 1e9; br.seen.set(o.id, { x: o.machine.position.x, z: o.machine.position.z, at: J.stage.time, threat: 0.5 });
         if (!R.knees.length) br.think = 9;
         if (J.combat.firing.get(f) === o || J.combat.firing.get(o) === f) heat[f.id] = (heat[f.id] ?? 0) + DT;

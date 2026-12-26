@@ -45,7 +45,7 @@
 .podium .step1 b { font-size: 21px; }
 .podium small { color: var(--dim); font-size: 13px; }
 /* Des caisses de fonte, avec une bande d'émail à la couleur du joueur. */
-.podium div { display: grid; place-items: center; width: 100%; border: 1px solid #0a0705; border-top: 7px solid var(--mine); background: var(--grain), linear-gradient(#4a4036, #221c17); box-shadow: inset 0 1px 0 #ffe9c02e; color: var(--gold); font-family: var(--plaque); font-size: 42px; line-height: 1; }
+.podium div { display: grid; place-items: center; width: 100%; border: 1px solid #0a0705; border-top: 7px solid var(--mine); background: linear-gradient(#ffe2b024, #0000 40%, #0007), linear-gradient(#2a231db0, #1b1714b0), var(--fer); box-shadow: inset 0 1px 0 #ffe9c03d, inset 0 -3px 5px #0008; color: var(--gold); font-family: var(--plaque); font-size: 42px; line-height: 1; }
 .step1 { order: 2; }
 .step2 { order: 1; }
 .step3 { order: 3; }
@@ -110,3 +110,21 @@
   #versus legend, #rules legend { width: 82px; margin: 0; }
 }
 
+/* Téléphone couché : le podium se tasse, « Rejouer » se voit sans défiler. */
+@media (max-height: 500px) and (min-width: 701px) {
+  #finish { gap: 7px; }
+  #finish h1 { font-size: 30px; }
+  .podium small { display: none; }
+  .podium .photo { height: 58px; margin-bottom: -6px; }
+  .podium .step1 .photo { height: 78px; }
+  .podium b, .podium .step1 b, .podium span { font-size: 14px; line-height: 1.15; }
+  .podium div { border-top-width: 5px; font-size: 24px; }
+  .step1 div { height: 44px; }
+  .step2 div { height: 32px; }
+  .step3 div { height: 26px; }
+  .facts li { padding: 4px 10px; }
+  .facts strong { font-size: 17px; }
+  .facts p { font-size: 12.5px; }
+  .doors button.main { min-height: 46px; font-size: 23px; }
+  .doors button:not(.main) { min-height: 42px; }
+}

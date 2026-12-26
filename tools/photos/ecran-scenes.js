@@ -9,6 +9,7 @@
     roues2: { base: 'roues', forms: ['B'], pieces: ['reacteur', 'flammes', 'enseigne'] },
     pattes2: { base: 'pattes', forms: ['A'], pieces: ['cloche', 'vigie', 'acide'] },
     chenilles3: { base: 'chenilles', forms: ['A', 'B'], pieces: ['canon', 'donjon', 'wagon', 'pics', 'chaudiere'], shapes: ['machoires'] },
+    pattes3: { base: 'pattes', forms: ['A', 'B'], pieces: ['cloche', 'vigie', 'acide', 'canon'] },
     roues3: { base: 'roues', forms: ['A', 'A'], pieces: ['reacteur', 'avion', 'canon'], shapes: ['geantes'] },
   };
   const go = (seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += dt) J.step(dt); };
@@ -74,6 +75,40 @@
   ecrans.abordage = () => { drop(); const n = scenes.abordage1(); return n; };
   /** Les trois états d'une machine abîmée. */
   for (const [n, k] of [[100, 1], [72, 0.72], [48, 0.48], [22, 0.22]]) ecrans[`etat${n}`] = () => { const [me, foe] = table(['chenilles2', 'roues2']); facing(me, foe, 300, 0, 0); share(me, k); J.combat.of(me).calm = -99; go(5); share(me, k); go(0.1); };
+  /** Ce que l'écran annonce et affiche, contre la coque réellement perdue. Une ligne par essai, en pour cent de vie. */
+  ecrans.promesses = () => {
+    const said = [];
+    const pc = (n) => (n * 100).toFixed(1);
+    const { arena } = J, { board } = J.combat, hear = arena.hear;
+    const TRIES = [[['chenilles2', 'roues2'], Math.PI / 2, 0], [['roues2', 'pattes2'], 0, 0], [['roues1', 'chenilles3'], Math.PI, 0], [['chenilles3', 'roues1'], Math.PI / 2, 0], [['pattes2', 'chenilles2'], Math.PI, 0.9]];
+    for (const [kits, face, worn] of TRIES) {
+      const [me, foe] = table(kits);
+      facing(me, foe, 40, 0, face); key('KeyW');
+      if (worn) J.combat.armour.of(foe).worn = worn;
+      let last = null, vow = null;
+      const lost = {}, shown = {};
+      let off = 0, hits = 0;
+      // La coque juste avant et juste après chaque coup, contre ce que le registre en dit.
+      arena.hear = function (type, data, from) {
+        const f = type === 'hurt' && arena.fighter(data.who), was = f && f.hull;
+        hear.call(this, type, data, from);
+        if (!f || !(was > 0)) return;
+        const real = (was - Math.max(0, f.hull)) / f.sturdy, said = board.ledger.last.amount / f.sturdy;
+        hits++; off = Math.max(off, Math.abs(real - said));
+        if (data.cause === 'choc') { vow ??= last; lost[f.id] ??= real; shown[f.id] ??= said; }
+      };
+      for (let t = 0; t < 12 && !vow; t += 1 / 30) { J.step(1 / 30); const r = board.foresee.ram(foe); if (r && !r.slow) last = { ...r }; }
+      delete arena.hear; drop();
+      said.push(`${kits.join(' > ')} : annoncé ${pc(vow?.his ?? NaN)} / ${pc(vow?.me ?? NaN)}, affiché ${pc(shown[foe.id] ?? 0)} / ${pc(shown[me.id] ?? 0)}, perdu ${pc(lost[foe.id] ?? 0)} / ${pc(lost[me.id] ?? 0)} ; ${hits} coups, écart max affiché ${pc(off)}`);
+    }
+    return said.join('\n');
+  };
+  /** Le menu d'accueil, la pause, et la fin d'une partie. */
+  ecrans.accueil = async () => { drop(); J.choose(true); go(2); await wait(900); };
+  ecrans.pause = async () => { ecrans.duel(); document.querySelector('#pause').click(); await wait(700); };
+  ecrans.fin = async () => { ecrans.quatre(); J.match.finish(J.match.tally.result()); go(4); await wait(1600); };
+  ecrans.fin_perdue = async () => { const [me, a] = ecrans.quatre() ?? J.arena.fighters; a.weight = 90; me.weight = 12; go(0.2); J.match.finish(J.match.tally.result()); go(4); await wait(1600); };
+  ecrans.detruit = async () => { const [me, foe] = table(['roues2', 'chenilles2']); facing(me, foe, 24, 0.6, 2.6); share(me, 0.3); go(1); J.combat.hurt(me, foe.id, 30, [0, 0, -2], 'obus'); go(0.6); J.combat.die(me, foe.id, 'obus'); go(3); await wait(500); };
   /** Les mêmes blessures vues sur l'autre, de flanc, de dos, par-dessus : `k` pour cent de vie. */
   for (const base of ['chenilles', 'roues', 'pattes']) for (const n of [1, 2, 3]) for (const k of [100, 72, 48, 22]) ecrans[`plaie_${base}${n}_${k}`] = () => {
     const [me, foe] = table(['roues1', base + n]);
@@ -106,6 +141,8 @@
     dispatchEvent(new Event('resize'));
     await wait(60);
     window.studio.bare = false;
+    if (document.querySelector('#menu').open) document.querySelector('#menu').close();
+    if (name !== 'accueil' && document.body.classList.contains('choosing')) J.choose(false);
     const note = (await ecrans[name]()) ?? '';
     // Pour regarder une machine : pas d'interface, et la caméra où la scène l'a mise.
     document.querySelectorAll('body > :not(script, style)').forEach((e) => { if (!e.contains(J.renderer.domElement)) e.style.visibility = window.studio.bare ? 'hidden' : ''; });

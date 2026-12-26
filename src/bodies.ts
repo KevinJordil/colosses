@@ -1099,7 +1099,7 @@ function pattes(yard: Yard, plan: Plan, team: string) {
     const fall: V3[] = [crown, [(crown[0] + pot[0]) / 2, crown[1] + 0.35 * u, (crown[2] + pot[2]) / 2 - 0.2 * u], [pot[0], crown[1] - 0.8 * u, pot[2]], [pot[0], pot[1] + potR * 1.2, pot[2]]];
     b.ghost(() => b.tube(fall, [pipe * 1.25], OXIDE, 18, 14));
     b.trim((b) => {
-      b.tube(fall, [pipe * 1.25], OXIDE, 22, 18);
+      b.tube(fall, [pipe * 1.25], OXIDE, 18, 15);
       joints(b, fall, pipe * 1.25, [0.16, 0.34, 0.52, 0.72, 0.9], CASTING);
       // Une porte de ramonage au coude, et une échelle de fortune le long de la descente.
       b.at(placed([pot[0], pot[1] + potR * 1.9, pot[2] - pipe * 1.22], [0.05, Math.PI, 0]), () => {

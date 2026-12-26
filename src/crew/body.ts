@@ -445,7 +445,7 @@ export const TIP: Record<Tool, V3> = { marteau: [0, -0.097, 0.35], cle: [0, 0, 0
 export const LOOKS = 4;
 const made = new Map<string, THREE.BufferGeometry>();
 const once = (name: string, make: () => THREE.BufferGeometry) => {
-  const key = Sculpt.rough ? `${name}~` : name;
+  const key = Sculpt.rough ? `${name}~` : Sculpt.mid ? `${name}-` : name;
   return made.get(key) ?? made.set(key, make()).get(key)!;
 };
 

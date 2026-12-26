@@ -76,7 +76,7 @@ const pose = { lean: 0, roll: 0, turn: 0, up: 0, armL: 0, armR: 0, side: 0, legL
 
 /** Tout ce qu'on voit des équipages : quelques dessins à l'écran, quel que soit leur nombre. */
 export class Look {
-  private group = new THREE.Group();
+  private group = Object.assign(new THREE.Group(), { name: 'gens' });
   /** Les bonshommes eux-mêmes. */
   private troupe: Troupe;
   private sack: Herd;
