@@ -301,10 +301,28 @@ export class Combat implements Piece {
   bleeds(f: Fighter, amount: number, cause: string) {
     return this.knees.spare(f, amount * (this.of(f).corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1), cause);
   }
-  /** Le même coup, avant qu'il parte : la part de sa vie qu'il coûterait à `who`. */
-  toll(who: Fighter, by: Fighter | null, amount: number, cause: string) {
-    if (!this.open(who) || (by && this.harmless(by.id))) return 0;
-    return Math.min(who.hull, this.bleeds(who, amount * (by ? forceOf(cause, by.evolution.size) : 1), cause)) / who.sturdy;
+  /** Des coups déjà pesés, avant qu'ils n'arrivent : la part de sa vie qu'ils coûteraient, l'un après l'autre. */
+  foretell(who: Fighter, amounts: number[], cause: string) {
+    const sour = this.of(who).corroded > 0 && cause !== 'acide' ? 1.4 : 1;
+    const split = this.armour.foretell(who, amounts.map((a) => a / who.sturdy), cause);
+    const down = this.knees.of(who);
+    let sum = 0;
+    amounts.forEach((a, i) => {
+      const real = a * sour * (split[i] ? SPLIT.soft : 1);
+      // À genoux, chaque coup est plafonné ; debout, c'est le total qui s'arrête au plancher.
+      sum = down ? sum + this.knees.spare(who, real, cause) : this.knees.spare(who, sum + real, cause);
+    });
+    return Math.min(Math.max(0, who.hull), sum) / who.sturdy;
+  }
+  /** Par combien compte un coup de `by` : 0 s'il ne peut rien. */
+  weigh(by: number, cause: string) {
+    if (this.harmless(by)) return 0;
+    const f = by >= 0 ? this.stage.arena.fighter(by) : undefined;
+    return f ? forceOf(cause, f.evolution.size) : 1;
+  }
+  /** La part de sa vie que `n` coups pareils de `by` coûteraient à `who`. */
+  toll(who: Fighter, by: Fighter, amount: number, cause: string, n = 1) {
+    return this.open(who) ? this.foretell(who, Array<number>(n).fill(amount * this.weigh(by.id, cause)), cause) : 0;
   }
 
   /** Pousse une machine ; c'est son propriétaire qui la déplace. Mètres par seconde. */
