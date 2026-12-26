@@ -65,7 +65,7 @@
     }
     eye(at.clone().setY(at.y + 5), 46, turn, 7, 46);
   };
-  scenes.explose1 = wreckage(0.15);
+  scenes.explose1 = wreckage(0.4);
   scenes.explose2 = wreckage(0.8);
   scenes.explose3 = wreckage(2.5);
   scenes.explose4 = wreckage(7);
@@ -89,6 +89,31 @@
     const b = m.body.position;
     const out = Math.hypot(c.x - b.x, c.z - b.z) > m.plan.w * 0.3 ? Math.atan2(c.x - b.x, c.z - b.z) : sunAt() + 0.7;
     eye(c, size * 0.95, out + 0.45 + more, size * 0.22, 36);
+  };
+  /** Les araignées qui réparent : on en suit une sur la tôle. */
+  scenes.araignees = () => {
+    party(['chenilles', 'roues']); run(1); const f = J.arena.me; dress(f, { forms: ['A'], pieces: ['rafistoleurs'] }); run(1);
+    const m = f.machine; for (let k = 0; k < 60 && !(m.tinkers && m.tinkers.group.visible); k++) run(0.25); run(2);
+    if (!m.tinkers) return 'pas là';
+    const { group, all, k } = m.tinkers, b = m.body.position, at = V(b.x + 40, b.z + 40, 0);
+    J.scene.add(group); group.rotation.set(0, 0, 0); group.scale.setScalar(1); group.visible = true;
+    // Une seule : sur un petit pont, les quatre attendent au même endroit.
+    group.children.forEach((o) => (o.count = Math.min(o.count, o.count > 4 ? 2 : 1)));
+    const place = new THREE.Matrix4(); group.children[0].getMatrixAt(0, place); group.position.copy(at).sub(new THREE.Vector3().setFromMatrixPosition(place));
+    eye(at.setY(at.y + 0.4 * k), 3.2 * k, sunAt() + 0.6, 1.4 * k, 40);
+    return `${group.children.length} maillages, ${group.children[0].count}, échelle ${k.toFixed(2)}`;
+  };
+  /** Le scieur de câble, sorti de sa cachette pour la photo. */
+  scenes.scieur = () => {
+    party(['roues', 'pattes']); run(1); const { man } = J.harpoon ?? {}; if (!man) return 'pas de harpon';
+    const p = J.arena.me.machine.position, at = V(p.x + 40, p.z + 40, 0); J.scene.attach(man.root); man.root.visible = true;
+    man.root.position.copy(at); man.root.rotation.set(0, sunAt(), 0); eye(at.clone().setY(at.y + 1.7), 5.4, sunAt() + 0.6, 0.5, 42);
+  };
+  /** Le siège du harponneur, de près. */
+  scenes.perchoir = () => {
+    scenes.roues1(); const m = J.arena.me.machine; const o = m.perch.root ?? m.perch.mast; o.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3());
+    c.y = box.max.y - 1.2; eye(c, 7, m.yaw + 0.8, 1.2, 40);
   };
   /** La gueule fendue, une fois tout retombé : de face, puis dedans. */
   const maw = (turn, k, up) => () => {

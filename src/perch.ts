@@ -3,13 +3,14 @@ import { YELLOW } from './chassis';
 import { aim } from './drives';
 import { BRASS, CHROME, RUBBER, TOOTH, truss } from './machinery';
 import { weathered } from './materials';
-import { Batch, DARK, IRON, metal, placed, RUSTY, type V3 } from './parts';
+import { DARK, IRON, metal, placed, RUSTY, type V3 } from './parts';
 import { seeded } from './random';
 import { seatGun } from './combat/seatgun';
 import { BURNT, CASTING, MINIUM, STEEL } from './relics';
+import { Smith } from './smith';
 
-const build = (seed: number, paint: (b: Batch) => void) => {
-  const b = new Batch(seeded(seed));
+const build = (seed: number, paint: (b: Smith) => void) => {
+  const b = new Smith(seeded(seed), seed, 1.2);
   paint(b);
   return b.build();
 };
@@ -197,24 +198,54 @@ export class Line {
 
 /** Celui qui vient couper le câble, avec sa scie. */
 export function sawyer(team: string) {
+  // Une tronçonneuse à moteur qu'on a mise debout : des flasques, des vérins, une tôle d'équipe rouillée. Ni tête ni regard.
+  const coat = metal(`#${new THREE.Color(team).lerp(new THREE.Color('#5a4a3a'), 0.42).getHexString()}`, 0.7);
   const root = build(71, (b) => {
     for (const s of [-1, 1]) {
-      b.beam([s * 0.14, 0, 0], [s * 0.12, 0.8, 0], 0.17, DARK, true);
-      b.beam([s * 0.3, 1.36, 0], [s * 0.16, 1, 0.5], 0.13, metal(team, 0.4), true);
+      for (const o of [-0.05, 0.05]) {
+        b.beam([s * 0.15 + o, 0.82, 0], [s * 0.19 + o, 0.44, 0.12], 0.09, RUSTY);
+        b.beam([s * 0.19 + o * 0.7, 0.44, 0.12], [s * 0.18 + o * 0.7, 0.08, -0.02], 0.07, STEEL);
+      }
+      b.box(0.17, 0.06, 0.34, CASTING, [s * 0.18, 0.03, 0.04]);
+      // Deux bras d'acier qui tiennent le châssis de la scie.
+      b.beam([s * 0.29, 1.34, -0.02], [s * 0.36, 1.1, 0.24], 0.085, s > 0 ? RUSTY : CASTING);
+      b.beam([s * 0.36, 1.1, 0.24], [s * 0.13, 0.98, 0.56], 0.07, STEEL);
     }
-    b.cyl(0.22, 0.26, 0.66, metal(team, 0.4), [0, 1.12, 0], 'y', 12);
-    // Pas de tête : son moteur en travers des épaules, un pot d'échappement, une seule lampe sur le côté.
-    b.cyl(0.15, 0.15, 0.44, CASTING, [0, 1.6, -0.03], 'x', 14);
-    for (let i = 0; i < 5; i++) b.cyl(0.185, 0.185, 0.015, IRON, [-0.14 + i * 0.07, 1.6, -0.03], 'x', 16);
-    b.cyl(0.045, 0.04, 0.3, BURNT, [-0.13, 1.84, -0.08], [-0.25, 0, 0.2], 10);
-    b.cyl(0.07, 0.045, 0.11, BRASS, [0.33, 1.56, 0.12], [Math.PI / 2, 0, 0], 12);
-    b.shine(new THREE.SphereGeometry(0.036, 8, 6), '#ffb45a', 1.7, [0.33, 1.56, 0.17]);
-    b.box(0.36, 0.3, 0.03, RUSTY, [-0.05, 1.3, 0.27], [-0.2, 0.16, 0.1]);
-    b.box(0.2, 0.2, 0.4, YELLOW, [0, 0.98, 0.55]);
+    b.cyl(0.11, 0.11, 0.46, CASTING, [0, 0.84, 0], 'x', 14);
+    b.box(0.36, 0.46, 0.27, DARK, [0, 1.14, -0.02], [0.08, 0, 0.03]);
+    b.box(0.38, 0.34, 0.03, coat, [-0.04, 1.2, 0.17], [-0.24, 0.14, 0.07]);
+    b.cyl(0.11, 0.11, 0.42, coat, [0.03, 1.2, -0.27], 'x', 14);
+    b.box(0.3, 0.16, 0.24, CASTING, [0.02, 1.46, -0.03], [0.08, 0, 0.03]);
+    b.tube([[-0.1, 1.5, -0.08], [-0.14, 1.76, -0.12], [-0.24, 1.88, -0.18]], [0.036, 0.034, 0.044], BURNT, 10, 9);
+    b.box(0.2, 0.16, 0.34, YELLOW, [0, 0.98, 0.5]);
+    b.box(0.05, 0.06, 0.5, IRON, [-0.07, 1, 0.78]);
+    b.cyl(0.06, 0.04, 0.1, BRASS, [0.27, 1.5, 0.1], [Math.PI / 2 + 0.2, 0, 0], 14);
+    b.shine(new THREE.SphereGeometry(0.032, 8, 6), '#ffb45a', 1.7, [0.27, 1.49, 0.145]);
+    b.trim((k) => {
+      for (let i = 0; i < 6; i++) k.box(0.42, 0.014, 0.33, IRON, [0, 0.98 + i * 0.06, -0.02], [0.08, 0, 0.03]);
+      k.box(0.17, 0.2, 0.03, { ...RUSTY, p: -0.04 }, [0.08, 1.12, 0.19], [-0.24, 0.14, -0.12]);
+      k.beam([0.14, 1.48, 0], [0.27, 1.48, 0.06], 0.03, IRON);
+      for (const x of [-0.11, 0.16]) k.cyl(0.118, 0.118, 0.022, IRON, [x, 1.2, -0.27], 'x', 16);
+      for (const s of [-1, 1]) {
+        for (const [x, y, z, r] of [[0.15, 0.82, 0, 0.075], [0.19, 0.44, 0.12, 0.065], [0.18, 0.1, -0.02, 0.05]]) k.cyl(r, r, 0.17, CASTING, [s * x, y, z], 'x', 14), k.cyl(r * 0.42, r * 0.42, 0.22, CHROME, [s * x, y, z], 'x', 8);
+        for (const [x, y, z] of [[0.29, 1.34, -0.02], [0.36, 1.1, 0.24], [0.14, 0.98, 0.55]]) k.cyl(0.055, 0.055, 0.13, CASTING, [s * x, y, z], 'x', 12), k.cyl(0.022, 0.022, 0.17, CHROME, [s * x, y, z], 'x', 8);
+        k.cyl(0.034, 0.034, 0.2, CASTING, [s * 0.18, 0.68, -0.05], [-0.1, 0, 0], 10);
+        k.cyl(0.016, 0.016, 0.34, CHROME, [s * 0.185, 0.54, -0.02], [-0.24, 0, 0], 8);
+        k.tube([[s * 0.17, 1.24, -0.2], [s * 0.42, 1.36, -0.04], [s * 0.46, 1.14, 0.22], [s * 0.2, 1.06, 0.48]], [0.016], RUBBER, 14, 6);
+        for (const x of [-0.05, 0.05]) k.box(0.05, 0.05, 0.13, TOOTH, [s * 0.18 + x, 0.035, 0.24], [0.2, 0, 0]);
+      }
+      // Le carter de la lame et son tuyau d'arrosage.
+      k.box(0.12, 0.03, 0.42, RUSTY, [0, 1.4, 0.94], [0.12, 0, 0]);
+      k.box(0.12, 0.26, 0.03, RUSTY, [0, 1.3, 0.7], [-0.3, 0, 0]);
+      k.tube([[0.1, 1.04, 0.4], [0.16, 1.28, 0.52], [0.04, 1.44, 0.72], [0, 1.42, 0.86]], [0.014], RUBBER, 12, 6);
+    });
   });
   const saw = build(72, (b) => {
-    b.cyl(0.36, 0.36, 0.03, STEEL, [0, 0, 0], 'x', 20);
-    for (let i = 0; i < 14; i++) b.at(placed([0, 0, 0], [i * 0.449, 0, 0]), () => b.box(0.04, 0.1, 0.06, TOOTH, [0, 0.38, 0]));
+    b.cyl(0.36, 0.36, 0.02, STEEL, [0, 0, 0], 'x', 30);
+    b.cyl(0.1, 0.1, 0.05, CASTING, [0, 0, 0], 'x', 14);
+    b.cyl(0.03, 0.03, 0.17, CHROME, [0, 0, 0], 'x', 10);
+    // Des dents rapportées, inclinées, deux cassées.
+    for (let i = 0; i < 22; i++) if (i % 9 !== 4) b.at(placed([0, 0, 0], [i * 0.2856, 0, 0]), () => b.box(0.03, 0.055, 0.06, TOOTH, [0, 0.37, 0], [0.5, 0, 0]));
   });
   saw.position.set(0, 0.95, 0.98);
   root.add(saw);
