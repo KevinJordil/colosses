@@ -15,10 +15,19 @@ export interface Options {
 }
 
 const KEY = 'colosses.options';
+/** Une question au navigateur, posée une fois : la réponse se tient à jour seule. Le studio photo change de navigateur en route. */
+const asks = (what: string) => {
+  let asked: typeof matchMedia | undefined;
+  let answer: MediaQueryList;
+  return () => {
+    if (asked !== matchMedia) answer = (asked = matchMedia)(what);
+    return answer.matches;
+  };
+};
 /** Le système demande de calmer les animations. */
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = asks('(prefers-reduced-motion: reduce)');
 /** Pas de souris : on joue au doigt. */
-export const touch = () => matchMedia('(hover: none)').matches;
+export const touch = asks('(hover: none)');
 
 function load(): Options {
   const base: Options = { quality: 'auto', shake: calm() ? 0 : 1, mouse: 1, keys: 'qwertz' };

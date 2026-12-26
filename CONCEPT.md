@@ -52,7 +52,7 @@ Plus tard : une base qui flotte sur réacteurs.
 ## Grandir
 
 - **5 tailles à terme, 3 construites.** Environ 8 m, puis 10 à 17 m, puis 20 à 40 m (80 m pour le train de route complet).
-- **Tout ce qu'on avale fait monter de niveau.** À chaque niveau, 3 cartes : on en prend une, la pièce se soude toute seule. On continue de rouler pendant ce temps.
+- **Tout ce qu'on avale fait monter de niveau.** À chaque niveau, 3 cartes : on en prend une, la pièce se soude toute seule. On continue de rouler pendant ce temps. Le tout premier tirage est du pur hasard. Ensuite, si quelqu'un te domine, une carte sur trois sert contre lui, et elle le dit.
 - **Aux niveaux 4 et 8, la machine change de taille**, avec deux formes au choix :
   - Chenilles : usine large (une rangée de chenilles en plus) ou convoi blindé (deux fois plus long).
   - Roues : train de route (une remorque de plus) ou monstre (roues énormes).
@@ -89,7 +89,7 @@ Quatre familles. Leur répartition change à chaque partie, et ce qu'on mange d�
 
 **Chaque pièce est unique : pas de rang, jamais deux fois la même.** Elle se soude où elle peut, au besoin sur une autre. Plus la partie avance, plus la machine est anarchique. Rien de trop technologique.
 
-**Une carte se lit en une seconde** : un dessin, un chiffre, quelques mots. Une pièce ne fait qu'une seule chose.
+**Une carte se lit en une seconde** : un dessin, un chiffre, quelques mots. Elle dit ce qu'on gagne et ce qu'on perd. Une pièce ne fait qu'une seule chose.
 
 | Rareté | Couleur | Chances par carte | Sur un cœur de géant | Esprit |
 |---|---|---|---|---|
@@ -98,7 +98,7 @@ Quatre familles. Leur répartition change à chaque partie, et ce qu'on mange d�
 | **Épique** | Violet | 9 % | 28 % | Change la partie |
 | **Légendaire** | Jaune-orangé | 2 % par tirage | 5 % par tirage | Énorme et évident |
 
-**Jamais deux légendaires dans le même tirage**, aucune avant la première croissance, et cinq fois moins de chances dès qu'on en possède une. Il y en a six : meute (trois petites forteresses te suivent), grande roue de foire (ferraille fois deux), roue à godets (métal du sable fois deux), gueule de pelle géante (épaves fois deux), demi-avion de ligne (sprint sans fin), clocher volé (rien ne te freine).
+**Jamais deux légendaires dans le même tirage**, aucune avant la première croissance, et cinq fois moins de chances dès qu'on en possède une. Il y en a six : meute (trois petites forteresses te suivent), grande roue de foire (huit places d'équipage), roue à godets (métal du sable fois deux), gueule de pelle géante (épaves fois deux), demi-avion de ligne (sprint sans fin), clocher volé (rien ne te freine).
 
 **Combinaisons**, épiques, qui s'ajoutent aux deux pièces d'origine : réacteur + lance-flammes = cracheur de feu ; ailes de râteau + aimant = moissonneuse ; chaudière + cheminées = orgue à vapeur ; coffre-fort + toit de wagon = donjon.
 
@@ -172,7 +172,7 @@ Contrepartie : pendant qu'on vise, personne ne conduit. La machine continue tout
 
 ## Se battre
 
-- **Chaque machine a une coque et une mitrailleuse** dès le départ. Les tourelles tirent toutes seules, mais ne font qu'user ; par l'arrière, ça fait plus mal.
+- **Chaque machine a une coque et une mitrailleuse** dès le départ. Les tourelles tirent toutes seules, mais ne font qu'user ; par l'arrière, ça fait plus mal, surtout de près. De loin, les balles faiblissent.
 - **La bordée** (touche A) : on maintient pour viser, on relâche, et tout part d'un coup.
 - **Le blindage s'ouvre** quand il a trop encaissé. Éventrée quelques secondes, une machine ralentit et souffre davantage. Si elle est presque morte, on la **dévore** (touche E).
 - **Une soute touchée crève** : la ferraille tombe et le premier qui passe la prend. Attaquer paie, même sans détruire.
@@ -219,6 +219,7 @@ Piste à tester : moins il en reste, plus les réparations sont lentes. Les vise
 - Sa carcasse reste sur place, pleine de sa ferraille, et tout le monde se la dispute.
 - On revient 7 secondes plus tard, tout petit, avec une de ses pièces. On est à l'abri quelques secondes : personne ne te touche, et tu ne touches personne.
 - On perd 10, 18 ou 24 % de son poids selon sa taille.
+- **On regrandit huit fois plus vite**, jusqu'à 90 % de ce qu'on avait. Loin derrière le premier, tout ce qu'on ramasse compte double.
 - **Pour que le premier à grossir ne gagne pas d'office** : les gros sont lents, se voient de loin et portent une prime.
 
 ## Jouer ensemble

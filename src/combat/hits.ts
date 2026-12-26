@@ -1,3 +1,4 @@
+import { glass, say } from '../say';
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { calm } from '../settings';
@@ -50,10 +51,10 @@ export class Hits {
     // Un chiffre ne dit rien si on ne sait pas de quoi : c'est la part de SA vie, et plus elle est grosse, plus il est grand et chaud.
     const share = lane.sum / foe.sturdy;
     const total = share < 0.005 ? '' : `−${percent(share)}`;
-    if (box.children[0].textContent !== total) box.children[0].textContent = total;
+    say(box.children[0], total);
     // Les tourelles tirent tout le temps : leur chiffre se passe d'étiquette, sauf quand il y a quelque chose à apprendre.
     const said = back ? (sort === 'tir' ? 'dans le dos' : `${one}, dans le dos`) : blow === 'balles' ? (total ? '' : 'égratignure') : one;
-    if (box.children[1].textContent !== said) box.children[1].textContent = said;
+    say(box.children[1], said);
     box.classList.toggle('back', back);
     box.classList.toggle('scratch', !total);
     const heat = Math.min(1, Math.sqrt(share / HEAVY));
@@ -98,12 +99,12 @@ export class Hits {
       // Sous le sable ou hors de l'écran, rien à écrire.
       box.hidden = p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || (foe.alive && hidden(foe));
       if (box.hidden) continue;
-      const wide = THREE.MathUtils.clamp((plan.l * 0.42 * innerHeight) / (2 * far * Math.tan((camera.fov * Math.PI) / 360)), 46, 190) + 34;
+      const wide = THREE.MathUtils.clamp((plan.l * 0.42 * glass.h) / (2 * far * Math.tan((camera.fov * Math.PI) / 360)), 46, 190) + 34;
       const [side, down] = SPOT[sort];
-      const x = (p.x * 0.5 + 0.5) * innerWidth + side * wide;
+      const x = (p.x * 0.5 + 0.5) * glass.w + side * wide;
       // Jamais sur sa fiche : c'est là qu'on lit sa vie.
-      const [w, h] = [box.offsetWidth, box.offsetHeight];
-      let y = places.below(`foe:${foe.id}`, x, (0.5 - p.y * 0.5) * innerHeight + down, w, h);
+      const { w, h } = places.size(box);
+      let y = places.below(`foe:${foe.id}`, x, (0.5 - p.y * 0.5) * glass.h + down, w, h);
       // De loin, la machine est petite et les chiffres se touchent : le suivant descend d'un rang.
       for (const o of taken) if (Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < (o.h + h) / 2 + 2) y = o.y + (o.h + h) / 2 + 2;
       taken.push({ x, y, w, h });

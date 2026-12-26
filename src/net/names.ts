@@ -1,3 +1,4 @@
+import { say } from '../say';
 import * as THREE from 'three';
 import type { Fighter } from '../arena';
 import { places } from '../places';
@@ -47,9 +48,9 @@ export class Names {
       }
       box.style.setProperty('--family', f.color);
       box.classList.toggle('away', f.away);
-      if (name.textContent !== f.name) name.textContent = f.name;
+      say(name, f.name);
       const said = f.away ? 'connexion perdue' : `${Math.round(d / 10) * 10} m`;
-      if (far.textContent !== said) far.textContent = said;
+      say(far, said);
       places.set(`mate:${f.id}`, box, (p.x * 0.5 + 0.5) * width, (0.5 - p.y * 0.5) * height - 14, 2);
     }
   }

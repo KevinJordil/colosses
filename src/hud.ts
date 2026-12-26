@@ -1,3 +1,4 @@
+import { say } from './say';
 import * as THREE from 'three';
 import type { Fighter } from './arena';
 import type { Prize } from './cargo';
@@ -156,7 +157,7 @@ export class Hud {
     if (state === this.state) return;
     this.state = state;
     const percent = Math.round(e.progress * 100);
-    $('#rank').textContent = `Niv. ${e.level}`;
+    say($('#rank'), `Niv. ${e.level}`);
     $<HTMLElement>('#bar i').style.width = `${e.level >= TOP_LEVEL ? 100 : percent}%`;
     $('#bar').setAttribute('aria-valuenow', String(percent));
   }
@@ -205,12 +206,12 @@ export class Hud {
       y = Math.min(y, height * 0.6);
       box.className = `label mark${l === goal ? ' goal' : ''}`;
       box.style.setProperty('--family', FAMILIES[l.family].color);
-      name.textContent = l.name;
+      say(name, l.name);
       sign(mark, out ? (x < width / 2 ? 'gauche' : 'droite') : l.family);
       // Ce qui est loin se fait discret.
       box.style.opacity = asked ? '1' : String(Math.round(10 * Math.max(0.65, 1.1 - d / 1250)) / 10);
       const metres = `${Math.round(d / 10) * 10} m`;
-      far.textContent = big ? `il faut la taille ${l.size}` : l === goal && this.eta > 4 ? `${metres}, ${Math.round(this.eta / 5) * 5} s` : metres;
+      say(far, big ? `il faut la taille ${l.size}` : l === goal && this.eta > 4 ? `${metres}, ${Math.round(this.eta / 5) * 5} s` : metres);
       const put = () => places.set(id, box, x, out ? y : y - LIFT, l === goal ? 1 : 3, undefined, out ? undefined : y);
       if (asked || (!out && d <= range)) {
         if (put()) shown++;
@@ -234,8 +235,8 @@ export class Hud {
     if (out) x = (p.z > 1 ? width - x : x) < width / 2 ? 0 : width;
     rival.classList.toggle('goal', hunted);
     sign(this.titan.mark, out ? (x < width / 2 ? 'gauche' : 'droite') : 'titan');
-    this.titan.name.textContent = 'Le Titan';
-    this.titan.far.textContent = `${left} ${left > 1 ? 'pièces' : 'pièce'} à voler, ${Math.round(d / 10) * 10} m`;
+    say(this.titan.name, 'Le Titan');
+    say(this.titan.far, `${left} ${left > 1 ? 'pièces' : 'pièce'} à voler, ${Math.round(d / 10) * 10} m`);
     const y = Math.min((0.5 - p.y * 0.5) * height, height * 0.6);
     places.set('titan', rival, x, out ? height * 0.3 : y - LIFT, 1, undefined, out ? undefined : y);
   }
@@ -290,7 +291,7 @@ export class Hud {
     const order = $('#order');
     order.classList.toggle('danger', danger);
     const said = swerve !== 'none' ? 'Il tire, lâche !' : tension > 0.8 ? 'Lâche, ça va casser !' : sawing !== null ? `Tire ! Ils scient le câble : ${Math.ceil(sawing)} s` : 'Reste appuyé pour tirer';
-    if (order.textContent !== said) order.textContent = said;
+    say(order, said);
     $<HTMLElement>('#torn i').style.width = `${Math.min(1, torn) * 100}%`;
     $<HTMLElement>('#tension i').style.width = `${Math.min(1, tension) * 100}%`;
     $('#tension').classList.toggle('danger', danger);
@@ -362,10 +363,10 @@ export class Hud {
       // E prend la plus proche : la touche ne se montre que sur celle-là.
       key.hidden = !now || used > 0 || touch();
       // Une épave ordinaire se passe de nom : son signe et sa distance suffisent.
-      name.textContent = now ? `Attraper${site.wreck || site.heart ? ` : ${what[0].toLowerCase()}${what.slice(1)}` : ''}` : site.wreck || site.heart ? what : '';
+      say(name, now ? `Attraper${site.wreck || site.heart ? ` : ${what[0].toLowerCase()}${what.slice(1)}` : ''}` : site.wreck || site.heart ? what : '');
       const kind: Sign = off ? (x < width / 2 ? 'gauche' : 'droite') : site.heart ? 'coeur' : site.wreck ? 'carcasse' : (site.family as Family);
       sign(mark, kind);
-      far.textContent = now ? '' : `${Math.round(d)} m`;
+      say(far, now ? '' : `${Math.round(d)} m`);
       if (places.set(`site:${used}`, box, x, off ? y : y - LIFT, now ? 1 : 4, 40, off ? undefined : y)) used++;
     }
     for (let i = used; i < LABELS; i++) places.hide(`site:${i}`, this.labels[i].box);
@@ -389,7 +390,7 @@ export class Hud {
       lane = this.lanes[kind] = { box, sum: 0, timer: 0 };
     }
     lane.sum += amount;
-    lane.box.textContent = `${kind === 'loss' ? '−' : '+'}${lane.sum}${kind === 'hold' ? ' en soute' : kind === 'loss' ? ' de ferraille' : ''}`;
+    say(lane.box, `${kind === 'loss' ? '−' : '+'}${lane.sum}${kind === 'hold' ? ' en soute' : kind === 'loss' ? ' de ferraille' : ''}`);
     lane.box.style.setProperty('--tone', color);
     lane.box.classList.toggle('big', lane.sum >= 40);
     clearTimeout(lane.timer);

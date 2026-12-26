@@ -1,3 +1,5 @@
+import { glass } from './say';
+
 /** Ce qui ne doit jamais être recouvert par un nom : les panneaux de l'écran. */
 const SOLID = '#hull, #level, #hooked, #raid, #note, #hint, #ranks, #chart, #atlas, #pause, #feed li, #crew, #board, #gauges .slot, #dial, #alone, #fresh, #offers, #alarm, #fallen, #stamp, #mode, #helm, #voie, #ready, #tier, #mine';
 const GAP = 6;
@@ -24,7 +26,7 @@ class Places {
   private walls: Box[] = [];
   private looked = -1e9;
   private serial = 0;
-  private sizes = new WeakMap<HTMLElement, { said: string; w: number; h: number }>();
+  private sizes = new Map<string, { of: number; w: number; h: number; again: number }>();
 
   /** Où sont les panneaux. Quelques mesures par seconde suffisent. */
   private look() {
@@ -38,23 +40,33 @@ class Places {
     }
   }
 
-  /** La taille d'une étiquette. On ne la remesure que si son texte change vraiment, pas à chaque mètre. */
-  private size(e: HTMLElement) {
+  /**
+   * La taille d'une étiquette. On ne la remesure que si son texte change vraiment, pas à chaque mètre.
+   * Gardée par texte et non par étiquette : la même sert parfois à plusieurs noms dans une image, jusqu'à celui qui trouve sa place.
+   */
+  size(e: HTMLElement) {
     const said = e.className + e.textContent!.replace(/\d/g, '0');
-    let s = this.sizes.get(e);
-    if (s?.said !== said || !s.w) this.sizes.set(e, (s = { said, w: e.offsetWidth, h: e.offsetHeight }));
+    let s = this.sizes.get(said);
+    const now = performance.now();
+    if (s && s.of === glass.w && (s.w || now < s.again)) return s;
+    // Cachée, elle n'a pas de taille ; avec tout son panneau non plus : là, on ne redemande pas à chaque image.
+    const { hidden } = e;
+    if (hidden) e.hidden = false;
+    if (this.sizes.size > 400) this.sizes.clear();
+    this.sizes.set(said, (s = { of: glass.w, w: e.offsetWidth, h: e.offsetHeight, again: now + 240 }));
+    if (hidden) e.hidden = true;
     return s;
   }
 
   /**
    * Demande une place centrée en (x, y). `rank` : 0 passe avant tout. `reach` : décalage permis en hauteur.
-   * L'étiquette doit être visible (pas `hidden`) pour être mesurée. Rend `null` si elle doit se taire.
+   * Rend `null` si elle doit se taire.
    */
   put(id: string, e: HTMLElement, x: number, y: number, rank: number, reach = 70): [number, number] | null {
     this.look();
     const { w, h } = this.size(e);
-    x = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x));
-    y = Math.max(h / 2 + 8, Math.min(innerHeight - h / 2 - 8, y));
+    x = Math.max(w / 2 + 8, Math.min(glass.w - w / 2 - 8, x));
+    y = Math.max(h / 2 + 8, Math.min(glass.h - h / 2 - 8, y));
     const old = this.spots.get(id);
     const serial = old?.serial ?? this.serial++;
     const others = [...this.walls];
@@ -69,7 +81,7 @@ class Places {
         at = o.y + way * ((o.h + h) / 2 + GAP + 1);
       }
       const off = at - y;
-      if (Math.abs(off) > reach || at < h / 2 || at > innerHeight - h / 2 || block(at)) continue;
+      if (Math.abs(off) > reach || at < h / 2 || at > glass.h - h / 2 || block(at)) continue;
       if (best === null || Math.abs(off) < Math.abs(best)) best = off;
     }
     if (best === null) {
@@ -96,7 +108,7 @@ class Places {
       if (!o) for (const s of this.spots.values()) if (s.rank === 0 && hits(s, y)) o = s;
       if (!o) break;
       // Toujours vers le milieu de la hauteur : au bord, il n'y a plus de place.
-      y = o.y + (o.y < innerHeight / 2 ? 1 : -1) * ((o.h + h) / 2 + GAP + 1);
+      y = o.y + (o.y < glass.h / 2 ? 1 : -1) * ((o.h + h) / 2 + GAP + 1);
     }
     return y;
   }
@@ -107,9 +119,8 @@ class Places {
 
   /** Pose ou cache l'étiquette d'un coup. `foot` : la hauteur à l'écran de ce qu'elle nomme ; un trait fin y descend. */
   set(id: string, e: HTMLElement, x: number, y: number, rank: number, reach?: number, foot?: number) {
-    e.hidden = false;
     const at = this.put(id, e, x, y, rank, reach);
-    e.hidden = !at;
+    if (e.hidden === !!at) e.hidden = !at;
     if (at) {
       e.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px) translate(-50%, -50%)`;
       const { w, h } = this.size(e);

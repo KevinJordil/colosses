@@ -1,3 +1,4 @@
+import { say } from './say';
 import type { Stage } from './stage';
 import type { Leak } from './steam';
 import './dial.css';
@@ -68,8 +69,8 @@ export class Dial {
     const state = `${speed} ${step} ${text}`;
     if (state === this.shown) return;
     this.shown = state;
-    this.pace.textContent = String(speed);
-    this.line.textContent = text;
+    say(this.pace, String(speed));
+    say(this.line, text);
     this.needle.style.rotate = `${-ARC / 2 + (ARC * step) / 200}deg`;
     this.lit.style.strokeDasharray = `${step / 2} 200`;
     this.root.classList.toggle('full', full);
