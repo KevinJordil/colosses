@@ -34,5 +34,8 @@ npm run serve    # le serveur des salons, sur le port 8080 (à lancer aussi pour
 | `src/` | Le jeu : TypeScript et three.js |
 | `server/` | Le serveur : il donne la page et relie les joueurs, sans aucune dépendance |
 | `tests/` | Les essais : `node tests/bits.mjs`, `node tests/pose.mjs`, `node tests/protocol.mjs` |
+| `tools/photos/` | Le studio photo : les mêmes scènes, avant et après un changement |
+| `tools/simulations/` | Des parties jouées par des robots, pour l'équilibre, et la partie en ligne à deux |
+| `tools/sons/` | Écouter et mesurer les sons du jeu |
 
 [CONCEPT.md](CONCEPT.md) décrit le jeu, [DECISIONS.md](DECISIONS.md) garde chaque choix et sa raison.

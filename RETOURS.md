@@ -2,15 +2,15 @@
 
 ## Pour reprendre le travail ailleurs
 
-- **Prendre la branche `realisme`** : c'est la suite de `version-2`, qui est en ligne. `main` contient une version plus ancienne. `npm install`, puis `npm run dev`.
+- **Prendre la branche `main`** : c'est la version la plus récente, celle qui est en ligne. `npm install`, puis `npm run dev`.
 - **Lire dans l'ordre** : `CONCEPT.md`, `DECISIONS.md`, puis ce fichier.
 - **D'abord proposer des idées et choisir ensemble**, ensuite coder. C'est la demande la plus récente.
 - **Noter chaque choix** dans `DECISIONS.md`, avant la ligne « Remplacées ». Si un choix contredit un ancien, l'écrire : « Je refais un choix ».
 - **Style** : vieille machine de fonte et de laiton, esprit Mortal Engines. Jamais mignon, enfantin ni trop technologique. La machine peut être absurde, le jeu doit rester clair.
 - **Joueurs** : en français, mots simples, clavier suisse QWERTZ. Surtout des parties à 2, 3 ou 4.
-- **Équilibre** : `tools/simulations/README.md` (branche `version-2`) explique comment faire jouer les robots.
+- **Équilibre** : `tools/simulations/README.md` explique comment faire jouer les robots.
 
-## Où on en est (branche `realisme`, 26 décembre 2026)
+## Où on en est (26 décembre 2026)
 
 Tout ce qui suit est codé et vérifié sur des photos et des parties de robots. **Personne ne l'a encore joué pour de vrai.**
 
@@ -79,5 +79,5 @@ Ce qui suit est la liste d'origine, gardée telle quelle.
 
 ### Reste technique
 - L'onglet qui a planté pendant la partie : sans doute le PC, trop chargé. **Ne pas chercher plus loin** (sa demande).
-- Le calcul de chemin des mécanos avait quand même un défaut, trouvé dans les simulations : quatre parties simulées ont planté par manque de mémoire. Corrigé dans la branche `version-2` (`src/crew/footing.ts`), sans preuve que c'était bien la cause.
+- Le calcul de chemin des mécanos avait quand même un défaut, trouvé dans les simulations : quatre parties simulées ont planté par manque de mémoire. Corrigé dans `src/crew/footing.ts`, sans preuve que c'était bien la cause.
 - Pas testé : Firefox, et une partie en ligne à plus de deux.
