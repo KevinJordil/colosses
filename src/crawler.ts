@@ -98,13 +98,12 @@ export function trackShoe(b: Batch, width: number, pitch: number) {
   b.turning = true;
   // Semelle coulée, les bords cassés ; l'arête du crampon est polie par le sable, le reste garde sa crasse.
   const cast = metal('#3a3835', 0.6, 'cast');
-  b.box(width, 0.24, pitch * 0.9, cast, [0, 0.03, 0]);
+  b.box(width, 0.24, pitch * 0.9, riveted(cast, -0.5), [0, 0.03, 0]);
   for (const s of [-1, 1]) b.wedge(width * 0.09, 0.2, pitch * 0.8, 0.5, 0.86, cast, [s * width * 0.45, -0.16, 0], [Math.PI, 0, 0]);
   b.wedge(width * 1.01, 0.5, 0.36, 0.985, 0.42, metal('#85827c', 0.66, 'bare'), [0, -0.33, 0], [Math.PI, 0, 0]);
   // Charnières de part et d'autre, et les quatre têtes qui tiennent la semelle.
   for (const s of [-1, 1]) {
     b.cyl(0.15, 0.15, width * 0.2, IRON, [s * width * 0.3, 0.16, pitch * 0.45], 'x', 5);
-    for (const z of [-1, 1]) b.wedge(0.24, 0.13, 0.22, 0.8, 0.8, IRON, [s * width * 0.3, -0.15, z * pitch * 0.29], [Math.PI, 0, 0]);
     b.wedge(0.44, DEEP - 0.16, pitch * 0.32, 0.8, 0.5, STEEL, [s * HORN * width, (DEEP + 0.16) / 2, 0]);
   }
 }

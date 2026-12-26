@@ -21,6 +21,7 @@ import { Armour, Salvo, SPLIT } from './salvo';
 import { Shells } from './shells';
 import { FRENZY, Stakes } from './stakes';
 import { Titan } from './titan';
+import { BREACH, Wounds } from './wounds';
 import { Turrets } from './turrets';
 import { sink, wreckOf } from './wreck';
 import { Knees } from '../boarding/kneel';
@@ -123,6 +124,7 @@ export class Combat implements Piece {
   readonly tracers = new Tracers();
   readonly shards = new Shards();
   readonly dents = new Dents();
+  readonly wounds = new Wounds();
   /** Zone permise pour revenir en jeu ; la fin de partie peut la resserrer. */
   allowed: (x: number, z: number) => boolean = () => true;
   /** Secondes à l'abri au retour, et si revenir vaut encore le coup. À brancher par la partie : les mêmes chez tous. */
@@ -224,6 +226,7 @@ export class Combat implements Piece {
     this.tracers.clear();
     this.shards.clear();
     this.dents.clear();
+    this.wounds.clear();
     for (const part of [this.turrets, this.shells, this.salvo, this.armour, this.cables, this.titan, this.gunner, this.close, this.board, this.stakes, this.knees]) part.begin();
     document.body.classList.remove('fallen');
   }
@@ -290,6 +293,16 @@ export class Combat implements Piece {
       blow.amount += amount;
       blow.at = spot;
     } else this.blows.set(key, { who, by, amount, at: spot, cause, zone, left: cause === 'choc' || cause === 'obus' ? 0 : 0.28 });
+  }
+
+  /** Ce qu'un coup déjà pesé retire vraiment : l'acide, le blindage ouvert, et le genou à terre comptent. */
+  bleeds(f: Fighter, amount: number, cause: string) {
+    return this.knees.spare(f, amount * (this.of(f).corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1), cause);
+  }
+  /** Le même coup, avant qu'il parte : la part de sa vie qu'il coûterait à `who`. */
+  toll(who: Fighter, by: Fighter | null, amount: number, cause: string) {
+    if (!this.open(who) || (by && this.harmless(by.id))) return 0;
+    return Math.min(who.hull, this.bleeds(who, amount * (by ? forceOf(cause, by.evolution.size) : 1), cause)) / who.sturdy;
   }
 
   /** Pousse une machine ; c'est son propriétaire qui la déplace. Mètres par seconde. */
@@ -395,8 +408,7 @@ export class Combat implements Piece {
     this.armour.strike(f, by, rough, cause, at);
     if (f === stage.arena.me) stage.shake(Math.min(0.5, 0.05 + rough * 3));
     if (!f.local) return;
-    const real = amount * (vital.corroded > 0 && cause !== 'acide' ? 1.4 : 1) * (this.armour.open(f) > 0 ? SPLIT.soft : 1);
-    f.hull -= this.knees.spare(f, real, cause);
+    f.hull -= this.bleeds(f, amount, cause);
     if (f.hull <= 0) return this.die(f, by, cause);
     this.knees.check(f, by, cause);
     // Au même endroit, coup sur coup, ça finit par lâcher.
@@ -488,15 +500,25 @@ export class Combat implements Piece {
       return machine.body.localToWorld(p.set(x, (machine.relief?.height('top', x, z) ?? plan.h / 2) - 0.1 * u, z));
     };
     const puff = (color: string, size: number, rise: number, life: number) => particles.emit(p, [WIND.x * 3 + (Math.random() - 0.5) * 2, rise, WIND.y * 3 + (Math.random() - 0.5) * 2], { color, size, grow: size * 4.5, opacity: 0.8, life });
-    vital.smoke += dt * (share < 0.35 ? 16 : share < 0.65 ? 7 : 0);
+    const burst = this.wounds.update(dt, machine, share, this.stage.time);
+    if (burst) for (let i = 0; i < 2; i++) if (this.wounds.leak(machine, burst, p)) {
+      particles.spark(p, 26, '#ffb35c', 9 * Math.sqrt(u));
+      this.shards.throw(p, 5, 8, 0.42 * u ** 0.7);
+      puff('#1a1512', 0.8 * u ** 0.75, 5 + u, 2.2);
+    }
+    // Aux trois quarts, un filet gris ; à la moitié, une fumée noire et des flammèches ; au quart, elle brûle. Toujours par les trous.
+    const hurt = BREACH.filter((at) => share <= at).length;
+    vital.smoke += dt * [0, 6, 12, 18][hurt];
     while (vital.smoke > 1) {
       vital.smoke--;
-      spot(Math.floor(Math.random() * (share < 0.35 ? 3 : 1)) + 1);
-      puff(share < 0.35 ? '#120e0c' : '#4a4038', (share < 0.35 ? 0.62 : 0.4) * u ** 0.75, 4 + 2 * u, 2.6);
+      const from = 1 + Math.floor(Math.random() * hurt);
+      if (!this.wounds.leak(machine, from, p)) spot(from);
+      const dark = hurt > 1 && from > 1;
+      puff(dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#8b8178', (hurt > 2 ? 0.6 : dark ? 0.5 : 0.3) * u ** 0.75, 4 + 2 * u, 2.6);
     }
-    const flames = (share < 0.2 ? 26 : share < 0.35 ? 9 : 0) + (vital.burning > 0 ? 34 : 0);
+    const flames = [0, 0, 7, 26][hurt] + (vital.burning > 0 ? 34 : 0);
     if (Math.random() < dt * flames) {
-      spot(vital.burning > 0 ? Math.random() * 9 : Math.floor(Math.random() * 2) + 1);
+      if (vital.burning > 0 || !this.wounds.leak(machine, 2 + Math.floor(Math.random() * (hurt - 1)), p)) spot(Math.random() * 9);
       particles.emit(p, [(Math.random() - 0.5) * 2, 2.5 + u, (Math.random() - 0.5) * 2], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.34 * u ** 0.8, grow: 0.5 * u ** 0.8, heat: 1, life: 0.5 });
     }
     if (vital.corroded > 0 && Math.random() < dt * 9) {
@@ -521,9 +543,9 @@ export class Combat implements Piece {
     this.dents.keep(machine, Math.min(1, (1 - share) * 1.6));
   }
 
-  /** Sous deux tiers, une pièce se décroche ; sous un tiers, une autre. Elles se redressent quand on répare. */
+  /** À la moitié, une pièce se décroche ; au quart, deux autres. Elles se redressent quand on répare. */
   private sag(f: Fighter, vital: Vital, share: number) {
-    const want = share < 0.2 ? 3 : share < 0.4 ? 2 : share < 0.66 ? 1 : 0;
+    const want = share < 0.15 ? 3 : share < 0.25 ? 2 : share < 0.5 ? 1 : 0;
     const { fittings } = f.machine;
     if (vital.loose.size < want) {
       const next = fittings.find((w) => !w.drum && !vital.loose.has(w.id) && w.age > 0.8);

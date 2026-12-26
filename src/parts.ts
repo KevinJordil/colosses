@@ -161,8 +161,11 @@ function faded(c: THREE.Color) {
   const [hi, lo] = [Math.max(c.r, c.g, c.b), Math.min(c.r, c.g, c.b)];
   const vivid = THREE.MathUtils.smoothstep(hi - lo, 0.12, 0.6);
   const grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-  c.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.94), 0.3 * vivid);
-  return c.multiplyScalar(THREE.MathUtils.lerp(1, 0.4 / Math.max(hi, 0.4), 0.85));
+  // Les rouges s'éteignent en brun, plus sombres que les autres : en plein soleil, un rouge clair devient du saumon.
+  const red = THREE.MathUtils.smoothstep(c.r - Math.max(c.g, c.b), 0.05, 0.3);
+  c.lerp(new THREE.Color(grey * (1.02 + 0.3 * red), grey * (1 - 0.12 * red), grey * (0.94 - 0.3 * red)), 0.3 * vivid);
+  const most = 0.4 - 0.13 * red;
+  return c.multiplyScalar(THREE.MathUtils.lerp(1, most / Math.max(hi, most), 0.85));
 }
 const edges = new Float64Array(4);
 
@@ -306,8 +309,8 @@ export class Batch {
   constructor(private rng: Rng) {}
 
   /** Combien de formes pleines. */
-  get filled() {
-    return this.shapes.length;
+  get filled(): number {
+    return this.shapes.length + (this.phantom?.filled ?? 0) + (this.fringe?.filled ?? 0);
   }
 
   /** Les formes pleines, coulées ensemble une seule fois. */
@@ -432,7 +435,10 @@ export class Batch {
 
   cyl(top: number, bottom: number, h: number, mat: Mat, pos: V3, axis: 'x' | 'y' | 'z' | V3 = 'y', sides = 12) {
     // Six ou huit pans, c'est voulu ; au-delà c'est du rond, et un gros rond ne montre pas ses pans.
-    if (sides > 8 && Math.max(top, bottom) * Math.cbrt(Math.abs(this.frame.determinant())) > 0.07) sides = sides < 14 ? 16 : sides < 20 ? 22 : sides < 30 ? 30 : sides;
+    if (sides > 8) {
+      const r = Math.max(top, bottom) * Math.cbrt(Math.abs(this.frame.determinant()));
+      sides = Math.max(sides, r > 0.8 ? 30 : r > 0.4 ? 22 : r > 0.16 ? 16 : 0);
+    }
     const plain = bottom > 0 && top >= 0 && h > 0;
     const slim = plain ? top / bottom : 0;
     this.push(plain ? mold(`${slim}|${sides}`, () => new THREE.CylinderGeometry(slim, 1, 1, sides)) : new THREE.CylinderGeometry(top, bottom, h, sides), mat, placed(pos, typeof axis === 'string' ? AXIS[axis] : axis), around(top, bottom, h, sides), plain ? [bottom, h, bottom] : undefined);

@@ -22,7 +22,16 @@
   scenes.trainee_large = trail(2, 0.55, 34, 7);
   for (const k of [0, 1, 2, 3]) scenes[`epave_pres${k + 1}`] = () => { const note = scenes[`epave${k + 1}`](); const list = J.sites.list.filter((s) => !s.heart && s.group.visible); const s = list[Math.floor((list.length * k) / 4) % list.length]; const p = s.group.position; eye(V(p.x, p.z, 0.5 * s.size), 2.5 + 2.6 * s.half, sunAt() + 1.3, 1, 46); return note; };
   scenes.coeur = () => { const l = giants()[0]; const p = l.heart.at; eye(V(p.x, p.z, 1), 4 + l.heart.half * 2.6, sunAt() + 0.9, 1.2, 46); };
-  for (let k = 0; k < 9; k++) scenes[`mur${k + 1}`] = () => { const name = house(k)(); const b = J.buildings.list.find((o) => (o.model.name ?? o.name) === name); const x = b.at.x, z = b.at.z; const a = sunAt() + 0.7; eye(V(x + Math.sin(a) * b.r * 0.55, z + Math.cos(a) * b.r * 0.55, 2.2), 11, a + 0.35, 0.4, 52, 0.6); return name; };
+  /** Le pied d'un bâtiment, à hauteur d'homme ; `rue` : du côté du vent, `rasant` : tout contre. */
+  const wallOf = (k, turn, off, up) => () => {
+    scenes[`batiment${k + 1}`]();
+    const c = J.camera.position;
+    const b = J.buildings.list.slice().sort((p, q) => Math.abs(Math.hypot(p.at.x - c.x, p.at.z - c.z) - 0) - Math.abs(Math.hypot(q.at.x - c.x, q.at.z - c.z)))[0];
+    const a = sunAt() + turn;
+    eye(V(b.at.x + Math.sin(a) * b.r * 0.6, b.at.z + Math.cos(a) * b.r * 0.6, 2), off, a, up, 52);
+    return b.model.name;
+  };
+  for (let k = 0; k < 9; k++) { scenes[`mur${k + 1}`] = wallOf(k, 0.7, 12, 1.2); scenes[`rue${k + 1}`] = wallOf(k, -0.9, 9, 0.8); }
   const tall = (n, away, up) => () => { party(['roues', 'pattes']); run(0.5); const list = J.terrain.topples; const t = list[n % list.length]; const p = t.object.position; eye(V(p.x, p.z, up), away, sunAt() + 1, 1, 48); return `${list.length} ruines`; };
   scenes.panneau = tall(0, 30, 8);
   scenes.pylone = tall(5, 52, 17);
@@ -61,4 +70,14 @@
   scenes.etal_petits = etalage(drawn(async () => (await import('/src/litter.ts')).SMALL), 2.2, 7.5, 4);
   scenes.etal_moyens = etalage(drawn(async () => (await import('/src/litter.ts')).MIDDLE), 2.3, 8.5, 4);
   scenes.etal_pierres = etalage(drawn(async () => { const l = await import('/src/litter.ts'); return [...l.ROCKS, l.PEBBLES, l.DEADWOOD]; }), 3.6, 9);
+  scenes.etal_autos = etalage(async (Batch, seeded) => (await import('/src/wayside.ts')).CARS.map((draw, i) => { const rng = seeded(60 + i); const b = new Batch(rng); draw(b, rng); return b.geometry(); }), 5.4, 15);
+  /** Une voiture au bord de la route, la `n`-ième. */
+  const auto = (n, away = 7) => () => {
+    party(['roues', 'pattes']); run(0.5);
+    const cars = J.parts.find((o) => o.things).things.filter((t) => t.r === 1.5 && !t.down);
+    const t = cars[(n * 17) % cars.length];
+    eye(V(t.x, t.z, 0.4), away, sunAt() + 0.8, 1.6, 46);
+    return `${cars.length} voitures`;
+  };
+  for (const n of [1, 2, 3]) scenes[`auto${n}`] = auto(n);
 })();

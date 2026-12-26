@@ -1,5 +1,5 @@
 /* La partie : tableau, compte à rebours, alerte, fin. */
-#ranks { position: fixed; top: max(150px, calc(env(safe-area-inset-top) + 138px)); left: max(12px, env(safe-area-inset-left)); width: 204px; padding: 7px 0 6px; border: 1px solid var(--hair); background: var(--pane); font-size: 14px; }
+#ranks { position: fixed; top: max(150px, calc(env(safe-area-inset-top) + 138px)); left: max(12px, env(safe-area-inset-left)); width: 204px; padding: 7px 0 6px; border: 0; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); font-size: 14px; }
 #ranks .clock { display: flex; justify-content: space-between; align-items: baseline; margin: 0 10px 5px; padding-bottom: 5px; border-bottom: 1px solid var(--hair); font-size: 13px; font-variant-numeric: tabular-nums; }
 #ranks .clock b { color: var(--bone); font-family: var(--plaque); font-size: 26px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
 #ranks .clock span { color: var(--dim); }

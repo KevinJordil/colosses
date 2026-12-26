@@ -5,6 +5,7 @@ import { Crew } from './crew';
 import { createDrive, DRIVES, type Drive, type DriveId } from './drives';
 import { Mounts } from './modules';
 import type { Column } from './particles';
+import type { V3 } from './parts';
 import { Pilot } from './pilot';
 import { heightAt } from './terrain';
 import { createVillage, type Village } from './village';
@@ -100,6 +101,9 @@ export class Colossus extends Pilot {
     this.mounts.update(dt, this.time);
   }
 
+  /** Des joints qui fuient : la vapeur traîne entre les étages, et on sent l'épaisseur de la machine. */
+  private leaks: [V3, Column][] = ([[[12.6, -3, 8], 13, 0.2], [[-12.4, 2.4, -16], 17, 0.24], [[-6, 9.6, 1], 12, 0.2], [[7, 10.4, -9], 15, 0.2], [[3, -10, -26], 11, 0.16]] as [V3, number, number][])
+    .map(([p, tall, thick]) => [p, { at: new THREE.Vector3(), color: new THREE.Color('#b3aa9c'), wide: 1.1, tall, thick }]);
   private columns: Column[] = [];
   /** Ses cheminées crachent sans arrêt : c'est à ça qu'on le reconnaît à l'horizon. */
   plumes() {
@@ -108,7 +112,8 @@ export class Colossus extends Pilot {
       const c = (this.columns[i] ??= { at: new THREE.Vector3(), color: new THREE.Color(i % 2 ? '#2b2420' : '#14100e'), wide: 1.5, tall: 58 - i * 9, thick: 0.72 });
       v.getWorldPosition(c.at);
     });
-    return this.columns;
+    for (const [p, c] of this.leaks) c.at.set(...p).applyMatrix4(this.body.matrixWorld);
+    return [...this.columns, ...this.leaks.map(([, c]) => c)];
   }
 
   /** Coup de reins pour casser un câble : la caisse part de côté. */

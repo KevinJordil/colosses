@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Gauge } from '../combat/gauge';
 import { photo, piecePhoto } from '../photos';
 import { PATHS, pathOf } from '../paths';
 import { PIECES, type PieceId } from '../pieces';
@@ -7,6 +8,7 @@ import { touch } from '../settings';
 import { Mode } from '../units/kinds';
 import { PISTOL, type Captain } from './captain';
 import type { Fate } from './events';
+import { beats, Lives } from './lives';
 import { plate } from './plate';
 import type { Boarding, Bout } from './session';
 import { CAST, RIXE, SPOILS } from './tuning';
@@ -22,13 +24,13 @@ const say = (e: Element, text: string) => {
   if (e.textContent !== text) e.textContent = text;
 };
 /** Mes gestes sur le pont. */
-const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'clé'], [['F'], 'coup de botte'], [['E'], 'vanne'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
+const KEYS: [keys: string[], does: string][] = [[['marche'], 'marcher'], [['Clic'], 'pistolet'], [['ClicD'], 'marteau'], [['F'], 'coup de botte'], [['E'], 'vanne'], [['Espace'], 'sauter'], [['R'], 'recharger'], [['G'], 'charge']];
 
 /** Tout ce que l'abordage écrit à l'écran : les câbles, les deux morals, mes armes, et le sort du vaincu. */
 export class Panel {
   readonly root = el('section');
   readonly fire = el('button', '', 'Pistolet');
-  readonly club = el('button', '', 'Clé');
+  readonly club = el('button', '', 'Marteau');
   readonly stick = el('div');
   onFate: (what: Fate, pieces?: PieceId[]) => void = () => {};
   private cast = el('div');
@@ -42,6 +44,12 @@ export class Panel {
   private dial = el('div');
   private shown = '';
   private p = new THREE.Vector3();
+  private lives: Lives;
+  /** Les deux morals, le mien d'abord, et ma vie de capitaine. */
+  private morals = [new Gauge(), new Gauge()];
+  private heart = new Gauge();
+  private bout: Bout | null = null;
+  private last = 0;
 
   constructor(private boarding: Boarding, private captain: Captain) {
     const { root, cast, bars, foot, aim, hurt, fate, grab, stick } = this;
@@ -49,9 +57,12 @@ export class Panel {
     cast.id = 'casting';
     cast.innerHTML = '<b></b><div><i></i><i></i><i></i></div><span></span>';
     bars.id = 'morale';
-    bars.innerHTML = '<p class="mine"><b></b><em></em><i><u></u></i></p><time></time><p class="his"><b></b><em></em><i><u></u></i></p>';
+    bars.innerHTML = '<p class="mine"><b></b><em></em></p><time></time><p class="his"><b></b><em></em></p>';
+    this.morals.forEach((g, i) => bars.querySelectorAll('p')[i].append(g.root));
     foot.id = 'captain';
-    foot.innerHTML = '<div><span>Capitaine</span><i><u></u></i></div><div class="shots"><span>Pistolet</span><q></q></div><small></small>';
+    foot.innerHTML = '<div class="heart"><span>Ta vie</span><b></b></div><div class="shots"><span>Pistolet</span><q></q></div><small></small>';
+    foot.querySelector('.heart span')!.after(this.heart.root);
+    this.lives = new Lives(boarding.units);
     aim.id = 'sight';
     aim.innerHTML = '<i></i><b></b>';
     hurt.id = 'hurt';
@@ -68,7 +79,7 @@ export class Panel {
     }
     this.dial.id = 'valve-dial';
     this.dial.innerHTML = '<svg viewBox="0 0 200 112" aria-hidden="true"><path class="rail" d="M20 100A80 80 0 0 1 180 100"/><path class="zone" d=""/><path class="open" d=""/><line class="needle" x1="100" y1="100" x2="100" y2="30"/><circle class="hub" cx="100" cy="100" r="9"/></svg><b></b><span></span>';
-    root.append(hurt, this.dial, ...this.pins, aim, cast, bars, foot, stick, this.fire, this.club, grab, fate);
+    root.append(hurt, this.lives.root, this.dial, ...this.pins, aim, cast, bars, foot, stick, this.fire, this.club, grab, fate);
     document.body.append(root);
     root.hidden = true;
   }
@@ -81,6 +92,7 @@ export class Panel {
     const cast = bout || choosing || !me ? null : ((grip?.ties.some(Boolean) ? grip : null) ?? this.boarding.casts.get(me.id) ?? null);
     this.root.hidden = !bout && !cast;
     if (!bout || bout.end) plate('');
+    if (!bout) this.bout = null;
     if (this.root.hidden) return;
     this.cast.hidden = !cast;
     if (cast) this.casting(cast.who === me);
@@ -123,12 +135,23 @@ export class Panel {
     const mine = boarding.side(b, me);
     const his = (1 - mine) as 0 | 1;
     const foe = boarding.other(b, me);
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    if (this.bout !== b) {
+      this.bout = b;
+      this.lives.clear();
+      for (const g of [...this.morals, this.heart]) g.reset();
+    }
     const [left, clock, right] = this.bars.children as unknown as HTMLElement[];
-    for (const [box, f, i] of [[left, me, mine], [right, foe, his]] as const) {
+    const px = Math.max(8, Math.min(27, Math.floor((left.clientWidth - 30) / 10)));
+    for (const [box, f, i, g] of [[left, me, mine, 0], [right, foe, his, 1]] as const) {
       box.style.setProperty('--team', f.color);
       say(box.children[0], f === me ? 'Ton moral' : `Moral de ${f.name}`);
-      (box.querySelector('u') as HTMLElement).style.width = `${b.moral[i]}%`;
-      say(box.children[1], b.leaking[i] ? 'vanne ouverte' : b.rage > 0 && b.weak === i ? 'dernier carré' : '');
+      this.morals[g].update(dt, Math.max(0, b.moral[i] / 100), 10, px);
+      const up = boarding.units.all.filter((u) => u.owner === f && u.alive).length;
+      say(box.children[1], b.leaking[i] ? 'vanne ouverte' : b.rage > 0 && b.weak === i ? 'dernier carré' : `${up} debout`);
+      box.classList.toggle('leak', b.leaking[i]);
       box.classList.toggle('low', b.moral[i] < 30);
     }
     const u = captain.body;
@@ -144,7 +167,10 @@ export class Panel {
                 : 'Garde ta vanne, ou passe chez lui ouvrir la sienne');
     // La vie et le barillet.
     const share = u?.alive ? u.life / u.full : 0;
-    (this.foot.querySelector('u') as HTMLElement).style.width = `${share * 100}%`;
+    this.heart.update(dt, share, u ? beats(u) : 10, 18);
+    say(this.foot.querySelector('b')!, String(Math.ceil(share * 100)));
+    if (b.end || waiting) this.lives.clear();
+    else this.lives.update(dt, me, foe, u ?? null, camera);
     this.foot.classList.toggle('low', share < 0.35);
     say(this.foot.querySelector('q')!, captain.loading > 0 ? 'recharge' : '▮'.repeat(captain.shots) + '▯'.repeat(PISTOL.shots - captain.shots));
     const small = this.foot.querySelector('small')!;
@@ -164,7 +190,7 @@ export class Panel {
     const { dealt, taken } = captain;
     const [dot, count] = this.aim.children as unknown as HTMLElement[];
     dot.className = dealt.since < 0.18 ? (dealt.felled ? 'felled' : 'hit') : '';
-    say(count, dealt.since > 0.9 ? '' : dealt.felled ? 'À terre !' : dealt.kick ? 'Dégage !' : `-${dealt.amount}`);
+    say(count, dealt.since > 0.9 ? '' : dealt.felled ? 'À terre !' : dealt.kick ? 'Dégage !' : `−${dealt.share} %`);
     count.style.opacity = String(Math.min(1, (0.9 - dealt.since) * 3));
     this.hurt.style.opacity = String(b.end ? 0 : taken.since < 0.6 ? (0.6 - taken.since) / 0.6 : share && share < 0.3 ? 0.28 : 0);
     this.hurt.style.setProperty('--from', `${-taken.from}rad`);
@@ -197,8 +223,8 @@ export class Panel {
     needle.style.opacity = wheel ? '1' : '0.25';
     dial.classList.toggle('good', !!wheel && wheel.since < 0.3 && wheel.good);
     dial.classList.toggle('miss', !!wheel && wheel.stall > 0);
-    const key = touch() ? 'Clé' : 'E';
-    say(dial.querySelector('b')!, !wheel ? `${key} : ${own ? 'refermer ta vanne' : 'empoigner le volant'}` : wheel.stall > 0 ? 'Bloqué !' : `${key} quand l’aiguille passe dans le laiton`);
+    const key = touch() ? 'Marteau' : 'E';
+    say(dial.querySelector('b')!, !wheel ? `${key} : ${own ? 'refermer ta vanne' : 'empoigner le volant'}` : wheel.stall > 0 ? 'Bloqué !' : `${key} : pousse dans le laiton`);
     say(dial.querySelector('span')!, !wheel ? (own ? 'Tourne en rythme pour la refermer vite' : 'Seul, tourne en rythme : elle s’ouvre deux fois plus vite') : wheel.streak > 1 ? `${wheel.streak} tours d’affilée` : '');
   }
 

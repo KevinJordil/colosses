@@ -157,7 +157,8 @@ export class Boarding implements Part, Mooring {
         const u = units.find(unit);
         this.cry('capitaine', u ? u.p : f.machine.body.position, b);
       }
-      if (b.who.local) this.lose(b, side, captain ? RIXE.captain + (b.crew[side] ? 0 : RIXE.alone) : (RIXE.crew / Math.max(RIXE.least, b.crew[side])) * (how === 'bord' ? RIXE.splash : 1));
+      const calm = side ? 1 : RIXE.daring.loss[b.bold ? 1 : 0];
+      if (b.who.local) this.lose(b, side, calm * (captain ? RIXE.captain + (b.crew[side] ? 0 : RIXE.alone) : (RIXE.crew / Math.max(RIXE.least, b.crew[side])) * (how === 'bord' ? RIXE.splash : 1)));
     });
     arena.on('tour', ({ by, of, side, much, good }) => {
       const b = this.bouts.find((o) => o.by.id === by);
@@ -344,6 +345,21 @@ export class Boarding implements Part, Mooring {
     if (!b || b.end) return null;
     // Un capitaine conduit à la main se bat bien mieux qu'un robot : en face, on ne le ménage pas.
     return foe?.kind === 'capitaine' && this.vivid(foe.owner) ? HARD : RIXE;
+  }
+  /** De combien portent les coups donnés à `foe` : le plus faible des deux camps tape plus juste, dos au mur. */
+  tilt(foe: Person) {
+    const b = this.of(foe.owner);
+    if (!b || b.end) return 1;
+    const mine = this.other(b, foe.owner);
+    const { might, crew, least, most } = RIXE.even;
+    const dare = mine === b.by ? RIXE.daring.blow[b.bold ? 1 : 0] : 1;
+    const weigh = (f: Fighter) => MIGHT[f.evolution.size] * f.evolution.stats.might;
+    let [us, them] = [0, 0];
+    for (const u of this.units.all) if (u.alive) {
+      if (u.owner === mine) us++;
+      else if (u.owner === foe.owner) them++;
+    }
+    return dare * THREE.MathUtils.clamp((weigh(foe.owner) / weigh(mine)) ** might * (Math.max(1, them) / Math.max(1, us)) ** crew, least, most);
   }
   /** Conduit par quelqu'un, ici ou ailleurs. */
   private vivid(f: Fighter) {
@@ -711,7 +727,7 @@ export class Boarding implements Part, Mooring {
     return sum * MIGHT[f.evolution.size] * f.evolution.stats.might;
   }
   private dice(b: Bout) {
-    const [a, v] = [this.force(b.by) * b.moral[0], this.force(b.who) * b.moral[1]].map((n) => n ** 1.5);
+    const [a, v] = [this.force(b.by) * b.moral[0], this.force(b.who) * b.moral[1]].map((n) => n ** RIXE.odds);
     this.combat.stage.arena.tell('reddition', { by: b.by.id, who: b.who.id, won: Math.random() < a / (a + v), why: 'moral' });
   }
 

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import { cable, gear, machinery, plate, truss, tyre } from './machinery';
+import { gritSown } from './desert';
+import { billboard, pylon, wires } from './lines';
+import { cable, gear, machinery, plate, tyre } from './machinery';
+import { grit } from './materials';
 import { PLAY_RADIUS, STACK_ROCKS } from './areas';
 import { Ground } from './ground';
 import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type V3 } from './parts';
 import { pick, seeded, wobble, type Rng } from './random';
 import { heightAt } from './relief';
-import { openGround, roadAt } from './roads';
+import { roadAt } from './roads';
 import { ruts } from './ruts';
 import { beach } from './ships';
 
@@ -30,7 +33,7 @@ export interface Topple {
   /** Taille de machine à partir de laquelle ça tombe. */
   size: number;
   scrap: number;
-  object: THREE.Object3D;
+  object: THREE.Group;
   /** 0 debout, 1 à terre. */
   fall: number;
   toward: number;
@@ -55,6 +58,7 @@ export interface Terrain {
   update(dt: number): void;
 }
 
+const HOLLOW = matte('#2e2924');
 const CONCRETE = [matte('#5f564b'), matte('#6d6253'), matte('#4f483f'), matte('#746552')];
 
 /** Immeuble mort : dalles, poteaux, façade en miettes, sable jusqu'au troisième. */
@@ -69,6 +73,8 @@ function ruin(b: Batch, rng: Rng, w: number, d: number, floors: number, far = fa
     const ww = w * (1 - cut);
     b.at(placed([(-w * cut) / 2, y, wobble(rng) * d * cut * 0.4], [0, 0, t > 0.75 ? wobble(rng) * 0.09 : 0]), () => {
       b.box(ww, 0.7, d, mat, [0, step - 0.35, 0]);
+      // De loin, on ne voit pas au travers d'un immeuble : les pièces sont noires.
+      if (far) b.box(ww * 0.72, step, d * 0.66, HOLLOW, [0, step / 2, 0]);
       const nx = Math.max(2, Math.round(ww / (far ? 14 : 7)));
       for (let i = 0; i < nx; i++) {
         const x = -ww / 2 + 0.6 + (i * (ww - 1.2)) / (nx - 1);
@@ -84,7 +90,7 @@ function ruin(b: Batch, rng: Rng, w: number, d: number, floors: number, far = fa
           for (let i = 0; i < n; i++) {
             if (rng() > alive[side] * (1.1 - t * 0.55)) continue;
             const x = -across / 2 + ((i + 0.5) * across) / n;
-            if (!far || i % 2 === f % 2) b.box(across / n + 0.05, far ? 3 : 1.9, 0.4, mat, [x, 0.7, 0]);
+            b.box(across / n + 0.05, far ? 2.3 : 1.9, 0.4, mat, [x, 0.7, 0]);
             b.box(far ? 1.6 : 0.7, step, 0.55, mat, [x - across / n / 2, step / 2, 0.02]);
             if (rng() < 0.12) b.box(across / n, 3, 0.3, pick(rng, SCRAP), [x, 3, 0.1], [0, 0, wobble(rng) * 0.15]);
           }
@@ -101,19 +107,20 @@ function ruin(b: Batch, rng: Rng, w: number, d: number, floors: number, far = fa
   for (let i = 0; i < 3; i++) if (rng() < 0.5) cable(b, rng, [wobble(rng) * w * 0.4, top - 4, d / 2], [wobble(rng) * w * 0.4, top * 0.4, d / 2 + 2], 3, 0.16);
 }
 
-function billboard(b: Batch, rng: Rng) {
-  for (const s of [-1, 1]) b.beam([s * 5, -4, 0], [s * 5, 15, 0], 0.7, RUSTY);
-  for (let i = 0; i < 6; i++) if (rng() < 0.75) b.box(3, 7, 0.3, pick(rng, SCRAP), [-7.5 + i * 3, 14 + wobble(rng) * 0.3, 0.3], [0, 0, wobble(rng) * 0.06]);
-  b.decal(pick(rng, ['cross', 'NE PAS', 'warning', 'arrow'] as const), 7, 7, [wobble(rng) * 3, 14, 0.6], [0, 0, wobble(rng) * 0.1]);
-  for (const y of [10.4, 17.6]) b.beam([-9, y, 0], [9, y + wobble(rng) * 0.5, 0], 0.4, IRON);
-}
-
-function pylon(b: Batch, rng: Rng, h: number) {
-  truss(b, [-4, -3, 0], [-0.8, h * 0.7, 0], 1.6, IRON, 7);
-  truss(b, [4, -3, 0], [0.8, h * 0.7, 0], 1.6, IRON, 7);
-  truss(b, [0, h * 0.62, 0], [wobble(rng) * 2, h, 0], 2, IRON, 4);
-  for (const y of [0.74, 0.9]) truss(b, [-9, h * y, 0], [9, h * y + wobble(rng) * 2, 0], 0.9, RUSTY, 8);
-}
+/** Places et inclinaisons relevées sur le tirage d'origine : elles servent aux règles, le dessin peut changer sans les bouger. [x, z, lacet et inclinaisons]. */
+const BOARDS: [number, number, V3][] = [
+  [-770.1996543373203, 759.7142209196297, [3.0299421707219487, 0.7436303576738618, 2.8633261112780355]],
+  [669.2104406773246, 283.39487225140203, [0.06423439003992823, 0.8754140627570449, -0.008020195690914984]],
+  [-1013.2201862290524, 34.22680957810552, [-3.1046546448539054, -0.5788363929553844, -2.8570869737588844]],
+  [34.51491822975322, 135.289119277376, [-0.20913129684049636, -0.5264150782125159, 0.05133648728951811]],
+];
+const PYLONS: [number, number, V3][] = [
+  [-420, 345, [0.11279297031462154, 1.5, -0.1756343936920163]],
+  [-310, 370.052512820847, [-0.07152129031717733, 1.5, 0.04438510429114072]],
+  [-200, 358.40303566735804, [-0.09847287207841868, 1.5, -0.03125687869265685]],
+  [-90, 327.1180798612167, [-0.14420680806040775, 1.5, -0.21357502432540118]],
+  [20, 322.030178951276, [0.09451022855937481, 1.5, -0.04452511709183453]],
+];
 
 /** Une machine morte : châssis ouvert, train arraché. Assez étroite pour passer entre les mâchoires. */
 export function carcass(b: Batch, rng: Rng) {
@@ -159,13 +166,18 @@ export function createTerrain(): Terrain {
   const spot = (x: number, z: number, y = 0): V3 => [x, heightAt(x, z) + y, z];
 
   // --- Le désert. Panneaux et pylônes ; les bâtiments sont dans buildings/.
-  const free = (x: number, z: number, r: number) => Math.hypot(x, z) > 62 + r && openGround(x, z, r) && obstacles.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r + 90);
   const topples: Topple[] = [];
+  const own = seeded(4100);
+  /** Le métal d'ici s'enfonce dans le sable comme le reste. */
+  const sown = (object: THREE.Group) => {
+    object.traverse((o) => { if (o instanceof THREE.Mesh && o.material === grit) o.material = gritSown; });
+    return object;
+  };
   /** Un décor à part, qui pourra tomber. */
   const stand = (obstacle: Obstacle, size: number, scrap: number, lean: V3, sunk: number, draw: (b: Batch) => void) => {
-    const b = new Batch(rng);
+    const b = new Batch(own);
     draw(b);
-    const object = b.build();
+    const object = sown(b.build());
     object.position.set(...spot(obstacle.x, obstacle.z, sunk));
     object.rotation.set(...lean);
     group.add(object);
@@ -180,30 +192,20 @@ export function createTerrain(): Terrain {
     const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
     horizon.at(placed(spot(x, z, -12 - rng() * 10), [wobble(rng) * 0.12, rng() * 3, wobble(rng) * 0.12]), () => ruin(horizon, rng, 20 + rng() * 20, 18 + rng() * 14, 8 + Math.floor(rng() ** 1.5 * 24), true));
   }
-  let boards = 0;
-  for (let i = 0; i < 120 && boards < 4; i++) {
-    const a = rng() * 6.28;
-    const r = 110 + rng() * (PLAY_RADIUS - 190);
-    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-    if (!free(x, z, 6)) continue;
-    boards++;
-    stand({ x, z, r: 5 }, 2, 14, [wobble(rng) * 0.25, rng() * 6, wobble(rng) * 0.3], -3, (b) => billboard(b, rng));
-  }
-  const tops: { at: THREE.Vector3; object: THREE.Object3D }[] = [];
-  for (let i = 0; i < 5; i++) {
-    const [x, z] = [-420 + i * 110, 345 + Math.sin(i * 1.3) * 26];
-    if (!openGround(x, z, 5) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 8)) continue;
-    const object = stand({ x, z, r: 4.5 }, 3, 32, [wobble(rng) * 0.16, 1.5, wobble(rng) * 0.28], -3, (b) => pylon(b, rng, 40));
+  for (const [x, z, lean] of BOARDS) stand({ x, z, r: 5 }, 2, 14, lean, -3, (b) => billboard(b, own));
+  const towers = PYLONS.map(([x, z, lean], i) => {
+    const object = stand({ x, z, r: 4.5 }, 3, 32, lean, -3, (b) => pylon(b, own, i));
     object.updateMatrix();
-    tops.push({ at: new THREE.Vector3(0, 36, 0).applyMatrix4(object.matrix), object });
-  }
+    return object;
+  });
   /** Les câbles tombent avec leurs pylônes. */
-  const spans = tops.slice(1).map((top, i) => {
-    const line = new Batch(rng);
-    cable(line, rng, tops[i].at.toArray() as V3, top.at.toArray() as V3, 16, 0.16);
-    const object = line.build();
+  const spans = towers.slice(1).map((top, i) => {
+    const line = new Batch(own);
+    wires(line, own, towers[i].matrix, top.matrix, [[1], [], [0, 3, 5], [2, 3, 4, 5]][i]);
+    const object = sown(line.build());
+    object.traverse((o) => (o.castShadow = false));
     group.add(object);
-    return { object, ends: [tops[i].object, top.object] };
+    return { object, ends: [towers[i], top] };
   });
   const skyline = horizon.build();
   skyline.traverse((o) => (o.castShadow = false));
