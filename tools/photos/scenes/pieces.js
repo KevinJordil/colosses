@@ -54,11 +54,21 @@
     const at = foe.machine.position.clone().setY(foe.machine.body.position.y);
     J.combat.destroy?.(foe, me.id, 'tir') ?? (foe.hull = 0);
     for (let k = 0; k < t; k += 1 / 30) J.step(1 / 30);
-    eye(at, 34, me.machine.yaw + 0.6, 6, 46);
+    // De côté, ni dans une machine ni sous une dune.
+    const away = Math.atan2(at.x - me.machine.position.x, at.z - me.machine.position.z);
+    let turn = away + 1.35, best = -1e9;
+    for (const d of [1.1, 1.5, 1.9, -1.1, -1.5, -1.9, 2.6]) {
+      const [x, z] = [Math.sin(away + d), Math.cos(away + d)];
+      let hill = 0; for (let r = 8; r <= 48; r += 4) hill = Math.max(hill, J.heightAt(at.x + x * r, at.z + z * r) - at.y);
+      const near = Math.min(...J.arena.fighters.map((f) => f === foe ? 99 : Math.hypot(f.machine.position.x - at.x - x * 46, f.machine.position.z - at.z - z * 46)));
+      const score = Math.min(near, 40) - hill * 4; if (score > best) best = score, turn = away + d;
+    }
+    eye(at.clone().setY(at.y + 5), 46, turn, 7, 46);
   };
-  scenes.explose1 = wreckage(0.2);
+  scenes.explose1 = wreckage(0.15);
   scenes.explose2 = wreckage(0.8);
-  scenes.explose3 = wreckage(6);
+  scenes.explose3 = wreckage(2.5);
+  scenes.explose4 = wreckage(7);
   /** Une pièce, montée, de près : `p_canon`, `p_aimant`… et `p2_…` pour l'autre côté. */
   const PIECES = 'mitrailleuse affuts canon fumigene scie flanc etrave coffre wagon herisson boule marteau chaudiere cheminees volant refroidisseur camion reacteur helice graisse alambic enseigne phare longuevue vigie bidonville cloche rafistoleurs ferrailleurs rejeton trieurs bras aimant treuil soufflerie acide harpon flammes cracheur orgue donjon meute grandroue godets machoire avion clocher rateau pics fouets tunnelier moissonneuse arrosage tamis brasero bandit chalut ancre'.split(' ');
   for (const id of PIECES) for (const [tag, more] of [['p_', 0], ['p2_', 1.6]]) scenes[tag + id] = () => {
@@ -105,14 +115,20 @@
     eye(at, 24, sunAt() + 1.6, 1, 46);
   };
   /** La couvée et les ferrailleurs, de près. */
-  scenes.couvee = () => {
+  const brood = (turn, away, up) => () => {
     scenes.roues3(); const m = J.arena.me.machine; m.pack.muster(3, 3, m.lead); run(2);
-    const q = m.pack.pups[1].position; eye(q.clone().setY(J.heightAt(q.x, q.z) + 2.4), 11, m.pack.pups[1].yaw + 0.6, 1.6, 42);
+    const p = m.pack.pups[1], q = p.position; eye(q.clone().setY(J.heightAt(q.x, q.z) + 2.6), away, p.yaw + turn, up, 42);
   };
-  scenes.ferrailleurs = () => {
+  scenes.couvee = brood(0.6, 11, 1.6);
+  scenes.couvee_face = brood(0.05, 10, 0.6);
+  scenes.couvee_dos = brood(3.7, 11, 2);
+  const scrap = (turn, away) => () => {
     scenes.roues3(); const m = J.arena.me.machine; m.pack.muster(1, 3, m.lead); run(2);
-    const q = m.pack.scouts[0].at; const y = J.heightAt(q.x, q.z); eye(new THREE.Vector3(q.x, y + 2.6, q.z), 8, m.pack.scouts[0].yaw + 0.5, 1, 42);
+    const c = m.pack.scouts[0], q = c.at; eye(new THREE.Vector3(q.x, J.heightAt(q.x, q.z) + 2.6, q.z), away, c.yaw + turn, 1, 42);
   };
+  scenes.ferrailleurs = scrap(0.5, 8);
+  scenes.ferrailleurs_face = scrap(0, 7);
+  scenes.ferrailleurs_dos = scrap(2.6, 7.5);
   /** Le vrai compte : en jeu les machines sont tissées (loom.ts), une photo prise tout de suite ne l'est pas. */
   /** La même machine, montage fini. */
   for (const name of ['chenilles3', 'roues3', 'pattes3', 'chenilles2', 'pattes2', 'roues2']) scenes['long_' + name] = () => {

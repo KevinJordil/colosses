@@ -201,11 +201,15 @@ export function sawyer(team: string) {
     for (const s of [-1, 1]) {
       b.beam([s * 0.14, 0, 0], [s * 0.12, 0.8, 0], 0.17, DARK, true);
       b.beam([s * 0.3, 1.36, 0], [s * 0.16, 1, 0.5], 0.13, metal(team, 0.4), true);
-      b.shine(new THREE.SphereGeometry(0.06, 8, 6), '#ffc05a', 3, [s * 0.09, 1.7, 0.17]);
     }
     b.cyl(0.22, 0.26, 0.66, metal(team, 0.4), [0, 1.12, 0], 'y', 12);
-    b.add(new THREE.SphereGeometry(0.2, 12, 8), BRASS, [0, 1.68, 0]);
-    b.cyl(0.16, 0.26, 0.12, CASTING, [0, 1.84, 0], 'y', 12);
+    // Pas de tête : son moteur en travers des épaules, un pot d'échappement, une seule lampe sur le côté.
+    b.cyl(0.15, 0.15, 0.44, CASTING, [0, 1.6, -0.03], 'x', 14);
+    for (let i = 0; i < 5; i++) b.cyl(0.185, 0.185, 0.015, IRON, [-0.14 + i * 0.07, 1.6, -0.03], 'x', 16);
+    b.cyl(0.045, 0.04, 0.3, BURNT, [-0.13, 1.84, -0.08], [-0.25, 0, 0.2], 10);
+    b.cyl(0.07, 0.045, 0.11, BRASS, [0.33, 1.56, 0.12], [Math.PI / 2, 0, 0], 12);
+    b.shine(new THREE.SphereGeometry(0.036, 8, 6), '#ffb45a', 1.7, [0.33, 1.56, 0.17]);
+    b.box(0.36, 0.3, 0.03, RUSTY, [-0.05, 1.3, 0.27], [-0.2, 0.16, 0.1]);
     b.box(0.2, 0.2, 0.4, YELLOW, [0, 0.98, 0.55]);
   });
   const saw = build(72, (b) => {
