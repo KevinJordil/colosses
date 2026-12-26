@@ -1,8 +1,11 @@
 /* La carte d'état-major, gravée sur une plaque. Petite dans le coin, grande avec M. */
-#chart { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 124px; height: 124px; min-height: 0; padding: 0; border: 0; outline: 1px solid var(--hair); background: none; box-shadow: none; }
+#chart { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 124px; height: 124px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; }
+/* La carte, sous une lunette de laiton vissée, comme le manomètre. */
+#chart canvas { border-radius: 50%; }
+#chart::after { content: ''; position: absolute; inset: 0; border: 5px solid #8d6c36; border-color: #dcc087 #7c5e2e #4f391b #a88650; border-radius: 50%; box-shadow: 0 0 0 1px #0a0705, inset 0 0 0 1px #0a0705, inset 0 3px 8px #000c, 0 3px 9px #0008; pointer-events: none; }
 #chart:hover:not(:disabled) { background: none; }
 #chart canvas, #atlas canvas { display: block; width: 100%; height: 100%; }
-#chart kbd { --k: 23px; position: absolute; right: 4px; bottom: 4px; }
+#chart kbd { --k: 23px; position: absolute; z-index: 1; right: -2px; bottom: 0; }
 #atlas { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 0; bottom: 0; margin: auto 0; width: min(100vw - 24px, 100dvh - 24px, max(560px, 62vw)); aspect-ratio: 1; outline: 1px solid #c9a56680; box-shadow: 0 0 0 6px #0f0c0ae6, 0 10px 40px #000c; cursor: pointer; touch-action: manipulation; animation: unfold 0.16s ease-out; }
 @keyframes unfold { from { transform: scale(0.94); } }
 #atlas button { position: absolute; top: 2%; right: 2%; border: 1px solid var(--hair); background: var(--pane); box-shadow: none; }

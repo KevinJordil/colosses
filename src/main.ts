@@ -18,7 +18,7 @@ import { School } from './school';
 import { Chase, Lens, shaking, type Block, type Scene } from './chase';
 import { Colossus } from './colossus';
 import { hidden } from './combat/body';
-import { Combat } from './combat/combat';
+import { Combat, LOSS, AMBUSH } from './combat/combat';
 import type { Target } from './combat/target';
 import type { DriveId } from './drives';
 import { BASES, Evolution, FAMILIES } from './evolution';
@@ -28,6 +28,9 @@ import { PATHS } from './paths';
 import { pieceColor } from './voies';
 import { Feeding } from './feeding';
 import { Graze } from './graze';
+import { FORCE } from './boarding/tuning';
+import { TAPER } from './combat/gunner';
+import { REVANCHE } from './revanche';
 import { TRAITS } from './figures';
 import { machinePhoto } from './photos';
 import { Guide } from './guide';
@@ -1707,7 +1710,7 @@ const quality = startQuality((grade: Grade) => {
   resize();
 });
 /** Part de l'image dont la machine descend, pour laisser l'horizon et ses géants au-dessus sans passer sous les boutons. */
-const LOW_FRAME = -0.085;
+const LOW_FRAME = -0.045;
 /** Place actuelle de la machine dans l'image : au-dessus du panneau pendant le choix et à la fin. */
 let framed = LOW_FRAME;
 /** Part haute de l'image que les panneaux laissent libre, cartes sur la table et à la fin. */
@@ -1725,7 +1728,7 @@ function measure() {
   clear = Math.max(0.34, clear);
 }
 /** Où la machine doit se tenir dans l'image : au milieu de ce qui reste libre. */
-const place = () => (match.result ? 0.5 - clear * 0.54 : clear < 1 ? 0.5 - clear * 0.73 : LOW_FRAME);
+const place = () => (match.result ? 0.5 - clear * 0.54 : clear < 1 ? 0.5 - clear * 0.73 : innerHeight < 500 ? 0.1 : LOW_FRAME);
 
 quality.renew();
 onOptions(({ quality: wish, mouse, shake: jolts }) => {
@@ -2299,6 +2302,10 @@ renderer.setAnimationLoop((now) => {
   const gone = Math.max(0, clock.getDelta());
   if (!menu.paused) guard('pas de jeu', () => heart.frame(online.playing ? gone : impact.drag(gone) * choice.pace));
   draw();
+  caption();
+});
+/** Les noms, les fiches et les viseurs, une fois l'image faite. À part, pour que le studio photo puisse l'appeler. */
+function caption() {
   if (!choosing) {
     const { clientWidth, clientHeight } = renderer.domElement;
     const { stats } = player.evolution;
@@ -2322,7 +2329,7 @@ renderer.setAnimationLoop((now) => {
     // En pleine tempête, seul un bon radar voit encore loin.
     hud.track(sites.list, player.position, camera, stats.radar * (stats.radar > 1000 ? 1 : 1 - storm * 0.35), stats.bite, (s) => feeding.judge(player, s) === 'ok', clientWidth, clientHeight);
   }
-});
+}
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { ruts, shade, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 

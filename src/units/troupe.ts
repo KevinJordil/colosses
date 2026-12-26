@@ -5,7 +5,7 @@ import { OVERLAY } from '../materials';
 import { createCloth } from './clay';
 import { Act, Mode, RAID } from './kinds';
 import type { Person } from './person';
-import { AT, dress, FLAME, MUZZLE, N, type Trade } from './wardrobe';
+import { AT, dress, FLAME, MUZZLE, N, PISTOL, type Trade } from './wardrobe';
 
 // Tous les équipages en quelques dessins. Un homme est une seule forme (wardrobe.ts) ; la carte graphique lit la place de chacun de ses
 // morceaux dans une petite texture, remplie à chaque image : une ligne par homme, quatre cases par morceau.
@@ -41,6 +41,8 @@ interface Body {
   soft: number;
   /** Passage d'une façon de bouger à l'autre : la pose d'avant s'efface en un clin d'œil. */
   fade: number;
+  /** Les quelques pas qui le calent devant un volant : pour l'œil seulement. */
+  slide: THREE.Vector3;
   /** Ses morceaux autour de lui : à cette image, et quand il a changé d'allure. */
   now: THREE.Matrix4[];
   from: THREE.Matrix4[];
@@ -143,7 +145,23 @@ class Rank {
   }
 }
 
+/** Un volant dans le monde (boarding/flank.ts) : centre, axe, droite, haut, rayon, angle, et où se tenir. */
+export interface Helm {
+  at: THREE.Vector3;
+  out: THREE.Vector3;
+  right: THREE.Vector3;
+  up: THREE.Vector3;
+  r: number;
+  turn: number;
+  speed: number;
+  stand: THREE.Vector3;
+}
+
 export class Troupe {
+  /** Mes yeux, quand je suis sur le pont : rien ne passe à moins de quarante centimètres. */
+  eye: THREE.Vector3 | null = null;
+  /** La boîte de chaque morceau, par métier. */
+  private boxes = new Map<Trade, THREE.Box3[]>();
   private ranks = new Map<string, Rank>();
   private data: Float32Array;
   private slots: THREE.DataTexture;
@@ -152,11 +170,17 @@ export class Troupe {
   private known = new WeakMap<Person, Body>();
 
   /** `aim` : où se trouve ce qu'il vise ; faux s'il ne vise rien. */
-  constructor(parent: THREE.Object3D, private most: number, private aim: (u: Person, out: THREE.Vector3) => boolean) {
+  constructor(parent: THREE.Object3D, private most: number, private aim: (u: Person, out: THREE.Vector3) => boolean, private helm: (u: Person) => Helm | null) {
     this.data = new Float32Array(most * N * 16);
     this.slots = new THREE.DataTexture(this.data, N * 4, most, THREE.RGBAFormat, THREE.FloatType);
     const cloth = woven(createCloth(), this.slots, 'troupe-tissee');
     const shadow = woven(new THREE.MeshDepthMaterial(), this.slots, 'troupe-ombre');
+    for (const kind of TRADES) {
+      const { position, aPart } = dress(kind, true).attributes;
+      const boxes = Array.from({ length: N }, () => new THREE.Box3());
+      for (let i = 0; i < position.count; i++) boxes[Math.round(aPart.getX(i))].expandByPoint(a.fromBufferAttribute(position, i));
+      this.boxes.set(kind, boxes);
+    }
     for (const kind of TRADES) for (const sight of ['near', 'far', 'shade'] as const) this.ranks.set(kind + sight, new Rank(parent, sight, dress(kind, sight !== 'near'), cloth, shadow, kind === 'capitaine' ? 12 : most));
   }
 
@@ -185,7 +209,7 @@ export class Troupe {
     let body = this.known.get(u);
     if (!body) {
       const blank = () => Array.from({ length: N }, () => new THREE.Matrix4());
-      this.known.set(u, (body = { figure: new Figure(1), host: -2, deck: -1, at: new THREE.Vector3(), seen: time - 1, clock: u.id % 7, loose: false, lag: 0, fall: 0, high: 0, soft: 0, fade: 0, now: blank(), from: blank(), tip: new THREE.Vector3(), fist: new THREE.Vector3() }));
+      this.known.set(u, (body = { figure: new Figure(1), host: -2, deck: -1, at: new THREE.Vector3(), seen: time - 1, clock: u.id % 7, loose: false, lag: 0, fall: 0, high: 0, soft: 0, fade: 0, slide: new THREE.Vector3(), now: blank(), from: blank(), tip: new THREE.Vector3(), fist: new THREE.Vector3() }));
       // À la ceinture ou en travers du dos, selon la longueur de l'outil.
       body.figure.tool = kind === 'tireur' || kind === 'mecano' || kind === 'capitaine' ? 'pelle' : 'marteau';
       body.figure.held = 1;
@@ -207,7 +231,7 @@ export class Troupe {
     else {
       this.stand(u, o, body, dt, gap || body.loose, kind);
       // Ses cotes sont prises sur le pont : on les ramène autour de lui.
-      for (let i = 0; i < 16; i++) now[i].copy(g.mats[i]).premultiply(mat.makeTranslation(-g.pos.x, body.high - g.pos.y, -g.pos.z));
+      for (let i = 0; i < 16; i++) now[i].copy(g.mats[i]).premultiply(mat.makeTranslation(body.slide.x - g.pos.x, body.high - g.pos.y, body.slide.z - g.pos.z));
     }
     if (loose) for (let i = 0; i < 16; i++) now[i].copy(g.mats[i]);
     body.loose = loose;
@@ -229,13 +253,63 @@ export class Troupe {
     world.makeRotationY(u.face - u.yaw).setPosition(u.p);
     const at = this.row * N * 16;
     for (let i = 0; i < N; i++) out.multiplyMatrices(world, now[i]).toArray(this.data, at + i * 16);
+    if (this.eye && away < 2.4 * u.tall && this.spare(u, kind, at)) return;
     const flame = kind === 'mecano';
-    if (kind === 'capitaine') tip.set(0, -0.42, -0.07).applyMatrix4(now[AT.gear]).applyMatrix4(world);
+    if (kind === 'capitaine') tip.fromArray(PISTOL).applyMatrix4(now[AT.gear]).applyMatrix4(world);
     else tip.fromArray(flame ? FLAME : MUZZLE).applyMatrix4(now[flame ? AT.gear : AT.tool]).applyMatrix4(world);
     fist.set(0, -BONES.grip, 0).applyMatrix4(now[AT.handR]).applyMatrix4(world);
     this.ranks.get(kind + (away > NEAR * u.tall ? 'far' : 'near'))!.put(this.row, tint, u.id % 23);
     if (close) this.ranks.get(`${kind}shade`)!.put(this.row, tint, u.id % 23);
     this.row++;
+  }
+
+  /** Trop près de mes yeux : on efface l'outil ou le bras qui me passe devant. Vrai si c'est tout son corps. */
+  private spare(u: Person, kind: Trade, at: number) {
+    const boxes = this.boxes.get(kind)!, least = 0.24 * u.tall;
+    const near = (i: number) => {
+      out.fromArray(this.data, at + i * 16);
+      const k = out.getMaxScaleOnAxis();
+      return k > 1e-6 && !boxes[i].isEmpty() && boxes[i].distanceToPoint(a.copy(this.eye!).applyMatrix4(out.invert())) * k < least;
+    };
+    if ([AT.head, AT.torso, AT.pelvis].some(near)) return true;
+    const wipe = (...parts: number[]) => { for (const i of parts) NONE.toArray(this.data, at + i * 16); };
+    for (const i of [0, 1]) {
+      const arm = [AT.armL, AT.foreL, AT.handL].map((p) => p + i), held = i ? [AT.tool] : kind === 'abordeur' || kind === 'capitaine' ? [AT.gear] : [];
+      const first = arm.findIndex(near);
+      if (first >= 0) wipe(...arm.slice(first), ...held);
+      else if (held.some(near)) wipe(...held);
+    }
+    for (const i of [AT.gear, AT.tool, AT.back, AT.tailL, AT.tailR, AT.capL, AT.capR]) if (near(i)) wipe(i);
+    return false;
+  }
+
+  /** Les deux mains sur un volant : il tire d'un côté, pousse de l'autre, et reprend plus loin. */
+  private crank(u: Person, g: Figure, body: Body, w: Helm, dt: number) {
+    const { s } = g;
+    // Du monde au repère de son pont.
+    q2.setFromAxisAngle(Y, u.yaw - u.face);
+    const home = (p: THREE.Vector3, into: THREE.Vector3) => into.copy(p).sub(u.p).applyQuaternion(q2).add(body.at);
+    // Il se cale devant : quelques pas que le jeu ne compte pas.
+    home(w.stand, d).sub(body.at).setY(0).clampLength(0, 0.95 * u.tall);
+    body.slide.lerp(d, 1 - Math.exp(-dt * 7));
+    g.pos.add(body.slide);
+    const [out3, right, up, mid] = [w.out, w.right, w.up].map((p) => p.clone().applyQuaternion(q2)).concat(home(w.at, new THREE.Vector3()));
+    g.yaw = Math.atan2(-out3.x, -out3.z);
+    const load = clamp(w.speed / 5, -1, 1);
+    g.stance = 1.9;
+    g.lean = 0.2 + 0.12 * Math.abs(load);
+    g.twist = load * 0.4;
+    g.crouch = Math.max(g.crouch, 0.14 + 0.16 * Math.abs(load));
+    g.look = mid;
+    for (const i of [0, 1] as const) {
+      // Chaque main suit la jante, puis revient en prendre un autre morceau ; jamais les deux ensemble.
+      const n = Math.floor(w.turn / 1.4 + i * 0.5), on = w.turn - (n - i * 0.5) * 1.4 - 0.7;
+      const at = (i ? -0.1 : Math.PI + 0.1) + on;
+      c.copy(mid).addScaledVector(right, Math.cos(at) * w.r).addScaledVector(up, Math.sin(at) * w.r);
+      const along = b.copy(right).multiplyScalar(-Math.sin(at)).addScaledVector(up, Math.cos(at)).multiplyScalar(i ? 1 : -1);
+      a.copy(out3).addScaledVector(Y, -0.35);
+      g.grab(i, `volant${n & 1}`, c.addScaledVector(out3, 0.01 * s), a, along);
+    }
   }
 
   /** Sur ses pieds, dans le repère du pont : ce que fait la machine ne fait pas glisser ses semelles. */
@@ -284,6 +358,15 @@ export class Troupe {
     const { beat } = u;
     // Rien pour les mains tant qu'il n'a pas de corps : les poses du buste se prennent sur l'image d'avant.
     if (anew) g.update(0);
+    const wheel = sand || body.lag > 0 ? null : this.helm(u);
+    if (wheel) {
+      g.held = 0;
+      this.crank(u, g, body, wheel, dt);
+      g.update(dt);
+      return;
+    }
+    body.slide.multiplyScalar(Math.exp(-dt * 7));
+    g.pos.add(body.slide);
     switch (act) {
       case Act.fix:
         // Un genou au sol, il soude la tôle devant lui.

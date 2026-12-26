@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BRASS, CHROME, RUBBER } from './machinery';
-import { Batch, DARK, IRON, placed, riveted, type Mat, type V3 } from './parts';
+import { Batch, DARK, IRON, matte, placed, riveted, type Mat, type V3 } from './parts';
 import { CASTING, nut, STEEL } from './relics';
 
 // La ferraille d'une jambe d'engin, comme sur une pelle : une fourche sur son pivot, une cuisse, une jambe, un pied à rotule.
@@ -47,7 +47,14 @@ export function bracket(b: Batch, side: number, stub: number) {
     b.box(2.9, 0.7, 2.3, riveted(CASTING, -0.5), at(-1.5, y));
     b.cyl(1.4, 1.4, 0.9, CASTING, at(0, y), 'y', 16);
     b.cyl(1.15, 1.15, 0.2, BRASS, at(0, y - up * 0.5), 'y', 14);
-    b.cyl(0.85, 0.85, 0.4, STEEL, at(0, y + up * 0.62), 'y', 6);
+    b.ghost(() => b.cyl(0.85, 0.85, 0.4, STEEL, at(0, y + up * 0.62), 'y', 6));
+    // Un chapeau de palier : son couvercle bombé, ses goujons, un graisseur et la graisse qui en sort.
+    b.trim((b) => b.at(placed(at(0, y + up * 0.45), up > 0 ? [0, 0, 0] : [Math.PI, 0, 0]), () => {
+      b.lathe([[1.42, 0], [1.42, 0.16], [1.02, 0.2], [0.98, 0.42], [0.6, 0.56], [0, 0.6]], CASTING, [0, 0, 0], [0, 0, 0], 22);
+      for (let i = 0; i < 8; i++) b.at(placed([Math.sin(i * 0.785) * 1.2, 0.15, Math.cos(i * 0.785) * 1.2]), () => nut(b, 0.115));
+      b.cyl(0.07, 0.1, 0.26, BRASS, [0, 0.7, 0], 'y', 8);
+      b.lathe([[0.42, 0.55], [0.3, 0.64], [0.1, 0.66]], matte('#0d0b09'), [0, 0, 0], [0, 0, 0], 12);
+    }));
     // Gousset entre la colonne et le palier.
     b.box(0.34, 1.9, 1.9, CASTING, at(-2, y - up * 0.1), [0, 0, side * up * 0.75]);
   }

@@ -15,6 +15,7 @@ import { CAST } from './tuning';
 const NOISE: Record<Cry, ShotId[]> = {
   jet: ['grappin'], mord: ['croc', 'impact'], lache: ['cable_casse'], treuil: ['treuil', 'grince', 'chaine'], passerelle: ['passerelle'],
   vanne: ['pression', 'cloche'], chute: ['impact'], capitaine: ['tombe'], gagne: ['corne'], perd: ['alarme'], releve: ['rivet'],
+  tour: ['croc', 'grince'], rate: ['pression'], carre: ['corne', 'cloche'],
 };
 
 /** Ce que font mes mains, à hauteur d'homme : quel bruit, et à quelle force. */
@@ -39,10 +40,11 @@ export class Assault implements Part {
     this.session = new Boarding(combat, units);
     this.captain = new Captain(this.session);
     this.ties = new Ties(this.session);
+    this.captain.rim = (b, side, out) => this.ties.rim(b, side, out);
     this.panel = new Panel(this.session, this.captain);
     combat.stage.scene.add(this.ties.group);
     this.session.cry = (what, at) => {
-      for (const id of NOISE[what]) this.sound(id, { at: at.clone(), gain: what === 'releve' ? 0.25 : 1 });
+      for (const id of NOISE[what]) this.sound(id, { at: at.clone(), gain: what === 'releve' ? 0.25 : what === 'tour' || what === 'rate' ? 0.6 : 1 });
     };
     this.captain.sound = (id) => {
       const [what, gain, rate] = HANDS[id];
@@ -152,7 +154,8 @@ export class Assault implements Part {
       const digit = Number(/^(?:Digit|Numpad)([1-3])$/.exec(e.code)?.[1] ?? 0);
       if (digit && panel.press(digit - 1)) return;
       if (e.code === 'Space') wish.jump = true;
-      if (e.code === 'KeyF' || e.code === 'KeyE') wish.kick = true;
+      if (e.code === 'KeyE') wish.turn = true;
+      if (e.code === 'KeyF') wish.kick = true;
       if (e.code === 'KeyR') wish.load = true;
       if (digit === 1) wish.fire = true;
       if (digit === 2) wish.hit = true;
@@ -221,7 +224,8 @@ export class Assault implements Part {
         e.preventDefault();
         button.setPointerCapture(e.pointerId);
         // Dos au vide, la clé laisse sa place à la botte.
-        if (act === 'hit' && captain.ripe()) wish.kick = true;
+        if (act === 'hit' && captain.valve() !== null) wish.turn = true;
+        else if (act === 'hit' && captain.ripe()) wish.kick = true;
         else wish[act] = true;
       });
       button.addEventListener('contextmenu', (e) => e.preventDefault());

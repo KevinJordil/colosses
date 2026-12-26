@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { YELLOW } from '../chassis';
 import { BRASS, CHROME, RUBBER } from '../machinery';
-import { Batch, DARK, IRON, placed, RUSTY } from '../parts';
+import { type Batch, DARK, IRON, placed, RUSTY } from '../parts';
 import { seeded } from '../random';
 import { CASTING } from '../relics';
+import { Smith } from '../smith';
 
 /** La mitrailleuse du siège : deux tubes, un gros tambour, et une bande qui pend. */
 export function seatGun() {
   const draw = (seed: number, paint: (b: Batch) => void) => {
-    const b = new Batch(seeded(seed));
+    const b = new Smith(seeded(seed), seed, 0.6);
     paint(b);
     return b.build();
   };

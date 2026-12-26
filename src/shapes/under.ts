@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { YELLOW } from '../chassis';
 import { aim, type Drive, type Motion } from '../drives';
+import { grouser, trunnion } from '../fittings';
 import type { Machine } from '../machine';
 import { BRASS, CHROME, gear, machinery, TOOTH } from '../machinery';
 import { grit } from '../materials';
@@ -52,6 +53,7 @@ function giant(b: Batch, rng: Rng, plan: Plan, r: number, w: number, s: number) 
   b.cyl(r * 0.17, r * 0.17, w * 1.5, CASTING, [0, 0, 0], 'x', 24);
   b.cyl(r * 0.1, r * 0.13, w * 0.5, BRASS, [s * w * 0.78, 0, 0], [0, 0, (-s * Math.PI) / 2], 18);
   for (let i = 0; i < 8; i++) b.cyl(r * 0.018, r * 0.018, w * 0.2, STEEL, [s * w * 0.64, Math.cos(i * 0.785) * r * 0.135, Math.sin(i * 0.785) * r * 0.135], 'x', 6);
+  b.at(placed([s * w * 1.03, 0, 0], [0, 0, (-s * Math.PI) / 2]), () => b.trim((kit) => trunnion(kit, r * 0.1)));
   // La couronne, côté caisse : le pignon du moteur la mène.
   gear(b, r * RING, w * 0.2, CROWN, s < 0 ? BRASS : IRON, [-s * w * 0.72, 0, 0]);
   const count = { chenilles: 34, roues: 26, pattes: 13 }[plan.base];
@@ -65,7 +67,9 @@ function giant(b: Batch, rng: Rng, plan: Plan, r: number, w: number, s: number) 
         b.box(w * 1.15, 0.12 * u, step * 0.84, metal('#3a3835', 0.55, 'cast'), [0, 0, 0]);
         b.box(w * 1.18, 0.2 * u, step * 0.2, metal('#85827c', 0.7, 'bare'), [0, 0.12 * u, 0]);
       } else if (plan.base === 'roues') {
-        b.box(w * 0.62, 0.3 * u, step * 0.26, i % 5 ? TOOTH : RUSTY, [(i % 2 ? 1 : -1) * w * 0.22, 0.05 * u, 0], [0, i % 2 ? 0.5 : -0.5, 0]);
+        const [at, turn]: V3[] = [[(i % 2 ? 1 : -1) * w * 0.22, 0.05 * u, 0], [0, i % 2 ? 0.5 : -0.5, 0]];
+        b.ghost(() => b.box(w * 0.62, 0.3 * u, step * 0.26, i % 5 ? TOOTH : RUSTY, at, turn));
+        b.at(placed([at[0], -r * 0.03, 0], turn), () => b.trim((kit) => grouser(kit, w * 0.62, r * 0.03 + 0.2 * u, step * 0.42, i % 5 ? IRON : RUSTY)));
       } else {
         // Des pieds de patte, sur ressort, au bout de chaque rayon.
         b.cyl(0.16 * u, 0.2 * u, 0.5 * u, CHROME, [0, -0.1 * u, 0], 'y', 10);

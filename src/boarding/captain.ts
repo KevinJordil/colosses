@@ -6,6 +6,7 @@ import type { Deck } from '../units/deck';
 import { Act, Mode } from '../units/kinds';
 import { copy, type Person, type Spot } from '../units/person';
 import { Arms } from './arms';
+import { rim, type Rim } from './flank';
 import type { Boarding, Bout } from './session';
 import { RIXE } from './tuning';
 
@@ -37,6 +38,8 @@ export interface Wish {
   hit: boolean;
   kick: boolean;
   load: boolean;
+  /** Il empoigne le volant de la vanne, ou lui donne un coup. */
+  turn: boolean;
 }
 
 /**
@@ -44,17 +47,27 @@ export interface Wish {
  * un rebord s'escalade, une passerelle se traverse, et au-delà du bord il n'y a que le sable.
  */
 export class Captain {
-  readonly wish: Wish = { ahead: 0, side: 0, jump: false, fire: false, hit: false, kick: false, load: false };
+  readonly wish: Wish = { ahead: 0, side: 0, jump: false, fire: false, hit: false, kick: false, load: false, turn: false };
   readonly look = { yaw: 0, pitch: 0 };
   body: Person | null = null;
   arms: Arms | null = null;
   shots: number = PISTOL.shots;
   /** Secondes de recharge qui restent. */
   loading = 0;
-  /** Le dernier coup porté : combien, quand, et s'il a tué. */
-  dealt = { amount: 0, since: 9, felled: false, kick: false };
+  /** Le dernier coup porté : quelle part de sa vie, sur cent, quand, et s'il a tué. */
+  dealt = { share: 0, since: 9, felled: false, kick: false };
   /** Le dernier coup reçu, et d'où il vient par rapport au regard. */
   taken = { since: 9, from: 0, amount: 0 };
+  /**
+   * Les deux mains sur le volant d'une vanne : l'aiguille va et vient de 0 à 1, et `from`…`to` est la plage où il faut pousser.
+   * `since` : secondes depuis le dernier coup ; `good` : s'il était bon ; `streak` : combien de bons d'affilée.
+   */
+  wheel: { side: 0 | 1; t: number; from: number; to: number; since: number; good: boolean; streak: number; stall: number } | null = null;
+  /** Branché par le module : le vrai volant de cette vanne, dans le monde. */
+  rim: (b: Bout, side: 0 | 1, out: Rim) => Rim | null = () => null;
+  private helm = rim();
+  /** De combien la caméra s'est calée sur le volant. */
+  private seat = 0;
   /** Secondes depuis qu'on n'a plus de corps ; 0 s'il est debout. */
   out = 0;
   private wait = 0;
@@ -119,7 +132,7 @@ export class Captain {
     this.hush();
   }
   hush() {
-    Object.assign(this.wish, { ahead: 0, side: 0, jump: false, fire: false, hit: false, kick: false, load: false });
+    Object.assign(this.wish, { ahead: 0, side: 0, jump: false, fire: false, hit: false, kick: false, load: false, turn: false });
   }
 
   turn(dx: number, dy: number) {
@@ -145,9 +158,12 @@ export class Captain {
     let [wx, wz] = free ? [sin * wish.ahead - cos * wish.side, cos * wish.ahead + sin * wish.side] : [0, 0];
     const n = Math.hypot(wx, wz);
     if (n > 1) [wx, wz] = [wx / n, wz / n];
+    this.crank(u, dt, bout, free, n > 0.3);
+    if (this.wheel) [wx, wz] = [0, 0];
+    if (this.wheel) this.settle(u, bout, dt);
     if (u.mode === Mode.rope) this.walkPlank(u, wx, wz, dt);
     else if (u.mode === Mode.deck) this.walk(u, wx, wz, dt, bout);
-    if (free) this.fight(u, dt);
+    if (free && !this.wheel) this.fight(u, dt);
     else this.due = null;
     // Ce que les autres voient de lui.
     const deck = this.units.deck(u.at);
@@ -161,6 +177,7 @@ export class Captain {
   }
 
   private wake(u: Person) {
+    this.wheel = null;
     this.body = u;
     this.shots = PISTOL.shots;
     this.loading = 0;
@@ -337,6 +354,86 @@ export class Captain {
     this.units.rush(u);
   }
 
+  // ------------------------------------------------------------ Le volant de la vanne
+
+  /** La vanne à portée de main, celle de l'autre ou la mienne ; la mienne seulement si on l'a entrouverte. */
+  valve(): 0 | 1 | null {
+    const u = this.body;
+    const bout = this.bout;
+    if (!u?.alive || u.mode !== Mode.deck || !bout || !this.boarding.fighting(bout)) return null;
+    const side = u.at.host === bout.by.id ? 0 : 1;
+    if (this.units.where(bout.valves[side], a).distanceTo(u.p) > RIXE.turn.reach * u.tall) return null;
+    return u.at.host === this.me.id && bout.grip[side] < 0.02 ? null : side;
+  }
+  /** Où est l'aiguille, de 0 à 1 : elle va et vient. */
+  get needle() {
+    const t = (this.wheel?.t ?? 0) % 2;
+    return t < 1 ? t : 2 - t;
+  }
+  private aimZone(w: NonNullable<Captain['wheel']>) {
+    const { zone, tight } = RIXE.turn;
+    const wide = Math.max(tight, zone - w.streak * 0.02);
+    // Jamais là où est l'aiguille : on a toujours le temps de la voir venir.
+    const at = this.needle < 0.5 ? 0.55 + Math.random() * (0.42 - wide) : 0.03 + Math.random() * (0.42 - wide);
+    [w.from, w.to] = [at, at + wide];
+  }
+  /** Les mains sur le volant, il se cale devant en deux pas, sans rien enjamber. */
+  private settle(u: Person, bout: Bout, dt: number) {
+    const deck = this.units.deck(u.at);
+    if (!deck || !this.rim(bout, this.wheel!.side, this.helm)) return;
+    deck.local(this.helm.stand, b);
+    const { at, tall } = u;
+    const [dx, dz] = [b.x - at.x, b.z - at.z], far = Math.hypot(dx, dz);
+    if (far < 0.02 * tall) return;
+    const go = Math.min(1, dt * 7, (2.2 * tall * dt) / far);
+    const open = (x: number, z: number) => deck.floor(x, z) !== null && this.wall(deck, x, z, at.y, tall) === -Infinity;
+    if (open(at.x + dx * go, at.z + dz * go)) [at.x, at.z] = [at.x + dx * go, at.z + dz * go];
+    else if (open(at.x + dx * go, at.z)) at.x += dx * go;
+    else if (open(at.x, at.z + dz * go)) at.z += dz * go;
+  }
+  private crank(u: Person, dt: number, bout: Bout, free: boolean, moving: boolean) {
+    const { wish } = this;
+    const push = wish.turn;
+    wish.turn = false;
+    const side = free ? this.valve() : null;
+    const w = this.wheel;
+    // On lâche tout pour marcher, tirer ou cogner.
+    if (w && (side !== w.side || moving || wish.fire || wish.hit || wish.kick || wish.jump)) return void (this.wheel = null);
+    if (side === null) return;
+    if (!w) {
+      if (!push) return;
+      this.wheel = { side, t: Math.random(), from: 0, to: 0, since: 9, good: true, streak: 0, stall: 0 };
+      this.aimZone(this.wheel);
+      this.sound('verrou');
+      return;
+    }
+    w.since += dt;
+    if ((w.stall -= dt) > 0) return;
+    w.t += dt / (RIXE.turn.sweep / 2);
+    if (!push) return;
+    const { needle } = this;
+    const { good, streak, best, slip, stall, burn } = RIXE.turn;
+    w.good = needle >= w.from - 0.015 && needle <= w.to + 0.015;
+    w.since = 0;
+    if (w.good) {
+      this.boarding.crank(bout, w.side, Math.min(best, good + streak * w.streak), true);
+      w.streak++;
+      this.sound('croc');
+      if (!calm()) this.boarding.combat.stage.shake(0.1);
+    } else {
+      // Le volant se bloque et la vapeur lui saute au visage.
+      this.boarding.crank(bout, w.side, slip, false);
+      w.streak = 0;
+      w.stall = stall;
+      u.life = Math.max(1, u.life - burn);
+      this.sound('coup');
+    }
+    u.act = Act.hit;
+    u.beat = 0;
+    this.units.rush(u);
+    this.aimZone(w);
+  }
+
   // ------------------------------------------------------------ Se battre
 
   private fight(u: Person, dt: number) {
@@ -446,8 +543,9 @@ export class Captain {
     if (!calm()) this.boarding.combat.stage.shake(kick ? 0.16 : 0.12);
   }
 
-  private wound(foe: Person, amount: number, way: THREE.Vector3, boot: boolean) {
-    this.dealt = { amount: Math.round(amount), since: 0, felled: foe.life - amount <= 0, kick: boot };
+  private wound(foe: Person, blow: number, way: THREE.Vector3, boot: boolean) {
+    const amount = blow * this.boarding.tilt(foe);
+    this.dealt = { share: Math.round((100 * amount) / foe.full), since: 0, felled: foe.life - amount <= 0, kick: boot };
     this.boarding.combat.stage.arena.tell('wound', { unit: foe.id, who: foe.owner.id, by: this.me.id, amount: Math.round(amount), push: [way.x, way.z], heavy: true, boot });
   }
 
@@ -504,8 +602,29 @@ export class Captain {
       this.eye += (want - this.eye) * (1 - Math.exp(-dt * (this.aloft ? 30 : 13)));
       const bob = calm() ? 0 : Math.abs(Math.sin(this.stride)) * 0.022 * tall * Math.min(1, this.pace / 2) * options.shake;
       camera.position.set(u.p.x, this.eye + bob, u.p.z);
-      camera.rotation.set(this.look.pitch, this.look.yaw + Math.PI, 0, 'YXZ');
+      const { bout, helm, wheel } = this;
+      const at = wheel && bout ? this.rim(bout, wheel.side, helm) : null;
+      this.seat += ((at ? 1 : 0) - this.seat) * (1 - Math.exp(-dt * (at ? 5.5 : 8)));
+      let roll = 0;
+      if (at) {
+        // Le regard se pose sur le volant ; la souris le bouge à peine.
+        a.copy(at.at).addScaledVector(at.up, 0.12 * at.u).addScaledVector(at.out, -0.2 * at.u).sub(at.eye);
+        const to = Math.atan2(a.x, a.z), k = 1 - Math.exp(-dt * 6);
+        this.look.yaw += Math.atan2(Math.sin(to - this.look.yaw), Math.cos(to - this.look.yaw)) * k;
+        this.look.pitch += (Math.atan2(a.y, Math.hypot(a.x, a.z)) - this.look.pitch) * k;
+      }
+      if (this.seat > 0.004) {
+        const h = this.seat, load = calm() ? 0 : THREE.MathUtils.clamp(helm.speed / 6, -1, 1) * h * options.shake;
+        camera.position.lerp(helm.eye, h);
+        // Tout le corps pousse : l'épaule plonge du côté qui descend.
+        camera.position.addScaledVector(helm.right, -0.05 * load * helm.u).addScaledVector(helm.out, -0.07 * Math.abs(load) * helm.u);
+        camera.position.y -= 0.04 * Math.abs(load) * helm.u;
+        roll = 0.055 * load;
+        if (at && wheel!.stall > 0 && !calm()) roll += Math.sin(this.dealt.since * 70) * 0.006 * wheel!.stall;
+      }
+      camera.rotation.set(this.look.pitch, this.look.yaw + Math.PI, roll, 'YXZ');
     } else {
+      this.seat = 0;
       this.out += dt;
       this.units.look.inside = null;
       const ship = this.units.ship(this.me.id);
@@ -529,6 +648,7 @@ export class Captain {
     camera.updateMatrixWorld();
     if (this.arms) {
       this.arms.group.visible = alive && u!.mode !== Mode.hatch;
+      this.arms.hold(this.wheel && this.seat > 0 ? { rim: this.helm, since: this.wheel.since, good: this.wheel.good, back: this.wheel.side === (this.bout?.by === this.me ? 0 : 1) } : null);
       this.arms.update(dt, camera, this.stride, Math.min(1, this.pace / 2.5) * (calm() ? 0 : 1), this.turned);
       this.arms.group.updateMatrixWorld(true);
     }

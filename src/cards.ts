@@ -6,9 +6,10 @@ import { PATHS, pathOf, type PathId } from './paths';
 import { machinePhoto, piecePhoto } from './photos';
 import { pieceName, PIECES, type PieceId } from './pieces';
 import { cap } from './keys';
+import { COUNTERS, OF } from './revanche';
 import { calm, touch } from './settings';
 import { SHAPES, type Region } from './shapes/kinds';
-import { changes, emblem, favours, lower, nextTier, pieceColor, pieceSays, rivets, type Reading } from './voies';
+import { changes, emblem, favours, losses, lower, nextTier, pieceColor, pieceSays, rivets, type Reading } from './voies';
 
 const el = (tag: string, className = '', text = '') => {
   const e = document.createElement(tag);
@@ -67,6 +68,13 @@ function gauges(card: HTMLElement, list: Reading[]) {
   card.append(box);
 }
 
+/** Ce qu'on y perd, et sa limite : une carte ne cache rien. */
+function cost(card: HTMLElement, { lose, but }: ReturnType<typeof losses>) {
+  const line = el('span', 'cost');
+  line.append(el('b', '', 'Tu perds'), ...keyed(` : ${lose}.${but ? ` ${but}` : ''}`));
+  card.append(line);
+}
+
 /** Où cette carte me mène dans sa voie. */
 function progress(card: HTMLElement, { path, from, to, opens }: Advice) {
   const { name, tiers } = PATHS[path];
@@ -110,6 +118,15 @@ export function offerCard(offer: Offer, me: Fighter, key: number, advice: Advice
     card.append(head, el('span', 'does', effect));
   }
   gauges(card, changes(me, offer).slice(0, offer.kind === 'form' ? 3 : 2));
+  cost(card, losses(me, offer));
+  // Celle-ci est là exprès : on dit contre qui, et pourquoi.
+  const against = offer.kind === 'piece' ? offer.against : undefined;
+  if (against && offer.kind === 'piece') {
+    card.classList.add('against');
+    const line = el('span', 'versus');
+    line.append(el('b', '', `Contre ${OF[against.path]} ${against.name}`), ` : ${COUNTERS[against.path][offer.id]}.`);
+    card.append(line);
+  }
   if (advice) progress(card, advice);
   let why = advice?.best ? advice.why : '';
   if (offer.kind === 'form') {

@@ -12,6 +12,8 @@ const HAND = 1.4;
 /** Secondes de tir avant la surchauffe, puis pour refroidir. */
 const HOT = 5;
 const COOL = 3.2;
+/** De loin, une balle perd de sa force : entière jusqu'à `from` mètres, puis de moins en moins, jusqu'à cette part au bout de la portée. */
+export const TAPER = { from: 45, keep: 0.4 };
 
 /** Quelque chose d'autre à toucher (équipage…) : renvoie la distance et le point, ou null. */
 export type Prey = (ray: THREE.Ray, reach: number) => { d: number; at: THREE.Vector3; label: string; hit(damage: number): void } | null;
@@ -121,6 +123,13 @@ export class Gunner {
     return targets.filter((t) => !t.who || t === best);
   }
 
+  /** Ce qu'enlève une balle qui touche à `d` mètres. */
+  sting(me: Fighter, foe: Fighter, d: number) {
+    const { machine } = me;
+    const far = THREE.MathUtils.clamp((d - TAPER.from) / (this.reach(machine.plan.u) - TAPER.from), 0, 1);
+    return ((POWER[machine.plan.size - 1] * HAND) / RATE) * (1 - (1 - TAPER.keep) * far) * this.combat.soft(foe.machine, machine.position, machine);
+  }
+
   private shot(me: Fighter, reach: number) {
     const { combat, ray, p, q, far } = this;
     const { stage, bench } = combat;
@@ -161,11 +170,11 @@ export class Gunner {
       if (sand) stage.dust(at, 2, 0.35, 3);
       else if (hit) stage.particles.spark(at, 5, '#ffb35c', 7);
     }, 0, 210);
-    stage.particles.emit(nose, [way.x * 3, way.y * 3, way.z * 3], { color: '#ffd08a', power: 3, size: 0.06 * u, grow: 0.12 * u, heat: 1, life: 0.045 });
+    stage.particles.muzzle(nose, way, 0.2 * u);
     if (!sand && small) small.hit(damage);
     else if (!sand && struck) {
       const { foe, hit: { part, local } } = struck;
-      combat.hurt(foe, me.id, damage * combat.soft(foe.machine, machine.position, machine), local, 'balles', part);
+      combat.hurt(foe, me.id, this.sting(me, foe, d), local, 'balles', part);
     } else if (onTitan) combat.titan.prick(me.id, onTitan.id, 0.3);
     if (hit) this.bite = 1;
     this.recoil = 1;

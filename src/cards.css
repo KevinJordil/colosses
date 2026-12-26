@@ -60,6 +60,12 @@
 .card .reads > span { white-space: nowrap; }
 .card .reads s { text-decoration: none; }
 .card .reads b { color: #f6dfae; }
+/* L'autre côté : ce qu'on y perd. Toujours là, même pour dire « rien ». */
+.card .cost { margin: 0 0 9px; padding-left: 9px; border-left: 2px solid #c8694a; color: #d8c9ac; font-size: 14px; line-height: 1.28; }
+.card .cost b { color: #f0a184; }
+/* Tirée exprès contre celui qui me domine. */
+.card .versus { margin: 0 0 9px; padding: 5px 8px; background: #0d0906b0; box-shadow: inset 0 0 0 1px #ffcf7a55; color: #f3e6cd; font-size: 14px; line-height: 1.25; }
+.card .versus b { color: #ffcf7a; }
 
 /* En bas : les rivets de la voie, et le palier au bout. */
 .card .foot { margin-top: auto !important; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 9px; margin: 9px -5px -4px; padding: 7px 5px 3px; border-top: 1px solid #000; box-shadow: inset 0 1px 0 #ffffff14; color: #d8c9ac; font-size: 13px; line-height: 1.25; }
@@ -110,8 +116,8 @@
 .brawl #ready kbd { --k: 22px; }
 
 /* --- Ma voie, sous le niveau : où j'en suis, sans rien ouvrir. */
-#voie { display: flex; align-items: center; gap: 9px; width: min(380px, 100%); min-height: 0; padding: 4px 12px 5px; border: 1px solid var(--hair); border-top: 0; border-radius: 0; background: var(--pane); box-shadow: none; color: var(--bone); font-size: 14px; line-height: 18px; pointer-events: auto; }
-#voie:hover:not(:disabled) { background: #1d1712ee; }
+#voie { display: flex; align-items: center; gap: 9px; width: min(380px, 100%); min-height: 0; padding: 4px 12px 5px; border: 0; border-radius: 0 0 3px 3px; background: var(--socle); box-shadow: var(--arete); color: var(--bone); font-size: 14px; line-height: 18px; pointer-events: auto; }
+#voie:hover:not(:disabled) { filter: brightness(1.3); }
 #voie .emblem { width: 18px; height: 18px; color: var(--voie); }
 #voie b { font-weight: 700; }
 #voie span { margin-left: auto; color: var(--dim); }
@@ -139,7 +145,7 @@
 
 /* En plein combat, on garde l'essentiel : l'adversaire reste visible au-dessus. */
 .brawl #offers .view { height: 62px; }
-.brawl #offers .reads, .brawl #offers em { display: none; }
+.brawl #offers .reads, .brawl #offers em, .brawl #offers .cost, .brawl #offers .versus { display: none; }
 
 /* Pendant qu'on lit, le classement laisse la place sur les petits écrans ; la carte aussi, au téléphone. */
 @media (max-width: 1500px) { .dealing #ranks { display: none; } }
@@ -152,7 +158,7 @@
   #offers h2 .enseigne { font-size: 19px; }
   #offers h2 .aside { padding: 3px 8px; font-size: 13px; }
   .card { border-width: 9px; border-image-width: 12px; }
-  #offers .card { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto auto auto auto 1fr; column-gap: 9px; }
+  #offers .card { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: repeat(7, auto) 1fr; column-gap: 9px; }
   #offers .card > * { grid-column: 2; }
   .card kbd { display: none !important; }
   .card .does kbd, .card .what kbd { display: inline-grid !important; }
@@ -161,7 +167,7 @@
   .card > small b { font-size: 18px; }
   .emblem { width: 18px; height: 18px; }
   .view { height: 70px; margin: 0 -5px; }
-  #offers .card .view { grid-column: 1; grid-row: 2 / 8; height: auto; min-height: 74px; margin: 0 0 -5px -5px; }
+  #offers .card .view { grid-column: 1; grid-row: 2 / 10; height: auto; min-height: 74px; margin: 0 0 -5px -5px; }
   .card .view img { position: absolute; inset: 0; }
   .card .head { margin-top: -10px; }
   #offers .card .head { margin-top: 4px; }
@@ -171,11 +177,13 @@
   #offers .card em { display: none; }
   .card .does { margin: 2px 0 4px; }
   .card .reads { margin: 0 0 4px; font-size: 13px; }
+  .card .cost { margin: 0 0 4px; padding-left: 7px; font-size: 13px; line-height: 1.2; }
+  .card .versus { margin: 0 0 4px; padding: 3px 6px; font-size: 13px; line-height: 1.2; }
   .card .foot { margin: 2px 0 0; padding: 4px 0 0; font-size: 12.5px; }
   .card .foot.opens { margin: 2px -5px -5px -9px; padding: 5px 6px 5px 9px; }
   .best-why { position: static; grid-row: 2; order: -1; min-height: 0; margin: 0 -5px; padding: 3px 8px; font-size: 13px; }
   #offers .card .best-why { grid-column: 1 / -1; }
-  #offers .card.best .view { grid-row: 3 / 9; }
+  #offers .card.best .view { grid-row: 3 / 11; }
   .best-why b { font-size: 17px; }
   .best-why::after { content: none; }
   #ready { justify-self: center; }
@@ -206,6 +214,8 @@
   .card .what, .card .does { font-size: 13px; }
   .card .does { margin: 2px 0 4px; line-height: 1.2; }
   .card .reads { margin: 0 0 3px; font-size: 12.5px; }
+  .card .cost { margin: 0 0 3px; padding-left: 6px; font-size: 12.5px; line-height: 1.18; }
+  .card .versus { margin: 0 0 3px; padding: 2px 6px; font-size: 12.5px; line-height: 1.15; }
   .card .foot { margin: 2px -2px -3px; padding: 3px 2px 0; font-size: 12px; line-height: 1.15; }
   .card .foot.opens { margin: 2px -5px -5px; padding: 4px 5px; }
   .best-why { left: -9px; right: -9px; bottom: calc(100% + 9px); min-height: 22px; padding: 2px 7px; font-size: 12px; }
