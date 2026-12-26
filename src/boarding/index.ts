@@ -13,9 +13,12 @@ import { CAST } from './tuning';
 
 /** Le bruit de chaque moment : les recettes du jeu, jamais de nouveau son. */
 const NOISE: Record<Cry, ShotId[]> = {
-  jet: ['grappin'], mord: ['croc', 'impact'], lache: ['cable_casse'], treuil: ['treuil', 'grince'], passerelle: ['massif', 'tole'],
-  vanne: ['pression', 'cloche'], chute: ['impact'], capitaine: ['casse'], gagne: ['corne'], perd: ['alarme'], releve: ['rivet'],
+  jet: ['grappin'], mord: ['croc', 'impact'], lache: ['cable_casse'], treuil: ['treuil', 'grince', 'chaine'], passerelle: ['passerelle'],
+  vanne: ['pression', 'cloche'], chute: ['impact'], capitaine: ['tombe'], gagne: ['corne'], perd: ['alarme'], releve: ['rivet'],
 };
+
+/** Ce que font mes mains, à hauteur d'homme : quel bruit, et à quelle force. */
+const HANDS = { verrou: ['verrou', 0.9, 1.1], canon: ['tromblon', 0.9, 1], coup: ['cogne', 1, 1], croc: ['ruade', 1, 1], rivet: ['rivet', 0.9, 1.1] } as const;
 
 /** L'abordage, vu de main : un module de jeu, plus une vue à prendre et à rendre. */
 export class Assault implements Part {
@@ -41,7 +44,10 @@ export class Assault implements Part {
     this.session.cry = (what, at) => {
       for (const id of NOISE[what]) this.sound(id, { at: at.clone(), gain: what === 'releve' ? 0.25 : 1 });
     };
-    this.captain.sound = (id) => this.sound(id, { gain: id === 'canon' ? 0.45 : 0.9, rate: id === 'canon' ? 1.7 : 1.1 });
+    this.captain.sound = (id) => {
+      const [what, gain, rate] = HANDS[id];
+      this.sound(what, { gain, rate });
+    };
     this.panel.onFate = (what, pieces) => {
       const b = this.captain.bout;
       if (b) this.session.choose(b, what, pieces);

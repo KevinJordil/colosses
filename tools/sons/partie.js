@@ -81,6 +81,28 @@
     if (!J.assault.session.of(me)) throw new Error('pas d’abordage');
   } };
 
+  /** Le même, mais mon équipage tourne la vanne d'en face, puis elle se rend. */
+  scenes.vanne = { ...scenes.abordage, long: 46, each: (t) => {
+    const b = J.assault.session.of(J.arena.me);
+    if (!b || b.end) return;
+    b.moral[0] = Math.max(b.moral[0], 70);
+    b.grip[1] = Math.max(0, Math.min(1, (t - 14) / 18));
+    b.moral[1] = t > 36 ? 0 : Math.max(b.moral[1], 40);
+  } };
+  /** Contre un géant mort, puis contre un immeuble. */
+  const wall = (find) => ({ long: 7, still: true, set: () => {
+    party(['chenilles', 'roues']);
+    const me = J.arena.me;
+    dress(me, FORMS[1]); put(J.arena.fighters[1], -900, 900); run(2);
+    const { x, z, r } = find();
+    const d = r + me.machine.plan.handling.girth + 26;
+    const a = Math.atan2(x, z);
+    put(me, x - Math.sin(a) * d, z - Math.cos(a) * d, a);
+    run(0.4);
+  }, each: (t) => press(t < 6) });
+  scenes.choc_geant_mort = wall(() => J.landmarks.list.filter((l) => !l.asleep && !l.taken).sort((a, b) => a.at.length() - b.at.length())[0].obstacle);
+  scenes.choc_immeuble = wall(() => { const b = J.buildings.list.filter((o) => !o.down).sort((p, q) => p.at.length() - q.at.length())[0]; return { x: b.at.x, z: b.at.z, r: b.r }; });
+
   const code = (ctx) => {
     const out = [0, 1].map((c) => { const x = ctx.getChannelData(c), y = new Int16Array(x.length); for (let i = 0; i < x.length; i++) y[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 32767); return y; });
     return out.map((y) => { const b = new Uint8Array(y.buffer); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); });
@@ -119,6 +141,7 @@
         J.step(DT);
         if (k % 4 === 0) J.scene.updateMatrixWorld();
         sound.hold(false);
+        if (banc.watch) banc.log.push([+(k * DT).toFixed(2), banc.watch()]);
         ms += performance.now() - t;
         if ((k + 1) * DT < seconds - 0.01) beat(k + 1);
         ctx.resume();

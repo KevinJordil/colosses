@@ -11,9 +11,9 @@ const CROWD = 34;
 /** Quand ça se calme, on attend tant de secondes avant de le croire. */
 const CLING: Partial<Record<Place, number>> = { combat: 7, danger: 8, tempete: 5 };
 /** Ce qui l'emporte quand tout arrive en même temps. */
-const RANK: Record<Place, number> = { rien: 9, accueil: 9, mort: 9, combat: 3, tempete: 2, danger: 1, calme: 0 };
+const RANK: Record<Place, number> = { rien: 9, accueil: 9, mort: 9, abordage: 4, combat: 3, tempete: 2, danger: 1, calme: 0 };
 /** Ce qui se tait pendant une phrase courte ; les coups, eux, continuent. */
-const TUNE = new Set<Instrument>(['cordes', 'archet', 'orgue', 'corne', 'baryton', 'accord', 'etouffe', 'basse', 'montee', 'fracas']);
+const TUNE = new Set<Instrument>(['cordes', 'archet', 'orgue', 'corne', 'baryton', 'accord', 'etouffe', 'basse', 'montee', 'fracas', 'vielle', 'chien', 'choeur']);
 
 interface Note {
   gain: GainNode;

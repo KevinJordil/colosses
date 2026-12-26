@@ -1,5 +1,5 @@
 import type { Bank } from './bank';
-import { BOW, BUSES, FADERS, gainOf, MIX, VOICES, type Bus, type ShotId } from './mix';
+import { BOW, BUSES, ECHO, FADERS, gainOf, MIX, ROLL, VOICES, type Bus, type ShotId } from './mix';
 import type { SoundId } from './recipes';
 
 export interface Point {
@@ -125,6 +125,9 @@ export class Mixer {
   readonly live: Voice[] = [];
   private buses = new Map<Bus, GainNode>();
   private ducks = new Map<Bus, number>();
+  /** Ce que la situation laisse à chaque tranche : sur un pont, on est loin des moteurs. */
+  private trims = new Map<Bus, number>();
+  private echo!: { send: Knob; again: Knob; cut: Knob };
   private master: GainNode;
   /** Le réglage « Musique » du joueur. */
   private tunes: GainNode;
@@ -155,7 +158,53 @@ export class Mixer {
       node.connect(name === 'musique' ? this.tunes : name === 'ecran' || name === 'alerte' ? this.noises : this.veil);
       this.buses.set(name, node);
     }
+    this.hills();
   }
+
+  /**
+   * Ce que le relief renvoie des gros coups. Trois retours à des distances sans rapport, qui se renvoient la balle :
+   * dans le sable on n'en entend qu'une rumeur, dans la faille on compte les coups.
+   */
+  private hills() {
+    const { ctx } = this;
+    const send = new GainNode(ctx, { gain: 0 });
+    const cut = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 850, Q: 0.3 });
+    // Le grave ne revient pas : sinon tout devient boue.
+    const thin = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 110, Q: 0.4 });
+    const again = new GainNode(ctx, { gain: 0 });
+    for (const name of ['combat', 'choc'] as const) this.bus(name).connect(send);
+    send.connect(cut).connect(thin);
+    for (const [time, side, k] of [[0.29, -0.7, 0.8], [0.47, 0.75, 0.65], [0.71, -0.15, 0.5]]) {
+      const delay = new DelayNode(ctx, { delayTime: time, maxDelayTime: 1 });
+      thin.connect(delay);
+      delay.connect(new GainNode(ctx, { gain: k })).connect(new StereoPannerNode(ctx, { pan: side })).connect(this.veil);
+      delay.connect(again);
+    }
+    again.connect(cut);
+    // Trois chemins se rajoutent : au-delà d'un tiers chacun, ça ne s'éteindrait plus.
+    this.echo = { send: new Knob(send.gain, 0.8, 0.02), again: new Knob(again.gain, 0.8, 0.02), cut: new Knob(cut.frequency, 0.8, 0.02) };
+    this.around('');
+  }
+
+  /** L'endroit où l'on est, pour l'écho. */
+  around(zone: string) {
+    const [send, again, cut] = ECHO[zone] ?? ECHO[''];
+    this.echo.send.to(send, this.now);
+    this.echo.again.to(again / 1.75, this.now);
+    this.echo.cut.to(cut, this.now);
+  }
+
+  /** Ce qu'une tranche vaut en ce moment, hors des coups. */
+  private full(name: Bus) {
+    return gainOf(FADERS[name]) * (this.trims.get(name) ?? 1);
+  }
+  /** Éloigne ou rapproche toute une tranche, tant que dure la situation. */
+  trim(name: Bus, share: number) {
+    if ((this.trims.get(name) ?? 1) === share) return;
+    this.trims.set(name, share);
+    if (!this.held && (this.ducks.get(name) ?? 0) < this.now) this.bus(name).gain.setTargetAtTime(this.full(name), this.now, 0.4);
+  }
+  private held = false;
 
   get now() {
     return this.ctx.currentTime;
@@ -182,7 +231,8 @@ export class Mixer {
 
   /** En pause, tout se tait sauf l'écran et un fond de musique : on entend encore ses deux réglages. */
   still(on: boolean) {
-    for (const [name, node] of this.buses) if (name !== 'ecran') node.gain.setTargetAtTime(on ? (name === 'musique' ? 0.55 : 0) : gainOf(FADERS[name]), this.now, 0.08);
+    this.held = on;
+    for (const [name, node] of this.buses) if (name !== 'ecran') node.gain.setTargetAtTime(on ? (name === 'musique' ? 0.55 : 0) : this.full(name), this.now, 0.08);
   }
 
   /** Étouffe le monde ; 1 : grand ouvert, 0 : sous terre. */
@@ -192,6 +242,11 @@ export class Mixer {
 
   listen(x: number, y: number, z: number, rx: number, rz: number) {
     Object.assign(this.ear, { x, y, z, rx, rz });
+  }
+
+  /** D'où l'on écoute. */
+  get where(): Point {
+    return this.ear;
   }
 
   distance(at: Point) {
@@ -214,6 +269,9 @@ export class Mixer {
     const { bus, db, far, rank, most, gap } = MIX[id];
     const { ctx, live, now } = this;
     const ear = this.hear(at, far);
+    // De loin, l'air a mangé ce qui claque : il reste une poussée, et le sol qui la fait rouler.
+    const roll = ROLL[id];
+    if (roll && ear.d > 60) this.play('tonnerre', { at, gain: roll * gain * Math.min(1, (ear.d - 60) / 110), rate: 0.86 + 0.3 * Math.random(), delay });
     const level = gainOf(db) * gain * ear.gain;
     // Trop loin pour qu'on l'entende : autant ne rien allumer.
     if (level < 0.018 || now + delay - (this.last.get(id) ?? -9) < gap) return null;
@@ -234,7 +292,7 @@ export class Mixer {
     const bow = BOW[id];
     if (bow && ear.gain * gain > 0.3) this.duck(bow[0], bow[1] + Math.min(1, delay), 'musique');
     // Le bruit met du temps à venir de loin : l'éclair d'abord, le coup ensuite.
-    const start = now + delay + (ear.d > 60 ? Math.min(0.7, (ear.d - 60) / 340) : 0);
+    const start = now + delay + (ear.d > 60 ? Math.min(1.5, (ear.d - 60) / 340) : 0);
     // Jamais deux fois le même : un cheveu plus haut ou plus fort. Sauf à l'écran et pour les alertes, qui ont leur note.
     const loose = bus === 'ecran' || bus === 'alerte' ? 0 : 1;
     const speed = rate * (1 + loose * (Math.random() - 0.5) * 0.07);
@@ -273,15 +331,23 @@ export class Mixer {
 
   /** Baisse les autres tranches un instant, pour qu'un son important passe devant. `share` : ce qu'il en reste. */
   duck(share: number, seconds: number, ...names: Bus[]) {
+    this.hollow(share, seconds, 0.04, 0.35, ...names);
+  }
+
+  /** Pareil, mais on choisit en combien de temps ça tombe et en combien ça revient : un choc veut un trou net. */
+  hollow(share: number, seconds: number, fall: number, back: number, ...names: Bus[]) {
     const { now } = this;
     for (const name of names) {
-      if ((this.ducks.get(name) ?? 0) > now + seconds) continue;
-      this.ducks.set(name, now + seconds);
+      const until = this.ducks.get(name) ?? 0;
+      // Déjà baissé pour plus longtemps : seul un trou bien plus profond passe devant, et il ne rend rien avant l'heure.
+      if (until > now + seconds && fall > 0.02) continue;
+      const end = Math.max(until, now + seconds);
+      this.ducks.set(name, end);
       const { gain } = this.bus(name);
-      const full = gainOf(FADERS[name]);
+      const full = this.full(name);
       gain.cancelScheduledValues(now);
-      gain.setTargetAtTime(full * share, now, 0.04);
-      gain.setTargetAtTime(full, now + seconds, 0.35);
+      gain.setTargetAtTime(full * share, now, fall);
+      gain.setTargetAtTime(full, end, back);
     }
   }
 
