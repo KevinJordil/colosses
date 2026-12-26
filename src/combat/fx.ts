@@ -25,7 +25,7 @@ interface Bolt {
   land?: (at: THREE.Vector3, way: THREE.Vector3) => void;
 }
 
-/** Les balles traçantes : des traits de lumière, à la couleur de celui qui tire. */
+/** Les balles traçantes : un culot de phosphore qui brûle, fin, à peine teinté par celui qui tire. */
 export class Tracers {
   readonly mesh: THREE.InstancedMesh;
   private live: Bolt[] = [];
@@ -59,11 +59,11 @@ export class Tracers {
     let i = 0;
     for (const b of this.live) {
       if (b.run < 0) continue;
-      const long = Math.min(b.run + 0.6, 2.4 + b.size * 9);
+      const long = Math.min(b.run + 0.6, 2 + b.size * 7);
       d.position.copy(b.from).addScaledVector(b.way, b.run - long / 2);
       d.quaternion.setFromUnitVectors(Z, b.way);
-      // Même de loin, le trait garde deux points à l'écran.
-      const thick = Math.max(b.size * 0.3, eye.distanceTo(d.position) * 0.0016);
+      // Même de loin, le trait garde un point et demi à l'écran.
+      const thick = Math.max(b.size * 0.1, eye.distanceTo(d.position) * 0.0011);
       d.scale.set(thick, thick, long);
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
@@ -241,5 +241,5 @@ export function drape(mesh: THREE.Mesh, x: number, z: number, radius: number, li
 export const flare = (team: string, power = 5) => {
   const c = new THREE.Color(team);
   v.set(c.r, c.g, c.b).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 0.01));
-  return new THREE.Color(v.x, v.y, v.z).lerp(new THREE.Color('#ffc060'), 0.38).multiplyScalar(power);
+  return new THREE.Color(v.x, v.y, v.z).lerp(new THREE.Color('#ff9a3a'), 0.62).multiplyScalar(power * 1.3);
 };

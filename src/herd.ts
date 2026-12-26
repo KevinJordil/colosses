@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Woven } from './loom';
-import { glow, grit, gritHerd } from './materials';
+import { gritSown as gritHerd } from './desert';
+import { glow, grit } from './materials';
 
 /**
  * Le troupeau : tout ce qui est semé dans le désert à des centaines d'exemplaires (ferraille qui dépasse, poteaux, tas, épaves, géants).
@@ -244,7 +245,8 @@ export class Herd {
 
   private breed(geometry: THREE.BufferGeometry, solid: boolean, many: boolean) {
     const known = this.breeds.get(geometry);
-    if (known || many) return known ?? this.found(geometry, solid);
+    // Le métal passe toujours par ici, même seul de sa sorte : c'est cette matière-là qui s'enfonce dans le sable (desert.ts).
+    if (known || many || solid) return known ?? this.found(geometry, solid);
     const n = (this.seen.get(geometry) ?? 0) + 1;
     this.seen.set(geometry, n);
     // Dès qu'on en voit deux ; ceux déjà passés à cette image rejoignent à la suivante.

@@ -19,8 +19,9 @@ export class Links {
     this.count = Math.ceil(most / PITCH) + 1;
     const one = new Sculpt();
     const [l, w] = [LONG / 2 - WIRE, WIDE / 2 - WIRE];
-    const loop: V3[] = [[w, 0, -l * 0.42], [w, 0, l * 0.42], [w * 0.62, 0, l * 0.87], [0, 0, l], [-w * 0.62, 0, l * 0.87], [-w, 0, l * 0.42], [-w, 0, -l * 0.42], [-w * 0.62, 0, -l * 0.87], [0, 0, -l], [w * 0.62, 0, -l * 0.87]];
-    one.run(loop, WIRE, FORGED, 6, 1, true);
+    // Quatorze pas et six pans suffisent : il y en a soixante par chaîne.
+    const loop: V3[] = [[w, 0, -l * 0.42], [w, 0, l * 0.42], [w * 0.62, 0, l * 0.87], [-w * 0.62, 0, l * 0.87], [-w, 0, l * 0.42], [-w, 0, -l * 0.42], [-w * 0.62, 0, -l * 0.87], [w * 0.62, 0, -l * 0.87]];
+    one.run(loop, WIRE, FORGED, 5, 1, true, 14);
     const link = one.done();
     this.each = link.attributes.position.count;
     const geo = new THREE.BufferGeometry();

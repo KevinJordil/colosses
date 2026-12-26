@@ -20,13 +20,13 @@ const plank = (rng: Rng, w: number): Stuff => ({ ...stuff(WOODS[Math.floor(rng()
 
 /** Une tête de boulon à six pans, posée vers +Y. */
 export function bolt(s: Sculpt, pos: V3, r = 0.022, rot: V3 = [0, 0, 0], mat = DARKS) {
-  s.at(pos, rot, () => s.loft([[0, r * 1.5, r * 1.5], [r * 0.25, r * 1.5, r * 1.5], [r * 0.26, r, r], [r * 1.1, r * 0.98, r * 0.98]], mat, 6));
+  s.at(pos, rot, () => s.turned([[0, r * 1.12], [r * 0.85, r * 1.1], [r * 1.05, r * 0.82]], mat));
 }
 /** Un impact : le métal enfoncé, un liseré brillant. Le trou regarde +X. */
 export function dent(s: Sculpt, pos: V3, r: number, side = 1) {
   s.at(pos, [0, 0, (-side * Math.PI) / 2], () => {
-    s.loft([[-0.001, r * 1.5, r * 1.4], [0.0035, r * 1.05, r], [0.004, r * 0.9, r * 0.86]], bare('#a5a29c', 0.25), 9);
-    s.loft([[0.0035, r * 0.82, r * 0.8], [0.0045, r * 0.8, r * 0.78]], stuff('#0a0908'), 8);
+    s.turned([[-0.001, r * 1.5], [0.0035, r * 1.05], [0.004, r * 0.9]], bare('#a5a29c', 0.25), 8);
+    s.turned([[0.0045, r * 0.8]], stuff('#0a0908'), 7);
   });
 }
 const loop = (r: number, n = 14, y = 0, squash = 1): V3[] => Array.from({ length: n }, (_, i): V3 => [Math.cos((i / n) * Math.PI * 2) * r, y, Math.sin((i / n) * Math.PI * 2) * r * squash]);
@@ -162,7 +162,7 @@ export function screen(s: Sculpt, rng: Rng, w: number, h: number, l: number, pai
   for (let i = 0; i < parts; i++) {
     const z = (i - 1) * each, tall = h * (0.95 + rng() * 0.05);
     const skew = (rng() - 0.5) * 0.02;
-    s.box(0.026, tall, each * 1.05, i === 1 ? { ...paint, p: -0.13 } : { ...plate(i ? '#4a4540' : '#3f3b38', 0.62), p: -0.13 }, [front + (i % 2) * 0.024, tall / 2, z], [skew, 0, 0]);
+    s.box(0.026, tall, each * 1.05, i === 1 ? { ...paint, p: -0.085 } : { ...plate(i ? '#4a4540' : '#3f3b38', 0.62), p: -0.085 }, [front + (i % 2) * 0.024, tall / 2, z], [skew, 0, 0]);
     // La trace des balles.
     for (let k = 0; k < 7; k++) dent(s, [front + (i % 2) * 0.024 + 0.013, h * (0.18 + rng() * 0.72), z + (rng() - 0.5) * each * 0.85], 0.011 + rng() * 0.012);
   }
@@ -216,8 +216,8 @@ export function flange(s: Sculpt, y: number, r: number, mat = cast(), bolts = 6)
 /** Un manomètre de laiton, cadran vers +X. */
 export function gauge(s: Sculpt, r: number) {
   s.at([0, 0, 0], [0, 0, -Math.PI / 2], () => {
-    s.loft([[-0.03, r * 0.9, r * 0.9], [-0.02, r, r], [0.018, r, r], [0.028, r * 1.08, r * 1.08], [0.038, r * 1.06, r * 1.06], [0.04, r * 0.88, r * 0.88]], brass('#a67c3e', 0.3), 18, 0, undefined);
-    s.loft([[0.0385, r * 0.87, r * 0.87], [0.0412, r * 0.86, r * 0.86]], stuff('#b8ab8c', FAB.verre, 0.2), 18);
+    s.loft([[-0.03, r * 0.9, r * 0.9], [-0.02, r, r], [0.018, r, r], [0.028, r * 1.08, r * 1.08], [0.038, r * 1.06, r * 1.06], [0.04, r * 0.88, r * 0.88]], brass('#7d6030', 0.6), 18, 0, undefined);
+    s.loft([[0.0385, r * 0.87, r * 0.87], [0.0412, r * 0.86, r * 0.86]], stuff('#8d8064', FAB.verre, 0.2), 18);
     for (let i = 0; i < 9; i++) { const a = -0.75 * Math.PI + (i / 8) * 1.5 * Math.PI; s.box(0.004, 0.002, r * 0.16, stuff('#1a1613'), [Math.cos(a) * r * 0.68, 0.042, Math.sin(a) * r * 0.68], [0, -a + Math.PI / 2, 0]); }
     s.box(r * 0.72, 0.002, 0.006, stuff('#8a2418'), [r * 0.2, 0.0432, r * 0.12], [0, -0.5, 0]);
   });

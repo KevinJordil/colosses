@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { cable, gear, machinery, plate, truss, tyre } from './machinery';
 import { PLAY_RADIUS, STACK_ROCKS } from './areas';
 import { Ground } from './ground';
-import { OVERLAY, weathered } from './materials';
 import { Batch, DARK, IRON, matte, metal, placed, RUSTY, SCRAP, type V3 } from './parts';
 import { pick, seeded, wobble, type Rng } from './random';
 import { heightAt } from './relief';
 import { openGround, roadAt } from './roads';
+import { ruts } from './ruts';
 import { beach } from './ships';
 
 // Le relief, les zones et les routes ont leurs propres fichiers ; on les trouve aussi ici.
@@ -209,59 +209,6 @@ export function createTerrain(): Terrain {
   skyline.traverse((o) => (o.castShadow = false));
   group.add(skyline);
 
-  // --- Traces dans le sable.
-  const dummy = new THREE.Object3D();
-  const up = new THREE.Vector3(0, 1, 0);
-  const normal = new THREE.Vector3();
-  const wipes: (() => void)[] = [];
-  /** Un lot de marques au sol ; les plus vieilles sont remplacées. */
-  const stamps = (count: number, color: string, opacity: number, order: number, paint: (ink: CanvasRenderingContext2D) => void) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 128;
-    paint(canvas.getContext('2d')!);
-    const mesh = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
-      weathered(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 'prints'),
-      count,
-    );
-    mesh.frustumCulled = false;
-    mesh.renderOrder = order;
-    mesh.layers.set(OVERLAY);
-    mesh.count = 0;
-    group.add(mesh);
-    let used = 0;
-    wipes.push(() => (used = mesh.count = 0));
-    return (at: THREE.Vector3, yaw: number, width: number, length: number) => {
-      normal.set(heightAt(at.x - 2, at.z) - heightAt(at.x + 2, at.z), 4, heightAt(at.x, at.z - 2) - heightAt(at.x, at.z + 2)).normalize();
-      dummy.position.set(at.x, heightAt(at.x, at.z) + 0.12, at.z);
-      dummy.quaternion.setFromUnitVectors(up, normal).multiply(new THREE.Quaternion().setFromAxisAngle(up, yaw));
-      dummy.scale.set(width, 1, length);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(used % count, dummy.matrix);
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.count = Math.min(count, ++used);
-    };
-  };
-  const furrow = stamps(2200, '#4a2c16', 0.5, 0, (ink) => {
-    // Des griffes parallèles, qui se raccordent d'une marque à l'autre.
-    for (let i = 0; i < 11; i++) {
-      ink.fillStyle = `rgba(0,0,0,${i % 3 ? 0.45 : 0.8})`;
-      ink.fillRect(3 + i * 11.4, 0, i % 3 ? 5 : 7, 128);
-    }
-    // Les bouts se fondent, pour que deux marques qui se chevauchent n'en fassent qu'une.
-    const fade = ink.createLinearGradient(0, 0, 0, 128);
-    for (const [stop, alpha] of [[0, 1], [0.2, 0], [0.8, 0], [1, 1]]) fade.addColorStop(stop, `rgba(0,0,0,${alpha})`);
-    ink.globalCompositeOperation = 'destination-out';
-    ink.fillStyle = fade;
-    ink.fillRect(0, 0, 128, 128);
-  });
-  const print = stamps(1100, '#3a2412', 0.4, 1, (ink) => {
-    ink.filter = 'blur(5px)';
-    ink.fillStyle = 'rgba(0,0,0,0.85)';
-    ink.fillRect(30, 28, 68, 76);
-    ink.filter = 'blur(2px)';
-    for (let i = 0; i < 5; i++) ink.fillRect(26, 32 + i * 15, 76, 6);
-  });
   const axis = new THREE.Vector3();
   /** Les ruines comme au premier jour. */
   const stood = topples.map(({ obstacle: { r, top }, object }) => ({ r, top, at: object.position.clone(), turn: object.quaternion.clone() }));
@@ -272,10 +219,10 @@ export function createTerrain(): Terrain {
     group,
     obstacles,
     topples,
-    print,
+    print: (at, yaw, width, length) => ruts.stamp(at, yaw, width, length, 0),
     // Sur l'asphalte, le filtre ne laisse pas de sillon.
-    furrow: (at, ...how) => roadAt(at.x, at.z) < 0.5 && furrow(at, ...how),
-    wipe: () => wipes.forEach((w) => w()),
+    furrow: (at, ...how) => roadAt(at.x, at.z) < 0.5 && ruts.stamp(at, ...how, 1),
+    wipe: () => ruts.wipe(),
     restore() {
       topples.forEach((t, i) => {
         const { r, top, at, turn } = stood[i];
