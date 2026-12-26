@@ -64,6 +64,22 @@ await b.run(`(() => { const me = jeu.arena.me; me.hull = me.sturdy * 0.28; jeu.a
 await nap(1.5);
 console.log('ordre :', await a.run(`(() => { const J = jeu, me = J.arena.me; return J.assault.session.order(me, J.arena.fighters.find((f) => f !== me)) || 'accepté'; })()`));
 for (let k = 0; k < 7; k++) { await nap(15); const [x] = await both(`abordage, ${(k + 1) * 15} s`); if (k > 1 && !x.abordages.length) break; }
+// Le retour : A détruit B, B revient une taille en dessous, puis se venge. Les deux écrans doivent voir le même corps et le même poids.
+await b.run(`(() => { const J = jeu, me = J.arena.me, foe = J.arena.fighters.find((f) => f !== me); if (J.assault.session.of(me)) return 0; me.hull = me.sturdy; me.evolution.wear({ base: me.base, forms: ['A', 'B'], shapes: [], pieces: [['mitrailleuse', 1], ...['canon', 'reacteur', 'coffre', 'phare', 'volant', 'chaudiere', 'wagon'].map((p) => [p, 1])] }); me.evolution.level = 9; me.evolution.offers = []; me.weight = 2000; me.machine.rebuild(true); me.feeding.rebase(me.machine); J.stage.changed(me); J.combat.of(me).safe = 0; J.combat.die(me, foe.id, 'obus'); return 1; })()`);
+const body = (p) => p.run(`(() => { const f = jeu.arena.fighters.find((f) => f.id !== ${who}); return JSON.stringify([f.alive, f.evolution.size, [...f.evolution.pieces.keys()].sort().join(), Math.round(f.weight)]); })()`);
+// Les nouvelles mettent un moment sur une machine chargée : on dit au bout de combien de secondes les deux écrans sont d'accord.
+const agree = async () => {
+  for (let t = 0; ; t++) {
+    const [x, y] = [await body(a), await body(b)];
+    if (x === y) return `d'accord après ${t} s : ${x}`;
+    if (t > 30) return `PAS D'ACCORD : A voit ${x}, B voit ${y}`;
+    await nap(1);
+  }
+};
+for (let i = 0; i < 40 && !(await b.run('jeu.arena.me.alive')); i++) await nap(1);
+console.log('retour de B |', await agree());
+await b.run(`(() => { jeu.arena.tell('kneel', { who: ${who}, by: jeu.arena.me.id }); return 1; })()`);
+console.log('vengeance de B |', await agree());
 console.log('fins', JSON.stringify([await a.run('fins'), await b.run('fins')]));
 console.log('erreurs', JSON.stringify([[...new Set(a.faults)], [...new Set(b.faults)]], null, 1));
 process.exit(0);

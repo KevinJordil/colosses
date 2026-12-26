@@ -81,6 +81,10 @@ export class Vital {
   lives = 0;
   sturdy = 0;
   choices: PieceId[] = [];
+  /** La pièce restée dans son épave : elle ne revient pas avec elle. */
+  left: PieceId | null = null;
+  /** Qui l'a détruite, et le poids qu'elle lui reprendra en le mettant à genoux. */
+  owed: { by: number; weight: number } | null = null;
   /** Pièces qui pendent. */
   readonly loose = new Map<PieceId, number>();
   /** Fumée en attente. */
@@ -193,6 +197,7 @@ export class Combat implements Piece {
       const f = arena.fighter(data.who);
       if (f) this.fall(f, data);
     });
+    for (const name of ['kneel', 'down'] as const) arena.on(name, ({ who, by }) => this.avenge(who, by));
     arena.on('reborn', ({ who, x, z, yaw, kit }) => {
       const f = arena.fighter(who);
       if (!f) return;
@@ -217,7 +222,9 @@ export class Combat implements Piece {
       if (f === arena.me) {
         document.body.classList.remove('fallen');
         bench.recentre();
-        stage.hud.note(`Te revoilà. Ta ferraille te fait grandir ${REVANCHE.back} fois plus vite. Pendant ${Math.round(vital.safe)} s, personne ne te touche et tu ne touches personne`, 6);
+        const { owed } = vital;
+        const foe = owed && arena.fighter(owed.by);
+        stage.hud.note(`Te revoilà. Tu regrandis ${REVANCHE.back} fois plus vite, et personne ne te touche pendant ${Math.round(vital.safe)} s.${foe ? ` Mets ${foe.name} à genoux : tu reprends tes ${owed.weight} t` : ''}`, 7);
       }
     });
   }
@@ -611,9 +618,29 @@ export class Combat implements Piece {
     const loot = cause === 'devoree' ? null : (pieces.find((id) => !vital.choices.includes(id)) ?? vital.choices[vital.choices.length - 1] ?? null);
     const [shed, half] = [f.weight * LOSS.shed[evolution.size - 1], f.purse * LOSS.purse];
     // La carcasse contient ce que la machine perd au classement, pas plus : la soute, c'est la même ferraille.
+    vital.left = loot;
+    // La vengeance : le mettre à genoux rend ce qu'on perd ici. Une seule dette, la dernière ; retomber sous le même l'alourdit.
+    if (killer >= 0) {
+      const weight = Math.round(shed + (vital.owed?.by === killer ? vital.owed.weight : 0));
+      // Au tout début, on ne perd presque rien : rien à venger.
+      vital.owed = weight < 5 ? null : { by: killer, weight };
+    }
     f.weight -= shed;
     f.purse -= half;
     arena.tell('down', { who: f.id, by: killer, x: machine.position.x, z: machine.position.z, yaw: machine.yaw, kit: evolution.kit, key: `carcasse:${f.id}:${vital.lives}`, scrap: Math.round((20 + shed + hauled + this.stakes.bounty(f)) * feast * (this.knees.of(f) && cause !== 'devoree' ? KNEEL.loot : 1)), loot, cause });
+  }
+
+  /** Celui qui l'avait détruite tombe à genoux devant elle : elle reprend son poids. Lui ne perd rien de plus. Chacun compte pour ses propres machines. */
+  private avenge(who: number, by: number) {
+    const { arena, hud } = this.stage;
+    const f = arena.fighter(by);
+    if (!f?.local || !f.alive || by === who) return;
+    const vital = this.of(f);
+    if (vital.owed?.by !== who) return;
+    const { weight } = vital.owed;
+    vital.owed = null;
+    f.evolution.recover(weight);
+    if (f === arena.me) hud.note(`Vengeance ! Tu reprends tes ${weight} t à ${arena.fighter(who)?.name ?? 'lui'}`, 5, '#ffcf7a');
   }
 
   /** Ce que rapporterait sa carcasse, si on la dévorait maintenant. */
@@ -727,11 +754,11 @@ export class Combat implements Piece {
     arena.remember('combat', {
       fighter: {
         save: (f) => {
-          const { back, safe, lives, choices, calm } = this.of(f);
-          return { back: back && Math.ceil(back), safe: Math.ceil(safe), lives, choices, calm: calm > CALM ? 99 : 0 };
+          const { back, safe, lives, choices, left, owed, calm } = this.of(f);
+          return { back: back && Math.ceil(back), safe: Math.ceil(safe), lives, choices, left, owed, calm: calm > CALM ? 99 : 0 };
         },
-        load: (f, { back, safe, lives, choices, calm }: { back: number | null; safe: number; lives: number; choices: PieceId[]; calm: number }) => {
-          Object.assign(this.of(f), { back: f.alive ? null : (back ?? AWAY), safe: Number(safe) || 0, lives: Number(lives) || 0, choices: (choices ?? []).filter((id) => id in PIECES), calm: Number(calm) || 0 });
+        load: (f, { back, safe, lives, choices, left, owed, calm }: { back: number | null; safe: number; lives: number; choices: PieceId[]; left?: PieceId | null; owed?: Vital['owed']; calm: number }) => {
+          Object.assign(this.of(f), { back: f.alive ? null : (back ?? AWAY), safe: Number(safe) || 0, lives: Number(lives) || 0, choices: (choices ?? []).filter((id) => id in PIECES), left: left && left in PIECES ? left : null, owed: owed && Number.isFinite(owed.weight) ? { by: Number(owed.by), weight: owed.weight } : null, calm: Number(calm) || 0 });
         },
       },
       world: {
@@ -773,7 +800,7 @@ export class Combat implements Piece {
     // Trop près de la fin, on ne revient pas pour quelques secondes.
     if (vital.back > 0 || !this.worthwhile()) return;
     const { evolution } = f;
-    evolution.restart(vital.choices[0] ?? null);
+    evolution.restart(vital.choices[0] ?? null, vital.left);
     const at = this.haven(f);
     vital.back = null;
     this.stage.arena.tell('reborn', { who: f.id, ...at, kit: evolution.kit });

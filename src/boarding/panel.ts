@@ -346,7 +346,7 @@ export class Panel {
     const row = el('div', 'row');
 
     const scrap = Math.round((boarding.combat.worth(who) * SPOILS.feast[stakes.devorer]) / 10) * 10;
-    const devour = this.verdict(1, 'Dévorer', `+${scrap} t d’un coup`, 'Pour grossir. Elle repart de zéro', () => this.onFate('devorer'), photo(`base-${who.base}`), stakes.devorer);
+    const devour = this.verdict(1, 'Dévorer', `+${scrap} t d’un coup`, 'Pour grossir. Elle revient plus petite', () => this.onFate('devorer'), photo(`base-${who.base}`), stakes.devorer);
 
     const spoils = boarding.spoils(who, by);
     const many = Math.min(spoils.length, SPOILS.pieces[stakes.arracher]);

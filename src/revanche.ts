@@ -4,10 +4,12 @@ import type { PieceId } from './pieces';
 
 /*
  * Ce qui aide celui qui est derrière. Rien de tout ça pour celui qui mène :
- * loin derrière, on ramasse plus ; après une destruction, on regrandit plus vite ; et une carte sur trois sert contre celui qui domine.
+ * loin derrière, on ramasse plus ; après une destruction, on revient une taille en dessous, et on regrandit plus vite ; et une carte sur trois sert contre celui qui domine.
  * L'aide s'arrête avant de l'avoir rattrapé : la fin du chemin, il faut la gagner en se battant.
  */
 export const REVANCHE = {
+  /** Détruite, elle perd tant de niveaux, et une taille : celui qui l'a eue garde l'avantage, mais elle peut encore se battre. */
+  drop: 3,
   /** Après une destruction, la ferraille compte tant de fois pour grandir, jusqu'à cette part de ce qu'on avait. */
   back: 8,
   whole: 0.9,

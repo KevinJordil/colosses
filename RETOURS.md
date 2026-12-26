@@ -17,7 +17,7 @@ Tout ce qui suit est codé et vérifié sur des photos et des parties de robots.
 | Point | État |
 |---|---|
 | Graphismes réalistes (demande de ce jour) | Fait : sable, roche, tempête, machines, pièces, géants, bâtiments, personnages, abordages, écrans |
-| 1. Revenir après une mort | Fait (C232 à C235). Le détruit finit plus près des autres. Gagne-t-il plus souvent ? Pas prouvé |
+| 1. Revenir après une mort | Refait (C259 à C261) : une taille en dessous, avec une partie de ses pièces, et une vengeance. Le vainqueur garde l'avantage. Réglages : `REVANCHE` dans `src/revanche.ts` |
 | 2. Ogre contre Bolide | Le Bolide ne tue plus de loin (C236). L'Ogre reste faible contre l'Arsenal et la Ville |
 | 3. Abordage | Volant de vanne, dernier carré, équilibre, musique (C201 à C204, C217, C229) |
 | 4. Comprendre les cartes | Fait : gain et perte écrits sur chaque carte (C238) |

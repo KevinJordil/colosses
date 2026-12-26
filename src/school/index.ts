@@ -432,7 +432,7 @@ export class School implements Part {
       },
       {
         title: 'Ce que tu perds, ce que tu gardes',
-        say: () => `${this.held && !this.lost ? 'Repoussée ! Peu de gens y arrivent. D’habitude, tu serais détruit : ' : ''}${this.held && !this.lost ? 'tu' : 'Tu'} repars petit, avec une partie de ton poids et la pièce que tu choisis. Au début, tout ce que tu manges compte triple : on revient vite.`,
+        say: () => `${this.held && !this.lost ? 'Repoussée ! Peu de gens y arrivent. D’habitude, tu serais détruit : ' : ''}${this.held && !this.lost ? 'tu' : 'Tu'} reviens une taille en dessous, avec une partie de ton poids et de tes pièces. Au début, tu regrandis bien plus vite. Et mettre ton vainqueur à genoux te rend le poids perdu.`,
         start: () => {
           this.war.clear();
           if (this.ogre.alive) this.banish(this.ogre);

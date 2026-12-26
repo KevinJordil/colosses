@@ -215,10 +215,12 @@ Quelques mécanos têtus (1, 3 puis 5 selon la taille) : de vraies personnes, av
 
 Piste à tester : moins il en reste, plus les réparations sont lentes. Les viser à la tourelle ou les chasser à l'abordage devient alors une vraie tactique.
 
-## Détruit, on repart petit
+## Détruit, on revient une taille en dessous
 
 - Sa carcasse reste sur place, pleine de sa ferraille, et tout le monde se la dispute.
-- On revient 7 secondes plus tard, tout petit, avec une de ses pièces. On est à l'abri quelques secondes : personne ne te touche, et tu ne touches personne.
+- On revient 7 secondes plus tard, **une taille en dessous**, avec une partie de ses pièces : une au choix, puis les plus belles. On est à l'abri quelques secondes : personne ne te touche, et tu ne touches personne.
+- **Le vainqueur garde son avantage** : il est plus grand, plus lourd, et la carcasse est à lui s'il la mange.
+- **La vengeance** : mettre à genoux celui qui t'a détruit te rend le poids perdu. Lui ne perd rien de plus.
 - On perd 10, 18 ou 24 % de son poids selon sa taille.
 - **On regrandit huit fois plus vite**, jusqu'à 90 % de ce qu'on avait. Loin derrière le premier, tout ce qu'on ramasse compte double.
 - **Pour que le premier à grossir ne gagne pas d'office** : les gros sont lents, se voient de loin et portent une prime.

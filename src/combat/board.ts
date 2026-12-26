@@ -9,7 +9,6 @@ import { calm, touch } from '../settings';
 import { PATHS } from '../paths';
 import { fromBehind, gapOf, hidden, turretsOf } from './body';
 import type { Combat } from './combat';
-import { REVANCHE } from '../revanche';
 import { Foresee, percent, type Ram } from './foresee';
 import { Gauge, notches } from './gauge';
 import { TITAN } from './events';
@@ -474,9 +473,11 @@ export class Board {
       this.forecast(t, ram, salvo);
       this.coach(t, f === main && !out ? this.advice(me, f, ram, salvo) : '');
       const prize = this.combat.stakes.bounty(f);
-      t.root.classList.toggle('wanted', prize > 0);
+      const { owed } = this.combat.of(me);
+      const debt = owed?.by === f.id ? owed.weight : 0;
+      t.root.classList.toggle('wanted', prize + debt > 0);
       say(t.name, `${out ? (x < w / 2 ? '‹ ' : '› ') : ''}${f.name}`);
-      say(t.prize, prize ? `prime ${prize}` : '');
+      say(t.prize, debt ? `vengeance ${debt} t` : prize ? `prime ${prize}` : '');
       const state = open ? (this.combat.kneeling(f) ? 'à genoux' : 'ouverte') : this.combat.stakes.frenzied(f) ? 's’emballe' : this.combat.of(f).safe > 0 ? 'intouchable' : this.combat.jammed(f, 'train') ? 'ralentie' : this.combat.of(f).burning > 0 ? 'en feu' : full ? this.back(me, f) : '';
       say(t.note, state);
       places.set(id, t.root, x, y, 0, 120);
@@ -589,7 +590,16 @@ export class Board {
     this.tear.style.width = `${Math.min(1, c.torn) * 100}%`;
   }
 
-  /** Mon retour : trois pièces, une seule à garder. */
+  /** Ce que je retrouve : la taille, et combien de mes pièces. */
+  private comeback(first: PieceId | null) {
+    const { evolution } = this.combat.stage.arena.me;
+    const { size } = evolution.fallback;
+    const n = evolution.spared(first, this.combat.of(this.combat.stage.arena.me).left).length;
+    const body = size < evolution.size ? 'Tu reviens une taille en dessous' : 'Tu reviens';
+    return `${body}${n > 1 ? `, avec ${n} de tes pièces` : n ? ', avec cette pièce' : ''}`;
+  }
+
+  /** Mon retour : trois pièces, une à garder à coup sûr. */
   private reborn(back: number | null, choices: PieceId[]) {
     this.panel.hidden = back === null;
     if (back === null) {
@@ -603,7 +613,7 @@ export class Board {
       this.dealt = [];
       return;
     }
-    say(this.clock, `Retour dans ${Math.max(1, Math.ceil(back))} s. Tu gardes la moitié de ta ferraille${choices.length ? ' et cette pièce' : ''}, et ta ferraille te fait grandir ${REVANCHE.back} fois plus vite`);
+    say(this.clock, `Retour dans ${Math.max(1, Math.ceil(back))} s. ${this.comeback(choices[0] ?? null)}`);
     if (this.dealt) return;
     this.dealt = choices;
     const { base } = this.combat.stage.arena.me;
@@ -613,7 +623,7 @@ export class Board {
       card.addEventListener('click', () => this.combat.keep(i));
       return card;
     }));
-    const said = choices.length > 1 ? 'Sauve une pièce de l’épave' : choices.length ? 'Cette pièce est sauvée' : 'Aucune pièce à sauver';
+    const said = choices.length > 1 ? 'Choisis la pièce que tu gardes à coup sûr' : choices.length ? 'Cette pièce est sauvée' : 'Aucune pièce à sauver';
     const line = el('p');
     line.append(el('span', 'enseigne', said));
     this.cards.prepend(line);

@@ -53,6 +53,17 @@
   ecrans.gestes = () => { ring(['tout', 'roues2']); };
   ecrans.aborde = () => { const [me, foe] = ring(); share(foe, 0.31); J.combat.hurt(foe, me.id, foe.sturdy * 0.1, null, 'choc'); go(1); };
 
+  /** Le retour, une taille en dessous, et la vengeance écrite sur celui qui m'a eu. */
+  ecrans.revenu = () => {
+    const [me, foe] = ring();
+    me.weight = 2000;
+    J.combat.die(me, foe.id, 'obus');
+    go(9);
+    const p = me.machine.position;
+    foe.machine.land(p.x + Math.sin(me.machine.yaw) * 45, p.z + Math.cos(me.machine.yaw) * 45, me.machine.yaw + 1.2);
+    go(1);
+  };
+
   /** Les mêmes, vus de côté et sans l'interface : `boxe_vu`, `lourd_vu`… */
   for (const n of ['boxe', 'rapide', 'arme', 'lourd', 'garde', 'ilgarde', 'ilarme', 'petits', 'gros', 'casse']) ecrans[`${n}_vu`] = () => {
     ecrans[n]();

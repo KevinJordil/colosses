@@ -179,9 +179,10 @@ export class Evolution {
   /** Tirages déjà faits : le tout premier est du pur hasard. */
   drawn = 0;
 
-  /** Combien de fois la ferraille compte pour grandir : plus vite tant qu'on n'a pas retrouvé ce qu'on avait avant d'être détruit. */
-  get haste() {
-    return this.scrap < this.arrears ? REVANCHE.back : 1;
+  /** Grandir : la ferraille compte plusieurs fois tant qu'on n'a pas retrouvé ce qu'on avait avant d'être détruit, et pas au-delà. */
+  private grow(won: number) {
+    const fast = Math.min(won * REVANCHE.back, Math.max(0, this.arrears - this.scrap));
+    this.scrap += fast + (won - fast / REVANCHE.back);
   }
   /** Loin derrière le premier, on ramasse plus : du poids pour de vrai, jusqu'à l'avoir de nouveau en vue. */
   get windfall() {
@@ -190,7 +191,7 @@ export class Evolution {
 
   gain(scrap: number, family?: Family, points = 1) {
     const won = scrap * this.stats.greed * this.windfall;
-    this.scrap += won * this.haste;
+    this.grow(won);
     this.earned += won;
     if (family) this.finds[family] += points;
     this.advance();
@@ -198,7 +199,7 @@ export class Evolution {
 
   /** Ferraille reprise telle quelle, sans bonus : elle ne se multiplie pas de main en main. Elle aide quand même à rattraper son retard. */
   recover(scrap: number) {
-    this.scrap += scrap * this.haste;
+    this.grow(scrap);
     this.earned += scrap;
     this.advance();
   }
@@ -318,13 +319,41 @@ export class Evolution {
     return this.pieces.delete(id);
   }
 
-  /** Détruite : on repart de la plus petite taille, avec une seule pièce sauvée. */
-  restart(kept: PieceId | null) {
+  /** Ce qu'on retrouverait, détruite maintenant : une taille en dessous, quelques niveaux de moins. */
+  get fallback(): { size: Size; level: number } {
+    const size = Math.max(1, this.size - 1) as Size;
+    const [least, most] = [size > 1 ? GROWTH[size - 2] : 1, GROWTH[size - 1] - 1];
+    return { size, level: Math.max(least, Math.min(most, this.level - REVANCHE.drop)) };
+  }
+
+  /** Les pièces qui la suivraient : `first` à coup sûr, puis les plus belles, une par niveau. `lost` reste dans l'épave. */
+  spared(first: PieceId | null, lost: PieceId | null = null): PieceId[] {
+    const { level } = this.fallback;
+    const kept: PieceId[] = [];
+    for (const id of new Set([...(first ? [first] : []), ...this.prized()])) {
+      const { needs, combo } = PIECES[id];
+      if (kept.length >= level || !this.pieces.has(id) || (id === lost && id !== first) || id === 'mitrailleuse') continue;
+      // Une pièce qui se monte sur une autre ne vient pas sans elle.
+      if ((needs && !kept.includes(needs)) || combo?.some((c) => !kept.includes(c))) continue;
+      kept.push(id);
+    }
+    return kept;
+  }
+
+  /** Détruite : on revient une taille en dessous, avec une part de ses pièces. */
+  restart(first: PieceId | null, lost: PieceId | null = null) {
+    const { size, level } = this.fallback;
+    const kept = this.spared(first, lost);
     this.arrears = Math.max(this.arrears * 0.6, this.scrap * REVANCHE.whole);
-    this.scrap = 0;
-    this.level = 1;
-    this.wear({ base: this.base, forms: [], shapes: [], pieces: [['mitrailleuse', 1]] });
-    if (kept) this.pieces.set(kept, 1);
+    this.scrap = LEVELS[level - 1] * this.cost;
+    this.level = level;
+    this.wear({
+      base: this.base,
+      forms: this.forms.slice(0, size - 1),
+      shapes: [...this.shapes].filter(([, born]) => born <= size),
+      pieces: [['mitrailleuse', 1], ...kept.map((id): [PieceId, Size] => [id, Math.min(size, this.pieces.get(id)!) as Size])],
+      trophies: [...this.trophies].filter((id) => kept.includes(id)),
+    });
     this.offers = [];
     this.hearts = [];
     this.fed = [0, 0, 0];
