@@ -138,7 +138,7 @@ export const HUM = {
   elan: -9,
   frotte: 0,
   file: -31,
-  pont: -6,
+  pont: -9,
   vanne: -4,
   fuite: -7,
 } as const;
