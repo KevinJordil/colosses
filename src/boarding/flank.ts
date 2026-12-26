@@ -10,8 +10,10 @@ import type { Floor } from './events';
 import { FLOOR, layout, type Platform } from './floor';
 import { Links } from './links';
 import { plating, sheet } from './plating';
-import { bare, barrel, bollard, bolt, brass, cagelamp, cast, coil, crate, DARKS, flange, gauge, grating, handwheel, IRONS, plate, railing, sandbag, screen } from './props';
+import { bare, barrel, bollard, bolt, brass, cagelamp, cast, coil, crate, DARKS, flange, gauge, grating, handwheel, plate, railing, sandbag, screen } from './props';
 
+/** Du cuivre noirci par la suie. */
+const PIPE = brass('#4d3022', 0.7);
 const clamp = THREE.MathUtils.clamp;
 /** Un bonhomme, en mètres : tout est dessiné à cette taille, puis mis à celle de la machine. */
 const MAN = 1.7;
@@ -20,9 +22,8 @@ const MAN = 1.7;
 function solid(draw: (s: Sculpt) => void, scale: number) {
   const s = new Sculpt();
   draw(s);
-  const m = new THREE.Mesh(s.done(), grit);
+  const m = s.mesh(grit);
   m.scale.setScalar(scale);
-  m.castShadow = m.receiveShadow = true;
   return m;
 }
 
@@ -57,6 +58,14 @@ export class Flank {
     lamp.position.set(back + 0.17, 3.34, door.z).multiplyScalar(u);
     lamp.scale.setScalar(u);
     this.frame.add(lamp);
+
+    // La lueur du foyer, au fond du couloir, derrière les fentes de sa porte.
+    for (let i = 0; i < 4; i++) {
+      const slit = new THREE.Mesh(bulb(0.05, '#ff5a1c', 1.1 - i * 0.15), glow);
+      slit.position.set(back - 0.24 - Math.min(1.5, gone * 0.7) + 0.09, 0.62 + i * 0.075, door.z - 0.12).multiplyScalar(u);
+      slit.scale.set(u * 0.2, u * 0.2, u * 2.2);
+      this.frame.add(slit);
+    }
 
     // --- Le plancher. Tout est décalé : l'origine de ce morceau est sur la charnière.
     const tilt = new THREE.Group();
@@ -123,13 +132,13 @@ export class Flank {
     const half = 0.85;
     // De part et d'autre de la porte, d'une seule traite : les rangs de rivets se suivent.
     for (const [a, b] of [[-long / 2, door.z - half], [door.z + half, long / 2]]) {
-      s.box(0.12, low, b - a, { ...plate('#4b433c', 0.74), p: 1.06 }, [x, low / 2, (a + b) / 2]);
-      s.box(0.13, top - low, b - a, { ...paint, p: 0.64 }, [x + 0.012, (low + top) / 2, (a + b) / 2]);
+      s.box(0.12, low, b - a, { ...plate('#4b433c', 0.74), p: 0.78 }, [x, low / 2, (a + b) / 2]);
+      s.box(0.13, top - low, b - a, { ...paint, p: 0.5 }, [x + 0.012, (low + top) / 2, (a + b) / 2]);
     }
-    s.box(0.13, top - low * 0.8, half * 2, { ...paint, p: 0.64 }, [x + 0.012, (low * 0.8 + top) / 2, door.z]);
+    s.box(0.13, top - low * 0.8, half * 2, { ...paint, p: 0.5 }, [x + 0.012, (low * 0.8 + top) / 2, door.z]);
     // Le plat rivé qui cache le joint, et la poutre du haut.
-    s.box(0.035, 0.16, long, { ...plate('#37322e', 0.72), p: -0.14 }, [x + 0.09, low, 0]);
-    s.box(0.3, 0.2, long + 0.3, { ...cast('#35332f', 0.6), p: -0.16 }, [x, high * 0.88, 0]);
+    s.box(0.035, 0.16, long, { ...plate('#37322e', 0.72), p: -0.1 }, [x + 0.09, low, 0]);
+    s.box(0.3, 0.2, long + 0.3, { ...cast('#35332f', 0.6), p: -0.12 }, [x, high * 0.88, 0]);
     s.box(0.36, 0.025, long + 0.3, DARKS, [x, high * 0.88 + 0.11, 0]);
     // Les montants : une âme, une semelle, des boulons ; aucun n'est tout à fait droit.
     const ribs = Math.max(6, Math.round(long / 2.6));
@@ -151,15 +160,23 @@ export class Flank {
     }
     // La porte par où sort l'équipage : un trou noir, un cadre de fonte, un battant ouvert contre le mur.
     const tall = low * 0.8;
-    s.box(0.04, tall, half * 2, stuff('#070605'), [x - 0.5, tall / 2, door.z]);
+    // Derrière, un couloir de machine : on devine des tuyaux, une échelle, et la lueur du foyer au fond.
+    const far = Math.min(1.5, gone * 0.7);
+    s.box(0.04, tall + 0.1, half * 2, { ...plate('#1a1613', 0.8), p: -0.12 }, [x - far, tall / 2, door.z]);
+    s.box(far, 0.05, half * 2, { ...plate('#1f1a17', 0.8) }, [x - far / 2, tall + 0.03, door.z]);
+    s.box(far, 0.05, half * 2, { ...plate('#2a231e', 0.8) }, [x - far / 2, -0.02, door.z]);
+    for (const [dz, r] of [[-0.6, 0.09], [-0.36, 0.05], [0.62, 0.07]]) s.run([[x - far + 0.16, 0, door.z + dz], [x - far + 0.16, tall * 0.6, door.z + dz], [x - far + 0.2, tall, door.z + dz * 0.9]], r, r > 0.06 ? plate('#33271f', 0.8) : PIPE, 10);
+    for (let i = 0; i < 9; i++) s.bar([x - far + 0.12, 0.25 + i * 0.3, door.z + 0.02], [x - far + 0.12, 0.25 + i * 0.3, door.z + 0.42], 0.014, DARKS, 0.014, 6);
+    for (const dz of [0.02, 0.42]) s.bar([x - far + 0.12, 0, door.z + dz], [x - far + 0.12, tall, door.z + dz], 0.018, DARKS, 0.018, 6);
+    s.box(0.1, 0.52, 0.42, { ...cast('#2a2725', 0.6), p: -0.08 }, [x - far + 0.03, 0.74, door.z - 0.12]);
     for (const e of [-1, 1]) {
-      s.box(0.5, tall, 0.03, IRONS, [x - 0.24, tall / 2, door.z + e * (half - 0.03)]);
-      s.box(0.2, tall, 0.13, { ...cast('#45413c', 0.6), p: -0.17 }, [x + 0.04, tall / 2, door.z + e * half]);
+      s.box(far, tall, 0.03, { ...plate('#231d19', 0.8), p: -0.12 }, [x - far / 2, tall / 2, door.z + e * (half - 0.03)]);
+      s.box(0.2, tall, 0.13, { ...cast('#45413c', 0.6), p: -0.12 }, [x + 0.04, tall / 2, door.z + e * half]);
     }
-    s.box(0.22, 0.17, half * 2 + 0.26, { ...cast('#45413c', 0.6), p: -0.17 }, [x + 0.04, tall, door.z]);
+    s.box(0.22, 0.17, half * 2 + 0.26, { ...cast('#45413c', 0.6), p: -0.12 }, [x + 0.04, tall, door.z]);
     s.box(0.3, 0.05, half * 2, bare('#6d6a66', 0.6), [x + 0.05, 0.025, door.z]);
     s.at([x + 0.19, 0, door.z + half + 0.02], [0, 0.16, 0], () => {
-      s.box(0.05, tall - 0.14, half * 1.9, { ...plate('#574a3b', 0.72), p: -0.16 }, [0, tall / 2, half * 0.95]);
+      s.box(0.05, tall - 0.14, half * 1.9, { ...plate('#574a3b', 0.72), p: -0.1 }, [0, tall / 2, half * 0.95]);
       for (const y of [0.5, tall - 0.5]) s.box(0.03, 0.1, half * 1.7, DARKS, [0.035, y, half * 0.9]);
       s.at([0.09, tall * 0.52, half], [0, 0, -Math.PI / 2], () => handwheel(s, 0.2, bare('#77736d', 0.55)));
     });
@@ -174,8 +191,8 @@ export class Flank {
     }
     s.at([px, 1.95, valve.z], [0, 0, 0], () => flange(s, 0, 0.17, cast('#45413c', 0.6), 8));
     // Un tuyau de cuivre plus fin, qui ondule.
-    s.run(Array.from({ length: 12 }, (_, i): V3 => [x + 0.27, y + 0.32 + Math.sin(i * 2.3) * 0.025, long / 2 - 0.2 - (i / 11) * (long - 0.4)]), 0.034, { ...brass('#7d4a30', 0.6) }, 9);
-    for (const z of [-0.42, -0.12, 0.2]) s.at([x + 0.33, 1.85, z * long], [0, 0, 0], () => { s.run([[-0.24, 0.5, 0], [-0.08, 0.5, 0], [0, 0.42, 0], [0, 0.1, 0]], 0.02, brass('#7d4a30', 0.6), 8); gauge(s, 0.13); });
+    s.run(Array.from({ length: 12 }, (_, i): V3 => [x + 0.27, y + 0.32 + Math.sin(i * 2.3) * 0.025, long / 2 - 0.2 - (i / 11) * (long - 0.4)]), 0.034, PIPE, 9);
+    for (const z of [-0.42, -0.12, 0.2]) s.at([x + 0.33, 1.85, z * long], [0, 0, 0], () => { s.run([[-0.24, 0.5, 0], [-0.08, 0.5, 0], [0, 0.42, 0], [0, 0.1, 0]], 0.02, PIPE, 8); gauge(s, 0.13); });
     // Ce qu'on accroche au mur : des cordes, des seaux, une gaffe, une hache.
     const hang = (z: number, draw: () => void) => s.at([x + 0.12, 0, z], [0, 0, 0], () => { s.run([[-0.06, 1.95, 0], [0.09, 1.93, 0], [0.12, 1.99, 0]], 0.012, DARKS, 7); draw(); });
     for (const z of [-0.17, 0.02, 0.43]) hang(z * long, () => {
@@ -196,6 +213,8 @@ export class Flank {
     });
     // Les écubiers : les chaînes y rentrent.
     for (const e of [-1, 1]) s.at([x + 0.14, high * 0.88, e * long * 0.48], [0, 0, -Math.PI / 2 - 0.5], () => s.loft([[-0.1, 0.2, 0.2], [0.02, 0.2, 0.2], [0.05, 0.24, 0.24], [0.1, 0.24, 0.24], [0.12, 0.2, 0.2], [0.12, 0.14, 0.14], [0, 0.13, 0.13], [-0.01, 1e-4, 1e-4]], cast('#4a4642', 0.6), 18, 0, undefined, true));
+    // La plinthe qui ferme le jour entre la cloison et la charnière.
+    s.box(0.2, 0.3, long, { ...plate('#3d342e', 0.85), p: -0.12 }, [back - 0.16, -0.14, 0]);
     // La charnière du plancher, d'un bout à l'autre.
     s.bar([back, -0.13, -long / 2 - 0.1], [back, -0.13, long / 2 + 0.1], 0.1, bare('#77736e', 0.6), 0.1, 14);
     const knuckles = Math.round(long / 1.1);
@@ -237,7 +256,7 @@ export class Flank {
     }
     for (const x of [-0.3, 0.02, 0.33]) s.box(0.024, 0.24, long - 0.1, web, [x * deep, -0.15, 0]);
     s.bar([0.9, -0.3, -long / 2], [0.9, -0.3, long / 2], 0.09, plate('#5a4636', 0.8), 0.09, 12);
-    s.bar([-deep / 2 + 2.2, -0.26, -long / 2], [-deep / 2 + 2.2, -0.26, long / 2], 0.05, brass('#7d4a30', 0.7), 0.05, 10);
+    s.bar([-deep / 2 + 2.2, -0.26, -long / 2], [-deep / 2 + 2.2, -0.26, long / 2], 0.05, PIPE, 0.05, 10);
     // La cornière du bord : par tronçons, aucun au même niveau.
     const edge = (n: number, put: (k: number, w: number, dy: number, mat: Stuff) => void) => { for (let i = 0; i < n; i++) put((i + 0.5) / n - 0.5, 0.992 / n, Math.sin(i * 5.3) * 0.004, i % 5 === 2 ? { ...plate('#4a433c', 0.82), p: -0.15 } : { ...paint, r: 0.66 + 0.1 * Math.sin(i * 3.1), p: -0.15 }); };
     edge(Math.round(long / 2.1), (k, w, dy, mat) => {
@@ -261,7 +280,7 @@ export class Flank {
     for (const e of [-1, 1]) s.run([[e * 0.2, 1.34, 0], [e * 0.25, 1.5, 0], [e * 0.21, 1.72, 0], [e * 0.05, 1.8, 0]], 0.034, cast('#3f3b36', 0.55), 9);
     s.loft([[1.76, 0.085, 0.085], [1.85, 0.085, 0.085]], brass(), 12);
     s.loft([[1.55, 0.042, 0.042], [1.95, 0.042, 0.042]], bare('#8f8b84', 0.4), 12);
-    for (let i = 0; i < 10; i++) s.loft([[1.6 + i * 0.017, 0.043, 0.043], [1.607 + i * 0.017, 0.049, 0.049], [1.614 + i * 0.017, 0.043, 0.043]], bare('#8f8b84', 0.4), 12);
+    for (let i = 0; i < 10; i++) s.turned([[1.6 + i * 0.017, 0.043], [1.607 + i * 0.017, 0.049], [1.614 + i * 0.017, 0.043]], bare('#8f8b84', 0.4), 12);
     // Le gros tuyau qui vient de la cloison.
     s.at([-0.42, 0.92, 0], [0, 0, Math.PI / 2], () => { s.loft([[-0.05, 0.17, 0.17], [0.75, 0.17, 0.17]], plate('#5a4636', 0.8), 16); flange(s, 0.12, 0.26, cast('#3f3b36', 0.6), 8); });
     // L'échappement, vers le haut : cuivre bleui, sifflet de laiton.
@@ -278,7 +297,7 @@ export class Flank {
     s.at([deep / 2 - 0.9, 0.005, -0.455 * long], [0, 2.4, 0], () => coil(s, 0.27, 6, 0.016));
     for (const [z, y, r] of [[0.445, 0, 0.1], [0.468, 0, -0.2], [0.456, 0.13, 0.05]]) s.at([back + 0.5, y, z * long], [0, r, 0], () => sandbag(s, rng));
     // Les douilles, derrière chaque pare-balles.
-    for (const o of blocks) if (o.kind === 'ecran') for (let i = 0; i < 15; i++) s.at([o.x - 0.35 - rng() ** 2 * 1.4, 0.012, o.z + (rng() - 0.5) * o.l], [Math.PI / 2, 0, rng() * 6.3], () => s.loft([[0, 0.0105, 0.0105], [0.003, 0.0105, 0.0105], [0.004, 0.009, 0.009], [0.05, 0.0088, 0.0088]], brass('#a67c3e', 0.3), 7));
+    for (const o of blocks) if (o.kind === 'ecran') for (let i = 0; i < 15; i++) s.at([o.x - 0.35 - rng() ** 2 * 1.4, 0.012, o.z + (rng() - 0.5) * o.l], [Math.PI / 2, 0, rng() * 6.3], () => s.turned([[0, 0.0105], [0.003, 0.0105], [0.004, 0.009], [0.05, 0.0088]], brass('#a67c3e', 0.3), 7));
     s.at([back + 0.55, 0, -0.205 * long], [0, 0.3, 0], () => {
       s.box(0.26, 0.2, 0.56, plate('#5a2a1f', 0.7), [0, 0.1, 0]);
       s.box(0.28, 0.025, 0.58, plate('#5a2a1f', 0.7), [0, 0.21, 0], [0, 0, 0.03]);
