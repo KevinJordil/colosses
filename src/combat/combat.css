@@ -173,3 +173,13 @@
   #struck > div { font-size: 17px; }
   #struck .heavy { font-size: 22px; }
 }
+/* Téléphone couché : niveau, voie et classement tiennent sur une rangée, la phrase sur une ligne dessous. */
+@media (max-height: 500px) and (min-width: 701px) {
+  #top { grid-template-columns: auto auto auto; justify-content: center; align-items: stretch; gap: 0 7px; }
+  #top > * { grid-column: 1 / -1; }
+  #top > #level { grid-column: 1; grid-row: 1; grid-template-columns: auto 60px; gap: 9px; width: auto; border-radius: 3px; }
+  #top > #voie { grid-column: 2; grid-row: 1; gap: 7px; width: auto; max-width: 270px; overflow: hidden; border-radius: 3px; font-size: 13px; white-space: nowrap; }
+  #top > #ranks { grid-column: 3; grid-row: 1; width: auto; margin: 0; }
+  #top > :is(#note, #hint) { position: absolute; inset-inline: 0; top: 100%; width: max-content; max-width: calc(100vw - 240px); margin: 7px auto 0; padding: 3px 26px 4px; font-size: 14px; line-height: 1.3; text-wrap: pretty; }
+  #chart { top: calc(max(12px, env(safe-area-inset-top)) + 46px) !important; }
+}
