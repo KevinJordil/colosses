@@ -46,6 +46,8 @@ bash tools/simulations/abordages.sh http://127.0.0.1:5290/ abordages.jsonl 400 4
 
 `a_deux.sh` lance le vrai serveur et deux navigateurs : un salon, une partie, puis un abordage. Il compare ce que voient les deux écrans et signale les erreurs. À lancer avant chaque mise en ligne.
 
+`cartes.sh` vérifie, avec une vraie souris, qu'on peut cliquer une carte (`poste`) et la pièce à sauver après une destruction (`mort`). À lancer dès qu'on touche à la souris (`src/mouse.ts`).
+
 ```bash
 # dossier du jeu construit en mode development, durée de jeu en secondes
 bash tools/simulations/a_deux.sh /tmp/copie 40

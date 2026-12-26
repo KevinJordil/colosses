@@ -140,7 +140,7 @@ export class Choice {
     else this.look(true);
   }
 
-  /** Quelque chose est ouvert : Échap le referme d'abord. */
+  /** Quelque chose est ouvert : Échap le referme d'abord, et la souris est rendue pour cliquer. */
   get busy() {
     return this.open || this.panel;
   }
@@ -218,11 +218,6 @@ export class Choice {
     if (this.links.fought || this.links.hooked) return 'En plein combat : un gros coup range les cartes.';
     if (this.links.online) return 'La partie continue : ta machine garde son cap.';
     return 'Le temps ralentit : lis tranquillement.';
-  }
-
-  /** Le tableau de ma machine est grand ouvert : la souris sert à le lire. */
-  get reading() {
-    return this.panel;
   }
 
   private look(open: boolean) {

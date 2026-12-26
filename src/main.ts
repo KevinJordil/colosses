@@ -460,7 +460,7 @@ function turnBoom(dx: number, dy: number) {
   turnedAt = clockTime;
 }
 /** Le jeu tient la souris tant qu'il n'y a rien à cliquer. Sur un pont, l'abordage s'en occupe. */
-const mouse = new Mouse(renderer.domElement, () => view === 'deck' ? locked() : !choosing && (view === 'commander' || view === 'seat') && !mapScreen.open && !match.result && !menu.shown && !choice.reading && !document.querySelector('dialog[open]'), () => view !== 'deck' && menu.open());
+const mouse = new Mouse(renderer.domElement, () => view === 'deck' ? locked() : !choosing && (view === 'commander' || view === 'seat') && !mapScreen.open && !match.result && !menu.shown && !choice.busy && !choice.takes && !document.querySelector('dialog[open]'), () => view !== 'deck' && menu.open());
 /** Le bouton gauche est tenu : on cogne encore dès que le bras est rentré. */
 let swinging = false;
 /** Où l'on regarde, en angle du monde. */
@@ -476,7 +476,7 @@ addEventListener('pointerdown', (e) => {
   if (e.target !== renderer.domElement || e.pointerType !== 'mouse') return;
   if (!locked()) {
     // Ce clic-là ne sert qu'à reprendre la souris.
-    if (view !== 'commander' || choosing || mouse.denied) return;
+    if (view !== 'commander' || !mouse.idle) return;
     mouse.take();
     if (mouse.granted) e.stopImmediatePropagation();
     return;
@@ -525,6 +525,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 addEventListener('pointermove', (e) => {
   if (view !== 'seat' || locked()) return;
   if (e.pointerType === 'mouse') {
+    // Des cartes sont ouvertes : la souris choisit, elle ne vise plus.
+    if (choice.busy) return void (edge.x = edge.y = 0);
     turnHead(e.movementX * 1.3, e.movementY * 1.3);
     const push = (v: number, size: number) => (v < size * 0.06 ? v / (size * 0.06) - 1 : v > size * 0.94 ? (v - size * 0.94) / (size * 0.06) : 0);
     [edge.x, edge.y] = [push(e.clientX, innerWidth), e.clientX > innerWidth * 0.3 && e.clientX < innerWidth * 0.7 ? 0 : push(e.clientY, innerHeight)];
