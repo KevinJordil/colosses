@@ -204,7 +204,7 @@ vec3 hazeToward(vec3 dir, float n) {
   // En pleine tempête, la lumière tombe d'en haut par trouées, et des rideaux plus sombres passent au ras du sol.
   if (uStorm > 0.02) {
     float curtain = textureLod(uDetail, vec2(atan(dir.x, dir.z) * 0.795775 - uTime * 0.05, dir.y * 0.55 + uTime * 0.012), 0.0).r * 0.6 + textureLod(uDetail, vec2(atan(dir.x, dir.z) * 2.069014 - uTime * 0.13, dir.y * 1.3), 1.0).r * 0.4;
-    air0 = mix(air0, air0 * mix(vec3(0.34, 0.27, 0.22), vec3(1.5, 1.42, 1.3), clamp(smoothstep(0.3, 0.72, curtain) * 0.6 + dir.y * 0.9 + 0.06, 0.0, 1.0)), uStorm);
+    air0 = mix(air0, air0 * mix(vec3(0.5, 0.42, 0.35), vec3(1.42, 1.38, 1.3), clamp(smoothstep(0.3, 0.72, curtain) * 0.6 + dir.y * 0.9 + 0.06, 0.0, 1.0)), uStorm);
   }
   toward = max(toward, 0.0);
   return air0 + vec3(0.62, 0.4, 0.21) * (0.35 * toward * toward * toward + 0.5 * pow(toward, 14.0)) * (1.0 - 0.75 * uStorm);
