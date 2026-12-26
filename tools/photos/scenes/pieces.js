@@ -39,6 +39,19 @@
     }
     eye(at.setY(at.y + 3), 24, sunAt() + 1.6, 3, 46);
   };
+  /** Neuf grosses bouffées isolées, de trois âges, sur le ciel : si un bord de carré existe, il se voit ici. */
+  scenes.bords = () => {
+    party(['roues', 'pattes']); run(0.5);
+    const p = J.arena.me.machine.position, at = V(p.x + 60, p.z + 60, 30), a = sunAt() + 1.6, q = at.clone();
+    for (const age of [0, 1, 2]) {
+      for (const k of [-1, 0, 1]) {
+        q.copy(at).add(new THREE.Vector3(Math.cos(a) * k * 15, (1 - age) * 11, -Math.sin(a) * k * 15));
+        J.stage.particles.emit(q, [0, 0, 0], k < 0 ? { color: '#0f0c0a', size: 4, grow: 3, opacity: 1, life: 4 } : k ? { color: '#d8cdbd', size: 4, grow: 3, opacity: 1, life: 4 } : { color: '#ff6a1c', size: 4, grow: 3, heat: 1, ball: true, life: 4 });
+      }
+      for (let k = 0; k < 1; k += 1 / 60) J.stage.particles.update(1 / 60);
+    }
+    eye(at, 44, a, -6, 46);
+  };
   /** Une pièce seule sur une machine de taille 2, de près. */
   const close = (kit, k, turn, up = 0.1, lift = 0.5) => () => { scenes[kit](); const m = J.arena.me.machine; const c = m.body.position; eye(new THREE.Vector3(c.x, c.y + m.plan.h * lift, c.z), m.plan.view * k, m.yaw + turn, m.plan.view * up, 42); };
   scenes.pres_chenilles3 = close('chenilles3', 0.6, 0.9);

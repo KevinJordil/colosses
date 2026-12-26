@@ -183,6 +183,9 @@ const FRAGMENT = /* glsl */ `
       float tile = floor(seed * 3.999);
       vec4 s = texture2D(map, (vec2(mod(tile, 2.0), floor(tile * 0.5)) + clamp(uv, 0.006, 0.994)) * 0.5);
       float thick = s.a * (0.5 + 0.65 * n.r + 0.35 * n.a);
+      // Tout s'éteint dans le cercle inscrit, mesuré avant les remous : le bord du carré ne se voit jamais, même grossi ou tourné.
+      float hem = 1.0 - smoothstep(0.42 + 0.4 * n.g, 0.96, length(q));
+      if (hem < 0.004) discard;
       if (kind == ${BALL}) {
         // Tout brûle d'abord ; puis la suie gagne sur les bosses et le feu ne luit plus que dans les plis.
         // Du remous fin dans le feu : sans lui, chaque bouffée fait un pétale lisse.
@@ -191,9 +194,9 @@ const FRAGMENT = /* glsl */ `
         float churn = (m.r - 0.5) + (m.g - 0.5) * 0.7;
         thick *= 1.0 + churn * 1.1;
         thick *= 1.0 - smoothstep(0.55, 1.05, length(q) - churn * 0.35);
-        float body = smoothstep(0.02 + t * 0.35, 0.7 + t * 0.25, thick) * vAlpha * smoothstep(-0.12, 0.3, vAbove);
+        float body = smoothstep(0.02 + t * 0.35, 0.7 + t * 0.25, thick) * vAlpha * hem * smoothstep(-0.12, 0.3, vAbove);
         if (body < 0.004) discard;
-        float heat = clamp(1.15 - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
+        float heat = clamp(1.15 + 0.4 * uPlain - t * (0.7 + 2.6 * s.b * (0.4 + n.r)) + (n.a - 0.5) * 0.6 + churn * 1.25 - (1.0 - s.b) * 0.5 - 0.72 * (1.0 - smoothstep(0.08, 0.9, thick)), 0.0, 1.0);
         vec2 g = s.rg * 2.0 - 1.0;
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
         vec3 soot = vColor * (uGlare * smoothstep(-0.4, 1.0, dot(N, vSunView)) * 0.6 + uAbove) * mix(0.3, 1.0, s.b);
@@ -208,7 +211,7 @@ const FRAGMENT = /* glsl */ `
         if (uPlain < 0.5) lick = texture2D(uDetail, vec2(vUv.x * 0.5, vUv.y * 0.19 - t * 0.2) + seed * 3.3).r * 0.62 + texture2D(uDetail, vec2(vUv.x * 0.9, vUv.y * 0.34 - t * 0.35) + seed * 1.7).g * 0.38;
         float core = max(0.0, 1.0 - dot(q, q));
         thick = core * smoothstep(0.24, 0.72, lick + 0.12 * core) * (0.6 + 0.6 * s.a);
-        float body = smoothstep(0.02 + t * 0.3, 0.42 + t * 0.35, thick);
+        float body = smoothstep(0.02 + t * 0.3, 0.42 + t * 0.35, thick) * hem;
         if (body * vAlpha < 0.004) discard;
         float heat = clamp(thick * (1.55 - t * 1.15), 0.0, 1.0);
         // Rouge sombre au bord, orange, puis jaune au cœur ; à peine transparent, sinon dix flammes font une tache blanche.
@@ -226,7 +229,7 @@ const FRAGMENT = /* glsl */ `
         float a = smoothstep(eat, eat + 0.72, thick) * vAlpha * (0.62 + 0.5 * fract(seed * 13.7)) * mix(0.4, 1.0, rim);
         a *= 1.5 - 0.5 * a;
         // Elle se pose sur le sable sans y dessiner un trait.
-        a *= smoothstep(-0.1, 0.55, vAbove);
+        a *= smoothstep(-0.1, 0.55, vAbove) * hem;
         if (a < 0.004) discard;
         vec2 g = (s.rg * 2.0 - 1.0) * (1.0 - 0.35 * t);
         vec3 N = normalize(vec3(g.x * vTurn.x - g.y * vTurn.y, g.x * vTurn.y + g.y * vTurn.x, 0.5));
