@@ -89,7 +89,7 @@ export class Fray {
   /** Quelqu'un en prend une. `mine` : c'est moi qui frappe, ça a déjà fait son bruit. */
   wound(at: Point, { boot, heavy, mine }: { boot: boolean; heavy: boolean; mine: boolean }) {
     if (!mine) this.shot(boot ? 'ruade' : 'cogne', { at, gain: heavy ? 0.8 : 0.5, rate: 0.9 + 0.2 * Math.random() });
-    if (Math.random() < 0.4) this.shot('cri', { at, gain: 0.8, rate: 0.9 + 0.3 * Math.random(), delay: 0.06 });
+    if (Math.random() < 0.16) this.shot('cri', { at, gain: 0.8, rate: 0.9 + 0.3 * Math.random(), delay: 0.06 });
   }
 
   stop() {
