@@ -551,10 +551,13 @@ export class Sculpt {
   /** La forme finie. */
   done() {
     const geo = new THREE.BufferGeometry();
+    // Vide jusqu'à ce qu'on l'ait taillée, mais avec tous ses tableaux : dessinée sans normales, three lui préparerait une autre matière, qui ne marche pas.
+    for (const [name, size] of SLOTS) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), size));
     Sculpt.later(() => pour(geo, Sculpt.rough || Sculpt.mid ? this.lumps.filter((l) => size(l.p) > (Sculpt.mid ? 0.038 : 0.13)) : this.lumps));
     return geo;
   }
 }
+const SLOTS = [['position', 3], ['normal', 3], ['color', 3], ['aSurf', 4], ['aEdge', 4], ['aTint', 1]] as const;
 /** Verse ces formes, bout à bout, dans les tableaux de `geo`. */
 function* pour(geo: THREE.BufferGeometry, lumps: Lump[]): Generator<void, void> {
   const total = lumps.reduce((s, l) => s + l.p.length / 3, 0);
@@ -567,6 +570,9 @@ function* pour(geo: THREE.BufferGeometry, lumps: Lump[]): Generator<void, void> 
     }
   }
   for (const [name, , size, out] of made) geo.setAttribute(name, new THREE.BufferAttribute(out, size));
+  // Mesurée quand elle était encore vide : à refaire.
+  if (geo.boundingSphere && geo.boundingSphere.radius <= 0) geo.boundingSphere = null;
+  if (geo.boundingBox?.isEmpty()) geo.boundingBox = null;
   // De loin, loom.ts laisse tomber les plus petites formes.
   geo.userData.counts = lumps.map((l) => l.p.length / 3);
 }

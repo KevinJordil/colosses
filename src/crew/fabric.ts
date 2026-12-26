@@ -39,7 +39,11 @@ const COLOR = /* glsl */ `
     float wear = vSurf.y;
     float shade = vSurf.z;
     float rise = normalize(vLn).y;
-    float rim = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
+    #ifdef FLAT_SHADED
+      float rim = 0.0;
+    #else
+      float rim = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
+    #endif
     if (fab == 1 || fab == 6) {
       // Toile forte ou gros drap : le fil, les plis, le soleil qui passe la couleur, le gras et la poussière.
       float pitch = fab == 1 ? 0.0021 : 0.0042;
