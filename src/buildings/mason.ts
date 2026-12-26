@@ -178,6 +178,18 @@ export class Mason {
     }
   }
 
+  /** Un morceau plat quelconque pris dans un carreau de `w` sur `h` : la matière sait où il est dans son carreau. `tris` : trois numéros de point par triangle. */
+  flat(points: V3[], on: [number, number][], tris: number[], w: number, h: number, m: Stuff) {
+    const [tint, k] = this.paint(m);
+    const [a, c, d] = tris.slice(0, 3).map((i) => new THREE.Vector3(...points[i]));
+    const out = c.sub(a).cross(d.sub(a)).normalize();
+    for (const side of [1, -1]) {
+      n.copy(out).multiplyScalar(side).transformDirection(this.frame);
+      const id = points.map((q, i) => this.vertex(q, n, tint, k, on[i][0], on[i][1], w, h));
+      for (let t = 0; t < tris.length; t += 3) this.index.push(id[tris[t]], id[tris[t + (side > 0 ? 1 : 2)]], id[tris[t + (side > 0 ? 2 : 1)]]);
+    }
+  }
+
   /** Barre entre deux points : carrée, ou ronde et sans bouts si `round`. */
   beam(a: V3, b: V3, size: number, m: Stuff, sides = 4, wide = size) {
     const from = new THREE.Vector3(...a);
@@ -325,6 +337,30 @@ export class Mason {
       }
       for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
         const [a, b, c, d] = [ids[j * ni + i], ids[j * ni + i + 1], ids[(j + 1) * ni + i + 1], ids[(j + 1) * ni + i]];
+        if (side > 0) this.index.push(a, b, c, a, c, d);
+        else this.index.push(a, c, b, a, d, c);
+      }
+    }
+  }
+
+  /** Comme `skin`, mais la matière sait où elle est (`on`, en mètres, sur une pièce de `span`), et `kept` peut laisser des trous. */
+  plating(grid: V3[][], on: (j: number, i: number) => [number, number], span: (j: number, i: number) => [number, number], m: Stuff, inner: Stuff, kept: (j: number, i: number) => boolean) {
+    const [nj, ni] = [grid.length, grid[0].length];
+    const at = (j: number, i: number) => grid[Math.min(nj - 1, Math.max(0, j))][Math.min(ni - 1, Math.max(0, i))];
+    for (const side of [1, -1]) {
+      const [tint, k] = this.paint(side > 0 ? m : inner);
+      const first = this.count;
+      for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
+        e1.set(...at(j, i + 1)).sub(p.set(...at(j, i - 1)));
+        e2.set(...at(j + 1, i)).sub(p.set(...at(j - 1, i)));
+        n.crossVectors(e1, e2).multiplyScalar(side);
+        if (n.lengthSq() < 1e-9) n.set(0, 1, 0);
+        n.normalize().transformDirection(this.frame);
+        this.vertex(grid[j][i], n, tint, k, ...on(j, i), ...span(j, i));
+      }
+      for (let j = 0; j < nj - 1; j++) for (let i = 0; i < ni - 1; i++) {
+        if (!kept(j, i)) continue;
+        const [a, b, c, d] = [first + j * ni + i, first + j * ni + i + 1, first + (j + 1) * ni + i + 1, first + (j + 1) * ni + i];
         if (side > 0) this.index.push(a, b, c, a, c, d);
         else this.index.push(a, c, b, a, d, c);
       }
