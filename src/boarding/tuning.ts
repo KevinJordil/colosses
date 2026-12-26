@@ -92,6 +92,11 @@ export const RIXE = {
    * `might`, `crew` : part de l'écart de force et de nombre qu'on lui rend ; `least`, `most` : bornes.
    */
   even: { might: 1.25, crew: 0.5, least: 0.6, most: 1.9 },
+  /**
+   * Traverser une passerelle sous les balles coûte cher : ceux qui abordent tapent un peu plus fort, et leur moral encaisse mieux.
+   * Contre une machine à genoux, puis contre une machine debout.
+   */
+  daring: { blow: [1.22, 1.08], loss: [0.62, 0.8] },
   /** Perdre tout son équipage coûte ça ; à partager entre eux. Au moins tant de gens comptés, pour qu'un seul mort ne décide pas. */
   crew: 26,
   least: 3,
