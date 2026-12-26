@@ -1,6 +1,6 @@
 // L'écran entier, interface comprise (studio.mjs, lui, ne rend que la 3D). Mêmes scènes : celles de plateau.js, plus celles d'ecran-scenes.js.
 // node ecran.mjs <port du navigateur> <dossier de sortie> <scène> [scène…]     L, H : taille de l'écran. DOIGT=1 : comme un écran tactile.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const [, , port, out, ...names] = process.argv;
 const { FRAIS, DOIGT, Q = 'haute', JS = '' } = process.env;
@@ -31,7 +31,8 @@ await call('Runtime.enable');
 await call('Emulation.setDeviceMetricsOverride', { width: L, height: H, deviceScaleFactor: 1, mobile: false });
 if (FRAIS) await call('Page.reload', { ignoreCache: true }), await sleep(1500);
 for (const t0 = Date.now(); !(await run('!!window.jeu').catch(() => false)); await sleep(500)) if (Date.now() - t0 > 100000) throw new Error('le jeu ne démarre pas');
-for (const file of ['plateau.js', 'ecran-scenes.js']) await run(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'));
+const more = readdirSync(new URL('./scenes/', import.meta.url)).filter((n) => n.endsWith('.js')).sort().map((n) => `scenes/${n}`);
+for (const file of ['plateau.js', ...more, 'ecran-scenes.js']) await run(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'));
 await run(`studio.finger = ${!!DOIGT}`);
 for (const name of names.length ? names : await run('Object.keys(studio.ecrans)')) {
   const t = Date.now();
