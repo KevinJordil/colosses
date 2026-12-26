@@ -6,6 +6,7 @@ import { Evolution } from '../evolution';
 import { Machine } from '../machine';
 import { WIND } from '../materials';
 import { PIECES, type PieceId } from '../pieces';
+import { REVANCHE } from '../revanche';
 import type { Site } from '../sites';
 import type { Part as Piece, Stage } from '../stage';
 import { heightAt, PLAY_RADIUS } from '../terrain';
@@ -32,7 +33,9 @@ export const POWER = [3, 5.4, 8.8];
 const CALM = 8;
 const MEND = 0.012;
 /** Part du poids qui reste dans la carcasse, selon la taille : un gros perd gros, un petit qui vient de renaître presque rien. */
-const SHED = [0.12, 0.22, 0.3];
+export const LOSS = { shed: [0.12, 0.22, 0.3], purse: 0.5 };
+/** Le coup dans le dos d'un Bolide (`ambush`) : entier collé à l'autre, plus rien au-delà. En mètres, bord à bord. Le reste du monde garde le même bonus à toute distance. */
+export const AMBUSH = { near: 14, far: 34 };
 /** Secondes entre la destruction et le retour. */
 export const AWAY = 7;
 /** Part de la coque à arracher au même endroit pour que ça lâche. */
@@ -205,7 +208,7 @@ export class Combat implements Piece {
       if (f === arena.me) {
         document.body.classList.remove('fallen');
         bench.recentre();
-        stage.hud.note(`Te revoilà. Tu grandis trois fois plus vite. Pendant ${Math.round(vital.safe)} s, personne ne te touche et tu ne touches personne`, 6);
+        stage.hud.note(`Te revoilà. Ta ferraille te fait grandir ${REVANCHE.back} fois plus vite. Pendant ${Math.round(vital.safe)} s, personne ne te touche et tu ne touches personne`, 6);
       }
     });
   }
@@ -552,7 +555,7 @@ export class Combat implements Piece {
     vital.choices = pieces.filter((id) => !PIECES[id].needs && !PIECES[id].combo).slice(0, 3);
     // Dévorée, elle ne donne que du poids : pour une pièce, il fallait arracher.
     const loot = cause === 'devoree' ? null : (pieces.find((id) => !vital.choices.includes(id)) ?? vital.choices[vital.choices.length - 1] ?? null);
-    const [shed, half] = [f.weight * SHED[evolution.size - 1], f.purse / 2];
+    const [shed, half] = [f.weight * LOSS.shed[evolution.size - 1], f.purse * LOSS.purse];
     // La carcasse contient ce que la machine perd au classement, pas plus : la soute, c'est la même ferraille.
     f.weight -= shed;
     f.purse -= half;
@@ -561,7 +564,7 @@ export class Combat implements Piece {
 
   /** Ce que rapporterait sa carcasse, si on la dévorait maintenant. */
   worth(f: Fighter) {
-    return 20 + f.weight * SHED[f.evolution.size - 1] + this.stakes.bounty(f);
+    return 20 + f.weight * LOSS.shed[f.evolution.size - 1] + this.stakes.bounty(f);
   }
   /** Dévorée vivante : elle finit dans la gueule de `by`. Appelé chez son propriétaire. `feast` : ce qu'il sait en tirer. */
   finish(f: Fighter, by: number, feast = 1) {
@@ -593,7 +596,7 @@ export class Combat implements Piece {
     machine.boost = machine.sprinting = false;
     machine.quarry = null;
     // Une machine détruite ne donne plus de nouvelles : sa copie fait le même compte.
-    if (!f.local) [f.weight, f.purse] = [f.weight * (1 - SHED[f.evolution.size - 1]), f.purse / 2];
+    if (!f.local) [f.weight, f.purse] = [f.weight * (1 - LOSS.shed[f.evolution.size - 1]), f.purse * (1 - LOSS.purse)];
     f.alive = false;
     f.hull = 0;
     vital.lives++;
@@ -766,7 +769,9 @@ export class Combat implements Piece {
 
   /** Coup d'un tireur : le dos est fragile. Renvoie le multiplicateur. */
   soft(victim: Machine, from: THREE.Vector3, by?: Machine) {
-    return fromBehind(victim, from) ? REAR * (1 + (by?.evolution.stats.ambush ?? 0)) : 1;
+    if (!fromBehind(victim, from)) return 1;
+    const close = by ? THREE.MathUtils.clamp((AMBUSH.far - gapOf(by, victim)) / (AMBUSH.far - AMBUSH.near), 0, 1) : 0;
+    return REAR * (1 + (by?.evolution.stats.ambush ?? 0) * close);
   }
 
   /** Pour les modules qui veulent savoir qui est à portée de bras. */

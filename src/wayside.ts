@@ -7,6 +7,7 @@ import { Batch, DARK, IRON, matte, metal, placed, RUSTY } from './parts';
 import { seeded, wobble, type Rng } from './random';
 import { gradeAt, heightAt } from './relief';
 import { roadAt, ROADS } from './roads';
+import { LITTER } from './scree';
 import type { Part, Stage } from './stage';
 import { LOADS, wheel } from './wrecks';
 
@@ -81,6 +82,8 @@ export class Wayside implements Part {
     this.plantPoles(rng);
     this.spreadHeaps(rng);
     this.group.name = 'wayside';
+    const litter = stage.scene.getObjectByName(LITTER);
+    if (litter) this.group.add(litter);
     stage.scene.add(this.group);
   }
 

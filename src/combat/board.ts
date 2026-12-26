@@ -8,6 +8,7 @@ import { calm, touch } from '../settings';
 import { PATHS } from '../paths';
 import { hidden, turretsOf } from './body';
 import type { Combat } from './combat';
+import { REVANCHE } from '../revanche';
 import { TITAN } from './events';
 import { Gunner } from './gunner';
 import { Hits } from './hits';
@@ -517,7 +518,7 @@ export class Board {
       this.dealt = [];
       return;
     }
-    say(this.clock, `Retour dans ${Math.max(1, Math.ceil(back))} s. Tu gardes la moitié de ta ferraille${choices.length ? ' et cette pièce' : ''}, et tu grandis trois fois plus vite`);
+    say(this.clock, `Retour dans ${Math.max(1, Math.ceil(back))} s. Tu gardes la moitié de ta ferraille${choices.length ? ' et cette pièce' : ''}, et ta ferraille te fait grandir ${REVANCHE.back} fois plus vite`);
     if (this.dealt) return;
     this.dealt = choices;
     const { base } = this.combat.stage.arena.me;

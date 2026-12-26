@@ -3,13 +3,18 @@ import { backHeight, hullAt, skinPoint } from './chassis';
 import { weathered } from './materials';
 import { Batch, DARK, IRON, matte, metal, Occlusion, placed, Quads, RUSTY, SCRAP, Surface, type V3 } from './parts';
 import { pick, seeded, wobble, type Rng } from './random';
+import { ladder } from './relics';
+import { Smith } from './smith';
 
 export type Level = 1 | 2 | 3;
 /** Tailles du village. */
 export const LEVELS: readonly Level[] = [1, 2, 3];
 
+/** Du linge qui n'a jamais été blanc. */
+const RAGS = [matte('#6d6252'), matte('#4c4a45'), matte('#5b3f35'), matte('#3f4a4c')];
 const PLANK = [matte('#3b2c20'), matte('#4a3a2b'), matte('#2c241e')];
-const LAMPS: [string, number][] = [['#ff9a3a', 2.6], ['#ffb65c', 2.2], ['#ff7a22', 2.4], ['#ffc98a', 1.8], ['#38d6e0', 2], ['#e23bb0', 2.2]];
+// Pétrole, suif, ampoules fatiguées ; une vitre verdie de loin en loin.
+const LAMPS: [string, number][] = [['#ff9a3a', 1.7], ['#ffb65c', 1.5], ['#ff8a32', 1.6], ['#ffc98a', 1.3], ['#b9b98a', 0.9], ['#e8a860', 1.2]];
 const lamp = (rng: Rng) => LAMPS[Math.floor(rng() ** 1.6 * LAMPS.length)];
 
 function opening(b: Batch, rng: Rng, w: number, h: number, at: V3, ry: number) {
@@ -154,10 +159,11 @@ function dish(b: Batch, rng: Rng, r: number) {
 
 // --- Enseignes ---------------------------------------------------------------
 const WORDS: [string, string][] = [
-  ['CASSE', '#ff3b2a'], ['修理', '#35e0ee'], ['VISSERIE', '#ffae35'], ['24/24', '#ff39b5'], ['HUILE', '#ffd23c'], ['TRIPES', '#ff5a24'], ['鉄', '#ff39b5'], ['DANGER', '#ff2a1a'],
-  ['SOUDURE', '#58ffd0'], ['BAR', '#ff39b5'], ['TÔLES', '#ffae35'], ['危険', '#ff3b2a'], ['VOLTS', '#59a8ff'], ['PAS TOUCHE', '#ffd23c'], ['ラーメン', '#ff5a24'],
+  ['CASSE', '#d8b48a'], ['FORGE', '#d9a066'], ['VISSERIE', '#c9b48c'], ['24/24', '#d86a4a'], ['HUILE', '#d8b060'], ['TRIPES', '#cf6a44'], ['FER', '#cfc4ac'], ['DANGER', '#d2553c'],
+  ['SOUDURE', '#a9bba6'], ['BAR', '#e0a05a'], ['TÔLES', '#c8ad84'], ['GRAISSE', '#cf7a50'], ['VOLTS', '#d9c27a'], ['PAS TOUCHE', '#d8b060'], ['SOUPE', '#e0a878'],
 ];
 
+/** Des enseignes de tôle peinte à la main, rouillées par les bords, éclairées par une ampoule qui traîne dessus. */
 function signSheet(name: string, team: string) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
@@ -165,7 +171,9 @@ function signSheet(name: string, team: string) {
   const rng = seeded(99);
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  const all: [string, string][] = [[name, team], ...WORDS];
+  const faded = `#${new THREE.Color(team).lerp(new THREE.Color('#c9b48c'), 0.45).getHexString()}`;
+  const all: [string, string][] = [[name, faded], ...WORDS];
+  const grounds = ['#2a2320', '#33231d', '#23282a', '#2f2c22'];
   all.forEach(([text, color], i) => {
     const x = (i % 4) * 256;
     const y = Math.floor(i / 4) * 256;
@@ -173,31 +181,49 @@ function signSheet(name: string, team: string) {
     c.beginPath();
     c.rect(x, y, 256, 128);
     c.clip();
-    c.fillStyle = '#060607';
+    c.fillStyle = grounds[(i * 7) % 4];
+    c.fillRect(x, y, 256, 128);
+    // L'ampoule est en haut : le bas du panneau reste dans l'ombre.
+    const pool = c.createRadialGradient(x + 128, y + 6, 8, x + 128, y + 30, 170);
+    pool.addColorStop(0, 'rgba(255,196,120,0.4)');
+    pool.addColorStop(1, 'rgba(0,0,0,0.35)');
+    c.fillStyle = pool;
     c.fillRect(x, y, 256, 128);
     let size = 84;
-    do c.font = `800 ${size}px Impact, "Haettenschweiler", "Arial Narrow", "Yu Gothic", sans-serif`;
-    while (c.measureText(text).width > 224 && --size > 20);
-    c.shadowColor = color;
-    c.shadowBlur = 20;
+    do c.font = `800 ${size}px Impact, "Haettenschweiler", "Arial Narrow", sans-serif`;
+    while (c.measureText(text).width > 214 && --size > 20);
+    c.fillStyle = 'rgba(0,0,0,0.5)';
+    c.fillText(text, x + 131, y + 70);
     c.fillStyle = color;
     c.fillText(text, x + 128, y + 66);
-    c.shadowBlur = 0;
-    c.globalAlpha = 0.55;
-    c.fillStyle = '#ffffff';
-    c.fillText(text, x + 128, y + 66);
+    c.strokeStyle = color;
+    c.globalAlpha = 0.5;
+    c.lineWidth = 3;
+    c.strokeRect(x + 9, y + 9, 238, 110);
     c.globalAlpha = 1;
-    // Crasse et morceaux grillés.
-    for (let k = 0; k < 14; k++) {
-      c.fillStyle = `rgba(4,4,5,${0.3 + rng() * 0.6})`;
-      c.fillRect(x + rng() * 256, y + rng() * 128, 2 + rng() * 26, 1 + rng() * 6);
+    // Peinture partie par écailles, coulures sous les vis, rouille qui mange les bords.
+    for (let k = 0; k < 90; k++) {
+      const edge = k < 50;
+      const px = x + (edge && k % 2 ? (rng() < 0.5 ? rng() ** 2 * 26 : 256 - rng() ** 2 * 26) : rng() * 256);
+      const py = y + (edge && !(k % 2) ? (rng() < 0.5 ? rng() ** 2 * 18 : 128 - rng() ** 2 * 18) : rng() * 128);
+      c.fillStyle = `rgba(${[62, 38, 25].map((v) => Math.round(v * (0.5 + rng() * 0.8))).join(',')},${0.35 + rng() * 0.6})`;
+      c.beginPath();
+      c.ellipse(px, py, 1 + rng() * 7, 1 + rng() * 4, rng() * 3, 0, 7);
+      c.fill();
+    }
+    for (const sx of [14, 242]) {
+      const run = c.createLinearGradient(0, y + 12, 0, y + 96);
+      run.addColorStop(0, 'rgba(70,38,20,0.8)');
+      run.addColorStop(1, 'rgba(70,38,20,0)');
+      c.fillStyle = run;
+      c.fillRect(x + sx - 3, y + 12, 6, 84);
     }
     c.restore();
   });
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  return weathered(new THREE.MeshBasicMaterial({ map, color: new THREE.Color(2.4, 2.4, 2.4) }), 'sign');
+  return weathered(new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1, 1, 1) }), 'sign');
 }
 
 /** Ajoute l'enseigne `index` de la planche. */
@@ -258,14 +284,25 @@ export function createVillage(seed: number, team: string, name: string, torso: B
     }
   }
 
+  const own = seeded(seed * 17 + 3);
   const layers = new Map<Level, { batch: Batch; signs: Quads }>();
-  for (const level of LEVELS) layers.set(level, { batch: new Batch(rng), signs: new Quads() });
+  for (const level of LEVELS) layers.set(level, { batch: new Smith(rng, seed + 40 + level, 4), signs: new Quads() });
 
   const roofOf = (m: Module) => new THREE.Vector3(0, m.size.h, 0).applyMatrix4(m.matrix);
   for (const m of modules) {
     const { batch: b, signs } = layers.get(m.level)!;
     b.at(m.matrix, () => dwelling(b, rng, m.size));
 
+    // À la main d'un homme : une échelle, un tuyau de poêle, un bidon, du linge.
+    b.trim((kit) => kit.at(m.matrix, () => {
+      const { w, h, d } = m.size;
+      const [sx, sz] = [own() < 0.5 ? 1 : -1, own() < 0.5 ? 1 : -1];
+      if (own() < 0.6) ladder(kit, h + 0.9, 1.5, [(own() - 0.5) * w * 0.6, 0, sz * (d / 2 + 0.12)], [0, sz > 0 ? 0 : Math.PI, 0]);
+      if (own() < 0.7) kit.tube([[sx * (w / 2 - 0.1), h * 0.5, d * 0.3], [sx * (w / 2 + 0.3), h * 0.55, d * 0.3], [sx * (w / 2 + 0.3), h + 1.2 + own(), d * 0.3]], [0.11], DARK, 10, 8);
+      if (own() < 0.5) kit.cyl(0.3, 0.3, 0.85, pick(own, SCRAP), [sx * (w / 2 + 0.45), 0.5, -d * 0.25], 'y', 12);
+      for (const s of [-1, 1]) kit.box(0.07, 0.07, d + 0.3, RUSTY, [s * (w / 2 + 0.06), 0.1, 0]);
+      if (own() < 0.45) for (let k = 0; k < 4; k++) kit.box(0.4 + own() * 0.4, 0.5 + own() * 0.5, 0.03, pick(own, RAGS), [sx * (w / 2 + 0.9), h * 0.72 - own() * 0.1, (k - 1.5) * 0.75], [0, Math.PI / 2, (own() - 0.5) * 0.1]);
+    }));
     // Poteaux de fortune sous ce qui dépasse.
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const corner = new THREE.Vector3((sx * m.size.w) / 2, 0.1, (sz * m.size.d) / 2).applyMatrix4(m.matrix);
@@ -338,7 +375,7 @@ export function createVillage(seed: number, team: string, name: string, torso: B
       const z = -9 + rng() * 17;
       const p = skinPoint(z, side * 1.05, 2);
       b.beam([p.x, p.y, z - 2.6], [p.x, p.y + 0.3, z + 2.6], 0.2, RUSTY, true);
-      b.cloth(4.8, 5.5 + rng() * 3, matte(team), [p.x + side * 0.2, p.y, z], [0, (side * Math.PI) / 2, 0]);
+      b.cloth(4.8, 5.5 + rng() * 3, matte(`#${new THREE.Color(team).lerp(new THREE.Color('#5a4636'), 0.45).getHexString()}`), [p.x + side * 0.2, p.y, z], [0, (side * Math.PI) / 2, 0]);
     }
     if (level === 3) {
       const top = modules.reduce((best, m) => (roofOf(m).y > roofOf(best).y ? m : best));
@@ -403,9 +440,9 @@ export function createVillage(seed: number, team: string, name: string, torso: B
         if (next >= 1) growth.delete(object);
         else growth.set(object, next);
       }
-      // Néons fatigués.
-      const flicker = Math.sin(time * 47) * Math.sin(time * 13.7) > 0.86 ? 0.5 : 1;
-      material.color.setScalar(2.4 * flicker);
+      // Des ampoules fatiguées.
+      const flicker = Math.sin(time * 47) * Math.sin(time * 13.7) > 0.86 ? 0.6 : 1;
+      material.color.setScalar(0.4 + 0.6 * flicker);
     },
   };
   layerGroups.forEach((g) => (g.visible = false));

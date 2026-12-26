@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { IRON_INK, OVERLAY } from './materials';
+import { grit, IRON_INK, OVERLAY } from './materials';
 
 /** Du métal qui sort du feu : une lueur posée par-dessus la vraie matière, qui passe du blanc au rouge, puis s'éteint. */
 export class Heat {
@@ -36,7 +36,7 @@ export class Heat {
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
     });
     const list: THREE.Mesh[] = [];
-    object.traverse((o) => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.geometry.hasAttribute('aSurf') && list.push(o));
+    object.traverse((o) => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.material === grit && list.push(o));
     for (const mesh of list) {
       const skin = new THREE.Mesh(mesh.geometry, this.material);
       skin.layers.set(OVERLAY);

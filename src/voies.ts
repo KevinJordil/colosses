@@ -4,8 +4,9 @@ import { Evolution, type Form, type Offer, type Size } from './evolution';
 import { PATHS, pathOf, shapePath, STEPS, tierOf, type PathId } from './paths';
 import { PIECES, type PieceId } from './pieces';
 import { planOf } from './plans';
-import type { ShapeId } from './shapes/kinds';
-import { ROOM } from './units/kinds';
+import { SHAPES, type ShapeId } from './shapes/kinds';
+import { COST, KINDS, ROOM, TRADES } from './units/kinds';
+import { roomOf } from './units/units';
 
 /*
  * Ce qu'on dessine d'une voie, partout pareil : son emblème, ses rivets, et ce qu'une carte change pour de vrai.
@@ -103,7 +104,7 @@ export function readings(me: Fighter): [string, string][] {
     ['Coque', String(Math.ceil(me.sturdy))],
     ['Vitesse', `${Math.round(paceOf(e, [...e.shapes.keys()]))} km/h`],
     [stats.guns > 1 ? 'Tourelles' : 'Tourelle', String(stats.guns)],
-    ['Places à bord', String(ROOM[e.size] + stats.room)],
+    ['Équipage possible', String(roomOf(me))],
     ['Épaves', stats.bite > 2 ? 'toutes' : `taille ${stats.bite}`],
   ];
 }
@@ -127,11 +128,37 @@ export function changes(me: Fighter, offer: Offer): Reading[] {
   if (a.guns && fire > 1.005) out.push(['Tir des tourelles', '', `+${Math.round((fire - 1) * 100)} % de dégâts`]);
   const shapes = [...e.shapes.keys()];
   add('Vitesse', paceOf(e, shapes), paceOf(twin, shapes), ' km/h');
-  add('Places à bord', ROOM[e.size] + a.room, ROOM[twin.size] + b.room);
+  add('Équipage possible', roomOf(me), roomOf(me) - ROOM[e.size] - a.room + ROOM[twin.size] + b.room);
   if (a.sprint && b.sprint < 60) add('Sprint', a.sprint, b.sprint, ' s', true);
   // Au-delà de la taille 3, il n'y a plus rien de plus gros à avaler : autant le dire.
   if (a.bite !== b.bite) out.push(a.bite > 2 ? ['Épaves', '', 'tu avales déjà tout'] : ['Épaves', `taille ${a.bite}`, b.bite > 2 ? 'toutes' : `taille ${b.bite}`]);
   return out;
+}
+
+/** Le prix d'une recrue sur cette machine, de la moins chère à la plus chère. */
+function wages({ size, stats }: Evolution) {
+  const all = KINDS.map((k) => Math.round((TRADES[k].price * COST[size] * stats.hire) / 5) * 5);
+  return [Math.min(...all), Math.max(...all)];
+}
+
+/** L'autre côté de la carte : ce qu'on y perd, et sa limite. Quand on n'y perd rien, on le dit aussi. */
+export function losses(me: Fighter, offer: Offer): { lose: string; but: string } {
+  const { evolution: e } = me;
+  const twin = after(e, offer);
+  const shapes = [...e.shapes.keys()];
+  const [slow, fast] = [paceOf(e, shapes), paceOf(twin, [...twin.shapes.keys()])].map(Math.round);
+  const [low, high] = wages(twin);
+  if (offer.kind === 'form') return {
+    lose: slow > fast ? `${slow - fast} km/h de vitesse` : 'pas de vitesse',
+    but: `Chaque recrue coûtera de ${low} à ${high} de ferraille, et si on te détruit tu perdras plus de poids.`,
+  };
+  const kind = offer.kind === 'piece' ? PIECES[offer.id] : SHAPES[offer.id];
+  const but = kind.but === '@places' ? `Ces places sont vides : chaque recrue se paie, de ${low} à ${high} de ferraille.` : kind.but ?? '';
+  const girth = (x: Evolution) => planOf(x.base, x.forms, [...x.shapes.keys()]).handling.girth;
+  const wide = Math.round((girth(twin) / girth(e) - 1) * 100);
+  // Une transformation peut élargir la machine : c'est son vrai prix.
+  if (wide >= 5) return { lose: `de la place : ta machine est ${wide} % plus large, et passe moins bien entre les ruines`, but };
+  return { lose: fast === slow ? 'rien, ta vitesse ne change pas' : fast < slow ? `${slow - fast} km/h de vitesse` : 'rien', but };
 }
 
 /** En quoi une façon de grandir est meilleure que l'autre, et la voie que ça sert. Lu dans les cotes de la machine. */

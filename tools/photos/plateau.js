@@ -21,6 +21,19 @@
     c.lookAt(target.x, target.y + lookUp, target.z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    follow(target);
+  };
+  /**
+   * Dans le jeu, le soleil, son ombre et le ciel suivent la machine ; ici ils suivent ce qu'on photographie.
+   * Sans ça le ciel, resté loin derrière, sort de la portée de la caméra : un grand trou noir à l'horizon.
+   */
+  const follow = (target) => {
+    const sun = J.scene.children.find((o) => o.isDirectionalLight && o.castShadow);
+    const way = sun.position.clone().sub(sun.target.position);
+    sun.target.position.copy(target);
+    sun.position.copy(target).add(way);
+    for (const o of J.scene.children) if (o.isMesh && o.material.side === THREE.BackSide) o.position.copy(J.camera.position);
+    J.parts.find((o) => o.fields && o.grown)?.update(0);
   };
   /** Habille une machine : formes, pièces, transformations. */
   const dress = (f, { forms = [], pieces = [], shapes = [] } = {}) => {

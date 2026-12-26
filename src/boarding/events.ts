@@ -28,12 +28,18 @@ declare module '../arena' {
     amarre: { by: number; who: number; bold: boolean; far: boolean; berths: [Berth, Berth]; floor: Floor };
     /** Où en est le moral, attaquant puis défenseur, et l'ouverture des deux vannes. Dit par le propriétaire de la machine abordée. */
     moral: { by: number; who: number; moral: [number, number]; grip: [number, number] };
+    /** Un coup de volant sur la vanne du camp `side`, donné à la main par `of` (`by` ou `who`) ; `good` : dans le rythme. */
+    tour: { by: number; who: number; of: number; side: 0 | 1; much: number; good: boolean };
+    /** Le camp le plus faible joue son va-tout. Dit par le propriétaire de la machine abordée. */
+    carre: { by: number; who: number; side: 0 | 1 };
     /** Quelqu'un tombe pendant l'abordage ; dit par son propriétaire. */
     chute: { who: number; unit: number; captain: boolean; how: 'coup' | 'bord' };
     /** L'un des deux camps se rend. */
     reddition: { by: number; who: number; won: boolean; why: 'moral' | 'vanne' | 'temps' | 'depart' };
     /** Le vainqueur décide. */
     sort: { by: number; who: number; what: Fate; pieces: PieceId[]; /** Ce que ce sort vaut pour lui, de 0 à 3. */ stake: number };
+    /** L'attaquant repoussé laisse une part de sa bourse à `who`, qui a tenu. Dit par l'attaquant. */
+    rancon: { by: number; who: number; purse: number };
     /** Ce que le vaincu lâche vraiment. */
     prise: { by: number; who: number; crew: Hired[]; purse: number; pieces: PieceId[]; what: Fate; stake: number };
   }

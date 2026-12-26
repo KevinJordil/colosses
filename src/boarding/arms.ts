@@ -131,6 +131,13 @@ export class Arms {
   /** Le marteau traîne, puis rebondit. */
   private weigh = new Spring(240, 15);
   private time = 0;
+  /** Les deux mains sur un volant : de 0 à 1, et le dernier coup donné. */
+  private held = 0;
+  private grab: { since: number; good: boolean } | null = null;
+  private heave = new Spring(150, 13);
+  hold(grab: { since: number; good: boolean } | null) {
+    this.grab = grab;
+  }
 
   constructor(team: string) {
     const mesh = (key: string, make: () => Sculpt) => {
@@ -228,6 +235,19 @@ export class Arms {
     // Debout, un peu en avant et vers l'intérieur ; le manche passe de la verticale à l'horizontale.
     club.fist.quaternion.setFromEuler(e3.set(-1.42 - lift * 0.6 + fall * 1.42 - jar * 0.35, 0.02 - fall * 0.24 + lag, 0.16 + roll - fall * 0.2 + lift * 0.18, 'YXZ'));
     this.reach(club, w.set(lag * 0.3, lift * 0.16, lift * -0.05 + fall * 0.12));
+
+    // --- Les mains sur le volant : l'arme pend à la ceinture, on tire d'un côté, on pousse de l'autre.
+    this.held += ((this.grab ? 1 : 0) - this.held) * (1 - Math.exp(-dt * 11));
+    const heave = this.heave.step(this.grab && this.grab.since < 0.32 ? (this.grab.good ? 1 : 0.22) : 0, dt);
+    if (this.held > 0.01) {
+      const h = this.held * this.held * (3 - 2 * this.held);
+      const shiver = this.grab && !this.grab.good && this.grab.since < 0.4 ? Math.sin(this.time * 90) * 0.008 : 0;
+      for (const [side, e] of [[gun, -1], [club, 1]] as const) {
+        side.fist.position.lerp(v.set(e * (0.19 - heave * 0.05) - heave * 0.13 + shiver, -0.17 + breath + heave * 0.02, 0.5 + e * heave * 0.13), h);
+        side.fist.quaternion.slerp(q1.setFromEuler(e3.set(-0.25, e * 0.35 - heave * 0.5, e * -0.9, 'YXZ')), h);
+        this.reach(side, w.set(0, 0, e * heave * 0.1));
+      }
+    }
 
     // --- La botte
     const k = this.kick / 0.42;

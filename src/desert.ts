@@ -74,17 +74,17 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
         gritMetal *= 1.0 - 0.6 * damp;
         gritRough = mix(gritRough, 0.92, damp * 0.6);
         // Le sable collé : un voile qui s'éclaircit vers le haut, plus haut face au vent.
-        float cling = (1.0 - smoothstep(0.0, 0.5 + 0.9 * face, above + ragged * 0.6)) * (0.35 + 0.45 * face);
+        float cling = (1.0 - smoothstep(0.0, 0.5 + 0.9 * face, above + ragged * 0.6)) * (0.16 + 0.42 * face);
         // Le sable posé : tout ce qui regarde le ciel en garde, les creux près du sol sont pleins.
-        float flat3 = smoothstep(0.5, 0.86, wn.y) * (1.0 - smoothstep(0.35, 2.2, above + ragged * 1.2));
+        float flat3 = smoothstep(0.5, 0.86, wn.y) * (1.0 - smoothstep(0.35, 2.2, above + ragged * 1.2)) * 0.88;
         // Le pied noyé : bord franc mais rongé.
-        float lip = 0.035 + 0.13 * face + 0.22 * max(0.0, ragged);
+        float lip = 0.012 + 0.12 * face + 0.2 * max(0.0, ragged - 0.06);
         float drowned = 1.0 - smoothstep(lip * 0.55, lip + 0.02 + blur * 1.5, above);
-        float loose = max(drowned, max(flat3 * smoothstep(0.28, 0.42, g1.r * 0.6 + g2.g * 0.4), cling * smoothstep(0.3, 0.7, g2.g * 0.6 + fine.g * 0.4)));
+        float loose = max(drowned, max(flat3 * smoothstep(0.5, 0.62, g1.r * 0.45 + g2.g * 0.35 + fine.r * 0.2 + 0.1 * smoothstep(0.1, 0.5, above)), cling * smoothstep(0.3, 0.7, g2.g * 0.6 + fine.g * 0.4)));
         coat = mix(coat, here, loose);
         gritRough = mix(gritRough, 0.97, loose);
         gritMetal *= 1.0 - loose;
-        gritHeight = mix(gritHeight, g2.g * 0.03 + g1.g * 0.03, loose);
+        gritHeight = mix(gritHeight, g2.g * 0.012 + g1.g * 0.012, loose);
         // Au ras du sol, le ciel ne descend plus : le contact s'assombrit.
         coat *= mix(0.6 + 0.4 * wn.y * wn.y, 1.0, smoothstep(0.0, 0.32, above + 0.05));
       }
