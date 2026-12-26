@@ -175,7 +175,7 @@ export class Ties {
       w = {
         // Aux dés, loin de tout : personne n'est là pour voir le plancher.
         gangways: b.far ? [] : b.planks.map(() => ({ body: gangway(b.by.color, long, 0.95 * k), long, dropped: false })),
-        flanks: b.far ? [] : [b.by, b.who].map((f) => new Flank(floor, f.color, reachOf(f.machine))),
+        flanks: b.far ? [] : [b.by, b.who].map((f, i) => new Flank(floor, f.color, reachOf(f.machine), i)),
         ropes: b.ties.map((tie) => ({ rope: this.rope(b.by.color, 0.62 * b.by.machine.plan.u ** 0.8), tie })),
       };
       for (const g of w.gangways) this.group.add(g.body);

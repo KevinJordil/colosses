@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BORE, cock, DRUM, drum, hammer, MUZZLE, revolver } from '../crew/arsenal';
+import { faded } from '../crew/dye';
 import { FAB, handStuff } from '../crew/fabric';
 import { FIST, glove } from '../crew/glove';
 import { Sculpt, stuff, type Ring, type Stuff } from '../crew/sculpt';
@@ -17,11 +18,6 @@ const GLOVE = stuff('#664730', FAB.cuir, 0.2);
 const STEEL = stuff('#77746f', FAB.acier, 0.5);
 const BRASS = stuff('#a8782f', FAB.laiton, 0.5);
 
-/** La couleur du bord, passée par le soleil. */
-function faded(team: string) {
-  const c = new THREE.Color(team), l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
-  return `#${c.lerp(new THREE.Color(l, l, l), 0.12).multiplyScalar(0.5).getHexString()}`;
-}
 /** Tout ce qui suit est vu à un bras de distance. */
 function near<T>(make: () => T) {
   const [rough, close] = [Sculpt.rough, Sculpt.close];
