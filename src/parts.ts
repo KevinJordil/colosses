@@ -118,6 +118,20 @@ function flip(geo: THREE.BufferGeometry) {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
 }
 
+/** Tronc de pyramide sans fond, un éventail de triangles pour dessus : le plus léger qui fasse encore un boulon. */
+const peg = (sides: number, top: number, h: number) => mold(`${sides}|${top.toFixed(3)}|${h}|plot`, () => {
+  const side = new THREE.CylinderGeometry(top, 1, h, sides, 1, true).translate(0, h / 2, 0).toNonIndexed();
+  side.computeVertexNormals();
+  const at = side.getAttribute('position').array;
+  const rim = Array.from({ length: sides }, (_, i) => [Math.sin((i / sides) * Math.PI * 2) * top, h, Math.cos((i / sides) * Math.PI * 2) * top]);
+  const lid = Array.from({ length: sides - 2 }, (_, i) => [...rim[0], ...rim[i + 1], ...rim[i + 2]]).flat();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([...at, ...lid], 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute([...side.getAttribute('normal').array, ...lid.map((_, i) => (i % 3 === 1 ? 1 : 0))], 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(((at.length + lid.length) / 3) * 2), 2));
+  return geo;
+});
+
 /**
  * Accumule des formes puis les fusionne : une pièce rigide du colosse ne coûte
  * qu'un ou deux appels de dessin, même avec des milliers de bouts de ferraille.
@@ -428,11 +442,12 @@ export class Batch {
 
   /** Une tête de boulon, vers +Y : six pans et un dessus, rien dessous. */
   stud(size: number, mat: Mat, pos: V3, rot?: V3) {
-    this.push(mold('tete', () => {
-      const [side, top] = [new THREE.CylinderGeometry(0.8, 1, 0.9, 6, 1, true).translate(0, 0.45, 0).toNonIndexed(), new THREE.CircleGeometry(0.8, 6, Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 0.9, 0).toNonIndexed()];
-      side.computeVertexNormals();
-      return mergeGeometries([side, top]);
-    }), mat, placed(pos, rot), undefined, [size, size, size]);
+    this.push(peg(6, 0.8, 0.9), mat, placed(pos, rot), undefined, [size, size, size]);
+  }
+
+  /** Un plot à pans posé sur quelque chose, vers +Y, son pied en `y` : comme `cyl`, sans le dessous que personne ne verra. */
+  peg(top: number, bottom: number, h: number, mat: Mat, y: number, sides = 6) {
+    this.push(peg(sides, top / bottom, 1), mat, placed([0, y, 0]), undefined, [bottom, h, bottom]);
   }
 
   /** Une face qui brille, dont chaque point a sa couleur : `tint(u, v)` rend du rouge, du vert, du bleu. Face vers +Z. */
@@ -456,7 +471,7 @@ export class Batch {
     // Six ou huit pans, c'est voulu ; au-delà c'est du rond, et un gros rond ne montre pas ses pans.
     if (sides > 8) {
       const r = Math.max(top, bottom) * Math.cbrt(Math.abs(this.frame.determinant()));
-      sides = Math.max(sides, r > 0.8 ? 30 : r > 0.4 ? 22 : r > 0.16 ? 16 : 0);
+      sides = Math.max(sides, r > 0.8 ? 26 : r > 0.4 ? 18 : r > 0.16 ? 14 : 0);
     }
     const plain = bottom > 0 && top >= 0 && h > 0;
     const slim = plain ? top / bottom : 0;

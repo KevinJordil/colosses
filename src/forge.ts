@@ -9,7 +9,7 @@ import { PIECES, type PieceId } from './pieces';
 import { pick, seeded, wobble, type Rng } from './random';
 import { anchor, BRICK, BURNT, CASTING, fangs, hatch, ladder, links, MINIUM, shack, STEEL, ZINC } from './relics';
 import { SIGNS } from './signs';
-import { Smith } from './smith';
+import { Smith, outfit } from './smith';
 import type { Berth, Skin } from './skin';
 import { Struts, aim } from './struts';
 import { ACROSS, belt, lever, pulley, scan, settle, survey, swivel, trim, type Arc } from './works';
@@ -824,9 +824,9 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         // Tout le haut pivote sur son pied, bras compris.
         const torso = k.move([0, 0, 0], (b) => {
           b.cyl(0.2, 0.22, 0.5, i === 1 ? metal(k.team, 0.5) : MINIUM, [0, 0.62, 0], 'y', 12);
-          b.cyl(0.17, 0.2, 0.22, ZINC, [0, 1, 0], 'y', 12);
+          b.cyl(0.115, 0.115, 0.34, ZINC, [0, 1, 0], 'x', 14);
           b.cyl(0.05, 0.05, 0.56, STEEL, [0, 0.8, 0], 'x', 8);
-          for (const s of [-1, 1]) b.shine(new THREE.SphereGeometry(0.05, 8, 6), '#ffc05a', 3, [s * 0.08, 1.02, 0.17]);
+          outfit(b, i === 1 ? -1 : 1);
         }, (o, { time }) => (o.rotation.y = Math.sin(time * 1.2 + i * 2) * 0.5), robot);
         for (const s of [-1, 1]) k.move([s * 0.26, 0.8, 0], (b) => {
           b.cyl(0.07, 0.07, 0.07, IRON, [0, 0, 0], 'x', 10);
@@ -931,7 +931,19 @@ const SHAPES: Partial<Record<PieceId, Shape>> = {
         b.box(1.12, 0.08, 0.82, YELLOW, [0, 0.52, -0.1], [-0.6, 0, 0]);
         b.box(0.8, 0.3, 0.05, DARK, [0, 0.24, 0.4]);
         for (let i = 0; i < 5; i++) b.beam([-0.4 + i * 0.2, 0.5, 0.1], [-0.45 + i * 0.22, 0.95 + k.rng() * 0.2, 0.16], 0.05, i % 2 ? STEEL : BRASS, true);
-        for (const s of [-1, 1]) b.shine(new THREE.SphereGeometry(0.05, 8, 6), '#ffb03a', 3, [s * 0.16, 0.26, 0.43]);
+        b.trim((kit) => {
+          // Trois tiroirs, tirés chacun à leur guise : une boîte à outils, pas une bouche.
+          for (const [i, out] of [0.16, 0.03, 0.26].entries()) {
+            const y = 0.12 + i * 0.13;
+            kit.box(0.86, 0.11, out, RUSTY, [0.03 * i, y, 0.42 + out / 2]);
+            kit.box(0.92, 0.12, 0.025, i === 1 ? ZINC : MINIUM, [0.03 * i, y, 0.43 + out], [0, 0, i ? 0.02 : -0.03]);
+            kit.box(0.2, 0.025, 0.04, STEEL, [0.03 * i + 0.12, y, 0.46 + out]);
+          }
+          // Une baladeuse accrochée au coin.
+          kit.tube([[0.5, 0.56, 0.3], [0.66, 0.62, 0.4], [0.68, 0.44, 0.46]], [0.014], RUBBER, 10, 6);
+          for (const y of [0.34, 0.43]) kit.cyl(0.045, 0.045, 0.02, BRASS, [0.68, y, 0.46], 'y', 10);
+        });
+        b.shine(new THREE.SphereGeometry(0.032, 8, 6), '#ffb45a', 1.7, [0.68, 0.385, 0.46]);
       });
     },
   },

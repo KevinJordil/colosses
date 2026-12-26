@@ -460,3 +460,19 @@ export function deadlights(b: Smith, rng: Rng, n: number, gap: number, r: number
     }
   });
 }
+
+/**
+ * Les petits ouvriers montés sur les machines : ni tête ni yeux. Un tronc, un moteur en travers, une tôle de garde en biais,
+ * et une seule lampe à l'épaule, du côté `s`. Tronc centré en y = 0,62, face vers +Z.
+ */
+export function outfit(b: Batch, s: number) {
+  b.shine(new THREE.SphereGeometry(0.028, 8, 6), '#ffb45a', 1.6, [s * 0.25, 0.93, 0.17]);
+  b.trim((k) => {
+    k.cyl(0.055, 0.035, 0.09, LEAD, [s * 0.25, 0.93, 0.13], [Math.PI / 2, 0, 0], 12);
+    k.beam([s * 0.17, 0.8, 0.02], [s * 0.25, 0.92, 0.1], 0.025, IRON);
+    k.box(0.32, 0.26, 0.022, { ...RUSTY, p: -0.04 }, [-s * 0.05, 0.74, 0.25], [-0.2, s * 0.16, s * 0.1]);
+    for (let i = 0; i < 4; i++) k.cyl(0.14, 0.14, 0.012, IRON, [-0.12 + i * 0.08, 1, 0], 'x', 16);
+    k.cyl(0.065, 0.065, 0.36, metal('#6a4a34', 0.6), [-s * 0.1, 0.68, -0.27], 'y', 12);
+    k.tube([[-s * 0.1, 0.88, -0.27], [-s * 0.3, 0.98, -0.12], [-s * 0.26, 0.84, 0.06], [-s * 0.12, 0.9, 0.12]], [0.016], matte('#1c1b1a'), 12, 6);
+  });
+}
