@@ -46,7 +46,7 @@ export function settle(o: Placed, moved = false) {
 }
 
 /** Un dessin en série qui règle son nombre au dernier moment ne dort jamais. */
-const QUIET = THREE.Object3D.prototype.onBeforeRender;
+const { onBeforeRender: QUIET, onBeforeShadow: DARK } = THREE.Object3D.prototype;
 
 /** Les branches de la scène où il n'y a rien à dessiner, mises de côté le temps d'une image. */
 export class Nap {
@@ -66,7 +66,7 @@ export class Nap {
   /** Y a-t-il quelque chose à dessiner, ici ou dessous ? Une lampe compte : l'éteindre ferait recompiler les matières. */
   private stirs(o: THREE.Object3D, layers: THREE.Layers): boolean {
     const m = o as THREE.InstancedMesh & THREE.Light & THREE.Sprite;
-    let any = m.isLight || ((m.isMesh || m.isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) && o.layers.test(layers) && !(m.isInstancedMesh && !m.count && m.onBeforeRender === QUIET));
+    let any = m.isLight || ((m.isMesh || m.isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) && o.layers.test(layers) && !(m.isInstancedMesh && !m.count && m.onBeforeRender === QUIET && m.onBeforeShadow === DARK));
     const { children } = o;
     const from = this.asleep.length;
     for (let i = 0, n = children.length; i < n; i++) {

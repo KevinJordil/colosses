@@ -243,16 +243,31 @@ export function weathered<T extends THREE.Material>(material: T, key: string): T
   return material;
 }
 
+/**
+ * Une carte projetée des trois côtés. Une tôle n'en regarde presque toujours qu'un seul : les deux autres ne pèsent rien et ne sont pas lus.
+ * Le pas d'un pixel est mesuré avant les branches : dedans, la carte graphique ne saurait plus à quelle distance on lit.
+ */
+export const FACES = /* glsl */ `
+#ifndef FACES
+#define FACES
+vec4 faces(sampler2D map, vec3 p, vec3 w) {
+  if (uPlain > 0.5) return texture2D(map, w.y > 0.5 ? p.xz : w.x > w.z ? p.zy : p.xy);
+  vec3 a = dFdx(p), b = dFdy(p);
+  w = max(w - 0.03, 0.0);
+  w /= w.x + w.y + w.z;
+  vec4 seen = vec4(0.0);
+  if (w.x > 0.0) seen += textureGrad(map, p.zy, a.zy, b.zy) * w.x;
+  if (w.y > 0.0) seen += textureGrad(map, p.xz, a.xz, b.xz) * w.y;
+  if (w.z > 0.0) seen += textureGrad(map, p.xy, a.xy, b.xy) * w.z;
+  return seen;
+}
+#endif
+`;
 export const COMMON = /* glsl */ `
 varying vec3 vLp;
 varying vec3 vLn;
-vec4 triplanar(vec3 p, vec3 w) {
-  // Une seule face, la plus visible : trois fois moins de lectures.
-  vec4 seen = vec4(0.0);
-  if (uPlain > 0.5) seen = texture2D(uDetail, w.y > 0.5 ? p.xz : w.x > w.z ? p.zy : p.xy);
-  else seen = texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z;
-  return seen;
-}
+${FACES}
+#define triplanar(p, w) faces(uDetail, p, w)
 vec3 bumped(vec3 pos, vec3 n, float h, float amount) {
   vec3 sx = dFdx(pos);
   vec3 sy = dFdy(pos);
@@ -308,10 +323,6 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       'uniform vec3 diffuse;',
       /* glsl */ `uniform vec3 diffuse;\n${COMMON}\nvarying vec4 vSurf; varying vec4 vEdge; varying float vHigh;
       uniform sampler2D uWear;
-      vec4 wornAt(vec3 p, vec3 w) {
-        if (uPlain > 0.5) return texture2D(uWear, w.y > 0.5 ? p.xz : w.x > w.z ? p.zy : p.xy);
-        return texture2D(uWear, p.zy) * w.x + texture2D(uWear, p.xz) * w.y + texture2D(uWear, p.xy) * w.z;
-      }
       float hash21(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
       /** Une coulure par colonne, ou pas : elle naît en haut (away = 0), s'amincit et se perd. */
       float weep(float along, float away, float pitch, float reach, float seed) {
@@ -340,13 +351,20 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       vec4 broad = triplanar(vLp * 0.047, gw);
       vec4 mid = triplanar(vLp * 0.31 + 0.37, gw);
       vec4 fine = triplanar(vLp * 1.55 + 0.11, gw);
-      vec4 worn = wornAt(vLp * 0.34 + 0.19, gw);
+      vec4 worn = faces(uWear, vLp * 0.34 + 0.19, gw);
       float wall = turning ? 0.0 : 1.0 - gw.y;
       float run = 0.0;
-      if (!turning) run = uPlain > 0.5 ? texture2D(uWear, vec2(gw.x > gw.z ? vLp.z : vLp.x, vLp.y * 0.3) * 0.5).g : texture2D(uWear, vec2(vLp.z * 0.5, vLp.y * 0.15)).g * gw.x + texture2D(uWear, vec2(vLp.x * 0.5 + 0.4, vLp.y * 0.15)).g * gw.z;
-      run *= wall;
       vec3 ax = dFdx(vLp);
       vec3 ay = dFdy(vLp);
+      if (!turning && wall > 0.02) {
+        // Un mur ne regarde que d'un côté ; sur un coin arrondi, les deux se fondent.
+        float side = clamp((gw.x / max(gw.x + gw.z, 1e-4) - 0.04) / 0.92, 0.0, 1.0);
+        if (uPlain > 0.5) side = step(0.5, side);
+        const vec2 FALL = vec2(0.5, 0.15);
+        if (side > 0.0) run += textureGrad(uWear, vLp.zy * FALL, ax.zy * FALL, ay.zy * FALL).g * side;
+        if (side < 1.0) run += textureGrad(uWear, vLp.xy * FALL + vec2(0.4, 0.0), ax.xy * FALL, ay.xy * FALL).g * (1.0 - side);
+        run *= wall * wall;
+      }
       /** Taille d'un pixel sur la tôle, en mètres. */
       float grainPx = max(length(ax), length(ay));
 

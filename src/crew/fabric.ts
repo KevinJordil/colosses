@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { grit, gritLoom } from '../materials';
+import { FACES, grit, gritLoom } from '../materials';
 
 // La toile, le cuir, la peau, le bois, la corde : tout ce que les gens portent et tiennent, calculé dans le shader, sans dépliage.
 // Ces matières ont un numéro négatif dans `aSurf.x` : la matière des machines (materials.ts) les prend pour de la toile unie si l'on
@@ -140,10 +140,8 @@ const COLOR = /* glsl */ `
 `;
 
 const FRAME = /* glsl */ `
-vec4 weft(vec3 p, vec3 w) {
-  if (uPlain > 0.5) return texture2D(uDetail, w.y > 0.5 ? p.xz : w.x > w.z ? p.zy : p.xy);
-  return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z;
-}
+${FACES}
+vec4 weft(vec3 p, vec3 w) { return faces(uDetail, p, w); }
 vec3 embossed(vec3 pos, vec3 n, float h, float amount) {
   vec3 sx = dFdx(pos);
   vec3 sy = dFdy(pos);

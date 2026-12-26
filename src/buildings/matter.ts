@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { weathered, WIND } from '../materials';
+import { FACES, weathered, WIND } from '../materials';
 import { FLOOR, groundUniforms, SAND } from '../desert';
 
 /** Ce que le shader sait distinguer. */
@@ -17,7 +17,8 @@ export const stuff = (f: Stuff['f'], c: string, wear = 0.5, k = 0): Stuff => ({ 
 const NOISE = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec4 vStuff; varying vec4 vFace; varying vec3 vTint; varying vec2 vHurt; varying float vFade; varying vec4 vLie; varying float vSpark; varying vec3 vStands;
 uniform highp sampler3D uHollow; uniform vec3 uHollowMin; uniform vec3 uHollowSize; uniform vec2 uWindward;
-vec4 tri(vec3 p, vec3 w) { return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z; }
+${FACES}
+vec4 tri(vec3 p, vec3 w) { return faces(uDetail, p, w); }
 ${SAND}
 ${FLOOR}
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
