@@ -6,7 +6,7 @@ Il met le jeu dans des scènes toujours pareilles et rend l'image exacte. C'est 
 - `photo.sh <n> <dossier de sortie> <scène…>` : prend les photos. `FRAIS=1` recharge la page, il le faut après chaque changement de code. `L`, `H` : taille de l'image. `Q=basse|moyenne|haute` : qualité.
 - `planche.py <sortie.jpg> <colonnes> <image…>` : réunit des photos sur une planche, avec leurs noms.
 - `dire.mjs <port 960n> "<code>"` : lance un bout de JavaScript dans la page. `window.jeu` et `window.studio` y donnent accès à tout.
-- `plateau.js` : les scènes. On en ajoute une en une ligne : `scenes.nom = () => { party([...]); … eye(cible, recul, angle, hauteur, focale); }`.
+- `plateau.js` : la mise en scène commune. `scenes/*.js` : les scènes, une famille par fichier. On en ajoute une en une ligne : `scenes.nom = () => { party([...]); … eye(cible, recul, angle, hauteur, focale); }`.
 
 Une photo prend 3 à 5 secondes, le chargement du jeu environ 20.
 

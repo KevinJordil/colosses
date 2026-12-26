@@ -64,7 +64,7 @@ import { Ore } from './ore';
 import { warm } from './warm';
 import { Showcase } from './showcase';
 import { startQuality, type Grade } from './quality';
-import { Particles } from './particles';
+import { Columns, Particles } from './particles';
 import { seeded } from './random';
 import { onOptions, options, touch } from './settings';
 import { Pack } from './robots';
@@ -78,7 +78,10 @@ import './style.css';
 import type { Part, Stage } from './stage';
 import { stoke } from './steam';
 import { Units } from './units/units';
-import { createSky, createTerrain, heightAt, PLAY_RADIUS, type Obstacle } from './terrain';
+import { createTerrain, heightAt, PLAY_RADIUS, type Obstacle } from './terrain';
+import { createSky, reflections } from './sky';
+import { ruts } from './ruts';
+import { Shade } from './shade';
 import { Wayside } from './wayside';
 import { applyWeather, stormAt } from './weather';
 
@@ -88,8 +91,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.5;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.22;
 renderer.info.autoReset = false;
 renderer.localClippingEnabled = true;
 document.querySelector('#scene')!.append(renderer.domElement);
@@ -99,19 +102,18 @@ const sky = createSky();
 
 applyWeather(0, 0.35);
 // Le ciel sert aussi de reflet sur l'acier et les flaques.
-const skyOnly = new THREE.Scene();
-skyOnly.add(sky);
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(skyOnly, 0.02, 1, 3000).texture;
-scene.environmentIntensity = 1.5;
+scene.environment = reflections(renderer, sky);
+scene.environmentIntensity = 0.9;
 sky.layers.set(OVERLAY);
 scene.add(sky);
 
 const terrain = createTerrain();
 scene.add(terrain.group);
 
-scene.add(new THREE.HemisphereLight('#b09a84', '#6b4426', 1.5));
-const sun = new THREE.DirectionalLight('#ffbb80', 4.6);
+// Des ombres un peu bleues : le ciel les éclaire, et le sable renvoie du chaud par-dessous.
+scene.add(new THREE.HemisphereLight('#93a6be', '#a87a4e', 0.75));
+const SUNLIGHT = 11;
+const sun = new THREE.DirectionalLight('#ffcf98', SUNLIGHT);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -110;
@@ -121,7 +123,7 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.2;
 scene.add(sun, sun.target);
 // Contre-jour froid : détache la silhouette de la suie.
-const rim = new THREE.DirectionalLight('#7fa6c4', 1.5);
+const rim = new THREE.DirectionalLight('#a3bcd2', 1.3);
 rim.position.set(-0.8, 0.35, -0.6);
 scene.add(rim);
 
@@ -155,7 +157,8 @@ const furnace = new THREE.PointLight('#ff5a18', 0, 20);
 const headlight = new THREE.SpotLight('#ffc987', 0, 100, 0.42, 0.8);
 
 const particles = new Particles();
-scene.add(particles.mesh);
+const columns = new Columns();
+scene.add(particles.mesh, columns.mesh);
 const chunks = new Chunks();
 scene.add(chunks.mesh);
 /** Les machines, fondues en quelques grands dessins. */
@@ -181,7 +184,7 @@ controls.minPolarAngle = 0.62;
 controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
 
 // --- Image finale : néons qui bavent, grain, bords sombres
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
 /** Images depuis le début, pour ne refaire les ombres que de temps en temps quand le PC est à la peine. */
 let painted = 0;
 // On pose d'abord la profondeur seule : la matière, coûteuse, n'est calculée que pour ce qui se voit.
@@ -205,7 +208,9 @@ const beauty = new (class extends RenderPass {
 beauty.clear = false;
 composer.addPass(beauty);
 renderer.shadowMap.autoUpdate = false;
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.5, 1);
+const shade = new Shade(camera, air.uSun.value);
+composer.addPass(shade);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.6, 1.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const film = new ShaderPass({
@@ -215,13 +220,16 @@ const film = new ShaderPass({
     uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
     float rand(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.006;
+      vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.0025;
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
+      c = clamp(c, 0.0, 1.0);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.52);
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(vec3(l), c, 0.94);
-      c = mix(c, c * vec3(0.94, 1.0, 1.02), 1.0 - smoothstep(0.0, 0.4, l));
-      c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.045;
-      c *= 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.75;
+      c = mix(vec3(l), c, 1.16);
+      c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
+      c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.028 * (1.0 - 0.6 * l);
+      c *= 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.5;
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
@@ -1608,17 +1616,15 @@ let smoke = 0;
 let blown = 0;
 let plumes = 0;
 let dredged = 0;
-let pillars = 0;
 const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
   const { u } = player.plan;
-  smoke += dt * (7 + Math.abs(player.speed) * 0.9);
+  smoke += dt * (6 + Math.abs(player.speed) * 0.7);
   while (smoke > 1) {
     smoke--;
-    const mine = Math.random() < 0.72;
-    const vents = mine ? player.exhausts : rival.model.exhausts;
-    const k = mine ? u * 0.32 : 1;
+    const vents = player.exhausts;
+    const k = u * 0.32;
     vents[Math.floor(Math.random() * vents.length)].getWorldPosition(at);
     particles.emit(at, [jitter(1.6) + WIND.x * (2 + storm * 9), (3 + Math.random() * 3) * (0.4 + k), jitter(1.6) + WIND.y * (2 + storm * 9)], { color: Math.random() < 0.7 ? '#1b1613' : '#352b24', size: k, grow: 6.5 * k, opacity: 0.5, life: 2 + Math.random() * 1.6 });
     if (Math.random() < 0.14) particles.emit(at, [0, 7 * k, 0], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
@@ -1645,16 +1651,8 @@ function exhale(dt: number) {
       particles.emit(at, [jitter(0.4) + WIND.x, 2 + k, jitter(0.4) + WIND.y], { color: '#3a2c22', size: 0.4 * k, grow: 1.8 * k, opacity: 0.34, life: 3 });
     }
   }
-  // Les géants fument de loin : c'est un cap, même derrière une dune.
-  pillars += dt * 0.9 * landmarks.list.length;
-  while (pillars > 1) {
-    pillars--;
-    const l = landmarks.list[Math.floor(Math.random() * landmarks.list.length)];
-    if (l.taken || l.asleep) continue;
-    at.copy(l.at).setY(l.at.y + l.tall * 0.85);
-    const k = l.tall / 22;
-    particles.emit(at, [WIND.x * 5 + jitter(1.5), 9 * k, WIND.y * 5 + jitter(1.5)], { color: Math.random() < 0.45 ? FAMILIES[l.family].color : '#2a201a', power: 0.7, size: 2.2 * k, grow: 9 * k, opacity: 0.5, life: 7 });
-  }
+  // Les géants fument de loin : c'est un cap, même derrière une dune. Le Titan, lui, fume par toutes ses cheminées.
+  columns.update([...landmarks.plumes(), ...rival.plumes()]);
   // La gueule crache des étincelles, les cheminées des flammes.
   if (feeding.grinding) {
     const [ix, iy, iz] = player.plan.intake.at;
@@ -1707,6 +1705,7 @@ const quality = startQuality((grade: Grade) => {
     target.dispose();
   }
   air.uPlain.value = grade.plain ? 1 : 0;
+  shade.enabled = !grade.plain;
   resize();
 });
 /** Part de l'image dont la machine descend, pour laisser l'horizon et ses géants au-dessus sans passer sous les boutons. */
@@ -2194,7 +2193,7 @@ function step(dt: number) {
   storm += (blow - storm) * Math.min(1, dt * 0.9);
   // Dans le mur, c'est ma vue qui se bouche, pas la météo des autres.
   applyWeather(clockTime, Math.max(storm, match.squall));
-  sun.intensity = 4.6 - storm * 3.3;
+  sun.intensity = SUNLIGHT * (1 - storm * 0.82);
   [there.x, there.z] = [rival.position.x, rival.position.z];
   for (const f of arena.fighters) f.settle();
   kiln.tick(dt);
@@ -2252,7 +2251,6 @@ function step(dt: number) {
 
   sun.position.copy(player.position).addScaledVector(air.uSun.value, 190);
   sun.target.position.copy(player.position);
-  sky.position.copy(camera.position);
 }
 
 function* woven() {
@@ -2265,7 +2263,9 @@ function draw() {
   renderer.info.reset();
   film.uniforms.time.value = time;
   lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
+  sky.position.copy(camera.position);
   terrain.look(camera);
+  ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
   scene.updateMatrixWorld();
   camera.updateMatrixWorld();
@@ -2326,5 +2326,5 @@ renderer.setAnimationLoop((now) => {
   }
 });
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE }, ruts, shade, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 

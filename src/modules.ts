@@ -3,11 +3,12 @@ import { SLOTS, type SlotId } from './chassis';
 import { BRASS, chain, CHROME, plate, RUBBER, TOOTH, truss } from './machinery';
 import { Batch, DARK, IRON, metal, placed, RUSTY, SCRAP } from './parts';
 import { pick, seeded, type Rng } from './random';
+import { Smith } from './smith';
 
 export type ModuleId = 'canon' | 'mitrailleuse' | 'harpon' | 'triple' | 'lanceflammes' | 'scie';
 export const SLOT_IDS = Object.keys(SLOTS) as SlotId[];
 
-const YELLOW = metal('#c08a1c', 0.55);
+const YELLOW = metal('#8a651f', 0.66);
 
 interface Kind {
   name: string;
@@ -186,7 +187,7 @@ export function createModule(id: ModuleId, seed: number): Built {
   const group = new THREE.Group();
   const turntable = new THREE.Group();
   const stages = kind.stages.map((draw, i) => {
-    const b = new Batch(rng);
+    const b = new Smith(rng, seed + i, 5);
     draw(b, rng);
     const g = b.build();
     (i === 0 ? group : turntable).add(g);
@@ -194,7 +195,7 @@ export function createModule(id: ModuleId, seed: number): Built {
   });
   let spinner: THREE.Group | null = null;
   if (kind.spinner) {
-    const b = new Batch(rng);
+    const b = new Smith(rng, seed + 9, 5);
     kind.spinner.draw(b, rng);
     spinner = b.build();
     spinner.position.set(...kind.spinner.at);

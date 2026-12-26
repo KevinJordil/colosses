@@ -619,14 +619,14 @@ export class Combat implements Piece {
     const ground = heightAt(x, z);
     p.set(x, ground + plan.h * 0.6, z);
     const { particles } = stage;
-    particles.emit(p, [0, 1, 0], { color: '#ffb878', power: 4, size: 2.6 * u, grow: 5 * u, heat: 1, life: 0.18 });
+    particles.blast(p, (cause === 'devoree' ? 2.6 : 4.6) * u, false);
     // Dévorée : moins de feu, pour voir la gueule faire son travail.
-    for (let i = 0; i < (cause === 'devoree' ? 22 : 64); i++) {
+    for (let i = 0; i < (cause === 'devoree' ? 14 : 34); i++) {
       const a = Math.random() * Math.PI * 2;
       const r = (3 + Math.random() * 9) * Math.sqrt(u);
       const fire = i % 5 < 3;
       particles.emit(p, [Math.cos(a) * r, (3 + Math.random() * 11) * Math.sqrt(u), Math.sin(a) * r], fire
-        ? { color: Math.random() < 0.4 ? '#ffc070' : '#ff5a14', power: 2.4, size: 1.1 * u, grow: 2.6 * u, heat: 1, life: 0.6 + Math.random() * 0.7 }
+        ? { color: Math.random() < 0.4 ? '#ffc070' : '#ff5a14', power: 2.4, size: 1.1 * u, grow: 2.6 * u, heat: 1, ball: true, life: 0.9 + Math.random() * 1.1 }
         : { color: i % 2 ? '#0f0c0a' : '#2a211a', size: 1.1 * u, grow: 4.4 * u, opacity: 0.75, life: 2.4 + Math.random() * 2.4 });
     }
     particles.spark(p, 120, '#ffb35c', 20 * Math.sqrt(u));
@@ -763,7 +763,7 @@ export class Combat implements Piece {
     }
     if (s.state === 'gone' || age > 150) return;
     const k = Math.sqrt(s.half);
-    if (Math.random() < dt * 3.4) this.stage.particles.emit(this.p.copy(s.at).setY(s.at.y + s.tall * 0.8), [WIND.x * 5, 8 + 2 * k, WIND.y * 5], { color: Math.random() < 0.12 ? '#5a2a14' : '#0f0c0a', size: 0.9 * k, grow: 5.5 * k, opacity: 0.62, life: 7 });
+    if (Math.random() < dt * 3.4) this.stage.particles.emit(this.p.copy(s.at).setY(s.at.y + s.tall * 0.8), [WIND.x * 5, 8 + 2 * k, WIND.y * 5], { color: Math.random() < 0.2 ? '#3a2d24' : '#0f0c0a', size: 0.9 * k, grow: 5.5 * k, opacity: 0.62, life: 7 });
     if (age < 25 && Math.random() < dt * 9) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half, s.tall * 0.6, (Math.random() - 0.5) * s.half)), [0, 3, 0], { color: '#ff5a14', power: 3, size: 0.3 * k, grow: 0.6 * k, heat: 1, life: 0.5 });
   }
 

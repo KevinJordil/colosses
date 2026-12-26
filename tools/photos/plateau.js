@@ -9,7 +9,7 @@
     J.choose(false);
     J.begin({ seed, me: 0, minutes, seats: seats(bases) });
   };
-  const run = (seconds, dt = 1 / 20) => { for (let t = 0; t < seconds; t += dt) J.step(dt); };
+  const run = (seconds, dt = 1 / 20) => { for (let t = 0; t < seconds; t += dt) { J.step(dt); J.ruts?.press(J.renderer, J.arena.me.machine.position, t); } };
   /** Place l'œil à la main : distance, angle autour de la cible, hauteur, champ. */
   const eye = (target, away, turn, up, fov = 40, lookUp = 0) => {
     const c = J.camera;
@@ -21,6 +21,19 @@
     c.lookAt(target.x, target.y + lookUp, target.z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    follow(target);
+  };
+  /**
+   * Dans le jeu, le soleil, son ombre et le ciel suivent la machine ; ici ils suivent ce qu'on photographie.
+   * Sans ça le ciel, resté loin derrière, sort de la portée de la caméra : un grand trou noir à l'horizon.
+   */
+  const follow = (target) => {
+    const sun = J.scene.children.find((o) => o.isDirectionalLight && o.castShadow);
+    const way = sun.position.clone().sub(sun.target.position);
+    sun.target.position.copy(target);
+    sun.position.copy(target).add(way);
+    for (const o of J.scene.children) if (o.isMesh && o.material.side === THREE.BackSide) o.position.copy(J.camera.position);
+    J.parts.find((o) => o.fields && o.grown)?.update(0);
   };
   /** Habille une machine : formes, pièces, transformations. */
   const dress = (f, { forms = [], pieces = [], shapes = [] } = {}) => {
@@ -99,8 +112,8 @@
   scenes.sel = bare(-420, 260, 60, 1, 5);
   scenes.tempete = () => { party(['chenilles', 'roues']); run(1); dress(J.arena.me, KITS.chenilles2); run(118, 0.1); J.setView('commander'); run(3); };
   const ZONES = {};
-  scenes.canyon = () => { party(['roues', 'pattes']); run(0.5); eye(V(-200, -690), 90, 1.2, 14, 55, 6); };
-  scenes.cargo = () => { party(['roues', 'pattes']); run(0.5); const g = J.terrain.group; const s = studio.ships?.[0]; eye(V(s?.x ?? 0, s?.z ?? 0), 90, 1, 14, 50, 8); };
+  scenes.canyon = () => { party(['roues', 'pattes']); run(0.5); eye(V(-173, -751, 14), 62, 1.9, 6, 60, 4); };
+  scenes.cargo = () => { party(['roues', 'pattes']); run(0.5); eye(V(-75, 1006, 6), 120, 2.4, 10, 50, 4); };
 
   // --- Les objets du désert
   const giant = (family, k) => () => {
@@ -149,11 +162,13 @@
     f.purse = 1e5;
     for (const t of [...TRADES, ...TRADES]) J.units.buy(f, t);
     run(14);
-    const crew = J.units.people?.filter?.((u) => u.owner === f) ?? [];
+    const crew = J.units.all.filter((u) => u.owner === f && u.alive && u.mode === 0);
     const at = new THREE.Vector3();
-    const u = crew.find((o) => !o.gone) ?? crew[0];
-    if (u) J.units.where(u, at); else at.copy(f.machine.body.position);
-    eye(at.setY(at.y + 0.8), 5, f.machine.yaw + 0.9, 1.1, 40);
+    // Celui qui a le plus de monde autour de lui.
+    const near = (u) => crew.filter((o) => o.p.distanceTo(u.p) < 5).length;
+    const u = crew.sort((p, q) => near(q) - near(p))[0];
+    if (u) at.copy(u.p); else at.copy(f.machine.body.position);
+    eye(at.setY(at.y + 1.2), 8, sunAt() + 0.5, 2.6, 40);
     return `${crew.length} à bord`;
   };
   // --- L'abordage, dans les yeux du capitaine
@@ -185,4 +200,5 @@
     const p = me.machine.position;
     put(foe, p.x + 38, p.z + 16, 2.4); J.setView('commander'); run(5);
   };
+  Object.assign(window.studio, { KITS, assault });
 })();

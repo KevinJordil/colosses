@@ -85,6 +85,97 @@ function createDetail(): THREE.DataTexture {
 
 export const detail = createDetail();
 
+/** Étale les valeurs : chaque niveau couvre autant de surface. Un seuil à 0,8 laisse alors exactement un cinquième de la tôle. */
+function leveled(field: Float32Array): Float32Array {
+  const BINS = 4096;
+  const [lo, hi] = field.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
+  const bin = (v: number) => Math.min(BINS - 1, ((v - lo) / (hi - lo)) * BINS) | 0;
+  const rank = new Float32Array(BINS);
+  for (const v of field) rank[bin(v)]++;
+  for (let i = 1; i < BINS; i++) rank[i] += rank[i - 1];
+  return field.map((v) => rank[bin(v)] / field.length);
+}
+
+/** Pavage d'éclats : chaque cellule a sa valeur, et son bord est franc. Se répète sans couture. */
+function shards(out: Float32Array, cells: number, weight: number, seed: number) {
+  const rng = seeded(seed);
+  const [px, py, value] = [0, 1, 2].map(() => Float32Array.from({ length: cells * cells }, () => rng()));
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const [fx, fy] = [(x / SIZE) * cells, (y / SIZE) * cells];
+    const [ix, iy] = [fx | 0, fy | 0];
+    let near = 9;
+    let v = 0;
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
+      const k = ((iy + j + cells) % cells) * cells + ((ix + i + cells) % cells);
+      const [dx, dy] = [ix + i + px[k] - fx, iy + j + py[k] - fy];
+      const d = dx * dx + dy * dy;
+      if (d < near) {
+        near = d;
+        v = value[k];
+      }
+    }
+    out[y * SIZE + x] += v * weight;
+  }
+}
+
+/** Usure de la tôle, sur trois mètres. R : écailles de peinture, à couper au seuil. V : coulures verticales. B : rayures fines. A : piqûres de rouille. */
+function createWear(): THREE.DataTexture {
+  const flakes = tileable(10, 6, 21).map((v) => v * 1.5);
+  shards(flakes, 44, 0.2, 22);
+  shards(flakes, 128, 0.12, 23);
+  const chips = leveled(flakes);
+  const pits = leveled(tileable(96, 3, 24));
+  const rng = seeded(25);
+  // Coulures : chaque colonne naît quelque part, file vers le bas et se perd.
+  const runs = new Float32Array(SIZE * SIZE);
+  for (let i = 0; i < 900; i++) {
+    const [x0, y0, long, wide, force] = [rng() * SIZE, rng() * SIZE, SIZE * (0.06 + rng() ** 2 * 0.7), 1 + rng() ** 3 * 9, 0.25 + rng() * 0.75];
+    let x = x0;
+    for (let s = 0; s < long; s++) {
+      x += (rng() - 0.5) * 0.35;
+      const t = s / long;
+      const half = wide * (1 - 0.55 * t);
+      for (let o = -Math.ceil(half); o <= half; o++) {
+        const k = ((((y0 - s) | 0) + SIZE) % SIZE) * SIZE + ((((x + o) | 0) + SIZE) % SIZE);
+        runs[k] = Math.max(runs[k], force * (1 - t) * (1 - (Math.abs(o) / (half + 1)) ** 2) * Math.min(1, s / 6));
+      }
+    }
+  }
+  const lines = new Float32Array(SIZE * SIZE);
+  for (let i = 0; i < 520; i++) {
+    // Par faisceaux : ce qui a frotté là n'a pas laissé qu'une seule trace.
+    const [cx, cy, a, long] = [rng() * SIZE, rng() * SIZE, rng() * Math.PI, 14 + rng() ** 3 * 190];
+    for (let n = 1 + rng() ** 2 * 6; n > 0; n--) {
+      const t = a + (rng() - 0.5) * 0.12;
+      let [x, y] = [cx + (rng() - 0.5) * 22, cy + (rng() - 0.5) * 22];
+      const force = 0.3 + rng() * 0.7;
+      for (let s = 0; s < long; s++, x += Math.cos(t), y += Math.sin(t)) {
+        const [ix, iy] = [Math.floor(x), Math.floor(y)];
+        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const k = ((iy + j + SIZE * 2) % SIZE) * SIZE + ((ix + i + SIZE * 2) % SIZE);
+          lines[k] = Math.max(lines[k], force * (1 - Math.abs(x - ix - i)) * (1 - Math.abs(y - iy - j)) * Math.sin((s / long) * Math.PI));
+        }
+      }
+    }
+  }
+  const data = new Uint8Array(SIZE * SIZE * 4);
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    data[i * 4] = chips[i] * 255;
+    data[i * 4 + 1] = Math.min(1, runs[i]) * 255;
+    data[i * 4 + 2] = Math.min(1, lines[i]) * 255;
+    data[i * 4 + 3] = pits[i] * 255;
+  }
+  const texture = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+const wear = { value: createWear() };
+
 /** L'air du désert, partagé par toutes les matières. */
 export const WIND = new THREE.Vector2(0.86, 0.51);
 export const air = {
@@ -94,7 +185,7 @@ export const air = {
   uStorm: { value: 1 },
   uDensity: { value: 0.012 },
   uHaze: { value: new THREE.Color('#8a5f3a') },
-  uSun: { value: new THREE.Vector3(0.1, 0.32, 0.86).normalize() },
+  uSun: { value: new THREE.Vector3(0.1, 0.33, 0.86).normalize() },
   /** 1 : matières simplifiées, pour les petits ordinateurs. */
   uPlain: { value: 0 },
 };
@@ -109,8 +200,16 @@ uniform vec3 uHaze;
 uniform vec3 uSun;
 uniform float uPlain;
 vec3 hazeToward(vec3 dir, float n) {
-  float toward = max(dot(dir, uSun), 0.0);
-  return uHaze * (0.72 + 0.5 * n) + vec3(0.55, 0.27, 0.09) * pow(toward, 4.0) * (0.75 - 0.45 * uStorm);
+  float toward = dot(dir, uSun);
+  // Dos au soleil, l'air est plus froid ; face à lui, la poussière s'allume.
+  vec3 air0 = uHaze * (0.82 + 0.36 * n) * mix(vec3(0.74, 0.84, 1.0), vec3(1.0), clamp(smoothstep(-0.9, 0.5, toward) + uStorm, 0.0, 1.0));
+  // En pleine tempête, la lumière tombe d'en haut par trouées, et des rideaux plus sombres passent au ras du sol.
+  if (uStorm > 0.02) {
+    float curtain = textureLod(uDetail, vec2(atan(dir.x, dir.z) * 0.795775 - uTime * 0.05, dir.y * 0.55 + uTime * 0.012), 0.0).r * 0.6 + textureLod(uDetail, vec2(atan(dir.x, dir.z) * 2.069014 - uTime * 0.13, dir.y * 1.3), 1.0).r * 0.4;
+    air0 = mix(air0, air0 * mix(vec3(0.34, 0.27, 0.22), vec3(1.5, 1.42, 1.3), clamp(smoothstep(0.3, 0.72, curtain) * 0.6 + dir.y * 0.9 + 0.06, 0.0, 1.0)), uStorm);
+  }
+  toward = max(toward, 0.0);
+  return air0 + vec3(0.62, 0.4, 0.21) * (0.35 * toward * toward * toward + 0.5 * pow(toward, 14.0)) * (1.0 - 0.75 * uStorm);
 }
 vec3 throughDust(vec3 color, vec3 eye, vec3 ray) {
   float far = length(ray);
@@ -170,229 +269,333 @@ vec3 bumped(vec3 pos, vec3 n, float h, float amount) {
 /**
  * La matière de tout ce qui est construit, calculée dans le shader sans dépliage UV.
  * Tout se mesure en mètres réels, pour que le grain ait la même taille sur un petit engin et sur un géant.
- * aSurf = (finition, usure, lumière ambiante, tôlerie), aEdge = position sur la face puis taille de la face.
+ * aSurf = (finition + 8 × côté du haut, usure, lumière ambiante, tôlerie), aEdge = position sur la face puis taille de la face.
+ * Chaque marque a sa cause : la peinture saute aux arêtes, la rouille coule des rivets et des joints, le sable se pose sur le dessus
+ * et remonte du sol, la suie et la graisse restent dans les creux.
  */
 const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+  shader.uniforms.uWear = wear;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec4 aSurf; attribute vec4 aEdge;\n#ifdef HERD\nattribute float aShift;\n#endif\nvarying vec4 vSurf; varying vec4 vEdge; varying vec3 vLp; varying vec3 vLn;')
+    .replace('#include <common>', '#include <common>\nattribute vec4 aSurf; attribute vec4 aEdge;\n#ifdef HERD\nattribute float aShift;\n#endif\nvarying vec4 vSurf; varying vec4 vEdge; varying vec3 vLp; varying vec3 vLn; varying float vHigh;')
     .replace(
       '#include <begin_vertex>',
       /* glsl */ `#include <begin_vertex>
       float real = length(modelMatrix[0].xyz);
       vec3 shift = vec3(0.0);
+      vec4 stands = vec4(position, 1.0);
+      float floorAt = -1e3;
+      #ifdef USE_BATCHING
+        real = length(batchingMatrix[0].xyz);
+        stands = batchingMatrix * stands;
+        #ifdef LOOMED
+          floorAt = sandLevel;
+        #endif
+      #endif
       #ifdef USE_INSTANCING
-        real *= length(instanceMatrix[0].xyz);
+        #ifndef USE_BATCHING
+          real *= length(instanceMatrix[0].xyz);
+        #endif
+        stands = instanceMatrix * stands;
         #ifdef HERD
           shift = aShift * vec3(0.71, 1.37, 0.43);
         #else
           shift = float(gl_InstanceID % 23) * vec3(0.71, 1.37, 0.43);
         #endif
       #endif
-      #ifdef USE_BATCHING
-        real = length(batchingMatrix[0].xyz);
-      #endif
+      vHigh = (modelMatrix * stands).y - floorAt;
       vSurf = aSurf; vEdge = aEdge * real; vLp = position * real + shift; vLn = normal;`,
     );
   shader.fragmentShader = shader.fragmentShader
     .replace(
       'uniform vec3 diffuse;',
-      /* glsl */ `uniform vec3 diffuse;\n${COMMON}\nvarying vec4 vSurf; varying vec4 vEdge;
+      /* glsl */ `uniform vec3 diffuse;\n${COMMON}\nvarying vec4 vSurf; varying vec4 vEdge; varying float vHigh;
+      uniform sampler2D uWear;
+      vec4 wornAt(vec3 p, vec3 w) {
+        if (uPlain > 0.5) return texture2D(uWear, w.y > 0.5 ? p.xz : w.x > w.z ? p.zy : p.xy);
+        return texture2D(uWear, p.zy) * w.x + texture2D(uWear, p.xz) * w.y + texture2D(uWear, p.xy) * w.z;
+      }
       float hash21(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
-      /** Rangée de têtes de rivets le long d'un bord : 1 au sommet de la tête. */
-      float studs(float along, float away, float pitch, float r, float soft) {
-        float d = length(vec2((fract(along / pitch) - 0.5) * pitch, away));
-        return 1.0 - smoothstep(r - soft, r + soft, d);
+      /** Une coulure par colonne, ou pas : elle naît en haut (away = 0), s'amincit et se perd. */
+      float weep(float along, float away, float pitch, float reach, float seed) {
+        float id = floor(along / pitch);
+        float luck = hash21(vec2(id + 3.0, seed * 91.0));
+        float x = (fract(along / pitch) - 0.5) * pitch;
+        float t = away / (reach * (0.15 + luck * luck));
+        float wide = pitch * (0.1 + 0.16 * fract(luck * 17.0)) * (1.0 - 0.45 * min(t, 1.0));
+        return step(0.42, luck) * exp(-t * 1.7) * (1.0 - smoothstep(wide * 0.3, wide, abs(x))) * step(0.0, away);
       }`,
     )
     .replace(
       '#include <color_fragment>',
       /* glsl */ `#include <color_fragment>
-      int finish = int(vSurf.x + 0.5);
+      int code = int(vSurf.x + 0.5);
+      int finish = code & 7;
+      int lay = code >> 3;
       bool isMetal = finish > 0;
+      bool turning = lay == 5;
       float decay = vSurf.y;
       float hollow = 1.0 - vSurf.z;
       vec3 up3 = normalize(vLn);
       vec3 gw = pow(abs(up3), vec3(6.0));
       gw /= gw.x + gw.y + gw.z;
-      // Trois échelles : grandes taches, cloques et éclats, grain du métal.
+      // Trois échelles : grandes taches, dizaine de centimètres, grain du métal. Et l'usure.
       vec4 broad = triplanar(vLp * 0.047, gw);
       vec4 mid = triplanar(vLp * 0.31 + 0.37, gw);
       vec4 fine = triplanar(vLp * 1.55 + 0.11, gw);
-      float wall = 1.0 - gw.y;
-      // Coulures : très étirées vers le bas.
-      vec4 run = texture2D(uDetail, vec2(vLp.z * 0.62, vLp.y * 0.021)) * gw.x + texture2D(uDetail, vec2(vLp.x * 0.62 + 0.4, vLp.y * 0.021)) * gw.z;
-      float drip = smoothstep(0.42, 0.78, run.r * 0.62 + run.g * 0.38) * wall;
+      vec4 worn = wornAt(vLp * 0.34 + 0.19, gw);
+      float wall = turning ? 0.0 : 1.0 - gw.y;
+      float run = 0.0;
+      if (!turning) run = uPlain > 0.5 ? texture2D(uWear, vec2(gw.x > gw.z ? vLp.z : vLp.x, vLp.y * 0.3) * 0.5).g : texture2D(uWear, vec2(vLp.z * 0.5, vLp.y * 0.15)).g * gw.x + texture2D(uWear, vec2(vLp.x * 0.5 + 0.4, vLp.y * 0.15)).g * gw.z;
+      run *= wall;
+      vec3 ax = dFdx(vLp);
+      vec3 ay = dFdy(vLp);
+      /** Taille d'un pixel sur la tôle, en mètres. */
+      float grainPx = max(length(ax), length(ay));
 
       // --- Tôlerie : bords, joints et rivets
       vec2 q = vEdge.xy;
       vec2 span = vEdge.zw;
-      vec2 border = vec2(span.x < 0.0 ? 99.0 : min(q.x, span.x - q.x), min(q.y, span.y - q.y));
-      float edge = min(border.x, border.y);
-      float lip = clamp(min(abs(span.x), span.y) * 0.1, 0.01, 0.17);
-      vec2 px = max(fwidth(q), vec2(1e-5));
-      float blur = max(px.x, px.y);
+      vec2 qx = dFdx(q);
+      vec2 qy = dFdy(q);
+      vec2 px = abs(qx) + abs(qy);
+      float blur = max(max(px.x, px.y), 1e-5);
+      float small = min(span.x < 0.0 ? 1e3 : span.x, span.y);
+      vec2 ends = vec2(span.x < 0.0 ? 1e3 : min(q.x, span.x - q.x), min(q.y, span.y - q.y));
+      float edge = min(ends.x, ends.y);
+      /** Pente ajoutée à la face, dans son propre plan : chanfreins, têtes de rivet, tôles qui gondolent. */
+      vec2 lean = vec2(0.0);
+      // Personne ne coupe une tôle à vif : l'arête est cassée, et c'est elle qui prend la lumière.
+      float cham = max(clamp(small * 0.05, 0.003, 0.022), blur);
+      vec2 bend = clamp(1.0 - ends / cham, 0.0, 1.0) * 0.85 * (1.0 - smoothstep(0.12, 0.34, cham / small));
+      lean += vec2(q.x * 2.0 < span.x ? -bend.x : bend.x, q.y * 2.0 < span.y ? -bend.y : bend.y);
       float stud = 0.0;
       float ring = 0.0;
       float seam = 0.0;
-      float sheetTint = 0.5;
-      float underSeam = 0.0;
+      float lap = 0.0;
       float studSize = 0.0;
+      float pitch = 0.0;
+      float luck = hash21(vec2(floor(decay * 4000.0), 7.0));
+      vec2 sheet = q;
+      vec2 cell = vec2(span.x < 0.0 ? 1e4 : span.x, span.y);
       if (vSurf.w != 0.0 && blur < 1.0) {
         float s = abs(vSurf.w);
-        vec2 cell = vec2(s * 4.1, s);
-        vec2 inside = q;
         if (vSurf.w > 0.0) {
+          cell = vec2(s * 4.1, s);
           float row = floor(q.y / cell.y);
           float x = q.x + cell.x * (0.37 * row + 0.21 * mod(row, 3.0));
           vec2 id = vec2(floor(x / cell.x), row);
-          inside = vec2(x, q.y) - id * cell;
-          sheetTint = hash21(id + floor(vSurf.y * 40.0));
-        } else cell = span.x < 0.0 ? vec2(1e4, span.y) : span;
-        vec2 away = min(inside, cell - inside);
-        if (span.x < 0.0 && vSurf.w < 0.0) away.x = 99.0;
-        float pitch = vSurf.w > 0.0 ? clamp(s * 0.13, 0.07, 0.6) : s;
-        float r = pitch * 0.25;
-        studSize = r;
+          sheet = vec2(x, q.y) - id * cell;
+          luck = hash21(id + floor(decay * 40.0));
+        }
+        vec2 half2 = cell * 0.5;
+        pitch = vSurf.w > 0.0 ? clamp(s * 0.1, 0.055, 0.42) : s * 0.75;
+        studSize = pitch * 0.23;
         float inset = pitch * 0.62;
-        float fade = 1.0 - smoothstep(0.3, 0.75, blur / pitch);
-        stud = max(studs(inside.x, away.y - inset, pitch, r, max(r * 0.4, blur * 0.7)), studs(inside.y, away.x - inset, pitch, r, max(r * 0.4, blur * 0.7))) * fade;
-        ring = max(studs(inside.x, away.y - inset, pitch, r * 1.55, r * 0.5 + blur), studs(inside.y, away.x - inset, pitch, r * 1.55, r * 0.5 + blur)) * fade;
+        float fade = 1.0 - smoothstep(0.22, 0.6, blur / pitch);
+        // La tête la plus proche : sur la rangée du bord couché, ou sur celle du bord debout.
+        vec2 a = vec2((fract(sheet.x / pitch) - 0.5) * pitch, sheet.y < half2.y ? sheet.y - inset : sheet.y - cell.y + inset);
+        vec2 b = vec2(sheet.x < half2.x ? sheet.x - inset : sheet.x - cell.x + inset, (fract(sheet.y / pitch) - 0.5) * pitch);
+        vec2 o = dot(a, a) < dot(b, b) || span.x < 0.0 && vSurf.w < 0.0 ? a : b;
+        float far = length(o) / studSize;
+        float soft = max(0.14, blur / studSize * 0.8);
+        stud = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, far)) * fade;
+        ring = (1.0 - stud) * exp(-max(far - 1.0, 0.0) * 1.3) * fade;
+        lean += o / studSize * stud * 0.85;
         if (vSurf.w > 0.0) {
-          float gap = min(away.x, away.y);
+          vec2 away = min(sheet, cell - sheet);
+          float near = 1.0 - smoothstep(0.0, 0.3, blur);
           // Le joint à clins se lit à l'horizontale ; les abouts verticaux se devinent.
-          seam = max(1.0 - smoothstep(0.003, 0.009 + blur * 0.8, away.y), 0.55 - 0.55 * smoothstep(0.002, 0.007 + blur * 0.7, away.x)) * (1.0 - smoothstep(0.0, 0.3, blur));
-          underSeam = exp(-(cell.y - inside.y) / (s * 0.45)) * (1.0 - smoothstep(0.1, 0.6, blur));
+          seam = max(1.0 - smoothstep(0.002, 0.007 + blur * 0.8, away.y), 0.55 - 0.55 * smoothstep(0.002, 0.006 + blur * 0.7, away.x)) * near;
+          lap = exp(-(cell.y - sheet.y) / 0.05) * near;
+          lean.y += (1.0 - smoothstep(0.0, 0.012 + blur, sheet.y)) * -0.7 * near;
         }
       }
-      float rub = isMetal ? 1.0 - smoothstep(0.0, lip, edge + (mid.g - 0.5) * lip * 1.5 + (fine.r - 0.45) * lip) : 0.0;
-      // Une arête ne frotte pas partout : sans ça, tout est souligné comme un dessin.
-      rub *= 0.12 + 0.88 * smoothstep(0.38, 0.66, mid.r * 0.6 + broad.g * 0.2 + fine.g * 0.24);
-      float scratch = mid.b * smoothstep(0.5, 0.72, broad.a * 0.5 + mid.r * 0.5) * (1.0 - smoothstep(0.004, 0.03, blur));
+      // Aucune tôle n'est posée d'aplomb, ni restée plane entre ses rivets.
+      float broadside = smoothstep(0.12, 0.6, min(cell.y, cell.x));
+      if (isMetal && small < 900.0) {
+        lean += (vec2(fract(luck * 31.0), fract(luck * 57.0)) - 0.5) * 0.045 * broadside;
+        if (vSurf.w > 0.0) lean += (sheet / cell - 0.5) * vec2(0.03, 0.09) * (fract(luck * 13.0) - 0.25) * 2.0;
+      }
 
-      // --- Usure : un seul champ, lu par seuils nets, donne des écailles plutôt qu'un nuage
-      float decayField = mid.r * 0.5 + fine.r * 0.26 + broad.r * 0.24;
-      float hurt = decayField + (decay - 0.5) * 0.42 + rub * 0.22 + ring * 0.05 + seam * 0.16 + (sheetTint - 0.5) * 0.16 + hollow * 0.06 + drip * 0.06;
-      float soft = 0.012 + fwidth(hurt) * 0.7;
-      float primer = smoothstep(0.6 - soft, 0.6 + soft, hurt);
-      float flaked = smoothstep(0.655 - soft, 0.655 + soft, hurt);
-      float eaten = smoothstep(0.7, 0.92, hurt + (fine.a - 0.5) * 0.2);
-      vec3 rustDeep = vec3(0.034, 0.016, 0.011);
-      vec3 rustWarm = vec3(0.15, 0.062, 0.028);
-      vec3 rust = mix(rustDeep, rustWarm, smoothstep(0.25, 0.8, fine.a * 0.45 + fine.g * 0.35 + mid.a * 0.2));
-      rust = mix(rust, vec3(0.27, 0.125, 0.05), smoothstep(0.62, 0.8, fine.r * 0.6 + mid.g * 0.4) * 0.6);
-      vec3 steel = vec3(0.36, 0.37, 0.385) * (0.7 + 0.5 * fine.g);
-      vec3 base = diffuseColor.rgb * (0.86 + 0.28 * sheetTint);
+      // Là où ça frotte, l'arête est à nu. Pas partout : sans ça, tout est souligné comme un dessin.
+      float lip = max(clamp(small * 0.12, 0.005, 0.05), blur * 0.7);
+      float rub = isMetal ? 1.0 - smoothstep(0.0, lip, edge + (mid.g - 0.5) * lip * 1.6 + (fine.r - 0.5) * lip * 1.2) : 0.0;
+      rub *= smoothstep(0.4, 0.62, mid.r * 0.62 + fine.g * 0.2 + broad.g * 0.2);
+      float scratch = worn.b * smoothstep(0.45, 0.65, mid.r * 0.6 + broad.a * 0.4) * (1.0 - smoothstep(0.006, 0.03, grainPx));
+
+      // --- Ce qui coule : de chaque rivet, de chaque joint, du bord du haut. Plus un voile de vieilles pluies.
+      float leak = 0.0;
+      if (isMetal && lay > 0 && !turning && small < 900.0) {
+        vec2 low = lay == 1 ? vec2(q.y, cell.x - sheet.x) : lay == 2 ? vec2(q.y, sheet.x) : lay == 3 ? vec2(q.x, cell.y - sheet.y) : vec2(q.x, sheet.y);
+        if (low.y < 9.0) {
+          float gap = pitch > 0.0 ? pitch : 0.13;
+          float wobble = (mid.g - 0.5) * 0.05 + (fine.r - 0.5) * 0.012;
+          leak = weep(low.x + wobble, low.y - gap * 0.6, gap, 0.7, luck) * (1.0 - smoothstep(0.2, 0.7, blur / gap));
+          leak = max(leak, weep(low.x + wobble * 2.0 + 0.37, low.y, 0.47, 1.6, luck + 0.3) * 0.8);
+          leak *= 0.55 + 0.6 * worn.a;
+        }
+      }
+      leak = max(leak, run * 0.55 * smoothstep(0.35, 0.7, broad.r * 0.6 + mid.r * 0.4));
+
+      // --- La rouille : presque noire quand elle est vieille, orange là où elle travaille
+      // Le vieux fer est d'un brun presque uni : les écarts francs se font en grand et en coulées, pas en mouchetis.
+      float rustAge = mid.r * 0.42 + broad.g * 0.28 + fine.g * 0.14 + worn.a * 0.16;
+      vec3 rust = mix(vec3(0.034, 0.0185, 0.0135), vec3(0.098, 0.047, 0.026), smoothstep(0.32, 0.68, rustAge));
+      rust = mix(rust, vec3(0.175, 0.08, 0.035), smoothstep(0.6, 0.78, mid.g * 0.4 + mid.a * 0.3 + fine.r * 0.3) * 0.32);
+      rust *= 1.0 - 0.45 * run;
+      vec3 steel = vec3(0.4, 0.395, 0.385) * (0.72 + 0.45 * fine.g);
+      float chipSoft = 0.018 + fwidth(worn.r) * 0.8;
+      float cluster = 0.35 + 1.3 * smoothstep(0.34, 0.66, broad.r * 0.55 + mid.r * 0.45);
+      /** Le bord d'une tôle rouille d'abord ; le milieu garde sa peinture. */
+      float rim = small < 900.0 ? exp(-min(edge, vSurf.w > 0.0 ? min(min(sheet.x, cell.x - sheet.x), min(sheet.y, cell.y - sheet.y)) : 1e3) / clamp(small * 0.09, 0.02, 0.16)) : 0.2;
+      vec3 base = diffuseColor.rgb;
       vec3 coat;
       float gritRough;
       float gritMetal;
-      float gritHeight = 0.0;
-      float bright = clamp(rub * 0.9 + scratch * 0.55, 0.0, 1.0);
+      // Bosses de la tôle, de l'ordre du centimètre sur un mètre.
+      float gritHeight = isMetal ? mid.r * 0.016 * broadside : 0.0;
+      float bright = clamp(rub + scratch * 0.6, 0.0, 1.0);
       if (finish == 1) {
-        // Peinture passée, apprêt, puis acier rouillé ; l'arête frottée reste nue.
-        float faded = 0.74 + 0.42 * broad.g + 0.22 * (mid.r - 0.5);
-        coat = mix(base * faded, vec3(dot(base, vec3(0.33))) * 1.35 + 0.012, 0.16 + 0.2 * broad.a);
-        coat = mix(coat, mix(vec3(0.16, 0.075, 0.05), vec3(0.17, 0.165, 0.15), step(0.5, fract(decay * 7.0))), primer * 0.85);
-        vec3 raw = mix(steel * 0.5, rust, smoothstep(0.1, 0.6, eaten + decay * 0.5 - rub * 0.45));
-        coat = mix(coat, raw, flaked);
-        gritRough = mix(0.5 + 0.22 * mid.g, mix(0.56, 0.93, eaten), flaked);
-        gritMetal = flaked * 0.75 * (1.0 - eaten);
-        float shine = bright * (1.0 - eaten * 0.6);
+        // Vieille peinture : passée au soleil, farinée ; elle saute par écailles et le fer dessous rouille.
+        float cover = (decay * decay * decay * (0.62 + 0.3 * smoothstep(0.7, 1.0, decay)) + 0.008) * cluster + rim * 0.3 * decay * decay;
+        cover += rub * (0.18 + 0.55 * decay) + (ring * 0.5 + lap) * 0.22 * decay + seam * 0.3 + hollow * 0.1 * decay + leak * 0.12;
+        cover = min(cover, 0.97);
+        float flaked = smoothstep(1.0 - cover - chipSoft, 1.0 - cover + chipSoft, worn.r);
+        float primer = smoothstep(0.945 - cover - chipSoft, 0.945 - cover + chipSoft, worn.r);
+        float shade = dot(base, vec3(0.3, 0.59, 0.11));
+        float chalk = clamp(0.1 + 0.22 * broad.a + 0.2 * max(up3.y, 0.0), 0.0, 0.5);
+        coat = mix(base, vec3(shade * 1.25 + 0.018), chalk);
+        // Une tôle sur dix a été changée : elle est restée à l'apprêt, ou vient d'ailleurs.
+        if (vSurf.w > 0.0) coat = mix(coat * (0.8 + 0.4 * fract(luck * 7.0)), luck > 0.95 ? vec3(0.13, 0.05, 0.032) : vec3(0.12, 0.118, 0.105), step(0.9, luck) * 0.85);
+        else coat *= 0.9 + 0.2 * luck;
+        coat *= (0.84 + 0.32 * mid.r) * (0.9 + 0.2 * fine.g);
+        coat = mix(coat, luck > 0.5 ? vec3(0.13, 0.05, 0.03) : vec3(0.15, 0.142, 0.125), (primer - flaked) * 0.7);
+        float rusted = smoothstep(0.15, 0.6, decay * 0.75 + (worn.a - 0.5) * 0.35 + mid.g * 0.25 - rub * 0.6);
+        coat = mix(coat, mix(steel * 0.42, rust, rusted), flaked);
+        gritRough = mix(0.5 + 0.3 * mid.g + 0.12 * chalk, mix(0.5, 0.94, rusted), flaked);
+        gritMetal = flaked * 0.7 * (1.0 - rusted);
+        float shine = clamp(rub * flaked + scratch * 0.4, 0.0, 1.0) * (1.0 - rusted * 0.75);
         coat = mix(coat, steel, shine * 0.8);
-        gritRough = mix(gritRough, 0.36, shine * 0.8);
+        gritRough = mix(gritRough, 0.34, shine * 0.8);
         gritMetal = mix(gritMetal, 0.95, shine * 0.8);
-        gritHeight = -0.004 * primer - 0.005 * flaked + eaten * (fine.a - 0.5) * 0.014 + mid.g * 0.002;
+        gritHeight += -0.0022 * primer - 0.002 * flaked + flaked * rusted * worn.a * 0.004;
       } else if (finish == 2) {
-        // Fonte : grenue, presque noire, à peine piquée ; polie là où ça frotte.
-        float bloom = smoothstep(0.62, 0.86, hurt);
-        coat = base * (0.72 + 0.5 * fine.g) * (0.8 + 0.4 * mid.r);
-        coat = mix(coat, rust * 0.85, bloom * 0.75);
-        gritRough = mix(0.52 + 0.24 * fine.g, 0.9, bloom);
-        gritMetal = 0.62 * (1.0 - bloom * 0.85);
-        coat = mix(coat, steel * 0.92, bright * 0.75);
-        gritRough = mix(gritRough, 0.34, bright * 0.75);
-        gritMetal = mix(gritMetal, 0.96, bright * 0.75);
-        gritHeight = fine.g * 0.007 + fine.a * 0.004;
+        // Fonte : grenue, d'un brun de vieille graisse, piquée ; polie là où ça frotte.
+        float cover = min((decay * decay * decay * 0.75 + 0.02) * cluster + rim * 0.2 * decay + ring * 0.2 + hollow * 0.12 + leak * 0.25, 0.95);
+        float bloom = smoothstep(1.0 - cover - 0.16, 1.0 - cover + 0.16, worn.r * 0.55 + worn.a * 0.2 + fine.r * 0.25 + 0.06);
+        coat = base * (0.84 + 0.32 * fine.g) * (0.66 + 0.68 * mid.r);
+        coat = mix(coat, coat * vec3(1.05, 0.9, 0.76) + vec3(0.006, 0.0035, 0.002), smoothstep(0.3, 0.75, mid.a * 0.5 + broad.g * 0.5));
+        coat = mix(coat, rust, bloom * 0.85);
+        // Graisse au creux des assemblages : noire et luisante.
+        float grease = smoothstep(0.42, 0.8, hollow * 0.8 + mid.r * 0.4 + mid.g * 0.15) * (1.0 - bloom);
+        coat = mix(coat, vec3(0.012, 0.011, 0.01), grease * 0.7);
+        gritRough = mix(0.48 + 0.24 * fine.g, 0.93, bloom) - 0.24 * grease;
+        gritMetal = 0.55 * (1.0 - bloom);
+        coat = mix(coat, steel * 0.95, bright * 0.8);
+        gritRough = mix(gritRough, 0.33, bright * 0.8);
+        gritMetal = mix(gritMetal, 0.96, bright * 0.8);
+        gritHeight += fine.g * 0.004 + fine.a * 0.002 + worn.a * 0.002;
       } else if (finish == 3) {
-        // Galvanisé : fleurs de zinc, coulures blanches, rouille aux coupes.
+        // Galvanisé : fleurs de zinc, sels blancs qui coulent, rouille aux coupes et aux trous.
         float flower = floor(fract(fine.r * 2.6 + mid.a * 3.1) * 5.0) / 5.0;
-        coat = base * (0.72 + 0.3 * flower + 0.26 * mid.r);
-        coat = mix(coat, vec3(0.42, 0.42, 0.4), smoothstep(0.5, 0.95, drip * 0.8 + mid.r * 0.35) * 0.45);
-        float bloom = smoothstep(0.68, 0.8, hurt);
+        coat = base * (0.6 + 0.16 * flower + 0.32 * mid.r) * (0.8 + 0.3 * luck);
+        coat = mix(coat, vec3(0.36, 0.355, 0.33), smoothstep(0.35, 0.9, run + mid.r * 0.3) * 0.3);
+        float cover = min((decay * decay * decay * 0.75) * cluster + rub * 0.4 * decay + ring * 0.3 + seam * 0.3 + leak * 0.25, 0.95);
+        float bloom = smoothstep(1.0 - cover - 0.07, 1.0 - cover + 0.07, worn.r * 0.8 + worn.a * 0.1 + 0.05);
         coat = mix(coat, rust * 1.15, bloom);
-        gritRough = mix(0.36 + 0.26 * flower + 0.12 * mid.g, 0.92, bloom);
-        gritMetal = mix(0.8, 0.05, bloom);
-        gritHeight = fine.r * 0.002 - bloom * 0.003;
+        gritRough = mix(0.4 + 0.2 * flower + 0.16 * mid.g, 0.94, bloom);
+        gritMetal = mix(0.72, 0.03, bloom);
+        gritHeight += fine.r * 0.001 + bloom * worn.a * 0.002;
       } else if (finish == 4) {
-        // Laiton : brun de graisse, vert-de-gris dans les creux, or sur les arêtes.
-        float tarnish = smoothstep(0.3, 0.75, mid.r * 0.6 + hollow * 0.55 + fine.r * 0.2);
-        coat = mix(base * 1.9, base * vec3(0.55, 0.44, 0.34), tarnish * (1.0 - rub * 0.8));
-        float verdigris = smoothstep(0.62, 0.78, mid.a * 0.4 + hollow * 0.42 + drip * 0.22 + ring * 0.12);
-        coat = mix(coat, vec3(0.12, 0.23, 0.17), verdigris * 0.6);
-        gritRough = mix(0.2 + 0.32 * tarnish, 0.85, verdigris * 0.7) + 0.1 * (fine.g - 0.5);
-        gritMetal = mix(1.0, 0.3, verdigris * 0.8);
-        gritHeight = fine.g * 0.0015;
+        // Laiton : brun de graisse et de main, vert-de-gris dans les creux, or sur les arêtes seulement.
+        float tarnish = smoothstep(0.02, 0.55, mid.r * 0.5 + hollow * 0.6 + fine.r * 0.2 + broad.r * 0.14);
+        tarnish *= 1.0 - bright * 0.85;
+        coat = mix(base * vec3(0.95, 0.98, 1.1), base * vec3(0.32, 0.3, 0.32), tarnish);
+        float verdigris = smoothstep(0.55, 0.78, mid.a * 0.34 + hollow * 0.5 + leak * 0.4 + ring * 0.14 + run * 0.2);
+        coat = mix(coat, vec3(0.085, 0.15, 0.115), verdigris * 0.6);
+        gritRough = mix(0.24 + 0.34 * tarnish, 0.88, verdigris * 0.7) + 0.16 * (fine.g - 0.4);
+        gritMetal = mix(1.0 - 0.3 * tarnish, 0.25, verdigris * 0.8);
+        gritHeight += fine.g * 0.0012;
       } else if (finish == 5) {
         // Acier brûlé : paille, violet, bleu, puis la suie.
-        float heat = clamp(q.y / max(span.y, 0.01), 0.0, 1.0) * 0.72 + mid.r * 0.42 - 0.08;
-        vec3 hue = mix(vec3(0.17, 0.155, 0.15), vec3(0.34, 0.2, 0.075), smoothstep(0.1, 0.34, heat));
-        hue = mix(hue, vec3(0.17, 0.07, 0.1), smoothstep(0.34, 0.5, heat));
-        hue = mix(hue, vec3(0.075, 0.1, 0.19), smoothstep(0.5, 0.68, heat));
-        hue = mix(hue, vec3(0.05, 0.05, 0.055), smoothstep(0.72, 0.96, heat));
-        coat = mix(base, hue, 0.8) * (0.8 + 0.4 * fine.g);
-        float bloom = smoothstep(0.66, 0.84, hurt);
-        coat = mix(coat, rust, bloom * 0.8);
-        gritRough = mix(0.34 + 0.24 * mid.g, 0.9, bloom);
-        gritMetal = 0.86 * (1.0 - bloom);
-        gritHeight = fine.g * 0.002;
+        float heat = (span.y < 500.0 ? clamp(q.y / max(span.y, 0.01), 0.0, 1.0) : 0.7) * 0.72 + mid.r * 0.42 - 0.08;
+        vec3 hue = mix(vec3(0.15, 0.13, 0.12), vec3(0.26, 0.155, 0.065), smoothstep(0.1, 0.34, heat));
+        hue = mix(hue, vec3(0.13, 0.065, 0.075), smoothstep(0.34, 0.5, heat));
+        hue = mix(hue, vec3(0.075, 0.085, 0.125), smoothstep(0.5, 0.68, heat));
+        hue = mix(hue, vec3(0.04, 0.038, 0.038), smoothstep(0.72, 0.96, heat));
+        coat = mix(base, hue, 0.75) * (0.8 + 0.4 * fine.g);
+        float cover = min((decay * decay * 0.8) * cluster + ring * 0.25 + seam * 0.3 + leak * 0.35 + rub * 0.2, 0.95);
+        float bloom = smoothstep(1.0 - cover - 0.12, 1.0 - cover + 0.12, worn.r * 0.65 + fine.r * 0.35 + 0.04);
+        coat = mix(coat, rust, bloom * 0.85);
+        gritRough = mix(0.4 + 0.26 * mid.g, 0.93, bloom);
+        gritMetal = 0.8 * (1.0 - bloom);
+        gritHeight += fine.g * 0.0015 + bloom * worn.a * 0.002;
       } else if (finish == 6) {
-        // Acier nu : poli s'il est neuf, brossé et taché sinon.
-        coat = base * (0.8 + 0.4 * fine.g);
-        float stain = smoothstep(0.55, 0.85, hurt);
-        coat = mix(coat, rust * 1.2, stain * decay);
-        gritRough = clamp(mix(0.12, 0.5, decay) + 0.16 * (mid.r - 0.4) + stain * 0.35, 0.1, 0.95);
-        gritMetal = 1.0 - stain * decay * 0.8;
-        coat = mix(coat, steel * 1.15, rub * 0.6);
-        gritHeight = fine.g * 0.001;
+        // Acier nu : poli où ça glisse, sinon gris, gras et taché.
+        coat = base * (0.72 + 0.4 * fine.g) * (0.8 + 0.4 * mid.r);
+        float cover = min(decay * decay * 1.5 * cluster + ring * 0.2 + hollow * 0.25 * decay + leak * 0.2, 0.95);
+        float stain = smoothstep(1.0 - cover - 0.14, 1.0 - cover + 0.14, worn.r * 0.6 + fine.r * 0.4 + 0.03);
+        coat = mix(coat, rust * 1.15, stain * smoothstep(0.1, 0.5, decay) * 0.85);
+        float oil = smoothstep(0.4, 0.75, mid.a * 0.5 + hollow * 0.7) * (1.0 - stain);
+        coat *= 1.0 - 0.6 * oil;
+        gritRough = clamp(mix(0.14, 0.5, decay) + 0.22 * (mid.r - 0.4) + stain * 0.35 - oil * 0.12, 0.1, 0.95);
+        gritMetal = 1.0 - stain * smoothstep(0.1, 0.5, decay) * 0.8;
+        coat = mix(coat, steel * 1.1, rub * 0.6);
+        gritHeight += fine.g * 0.0008;
       } else {
-        // Caoutchouc, toile : mat, poudré.
-        coat = diffuseColor.rgb * (0.7 + 0.5 * fine.g);
-        coat = mix(coat, vec3(0.17, 0.125, 0.085), smoothstep(0.42, 0.85, mid.r * 0.6 + fine.g * 0.45) * 0.42);
-        gritRough = 0.93;
+        // Caoutchouc, toile, bois : mat, passé, craquelé.
+        coat = base * (0.7 + 0.5 * fine.g) * (0.85 + 0.3 * mid.r);
+        coat = mix(coat, vec3(dot(coat, vec3(0.33))) * 1.2 + 0.008, 0.25);
+        gritRough = 0.86 + 0.1 * fine.g;
         gritMetal = 0.0;
-        gritHeight = fine.g * 0.003;
+        gritHeight = fine.g * 0.003 + fine.a * 0.002;
       }
 
-      // --- Ce qui se dépose : coulures sous les joints, graisse et suie dans les creux, sable sur les plats
+      // --- Ce qui se dépose
       if (isMetal) {
-        float leak = drip * clamp(0.22 + underSeam * 0.95 + decay * 0.25, 0.0, 1.0);
-        float ooze = smoothstep(0.3, 0.8, leak) * (finish == 1 || finish == 3 ? 0.62 : 0.28) * smoothstep(0.2, 0.7, decay);
-        coat = mix(coat, vec3(0.115, 0.05, 0.024), ooze);
+        // La rouille coule plus sombre qu'elle ne naît.
+        float ooze = smoothstep(0.05, 0.42, leak) * (0.35 + 0.6 * decay) * (finish == 4 || finish == 6 ? 0.35 : 0.85);
+        coat = mix(coat, mix(vec3(0.05, 0.022, 0.012), vec3(0.14, 0.06, 0.025), worn.a), ooze);
         gritMetal *= 1.0 - ooze;
-        coat *= 1.0 - 0.6 * seam;
-        coat *= 1.0 - 0.42 * max(0.0, ring - stud);
-        coat = mix(coat, coat * 1.25 + 0.004, stud * 0.45);
-        gritRough = mix(gritRough, max(gritRough, 0.5), stud);
-        gritHeight += stud * studSize * 0.75 - seam * 0.01;
+        gritRough = mix(gritRough, 0.85, ooze);
+        coat *= (1.0 - 0.65 * seam) * (1.0 - 0.3 * lap) * (1.0 - 0.5 * ring);
+        coat = mix(coat, coat * 1.2 + 0.003, stud * 0.5);
+        gritHeight -= seam * 0.004;
       }
-      float soot = smoothstep(0.5, 0.95, run.a * wall * 0.42 + broad.a * 0.3 + hollow * 0.62);
-      coat = mix(coat, coat * 0.24 + vec3(0.004), soot * 0.8);
-      gritRough = mix(gritRough, 0.74, soot * 0.6);
+      float soot = smoothstep(0.5, 0.95, run * 0.35 + broad.a * 0.3 + hollow * 0.72 + 0.1 * mid.g);
+      coat = mix(coat, coat * 0.3 + vec3(0.004), soot * 0.7);
+      gritRough = mix(gritRough, 0.76, soot * 0.6);
       gritMetal *= 1.0 - 0.6 * soot;
-      float lie = smoothstep(0.45, 0.95, up3.y);
-      float settled = lie * smoothstep(0.42, 0.66, mid.g * 0.34 + mid.r * 0.36 + hollow * 0.5 + fine.r * 0.2 + broad.r * 0.1 - rub * 0.14 - stud * 0.2);
-      float film = smoothstep(0.46, 0.9, mid.r * 0.5 + fine.g * 0.25 + hollow * 0.42) * 0.3 * (1.0 - bright);
-      float sandy = max(settled * 0.9, film);
-      coat = mix(coat, vec3(0.31, 0.2, 0.115) * (0.72 + 0.5 * fine.g), sandy);
-      gritHeight = mix(gritHeight, fine.g * 0.004, settled);
-      gritRough = mix(gritRough, 0.97, sandy);
+      // Le sable : posé en couche mince sur le dessus, chassé des arêtes, ramassé dans les creux ; et tout ce que les roues projettent.
+      float lie = turning ? 0.0 : smoothstep(0.35, 0.95, up3.y);
+      float patch2 = mid.r * 0.24 + mid.g * 0.24 + fine.g * 0.2 + worn.a * 0.12 + broad.g * 0.2;
+      float settled = lie * clamp(0.36 + (patch2 - 0.5) * 2.0 + hollow * 0.6 - bright * 0.35 - stud * 0.25 + (ring + lap) * 0.15, 0.04, 0.88);
+      float thrown = exp(-max(vHigh, 0.0) * 0.9);
+      float film = (0.045 + 0.22 * thrown + 0.17 * hollow + (turning ? 0.03 : 0.0)) * (0.3 + 1.4 * smoothstep(0.3, 0.7, mid.r * 0.45 + mid.g * 0.2 + fine.g * 0.2 + broad.g * 0.15)) * (1.0 - bright * 0.85);
+      float sandy = 1.0 - (1.0 - settled) * (1.0 - clamp(film, 0.0, 0.8));
+      // Un pneu garde le sable entre ses crampons ; dessus, il se nettoie en roulant.
+      if (!isMetal && turning) sandy = clamp(0.1 + 1.25 * smoothstep(0.18, 0.62, hollow) * (0.45 + 0.9 * mid.r) + 0.3 * (fine.g - 0.5), 0.04, 0.8);
+      if (!isMetal && !turning) sandy = clamp(sandy * 1.15 + 0.05, 0.0, 0.85);
+      coat = mix(coat, vec3(0.33, 0.238, 0.152) * (0.7 + 0.5 * fine.g), sandy);
+      gritHeight = mix(gritHeight, gritHeight * 0.6 + fine.g * 0.003, settled);
+      gritRough = mix(gritRough, 0.96, sandy);
       gritMetal *= 1.0 - sandy;
       diffuseColor.rgb = coat * mix(0.55, 1.0, vSurf.z);`,
     )
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gritRough, 0.1, 1.0);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(gritMetal, 0.0, 1.0);')
-    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
       // Relief en mètres ; il s'efface quand un pixel devient plus gros que lui.
-      normal = bumped(-vViewPosition, normal, gritHeight, 1.0 - smoothstep(0.03, 0.4, blur));`)
+      normal = bumped(-vViewPosition, normal, gritHeight, 1.0 - smoothstep(0.03, 0.4, grainPx));
+      // Le plan de la face, retrouvé par ses propres coordonnées : pas besoin de tangentes dans la géométrie.
+      float turnedQ = qx.x * qy.y - qx.y * qy.x;
+      if (abs(turnedQ) > 1e-12 && dot(lean, lean) > 1e-7) {
+        vec3 vx = dFdx(-vViewPosition);
+        vec3 vy = dFdy(-vViewPosition);
+        vec3 along = (vx * qy.y - vy * qx.y) / turnedQ;
+        vec3 across = (vy * qx.x - vx * qy.x) / turnedQ;
+        normal = normalize(normal + along * inversesqrt(max(dot(along, along), 1e-9)) * lean.x + across * inversesqrt(max(dot(across, across), 1e-9)) * lean.y);
+      }`)
     .replace(
       '#include <aomap_fragment>',
       '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vSurf.z * vSurf.z;\nreflectedLight.indirectSpecular *= vSurf.z * vSurf.z;\nreflectedLight.directDiffuse *= mix(0.5, 1.0, vSurf.z);\nreflectedLight.directSpecular *= mix(0.35, 1.0, vSurf.z);',
@@ -413,7 +616,7 @@ loomSlots.needsUpdate = true;
 /** La même matière, sur des morceaux fondus en un seul dessin : chaque sommet va chercher la matrice du sien. */
 function loomed<T extends THREE.Material>(material: T, key: string): T {
   const before = material.onBeforeCompile;
-  material.defines = { ...material.defines, USE_BATCHING: '' };
+  material.defines = { ...material.defines, USE_BATCHING: '', LOOMED: '' };
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     shader.uniforms.uSlots = { value: loomSlots };
@@ -422,7 +625,10 @@ function loomed<T extends THREE.Material>(material: T, key: string): T {
       .replace('#include <batching_vertex>', /* glsl */ `
       int slot = int(aPart + 0.5);
       ivec2 cell = ivec2((slot % 1024) * 4, slot / 1024);
-      mat4 batchingMatrix = mat4(texelFetch(uSlots, cell, 0), texelFetch(uSlots, cell + ivec2(1, 0), 0), texelFetch(uSlots, cell + ivec2(2, 0), 0), texelFetch(uSlots, cell + ivec2(3, 0), 0));`)
+      mat4 batchingMatrix = mat4(texelFetch(uSlots, cell, 0), texelFetch(uSlots, cell + ivec2(1, 0), 0), texelFetch(uSlots, cell + ivec2(2, 0), 0), texelFetch(uSlots, cell + ivec2(3, 0), 0));
+      // La quatrième ligne ne sert à rien dans une matrice : loom.ts y range la hauteur du sable.
+      float sandLevel = batchingMatrix[0][3];
+      batchingMatrix[0][3] = 0.0;`)
       .replace('#include <defaultnormal_vertex>', /* glsl */ `
       mat3 bm = mat3(batchingMatrix);
       vec3 transformedNormal = normalMatrix * (mat3(cross(bm[1], bm[2]), cross(bm[2], bm[0]), cross(bm[0], bm[1])) * objectNormal);`);
