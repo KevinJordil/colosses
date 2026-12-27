@@ -366,6 +366,23 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C289. Un choix d'image « Petit PC », deux fois plus léger que l'ancien plancher.** Image moins nette, matières simplifiées, lointain moins fin. En auto, le jeu part du niveau qui va avec la carte graphique, saute droit à celui qui tient si ça rame, et remonte rarement. En Haute et en Moyenne, l'image ne change pas. *(toi : « il y en a qui ont des petits PC » ; forme : Claude)* **Je refais un choix** : dans C245, une carte intégrée partait à Moyenne. Pas encore essayé sur un vrai petit PC.
 - **C290. On ne dessine pas plus souvent que ça ne se voit.** Cinq images par seconde en pause, 60 à l'accueil, et une image sur deux sur un écran très rapide quand la qualité est basse. Le jeu lui-même avance toujours à la même allure, pour rester pareil en ligne. *(Claude)*
 
+### Rentrer de la tempête (27 décembre 2026)
+
+- **C291. Après un abordage, on a le temps de rentrer.** Le répit n'est plus de dix secondes pour tout le monde : il se calcule selon la distance, la vitesse de la machine et le recul du mur, entre 10 et 75 s. Tant qu'il dure, le vent pousse vers le centre, une fois et demie plus vite. *(toi : « on meurt les deux, c'est un peu nul » ; réglage : Claude)* **Je refais un choix** : C275 donnait dix secondes, et une machine lente n'y arrivait pas.
+
+### Le nouvel abordage, dans le jeu (27 décembre 2026)
+
+- **C292. L'abordage se joue du haut d'un balcon, à la sulfateuse.** Les deux équipages se battent en bas, je tire dessus et j'arrache leur costaud au grappin. On gagne en poussant la mêlée jusqu'à la porte d'en face ; à 90 secondes, celui qui a poussé le plus loin gagne. *(toi)* **Je refais un choix** : C183, C202, C250, C274 et C279 avaient un capitaine, des passerelles et une vanne. Tout ça a disparu.
+- **C293. Pendant ce temps, les deux machines roulent ensemble vers le centre.** On ne reste plus coincé dans la tempête. *(ton idée ; forme : Claude)*
+- **C294. Être nombreux aide, sans décider.** Huit hommes au plus de chaque côté ; l'équipage fait seulement revenir plus vite. Un abordeur compte pour deux. Celui qu'on aborde à genoux a des hommes 15 % plus lents à revenir. *(toi : « retourné avec du skill » ; réglage : Claude)*
+- **C295. Sans équipage, on tient sa porte 40 secondes.** Si les deux machines sont vides, c'est un duel de sulfateuses. *(toi : « il faut que ça dure un petit peu » ; forme : Claude)*
+- **C296. On y laisse du monde.** Le vaincu perd environ quatre hommes sur dix, le vainqueur un ou deux. *(Claude)*
+- **C297. Le pillard rapporte un sac quand l'abordage est gagné.** Personne ne traverse plus, il lui fallait un nouveau rôle. *(Claude)* **Je refais un choix** : il volait la soute sur le pont ennemi.
+- **C298. En ligne, une seule page mène la mêlée.** Celle de l'abordé, ou celle du joueur contre un robot. L'autre montre la même chose, et ses balles comptent là où elles sont tirées : avoir du retard ne désavantage pas. Si quelqu'un perd sa connexion, les câbles lâchent après six secondes. *(Claude)*
+- **C299. Du sang, sans en faire trop.** Des gouttes qui volent et tachent, une giclée derrière une balle, une flaque sous les corps. *(toi : « pas full gore, mais un peu réaliste »)*
+- **C300. Les corps restent et s'entassent.** Quarante au plus, vingt-quatre ou douze sur un petit PC ; les plus anciens disparaissent. Un tonneau qui explose les fait voler. *(toi : « des tas de cadavres » ; limite : Claude)*
+- **C301. Une réglette et un viseur gravés, fins.** À la place de la jauge et du pointeur, jugés enfantins. *(toi ; forme : Claude)*
+
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
 - **R2. Le jeu est lent et lourd dès le départ.** Remplacée par C8 : trop gros et pénible au début. La lourdeur se mérite.

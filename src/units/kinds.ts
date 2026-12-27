@@ -3,9 +3,7 @@ import type { Size } from '../evolution';
 /** Quatre personnages à recruter. Chacun a une silhouette et un métier. */
 export type Hired = 'tireur' | 'abordeur' | 'pillard' | 'mecano';
 export const KINDS: Hired[] = ['tireur', 'abordeur', 'pillard', 'mecano'];
-/** Le cinquième ne s'achète pas : c'est celui qui conduit. Il ne sort que pour l'abordage (src/boarding). */
-export type Kind = Hired | 'capitaine';
-export const CAST: Kind[] = [...KINDS, 'capitaine'];
+export type Kind = Hired;
 
 export interface Trade {
   name: string;
@@ -29,10 +27,9 @@ export interface Trade {
 
 export const TRADES: Record<Kind, Trade> = {
   tireur: { name: 'Tireur', role: 'Tire sur l’équipage d’en face, puis sur la machine', key: 'KeyR', price: 20, life: 45, blow: 13, pause: 1.5, wait: 3, pace: 1.5, raids: false },
-  abordeur: { name: 'Abordeur', role: 'Saute chez l’ennemi, assomme et casse tout', key: 'KeyT', price: 35, life: 110, blow: 24, pause: 1.15, wait: 5, pace: 1.7, raids: true },
-  pillard: { name: 'Pillard', role: 'Vole la soute d’en face et rapporte le sac', key: 'KeyY', price: 25, life: 55, blow: 7, pause: 1.3, wait: 4, pace: 2.1, raids: true },
+  abordeur: { name: 'Abordeur', role: 'À l’abordage, il compte pour deux', key: 'KeyT', price: 35, life: 110, blow: 24, pause: 1.15, wait: 5, pace: 1.7, raids: true },
+  pillard: { name: 'Pillard', role: 'Abordage gagné : il rapporte un sac de ferraille', key: 'KeyY', price: 25, life: 55, blow: 7, pause: 1.3, wait: 4, pace: 2.1, raids: true },
   mecano: { name: 'Mécano', role: 'Répare la coque et éteint le feu', key: 'KeyU', price: 30, life: 65, blow: 8, pause: 1.4, wait: 5, pace: 1.4, raids: false },
-  capitaine: { name: 'Capitaine', role: 'Celui qui conduit', key: '', price: 0, life: 150, blow: 30, pause: 0.95, wait: 0, pace: 2.6, raids: false },
 };
 
 /** Places à bord par taille de machine. */

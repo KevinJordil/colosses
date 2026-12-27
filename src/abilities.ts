@@ -272,7 +272,7 @@ export class Abilities implements Part {
       if (known.has(id)) continue;
       if (id === 'Aborder') {
         if (hired || this.queue.some((o) => o.id === 'abordeur' || o.id === 'pillard')) continue;
-        this.queue.push({ id, picture: photo(`abordeur-${Math.max(0, (COLORS as readonly string[]).indexOf(me.color))}`), title: 'Nouveau : tu peux aborder', line: finger ? 'Mets un ennemi à genoux, puis touche Aborder : tu passes chez lui avec tes gens.' : 'Mets un ennemi à genoux, puis appuie sur [G] : tu passes chez lui avec tes gens.', used: () => !!this.units.raiding(me) });
+        this.queue.push({ id, picture: photo(`abordeur-${Math.max(0, (COLORS as readonly string[]).indexOf(me.color))}`), title: 'Nouveau : tu peux aborder', line: finger ? 'Mets un ennemi à genoux, puis touche Aborder : tes gens enfoncent sa porte, et toi tu les couvres.' : 'Mets un ennemi à genoux, puis appuie sur [G] : tes gens enfoncent sa porte, et toi tu les couvres.', used: () => !!this.units.raiding(me) });
         continue;
       }
       const word = GESTURES[id as Move];

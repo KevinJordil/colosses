@@ -13,7 +13,7 @@ import type { Part } from '../stage';
 import type { Units } from '../units/units';
 import { Bank } from './bank';
 import { Crashes } from './crash';
-import { boil, Fray } from './fray';
+import { boil } from './fray';
 import { gainOf, HUM, type ShotId } from './mix';
 import { Loop, Mixer, Spot, type Point, type Voice } from './mixer';
 import { Music } from './music';
@@ -79,7 +79,6 @@ export class Sound implements Part {
   private storm!: Loop;
   private skim!: Loop;
   private crashes: Crashes | null = null;
-  private fray: Fray | null = null;
   /** Les abordages : branché par main. */
   boarding: Boarding | null = null;
   private saw!: Loop;
@@ -142,14 +141,16 @@ export class Sound implements Part {
   }
 
   /** Branche la table sur ce contexte. Un contexte hors ligne marche aussi : c'est comme ça qu'on mesure. */
+  /** Ce qu'il faut pour se brancher à côté : l'abordage a sa propre table (src/abordage/sons.ts). */
+  get desk() {
+    return this.mixer && this.live ? { ctx: this.mixer.ctx, bank: this.bank } : null;
+  }
   open(ctx: BaseAudioContext) {
     this.rigs?.free();
     this.crashes?.free();
-    this.fray?.free();
     const mixer = (this.mixer = new Mixer(ctx, this.bank));
     const shot: Sound['shot'] = (id, options) => this.shot(id, options);
     this.crashes = new Crashes(mixer, this.combat, this.buildings, shot);
-    this.fray = new Fray(mixer, this.units, shot);
     this.rigs = new Rigs(mixer, this.combat, this.crashes.lost);
     this.wind = new Loop(mixer, mixer.bus('monde'), 0.6);
     this.storm = new Loop(mixer, mixer.bus('monde'), 0.6);
@@ -197,7 +198,6 @@ export class Sound implements Part {
     this.mixer?.clear();
     this.rigs?.stop();
     this.crashes?.stop();
-    this.fray?.stop();
     if (this.mixer) for (const loop of [this.storm, this.skim, this.saw, this.wall, this.dunes, this.aim]) loop.stop();
     this.music?.clear();
     this.traces.clear();
@@ -261,7 +261,7 @@ export class Sound implements Part {
   /** L'abordage où je suis, s'il se joue pour de vrai. */
   private bout(me: Fighter) {
     const b = this.boarding?.of(me);
-    return b && !b.far ? b : null;
+    return b ?? null;
   }
 
   private feeling: Mood = { place: 'rien', heat: 0, push: 0 };
@@ -311,15 +311,16 @@ export class Sound implements Part {
     this.clock(quiet);
     this.incoming();
     this.desert(me, dt);
-    this.fray!.update(dt, this.boarding, me, this.aboard);
+    // À la sulfateuse, on n'entend plus que la mêlée (src/abordage/sons.ts) : le désert et les moteurs passent derrière.
+    for (const bus of ['machine', 'monde', 'action'] as const) this.mixer!.trim(bus, this.aboard ? 0.12 : 1);
   }
 
-  /** Suis-je debout sur un pont, dans la peau de mon capitaine ? */
+  /** Suis-je à ma sulfateuse ? */
   private get aboard() {
     return document.body.classList.contains('boarding');
   }
 
-  /** L'oreille est près de ma machine, un peu en retrait vers la caméra. Détruit, ou debout sur un pont, on écoute d'où l'on regarde. */
+  /** L'oreille est près de ma machine, un peu en retrait vers la caméra. Détruit, on écoute d'où l'on regarde. */
   private ear(me: Fighter) {
     const { camera } = this.combat.stage;
     const { x, y, z } = camera.position;
@@ -658,16 +659,8 @@ export class Sound implements Part {
     });
     // L'abordage : on s'amarre, on se bat, quelqu'un se rend.
     const mine = (by: number, who: number) => by === arena.me.id || who === arena.me.id;
-    arena.on('amarre', ({ by, who, far }) => void (mine(by, who) && !far && this.music?.cue('amarre')));
+    arena.on('amarre', ({ by, who }) => void (mine(by, who) && this.music?.cue('amarre')));
     arena.on('reddition', ({ by, who, won }) => void (mine(by, who) && this.music?.cue(won === (by === arena.me.id) ? 'prise' : 'repousse')));
-    arena.on('wound', ({ unit, by, heavy, boot }) => {
-      const u = this.aboard && this.units.find(unit);
-      if (u) this.fray?.wound({ x: u.p.x, y: u.p.y, z: u.p.z }, { boot: !!boot, heavy, mine: by === arena.me.id });
-    });
-    arena.on('chute', ({ unit }) => {
-      const u = this.aboard && this.units.find(unit);
-      if (u) this.shot('tombe', { at: { x: u.p.x, y: u.p.y, z: u.p.z }, delay: 0.25 });
-    });
     arena.on('reborn', ({ who }) => who === arena.me.id && this.shot('allumage'));
     arena.on('split', ({ who }) => this.shot('fente', { at: spot(who) }));
     arena.on('broken', ({ who }) => this.shot('casse', { at: spot(who) }));

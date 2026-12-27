@@ -382,7 +382,7 @@ export class Composer {
   }
 
   /**
-   * L'abordage : une mesure à la fois, pour que la musique sache tout de suite que la vanne tourne.
+   * L'abordage : une mesure à la fois, pour que la musique sache tout de suite qu'une porte va céder.
    * Des bottes et des bidons ; puis les guitares et les cris ; puis les gorges, et la basse qui monte d'une marche toutes les deux mesures.
    */
   private jig(heat: number) {
@@ -412,7 +412,7 @@ export class Composer {
     }
     if (hot) {
       out.push(...this.trot('fouet', '...x.....x..', 0.62), { at: 1, on: 'ho', note: 50, force: 0.7, long: 1, side: -0.4 });
-      // Les gorges tiennent la note qui monte : quand elle retombe, c'est qu'on a repris la vanne.
+      // Les gorges tiennent la note qui monte : quand elle retombe, c'est qu'on a repris du terrain.
       for (const [note, side] of [[38, 0], [45, -0.5], [50, 0.5]]) out.push({ at: 0, on: 'choeur', note: note + SCALE[climb], force: note < 40 ? 0.5 : 0.74, long: 3.95, side, rise: 0.25 });
       if (bar === 2) out.push({ at: 0, on: 'montee', note: 38 + SCALE[climb], force: 0.55, long: 7.8 });
       if (bar === 3) out.push(...this.trot('fut', '......o.oxxx', 0.75, 43, 0.3));

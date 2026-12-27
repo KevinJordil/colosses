@@ -3,7 +3,7 @@ import type { Fighter } from '../arena';
 import type { Part, Stage } from '../stage';
 import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
-import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, SPARE, wearAt, type Moment } from './rules';
+import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, spareOf, TAIL, wearAt, type Moment } from './rules';
 import { yardDesert } from '../school/yard';
 import { bullyOf } from '../revanche';
 import { PLAY_RADIUS } from '../terrain';
@@ -57,6 +57,8 @@ export class Match implements Part {
   private wear = 0;
   /** Secondes passées dans le mur, pour les machines d'ici. Elles s'oublient vite une fois dehors. */
   private lost = new Map<Fighter, number>();
+  /** Prises dans un abordage à l'image d'avant. */
+  private held = new Set<Fighter>();
   private told = '';
   private called = false;
   private dir = new THREE.Vector3();
@@ -157,6 +159,14 @@ export class Match implements Part {
     return Math.hypot(x, z) < Math.min(PLAY_RADIUS * 0.94, soon) - 12;
   };
 
+  /** Ce qu'il lui faudrait pour rentrer, si elle repartait maintenant. */
+  private respite({ machine: { position, plan } }: Fighter) {
+    return spareOf(Math.hypot(position.x, position.z), plan.handling.speed, (s) => this.ahead(s));
+  }
+  /** Elle roule vers le centre : le vent la pousse. */
+  private inward({ machine: { position, yaw } }: Fighter) {
+    return Math.sin(yaw) * position.x + Math.cos(yaw) * position.z < 0;
+  }
   outside(f: Fighter) {
     return Math.hypot(f.machine.position.x, f.machine.position.z) > this.now.wall;
   }
@@ -171,6 +181,7 @@ export class Match implements Part {
     this.called = false;
     this.pins.clear();
     this.lost.clear();
+    this.held.clear();
     for (const f of fighters) f.machine.mire = 1;
     this.tally.begin(fighters);
     this.unveiled = false;
@@ -248,11 +259,12 @@ export class Match implements Part {
       const kept = f.alive && this.spared(f);
       if (f === arena.me && f.alive && out && !this.result) {
         if (kept && was >= 0) this.stage.hud.note('La tempête passe autour de vous : finis ton abordage', 4, '#ffcf7a');
-        else if (!kept && was === -SPARE) this.stage.hud.note(`Sors de la tempête : elle t’épargne encore ${SPARE} s`, 4, '#ff8a4a');
+        else if (!kept && this.held.has(f)) this.stage.hud.note(`Rentre vers le centre : le vent te pousse, tu as ${Math.ceil(-was)} s`, 5, '#ff8a4a');
       }
-      const since = kept ? -SPARE : out ? was + dt : Math.max(0, was - 3 * dt);
+      if (kept) this.held.add(f); else this.held.delete(f);
+      const since = kept ? (out ? -this.respite(f) : 0) : out ? was + dt : Math.max(0, was - 3 * dt);
       // Sous voiles, on file même là-dedans ; sous le sable, on ne sent rien.
-      f.machine.mire = out && since >= 0 && !f.machine.shapes.has('voiles') ? MIRE : 1;
+      f.machine.mire = !out || kept ? 1 : since < 0 && this.inward(f) ? TAIL : since >= 0 && !f.machine.shapes.has('voiles') ? MIRE : 1;
       this.lost.set(f, since);
       const bite = biteOf(since);
       if (!out || !tick || !bite || f.machine.buried) continue;

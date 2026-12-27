@@ -270,7 +270,7 @@ export class Machine extends Pilot {
   /** Machine simulée ailleurs : ce qu'on en a reçu en dernier. */
   puppet: Pose | null = null;
   /** Amarrée (src/boarding) : elle est tenue là, ni volant ni réseau n'y changent rien. */
-  berth: { x: number; z: number; yaw: number } | null = null;
+  berth: { x: number; z: number; yaw: number; speed: number } | null = null;
   /** Avancement de la croissance ; à FORGE et au-delà, elle est finie. */
   forged = FORGE;
   // --- Ce que les transformations font vivre ; powers.ts écrit, les formes lisent.
@@ -946,7 +946,8 @@ export class Machine extends Pilot {
     if (berth) {
       this.position.set(berth.x, 0, berth.z);
       this.yaw = berth.yaw;
-      this.speed = this.turn = this.air = this.crouch = 0;
+      this.speed = berth.speed;
+      this.turn = this.air = this.crouch = 0;
       this.sprinting = this.buried = false;
     } else if (this.puppet) mimic(this, this.puppet, dt);
     else this.obstacles = this.flight.update(dt, this);

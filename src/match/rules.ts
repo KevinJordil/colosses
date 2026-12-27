@@ -62,7 +62,18 @@ const NOTICE = 4;
 const ONSET = 14;
 /** De 0 à 1 : ce que le mur ronge après `lost` secondes dedans. */
 export const biteOf = (lost: number) => Math.min(1, Math.max(0, (lost - NOTICE) / ONSET));
-/** Secondes à l'abri du mur après un abordage : de quoi en sortir. */
+/** Secondes à l'abri du mur après un abordage : au moins ça, et autant qu'il en faut pour rentrer. */
 export const SPARE = 10;
+const LONGEST = 75;
+/** Tant qu'il l'épargne, il la pousse aussi vers le centre : tant de fois sa vitesse. */
+export const TAIL = 1.5;
+/**
+ * Le temps d'épargne d'une machine à `far` du centre, qui roule à `pace` : elle fait demi-tour, puis rattrape le mur, qui recule devant elle.
+ * On compte large : personne ne gagne un abordage pour mourir juste après.
+ */
+export function spareOf(far: number, pace: number, wallIn: (seconds: number) => number) {
+  for (let t = 0; t < LONGEST; t++) if (far - pace * TAIL * 0.7 * t <= wallIn(t + 6)) return Math.max(SPARE, t + 6);
+  return LONGEST;
+}
 /** Ce que le mur laisse de vitesse : assez pour toujours pouvoir en sortir. */
 export const MIRE = 0.88;

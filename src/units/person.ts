@@ -48,8 +48,6 @@ export class Person {
   readonly rb = spot();
   /** Il revient par la corde. */
   homing = false;
-  /** Ce n'est pas une corde mais une passerelle : il court dessus. */
-  plank = false;
 
   /** Ferraille dans son sac. */
   load = 0;
@@ -79,14 +77,11 @@ export class Person {
   /** Pincée demandée à la soute d'en face, en attente de réponse. */
   asked = 0;
 
-  /** Sa taille de tous les jours : pendant un abordage, `tall` descend, et la machine redevient immense. */
-  readonly grown: number;
   // --- Copie d'un personnage simulé ailleurs.
   readonly told = spot();
   heard = 0;
 
   constructor(readonly id: number, readonly kind: Kind, readonly owner: Fighter, public life: number, readonly full: number, readonly might: number, public tall: number) {
-    this.grown = tall;
     this.stride = id * 1.7;
   }
 
@@ -116,10 +111,10 @@ export function pack(u: Person, kinds: readonly Kind[], out: number[]) {
   out.push(u.id, kinds.indexOf(u.kind), Math.ceil(u.life), Math.round(u.full), cm(u.might), cm(u.tall), u.mode, u.act, cm(u.yaw), Math.round(u.load), u.aim);
   put(out, u.at);
   const moving = u.mode === Mode.air;
-  out.push((moving ? 1 : 0) | (u.roped ? 2 : 0) | (u.falling ? 4 : 0) | (u.homing ? 8 : 0) | (u.plank ? 16 : 0));
+  out.push((moving ? 1 : 0) | (u.roped ? 2 : 0) | (u.falling ? 4 : 0) | (u.homing ? 8 : 0));
   if (moving || u.mode === Mode.rope) out.push(cm(u.t), cm(u.span), cm(u.arc));
   if (moving) put(out, u.to);
-  if (u.roped || u.plank) {
+  if (u.roped) {
     put(out, u.ra);
     put(out, u.rb);
   }

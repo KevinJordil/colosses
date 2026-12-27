@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { Copie, desserre, photo, pose, raconte, serre, type Dit, type Etat } from '../abordage/fil';
+import { Abordage, ROBOTS, type Cible, type Evenement } from '../abordage/regle';
 import type { Fighter, Happenings } from '../arena';
 import { hidden } from '../combat/body';
 import type { Combat } from '../combat/combat';
@@ -6,12 +8,11 @@ import { stealable } from '../combat/target';
 import { pathOf } from '../paths';
 import { PIECES, type PieceId } from '../pieces';
 import type { Part } from '../stage';
-import { MIGHT, Mode, type Hired } from '../units/kinds';
+import { MIGHT, RAID, type Hired } from '../units/kinds';
 import type { Person, Spot } from '../units/person';
-import type { Mooring, Plank, Units } from '../units/units';
-import type { Berth, Fate, Floor } from './events';
-import { fixtures, Platform, settle } from './floor';
-import { think } from './mind';
+import type { Mooring, Units } from '../units/units';
+import { Route, settle } from './berths';
+import type { Berth, End, Fate } from './events';
 import { CAST, RIXE, SPOILS } from './tuning';
 
 /** Un câble lourd : d'où il part chez l'un, où il mord chez l'autre, et ce qu'il en reste. */
@@ -36,54 +37,50 @@ export interface Bout {
   by: Fighter;
   who: Fighter;
   t: number;
+  /** Abordée debout, sans l'avoir mise à genoux. */
   bold: boolean;
-  /** Entre robots, loin de tout le monde : joué aux dés. */
-  far: boolean;
   start: [Berth, Berth];
   berths: [Berth, Berth];
-  floor: Floor;
-  /** Les deux flancs rabattus, une fois qu'on y est ; vide avant, et aux dés. */
-  platforms: Platform[];
+  route: Route;
+  until: number;
   /** Les câbles qui l'ont amarrée : ils restent tendus jusqu'au bout. */
   ties: Tie[];
-  planks: Plank[];
-  valves: [Spot, Spot];
-  moral: [number, number];
-  /** De 0 à 1 : de combien l'ennemi a ouvert la vanne de ce camp. */
-  grip: [number, number];
-  leaking: [boolean, boolean];
-  /** Le camp le plus faible au départ, et s'il a déjà joué son dernier carré ; `rage` : secondes qu'il dure encore. */
-  weak: 0 | 1;
-  stood: boolean;
-  rage: number;
-  /** Équipage au départ, et secondes avant que le capitaine ressorte. */
+  /** Équipage de chacun au départ. */
   crew: [number, number];
-  back: [number, number];
-  /** Ceux qui sont déjà comptés comme tombés. */
-  fallen: Set<number>;
-  /** Les miens qui vont ressortir par la trappe, et ceux qui l'ont déjà fait : la deuxième fois est la bonne. */
-  dazed: { id: number; kind: Hired; left: number; f: Fighter }[];
-  spent: Set<number>;
-  roll: number;
+  /** La mêlée, une fois les treuils au bout : la vraie, ou sa copie. Rien ici si elle se joue ailleurs, entre d'autres. */
+  regle: Abordage | null;
+  /** Son camp 0 : moi si j'en suis, sinon l'abordé. */
+  mine: Fighter;
+  /** Qui la joue, écrit court : dès que ça change, on la reprend où elle en est. */
+  cast: string;
+  /** Ce qu'il faut raconter à l'autre page, et ce que chaque arme a touché en dernier. */
+  news: Dit[];
+  aims: [number[] | null, number[] | null];
+  /** Ce que vise l'autre joueur, dit par sa page. */
+  his: number[] | null;
   told: number;
+  sent: string;
+  /** Reçue d'une page qui la connaissait, quand j'arrive en cours de route. */
+  saved: { e: Etat; mine: number } | null;
   /** Secondes sans nouvelles de l'un des deux joueurs. */
   mute: number;
-  end: { won: boolean; why: 'moral' | 'vanne' | 'temps' | 'depart'; t: number; fate: Fate | null; pieces: PieceId[]; stake: number; settled: boolean } | null;
+  /** Ce que mes pillards rapportent. */
+  sack?: string;
+  end: { won: boolean; why: End; t: number; fate: Fate | null; pieces: PieceId[]; stake: number; settled: boolean } | null;
 }
 
-export type Cry = 'tour' | 'rate' | 'carre' | 'jet' | 'mord' | 'lache' | 'treuil' | 'passerelle' | 'vanne' | 'chute' | 'capitaine' | 'gagne' | 'perd' | 'releve';
+export type Cry = 'jet' | 'mord' | 'lache' | 'treuil' | 'gagne' | 'perd';
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const p = new THREE.Vector3();
 const q = new THREE.Vector3();
-/** Ce que vaut chacun dans une mêlée jouée aux dés. */
-const WORTH: Record<Hired, number> = { tireur: 1, abordeur: 1.5, pillard: 0.5, mecano: 0.7 };
+const spot = { x: 0, z: 0, yaw: 0, speed: 0 };
 
 /**
  * L'abordage, du premier grappin au sort du vaincu.
- * Qui décide quoi : celui qui aborde lance ses câbles et amarre ; celui qui est abordé dit quand un câble casse,
- * tient le compte du moral et annonce la fin. Chacun simule son capitaine et ses gens. Tout le reste se déduit.
+ * Qui décide quoi : celui qui aborde lance ses câbles et amarre ; celui qui est abordé dit quand un câble casse.
+ * La mêlée se tient chez l'abordé, ou chez le joueur si l'autre est un robot ; à deux joueurs, l'autre page en suit une copie (src/abordage/fil.ts).
  */
 export class Boarding implements Part, Mooring {
   readonly casts = new Map<number, Cast>();
@@ -91,10 +88,12 @@ export class Boarding implements Part, Mooring {
   private rest = new Map<number, number>();
   /** Jusqu'à quand les robots épargnent chacune. */
   private mercy = new Map<number, number>();
-  /** Ma machine se conduit toute seule (essais) : mon capitaine aussi. */
+  /** Ma machine se conduit toute seule (essais) : ma sulfateuse aussi. */
   auto: () => boolean = () => false;
-  /** Le capitaine que je conduis (captain.ts) : à chaque pas. */
-  pilot: (u: Person, dt: number, b: Bout) => boolean = () => false;
+  /** Ce que touche ma prochaine balle : prêté par la salle. */
+  aim: () => Cible | null = () => null;
+  /** Ce qui arrive dans ma mêlée, au moment où ça arrive. */
+  heard: (e: Evenement) => void = () => {};
   /** Pour l'image et le son. */
   cry: (what: Cry, at: THREE.Vector3, b: { by: Fighter; who: Fighter }) => void = () => {};
   /** Mots d'explication, pour moi seulement. */
@@ -104,7 +103,6 @@ export class Boarding implements Part, Mooring {
     const { arena, hud } = combat.stage;
     this.say = (text, seconds = 3, color = '') => hud.note(text, seconds, color);
     units.mooring = this;
-    units.look.gone = (u) => this.bouts.length > 0 && this.indoors(u);
     combat.moored = (f) => !!this.of(f);
     combat.knees.held = (f) => !!this.of(f) || (this.against(f)?.ties.some(Boolean) ?? false);
     combat.towed = (f) => CAST.drag ** (this.against(f)?.ties.filter((o) => o && o.age > CAST.flight).length ?? 0);
@@ -135,46 +133,25 @@ export class Boarding implements Part, Mooring {
       if (tie) tie.worn += worn;
     });
     arena.on('amarre', (data) => this.tieUp(data));
-    arena.on('moral', ({ by, moral, grip }) => {
-      const b = this.bouts.find((o) => o.by.id === by);
-      if (!b || b.who.local) return;
-      b.moral = moral;
-      for (const i of [0, 1] as const) if (grip[i] >= 1 && !b.leaking[i]) this.open(b, i);
-      b.grip = grip;
-      b.leaking = [grip[0] >= 1, grip[1] >= 1];
+    arena.on('melee', ({ by, who, e, d }) => {
+      const b = this.bouts.find((o) => o.by.id === by && o.who.id === who);
+      if (!b || (b.by !== arena.me && b.who !== arena.me)) return;
+      // Chez lui, les treuils ont fini un cheveu avant.
+      if (!b.regle) this.open(b);
+      if (b.regle instanceof Copie) b.regle.recoit(e, d);
     });
-    arena.on('chute', ({ who, unit, captain, how }) => {
-      const f = arena.fighter(who);
-      const b = f && this.of(f);
-      // Tombé pendant que les treuils tirent : c'est un accident, pas la mêlée.
-      if (!b || b.end || b.t < RIXE.winch || b.fallen.has(unit)) return;
-      b.fallen.add(unit);
-      const side = f === b.by ? 0 : 1;
-      const fell = units.find(unit);
-      if (f.local && fell && fell.kind !== 'capitaine' && !b.spent.has(unit)) b.dazed.push({ id: unit, kind: fell.kind, left: RIXE.again, f });
-      if (captain) {
-        b.back[side] = RIXE.back;
-        const u = units.find(unit);
-        this.cry('capitaine', u ? u.p : f.machine.body.position, b);
+    arena.on('geste', ({ by, who, feu, vise, g, tirs }) => {
+      const b = this.bouts.find((o) => o.by.id === by && o.who.id === who);
+      const { regle } = b ?? {};
+      if (!b || !regle || regle.loin !== 1) return;
+      regle.camps[1].gachette = !!feu;
+      b.his = vise;
+      for (const n of g) if (n === 1) regle.grappin(1);
+      else regle.juge(1, n === 2);
+      for (const o of tirs) {
+        const cible = desserre(o, regle.camps[0]);
+        if (cible) regle.porte(1, cible);
       }
-      const calm = side ? 1 : RIXE.daring.loss[b.bold ? 1 : 0] * Math.min(1, RIXE.daring.crowd / Math.max(1, Math.min(...b.crew))) ** 0.8;
-      if (b.who.local) this.lose(b, side, calm * (captain ? RIXE.captain + (b.crew[side] ? 0 : RIXE.alone) : (RIXE.crew / Math.max(RIXE.least, b.crew[side])) * (how === 'bord' ? RIXE.splash : 1)));
-    });
-    arena.on('tour', ({ by, of, side, much, good }) => {
-      const b = this.bouts.find((o) => o.by.id === by);
-      if (!b || b.end) return;
-      this.cry(good ? 'tour' : 'rate', units.where(b.valves[side], q), b);
-      if (!b.who.local) return;
-      const f = side ? b.who : b.by;
-      const was = b.grip[side];
-      b.grip[side] = THREE.MathUtils.clamp(was + (of === f.id ? -much * RIXE.turn.close : much), 0, 1);
-      if (b.grip[side] >= 1 && !b.leaking[side]) this.open(b, side);
-      if (b.leaking[side] && b.grip[side] < 0.5) b.leaking[side] = false;
-      b.told = 0;
-    });
-    arena.on('carre', ({ by, side }) => {
-      const b = this.bouts.find((o) => o.by.id === by);
-      if (b && !b.end) this.stand(b, side);
     });
     arena.on('rancon', ({ by, who, purse }) => {
       const f = arena.fighter(who);
@@ -198,12 +175,12 @@ export class Boarding implements Part, Mooring {
     });
     arena.remember('abordage', {
       world: {
-        save: () => this.bouts.filter((b) => !b.end).map((b) => ({ by: b.by.id, who: b.who.id, t: b.t, bold: b.bold, far: b.far, start: b.start, berths: b.berths, floor: b.floor, moral: b.moral, grip: b.grip, crew: b.crew })),
+        save: () => this.bouts.filter((b) => !b.end).map((b) => ({ by: b.by.id, who: b.who.id, t: b.t, bold: b.bold, start: b.start, berths: b.berths, until: b.until, crew: b.crew, saved: b.regle ? { e: photo(b.regle), mine: b.mine.id } : null })),
         load: (list: never) => {
-          for (const o of (Array.isArray(list) ? list : []) as { by: number; who: number; t: number; bold: boolean; far: boolean; start: [Berth, Berth]; berths: [Berth, Berth]; floor: Floor; moral: [number, number]; grip: [number, number]; crew: [number, number] }[]) {
+          for (const o of (Array.isArray(list) ? list : []) as (Happenings['amarre'] & Pick<Bout, 't' | 'start' | 'crew' | 'saved'>)[]) {
             this.tieUp(o);
             const b = this.bouts.find((x) => x.by.id === o.by);
-            if (b) Object.assign(b, { t: o.t, start: o.start, moral: o.moral, grip: o.grip, leaking: [o.grip[0] >= 1, o.grip[1] >= 1], crew: o.crew });
+            if (b) Object.assign(b, { t: o.t, start: o.start, crew: o.crew, saved: o.saved });
           }
         },
       },
@@ -211,10 +188,7 @@ export class Boarding implements Part, Mooring {
   }
 
   begin() {
-    for (const b of this.bouts) {
-      b.by.machine.berth = b.who.machine.berth = null;
-      this.fold(b);
-    }
+    for (const b of this.bouts) b.by.machine.berth = b.who.machine.berth = null;
     this.casts.clear();
     this.bouts.length = 0;
     this.rest.clear();
@@ -248,10 +222,6 @@ export class Boarding implements Part, Mooring {
   /** Qui elle veut aborder. */
   hunting(f: Fighter) {
     return this.casts.get(f.id)?.who ?? null;
-  }
-  /** On se bat vraiment : passerelles posées, personne n'a encore gagné. */
-  fighting(b: Bout) {
-    return !b.end && b.t > RIXE.winch + RIXE.fall;
   }
   human(f: Fighter) {
     return f === this.combat.stage.arena.me && f.local && !this.auto();
@@ -299,15 +269,6 @@ export class Boarding implements Part, Mooring {
 
   // ------------------------------------------------------------ Prêté aux équipages
 
-  planks(f: Fighter, o: Fighter) {
-    const b = this.of(f);
-    if (!b || this.other(b, f) !== o || b.end) return null;
-    return b.t > RIXE.winch + RIXE.fall ? b.planks : NONE;
-  }
-  valve(f: Fighter) {
-    const b = this.of(f);
-    return b && !b.end && !b.far && b.t > RIXE.winch ? b.valves[this.side(b, f)] : null;
-  }
   private hooked: Spot = { host: 0, deck: 0, x: 0, y: 0, z: 0 };
   hook(u: Person) {
     const tie = this.nearTie(u);
@@ -332,68 +293,6 @@ export class Boarding implements Part, Mooring {
     const tie = this.nearTie(u);
     // À genoux, tout le monde est encore par terre : on tape moins fort.
     if (tie) tie.worn += CAST.pry * (this.combat.knees.of(u.owner) ? 0.5 : 1) * (u.kind === 'abordeur' ? 1.4 : 1);
-  }
-  steer(u: Person, dt: number) {
-    const b = this.of(u.owner);
-    if (!b || !this.human(u.owner)) return false;
-    return this.pilot(u, dt, b);
-  }
-  think(u: Person, host: Fighter) {
-    const b = this.of(u.owner);
-    if (b) think(this, u, host, b);
-  }
-  stature(f: Fighter) {
-    const b = this.of(f);
-    return b?.platforms.length ? b.floor.tall : null;
-  }
-  melee(f: Fighter, foe?: Person) {
-    const b = this.of(f);
-    if (!b || b.end) return null;
-    // Un capitaine conduit à la main se bat bien mieux qu'un robot : en face, on ne le ménage pas.
-    return foe?.kind === 'capitaine' && this.vivid(foe.owner) ? HARD : RIXE;
-  }
-  /** De combien portent les coups donnés à `foe` : le plus faible des deux camps tape plus juste, dos au mur. */
-  tilt(foe: Person) {
-    const b = this.of(foe.owner);
-    if (!b || b.end) return 1;
-    const mine = this.other(b, foe.owner);
-    const { might, crew, least, most } = RIXE.even;
-    const dare = mine === b.by ? RIXE.daring.blow[b.bold ? 1 : 0] : 1;
-    const weigh = (f: Fighter) => MIGHT[f.evolution.size] * f.evolution.stats.might;
-    let [us, them] = [0, 0];
-    for (const u of this.units.all) if (u.alive) {
-      if (u.owner === mine) us++;
-      else if (u.owner === foe.owner) them++;
-    }
-    return dare * THREE.MathUtils.clamp((weigh(foe.owner) / weigh(mine)) ** might * (Math.max(1, them) / Math.max(1, us)) ** crew, least, most);
-  }
-  /** Conduit par quelqu'un, ici ou ailleurs. */
-  private vivid(f: Fighter) {
-    return f.local ? this.human(f) : !f.bot;
-  }
-  lost(u: Person, how: 'coup' | 'bord') {
-    const b = this.of(u.owner);
-    if (!b || b.end || b.far || b.fallen.has(u.id)) return;
-    this.combat.stage.arena.tell('chute', { who: u.owner.id, unit: u.id, captain: u.kind === 'capitaine', how });
-  }
-
-  /** Le capitaine de ce camp, s'il est debout. */
-  /** A-t-il un mécano debout chez lui, pour soigner son capitaine ? */
-  medic(f: Fighter) {
-    return this.units.all.some((u) => u.owner === f && u.kind === 'mecano' && u.alive && u.at.host === f.id && u.mode !== Mode.sand);
-  }
-
-  /** Le mécano soigne son capitaine quand celui-ci se tient près de lui. Faux s'il est trop loin, ou indemne. */
-  heal(u: Person, dt: number) {
-    const chief = this.of(u.owner) && this.captain(u.owner);
-    if (!chief || chief.life >= chief.full || chief.p.distanceTo(u.p) > RIXE.care * u.tall) return false;
-    chief.life = Math.min(chief.full, chief.life + chief.full * RIXE.heal * dt);
-    return true;
-  }
-
-  captain(f: Fighter) {
-    for (const u of this.units.all) if (u.owner === f && u.kind === 'capitaine' && u.alive) return u;
-    return null;
   }
 
   // ------------------------------------------------------------ Le temps qui passe
@@ -500,15 +399,14 @@ export class Boarding implements Part, Mooring {
 
   // ------------------------------------------------------------ Amarrés
 
-  /** Les trois câbles tiennent : on calcule une fois pour toutes où tout le monde se pose. */
+  /** Les trois câbles tiennent : on calcule une fois pour toutes où elles se posent, et la route qu'elles prennent. */
   private lash({ by, who }: Cast) {
     const { arena, terrain } = this.combat.stage;
-    // Personne de vivant à moins de tant de mètres : inutile de le jouer pour de vrai.
-    const seen = arena.fighters.some((f) => !f.bot && (f === by || f === who || f.machine.position.distanceTo(who.machine.position) < RIXE.far));
-    arena.tell('amarre', { by: by.id, who: who.id, bold: !this.combat.knees.of(who), far: !seen, ...settle(by.machine, who.machine, terrain.obstacles) });
+    const berths = settle(by.machine, who.machine, terrain.obstacles);
+    arena.tell('amarre', { by: by.id, who: who.id, bold: !this.combat.knees.of(who), berths, until: arena.setup.school ? 0 : Route.clear(berths, [by.machine, who.machine], terrain.obstacles) });
   }
 
-  private tieUp({ by, who, bold, far, berths: to, floor }: { by: number; who: number; bold: boolean; far: boolean; berths: [Berth, Berth]; floor: Floor }) {
+  private tieUp({ by, who, bold, berths, until }: Happenings['amarre']) {
     const { arena, hud } = this.combat.stage;
     const [f, o] = [arena.fighter(by), arena.fighter(who)];
     const ties = this.casts.get(by)?.ties.filter((x) => !!x) ?? [];
@@ -517,15 +415,11 @@ export class Boarding implements Part, Mooring {
     // Celui qui abordait quelqu'un d'autre a d'autres soucis.
     if (o.local) this.drop(o);
     for (const x of [f, o]) for (const c of [...this.casts.values()]) if (c.who === x && c.by.local) this.drop(c.by);
-    const pose = ({ machine: m }: Fighter): Berth => [m.position.x, m.position.z, m.yaw];
-    const crew = (x: Fighter) => this.units.aboard(x).total + this.units.queue(x).length;
-    const { start } = RIXE;
+    const place = ({ machine: m }: Fighter): Berth => [m.position.x, m.position.z, m.yaw];
+    const crew = (x: Fighter) => this.strong(x);
     const b: Bout = {
-      by: f, who: o, t: 0, bold, far, start: [pose(f), pose(o)], berths: to, floor, platforms: [], ties,
-      ...fixtures(floor, by, who),
-      moral: [bold ? start.bold : start.attack, bold ? start.standing : start.kneeling],
-      grip: [0, 0], leaking: [false, false], weak: this.force(f) < this.force(o) ? 0 : 1, stood: false, rage: 0, crew: [crew(f), crew(o)], back: [0, 0], fallen: new Set(), dazed: [], spent: new Set(),
-      roll: RIXE.dice[0] + Math.random() * (RIXE.dice[1] - RIXE.dice[0]), told: 0, mute: 0, end: null,
+      by: f, who: o, t: 0, bold, start: [place(f), place(o)], berths, route: new Route(berths, until), until, ties, crew: [crew(f), crew(o)],
+      regle: null, mine: f === arena.me ? f : o, cast: '', news: [], aims: [null, null], his: null, told: 0, sent: '', saved: null, mute: 0, end: null,
     };
     this.bouts.push(b);
     for (const x of [f, o]) {
@@ -536,60 +430,109 @@ export class Boarding implements Part, Mooring {
       this.combat.of(x).push.set(0, 0, 0);
     }
     this.cry('treuil', o.machine.body.position, b);
-    if (f === arena.me) hud.stamp('Amarrés', `Les treuils tirent. Prépare-toi à passer chez ${o.name}`, '#ff8a3c', 2.6);
-    else if (o === arena.me) hud.stamp('Abordage', `${f.name} s’amarre à toi. Défends ton pont`, '#ff6a4a', 2.6);
+    if (f === arena.me) hud.stamp('Amarrés', 'À ta sulfateuse !', '#ff8a3c', 2.6);
+    else if (o === arena.me) hud.stamp('Abordage', `${f.name} s’amarre à toi. À ta sulfateuse !`, '#ff6a4a', 2.6);
     else this.combat.board.tell(f, ' aborde ', o);
   }
 
   private fight(b: Bout, dt: number) {
     const { by, who } = b;
     const { arena } = this.combat.stage;
-    const before = b.t;
     b.t += dt;
     this.hold(b);
     if (arena.fighter(by.id) !== by || arena.fighter(who.id) !== who) return this.close(b, false);
-    const { winch, fall } = RIXE;
-    if (!b.far && !b.platforms.length && b.t >= winch - 0.6) this.unfold(b);
-    if (before < winch && b.t >= winch) this.cry('treuil', who.machine.body.position, b);
-    if (before < winch + fall && b.t >= winch + fall) {
-      this.cry('passerelle', who.machine.body.position, b);
-      if (by.local && !b.far) this.units.board(by, who);
-    }
     if (b.end) return this.settle(b, dt);
-    b.rage = Math.max(0, b.rage - dt);
     // En face, plus personne au bout du fil : on lui laisse le temps de revenir, puis les câbles lâchent.
     b.mute = by.away || who.away ? b.mute + dt : 0;
-    if (b.mute > RIXE.mute || b.t > winch + RIXE.most + 8) {
+    if (b.mute > RIXE.mute || b.t > RIXE.winch + RIXE.most + 12) {
       const { me } = arena;
       if (b.mute && (by === me || who === me)) this.say(`${this.other(b, me).name} a perdu sa connexion : les câbles lâchent`, 4);
       this.close(b, false);
       return this.apart(by, who, 9);
     }
-    if (b.far) {
-      if (who.local && b.t > b.roll) this.dice(b);
-      return;
+    if (b.t >= RIXE.winch) this.melee(b, dt);
+  }
+
+  // ------------------------------------------------------------ La mêlée
+
+  /** Qui tient la mêlée : l'abordé, ou le joueur si l'abordé est un robot. */
+  private keeper(b: Bout) {
+    return b.who.bot && !b.by.bot ? b.by : b.who;
+  }
+  /** Le robot qui joue ce camp ; rien si c'est quelqu'un, ici ou ailleurs. */
+  private hand(f: Fighter) {
+    return f.bot || (f.local && !this.human(f)) ? ROBOTS[this.level(f)] : null;
+  }
+  /** Prépare la mêlée ici, ou la reprend quand quelqu'un arrive, s'en va, ou laisse sa place à un robot. */
+  private open(b: Bout) {
+    const { me } = this.combat.stage.arena;
+    const inside = b.by === me || b.who === me;
+    const keeps = this.keeper(b).local;
+    const his = this.other(b, b.mine);
+    const hands = [this.hand(b.mine), this.hand(his)] as const;
+    const cast = [keeps || inside, keeps, ...hands.map((o) => o && ROBOTS.indexOf(o))].join();
+    if (cast === b.cast) return;
+    b.cast = cast;
+    const before = b.regle;
+    b.regle = null;
+    if (!keeps && !inside) return;
+    const crew: [number, number] = b.mine === b.by ? [b.crew[0], b.crew[1]] : [b.crew[1], b.crew[0]];
+    const regle = new (keeps ? Abordage : Copie)(crew, [hands[0], keeps ? hands[1] : null], (e) => this.told(b, e));
+    if (before) pose(regle, photo(before), false);
+    else if (b.saved) pose(regle, b.saved.e, b.saved.mine !== b.mine.id);
+    b.saved = null;
+    if (!b.bold) regle.genou = b.mine === b.who ? 0 : 1;
+    if (!hands[0]) regle.camps[0].vise = () => this.aim();
+    if (keeps && !hands[1]) {
+      regle.loin = 1;
+      regle.camps[1].vise = () => desserre(b.his, regle.camps[0]);
     }
-    // Chacun fait sortir son capitaine.
-    for (const f of [by, who]) {
-      const i = this.side(b, f);
-      b.back[i] = Math.max(0, b.back[i] - dt);
-      if (!f.local || b.t < winch - 0.6 || b.back[i] > 0 || this.units.all.some((u) => u.owner === f && u.kind === 'capitaine' && u.life > -900)) continue;
-      const u = this.units.hire(f, 'capitaine', this.human(f) ? 1 : [0.72, 0.9, 1.05][this.level(f)]);
-      if (this.human(f)) this.cry('releve', u.p, b);
+    b.news.length = 0;
+    b.regle = regle;
+  }
+  /** Quelque chose vient d'arriver dans cette mêlée. */
+  private told(b: Bout, e: Evenement) {
+    const { arena } = this.combat.stage;
+    if (e.quoi === 'balle') b.aims[e.c] = serre(e.cible);
+    if (b.regle?.loin === 1) {
+      const d = raconte(e);
+      if (d) b.news.push(d);
     }
-    // Les assommés reviennent, un peu moins vaillants.
-    for (const o of [...b.dazed]) {
-      if ((o.left -= dt) > 0) continue;
-      b.dazed.splice(b.dazed.indexOf(o), 1);
-      // Jeté dans le sable, il est peut-être remonté tout seul.
-      if (!o.f.alive || this.units.find(o.id)?.alive) continue;
-      const u = this.units.hire(o.f, o.kind);
-      u.life = u.full * RIXE.groggy;
-      b.spent.add(u.id);
-    }
-    // Un capitaine dans le sable ne remonte pas en courant : il ressort par sa trappe.
-    for (const u of this.units.all) if (u.kind === 'capitaine' && u.owner.local && (u.owner === by || u.owner === who) && u.alive && u.mode === Mode.sand) this.units.remove(u);
-    if (who.local) this.count(b, dt);
+    if (b.by === arena.me || b.who === arena.me) this.heard(e);
+    if (e.quoi !== 'fin' || !this.keeper(b).local) return;
+    this.report(b);
+    const won = (e.gagne ? this.other(b, b.mine) : b.mine) === b.by;
+    arena.tell('reddition', { by: b.by.id, who: b.who.id, won, why: !e.tenu ? 'porte' : b.regle?.tenant ? 'tenu' : 'temps' });
+  }
+  /** Où en est la mêlée, pour l'autre joueur. */
+  private report(b: Bout) {
+    if (b.regle?.loin !== 1) return;
+    b.told = 0;
+    this.combat.stage.arena.tell('melee', { by: b.by.id, who: b.who.id, e: photo(b.regle, b.aims), d: b.news.splice(0) });
+  }
+
+  private melee(b: Bout, dt: number) {
+    this.open(b);
+    const { regle } = b;
+    if (!regle || regle.fini !== null) return;
+    // Entre robots, personne ne regarde : ça va plus vite.
+    const span = dt * (b.by.bot && b.who.bot ? RIXE.brisk : 1), steps = Math.max(1, Math.ceil(span / 0.02));
+    for (let i = 0; i < steps && regle.fini === null; i++) regle.pas(span / steps);
+    if (regle.fini !== null) return;
+    b.told += dt;
+    if (regle instanceof Copie) return this.gesture(b, regle);
+    if (b.t > RIXE.winch + RIXE.most) return regle.tranche();
+    if (b.told >= 0.1) this.report(b);
+  }
+  /** Ce que je fais, dit à la page qui tient la mêlée : tout de suite si je lâche la détente ou joue du grappin, sinon dix fois par seconde. */
+  private gesture(b: Bout, regle: Copie) {
+    const { tire } = regle.camps[0];
+    const [feu, vise] = [tire ? 1 : 0, tire ? b.aims[0] : null] as const;
+    const sign = `${feu} ${vise}`;
+    if (!regle.gestes.length && sign[0] === b.sent[0] && (b.told < 0.09 || (sign === b.sent && !regle.tirs.length))) return;
+    b.told = 0;
+    b.sent = sign;
+    this.combat.stage.arena.tell('geste', { by: b.by.id, who: b.who.id, feu, vise, g: regle.gestes.splice(0), tirs: regle.tirs.splice(0) });
   }
 
   level(f: Fighter): 0 | 1 | 2 {
@@ -597,144 +540,34 @@ export class Boarding implements Part, Mooring {
     return seat?.level ?? 1;
   }
 
-  /** Les treuils, puis une lente dérive : elles restent soudées l'une à l'autre. */
+  /** Les treuils les collent, puis elles roulent ensemble : elles restent soudées l'une à l'autre. */
   private hold(b: Bout) {
     const k = smooth(Math.min(1, b.t / RIXE.winch));
-    const run = Math.max(0, b.t - RIXE.winch) * 0.06;
-    const [, , way] = b.berths[1];
-    const [ox, oz] = [Math.sin(way) * run, Math.cos(way) * run];
     for (const [i, f] of [b.by, b.who].entries()) {
-      const [from, to] = [b.start[i], b.berths[i]];
+      const from = b.start[i];
+      b.route.at(i, b.t - RIXE.winch, spot);
       const m = f.machine;
-      m.berth ??= { x: 0, z: 0, yaw: 0 };
-      m.berth.x = from[0] + (to[0] - from[0]) * k + ox;
-      m.berth.z = from[1] + (to[1] - from[1]) * k + oz;
-      m.berth.yaw = from[2] + wrap(to[2] - from[2]) * k;
+      m.berth ??= { x: 0, z: 0, yaw: 0, speed: 0 };
+      m.berth.x = from[0] + (spot.x - from[0]) * k;
+      m.berth.z = from[1] + (spot.z - from[1]) * k;
+      m.berth.yaw = from[2] + wrap(spot.yaw - from[2]) * k;
+      m.berth.speed = b.t > RIXE.winch ? spot.speed : 0;
     }
-    for (const o of b.platforms) o.move(ox, oz);
-  }
-
-  /** Les flancs touchent leurs béquilles : tout le monde passe du fouillis de sa machine au plancher. */
-  private unfold(b: Bout) {
-    b.platforms = [new Platform(b.floor, 0), new Platform(b.floor, 1)];
-    this.hold(b);
-    for (const [i, f] of [b.by, b.who].entries()) this.units.lodge(f, b.platforms[i].deck, b.platforms[i].door);
-  }
-  /** Et chacun retrouve sa machine. */
-  /** Les flancs remontent, de 0 à 1 : juste avant que chacun reparte, et pas avant que les gens soient rentrés. */
-  lifting(b: Bout) {
-    const { end } = b;
-    if (!end || (end.won && !end.fate)) return 0;
-    return THREE.MathUtils.clamp((end.t - (end.won ? 0 : REPEL - 1.1)) / 1.1, 0, 1);
-  }
-  /** Rentré par la porte de sa cloison pendant que le plancher remonte. */
-  private indoors(u: Person) {
-    for (const b of this.bouts) if (b.end && !b.far && (u.owner === b.by || u.owner === b.who) && this.lifting(b) > 0.12) return true;
-    return false;
   }
   /** Relâchée il y a peu : les robots la laissent souffler. */
   spared(f: Fighter) {
     return (this.mercy.get(f.id) ?? 0) > this.combat.stage.time;
   }
 
-  private fold(b: Bout) {
-    if (!b.platforms.length) return;
-    b.platforms = [];
-    for (const f of [b.by, b.who]) this.units.lodge(f, null);
+  /** Combien se battent pour elle : tout l'équipage, et ceux qui sortent de la trappe ; un abordeur compte pour deux. */
+  private strong(f: Fighter) {
+    const { total, queued, abordeur } = this.units.aboard(f);
+    return total + queued + abordeur;
   }
-
-  // ------------------------------------------------------------ Le moral : chez l'abordé
-
-  private lose(b: Bout, side: 0 | 1, much: number) {
-    b.moral[side] = Math.max(0, b.moral[side] - much);
-    b.told = 0;
-  }
-
-  private count(b: Bout, dt: number) {
-    const { arena } = this.combat.stage;
-    if (!this.fighting(b)) return;
-    // Remonté à bord, il peut retomber, et ça coûte encore.
-    for (const u of this.units.all) if (u.alive && u.mode === Mode.deck && b.fallen.has(u.id)) b.fallen.delete(u.id);
-    for (const i of [0, 1] as const) {
-      const f = i ? b.who : b.by;
-      const { tall } = b.floor;
-      this.units.where(b.valves[i], q);
-      let [foes, own] = [0, 0];
-      for (const u of this.units.all) {
-        if (!u.alive || u.at.host !== f.id || u.mode !== Mode.deck || u.p.distanceTo(q) > 2.1 * tall) continue;
-        if (u.owner !== f && u.kind !== 'pillard') foes += u.kind === 'capitaine' ? 1.5 : 1;
-        else if (u.owner === f && u.kind !== 'pillard') own += u.kind === 'capitaine' ? 1.5 : 0.7;
-      }
-      const was = b.grip[i];
-      const push = foes - own;
-      if (push > 0.2) b.grip[i] = Math.min(1, was + (dt / RIXE.valve) * Math.min(2, 0.5 + push * 0.5));
-      else if (!foes) b.grip[i] = Math.max(0, was - (dt / RIXE.valve) * (own ? 0.7 : 0.12));
-      if (b.grip[i] >= 1 && !b.leaking[i]) this.open(b, i);
-      if (b.leaking[i] && b.grip[i] < 0.5) b.leaking[i] = false;
-      if (b.leaking[i]) b.moral[i] -= RIXE.leak * dt;
-      if (b.t > RIXE.tired) b.moral[i] -= RIXE.weary * dt;
-      b.moral[i] = Math.max(0, b.moral[i]);
-    }
-    if (!b.stood && b.moral[b.weak] < RIXE.stand.at && b.moral[b.weak] > 0) arena.tell('carre', { by: b.by.id, who: b.who.id, side: b.weak });
-    if ((b.told -= dt) <= 0) {
-      b.told = 0.25;
-      const cut = (n: number) => Math.round(n * 100) / 100;
-      arena.tell('moral', { by: b.by.id, who: b.who.id, moral: [cut(b.moral[0]), cut(b.moral[1])], grip: [cut(b.grip[0]), cut(b.grip[1])] });
-    }
-    const [a, v] = b.moral;
-    // À égalité, celui qui est chez lui tient.
-    if (a <= 0 || v <= 0 || b.t - RIXE.winch > RIXE.most) arena.tell('reddition', { by: b.by.id, who: b.who.id, won: a > v, why: a > 0 && v > 0 ? 'temps' : b.leaking[a > v ? 1 : 0] ? 'vanne' : 'moral' });
-  }
-
-  /** Le va-tout du plus faible : ses assommés ressortent, son capitaine retrouve ses forces. */
-  private stand(b: Bout, side: 0 | 1) {
-    if (b.stood) return;
-    b.stood = true;
-    b.rage = RIXE.stand.lasts;
-    const f = side ? b.who : b.by;
-    if (b.who.local) {
-      b.moral[side] = Math.min(100, b.moral[side] + RIXE.stand.heart);
-      b.told = 0;
-    }
-    if (f.local) {
-      for (const o of b.dazed) if (o.f === f) o.left = Math.min(o.left, 0.3 + Math.random() * 0.8);
-      b.back[side] = Math.min(b.back[side], 0.6);
-      const chief = this.captain(f);
-      if (chief) chief.life = chief.full;
-    }
-    this.cry('carre', f.machine.body.position, b);
-    const { me } = this.combat.stage.arena;
-    if (f === me) this.combat.stage.hud.stamp('Dernier carré', 'Tes gens ressortent tous d’un coup. C’est maintenant ou jamais', '#ffcf7a', 2.8);
-    else if (this.other(b, f) === me) this.combat.stage.hud.stamp('Dernier carré', `${f.name} joue son va-tout : tiens bon`, '#ff6a4a', 2.6);
-  }
-  /** Un coup de volant, à la main. */
-  crank(b: Bout, side: 0 | 1, much: number, good: boolean) {
-    if (!this.fighting(b)) return;
-    this.combat.stage.arena.tell('tour', { by: b.by.id, who: b.who.id, of: this.combat.stage.arena.me.id, side, much, good });
-  }
-
-  /** La vanne est grande ouverte : la chaudière se vide. */
-  private open(b: Bout, side: 0 | 1) {
-    const f = side ? b.who : b.by;
-    b.leaking[side] = true;
-    if (b.who.local) this.lose(b, side, RIXE.valveCost);
-    this.cry('vanne', this.units.where(b.valves[side], q), b);
-    const { me } = this.combat.stage.arena;
-    if (f === me) this.say('Ta vanne est ouverte : ton moral s’effondre. Va la refermer', 3, '#ff6a4a');
-    else if (this.other(b, f) === me) this.say('Sa chaudière se vide : tiens la vanne', 2.6);
-  }
-
-  // ------------------------------------------------------------ Aux dés, entre robots
-
-  /** Ce que pèse un camp, équipage et capitaine compris. */
+  /** Ce que vaut un camp : qui le tient d'abord, son nombre un peu, et presque rien sans personne à bord. */
   force(f: Fighter) {
-    let sum = 2 * [0.8, 1, 1.2][this.level(f)];
-    for (const u of this.units.all) if (u.owner === f && u.alive && u.kind !== 'capitaine') sum += WORTH[u.kind];
-    return sum * MIGHT[f.evolution.size] * f.evolution.stats.might;
-  }
-  private dice(b: Bout) {
-    const [a, v] = [this.force(b.by) * b.moral[0], this.force(b.who) * b.moral[1]].map((n) => n ** RIXE.odds);
-    this.combat.stage.arena.tell('reddition', { by: b.by.id, who: b.who.id, won: Math.random() < a / (a + v), why: 'moral' });
+    const n = Math.min(8, this.strong(f));
+    return [0.6, 0.9, 1.2][this.level(f)] * (n ? 1 + 0.08 * n : 0.55);
   }
 
   // ------------------------------------------------------------ Le vaincu, et ce qu'on en fait
@@ -743,16 +576,26 @@ export class Boarding implements Part, Mooring {
     const { arena } = this.combat.stage;
     const [winner, loser] = won ? [b.by, b.who] : [b.who, b.by];
     b.end = { won, why, t: 0, fate: null, pieces: [], stake: 1, settled: false };
-    if (b.far) for (const f of [winner, loser]) if (f.local) for (const u of [...this.units.all]) if (u.owner === f && u.alive && Math.random() < (f === loser ? 0.5 : 0.2)) this.units.remove(u);
+    // Chaque pillard du vainqueur remonte avec un sac.
+    if (winner.local) {
+      const { pillard } = this.units.aboard(winner);
+      const loot = Math.round(pillard * Math.max(RAID.sack * MIGHT[winner.evolution.size], loser.purse * RAID.fill));
+      if (loot) {
+        winner.evolution.recover(loot);
+        // Dit en repartant : pour l'instant, on choisit sa récompense.
+        if (winner === arena.me) b.sack = `${pillard > 1 ? 'Tes pillards rapportent' : 'Ton pillard rapporte'} ${loot} t`;
+      }
+    }
+    // Tout le monde n'en revient pas.
+    for (const f of [winner, loser]) if (f.local) for (const u of [...this.units.all]) if (u.owner === f && u.alive && Math.random() < RIXE.toll[f === loser ? 0 : 1]) this.units.remove(u);
     for (const f of [winner, loser]) {
-      // Plus personne ne frappe personne : on relève les blessés et on compte les sacs.
       const vital = this.combat.of(f);
       vital.safe = Math.max(vital.safe, RIXE.choice + READ.fate + 2);
       if (f.local) this.units.recall(f);
     }
-    this.cry(winner === arena.me ? 'gagne' : loser === arena.me ? 'perd' : 'vanne', loser.machine.body.position, b);
+    if (winner === arena.me || loser === arena.me) this.cry(winner === arena.me ? 'gagne' : 'perd', loser.machine.body.position, b);
     // Quand c'est le mien, c'est le panneau de fin qui parle (panel.ts).
-    if (winner !== arena.me && loser !== arena.me) this.combat.board.tell(winner, won ? ' prend le pont de ' : ' repousse ', loser);
+    if (winner !== arena.me && loser !== arena.me) this.combat.board.tell(winner, won ? ' enfonce la porte de ' : ' repousse ', loser);
   }
 
   /** Les trois pièces qui serviraient le plus à `by` : une légendaire d'abord, puis celles de sa voie. */
@@ -808,7 +651,7 @@ export class Boarding implements Part, Mooring {
 
   /** Un vrai joueur regarde : on lui laisse le temps de lire. */
   private read(b: Bout) {
-    return !b.far && !(b.by.bot && b.who.bot);
+    return !(b.by.bot && b.who.bot);
   }
 
   private decide(b: Bout, winner: Fighter, loser: Fighter, what: Fate, pieces: PieceId[], stake: number) {
@@ -819,12 +662,12 @@ export class Boarding implements Part, Mooring {
     if (loser !== arena.me && winner !== arena.me) this.combat.board.tell(winner, what === 'devorer' ? ' dévore ' : what === 'arracher' ? ' dépouille ' : ' prend l’équipage de ', loser);
   }
 
-  /** Les passerelles se relèvent, chacun repart de son côté. */
+  /** Les câbles lâchent, chacun repart de son côté. */
   private close(b: Bout, done: boolean) {
     const i = this.bouts.indexOf(b);
     if (i < 0) return;
-    this.fold(b);
     this.bouts.splice(i, 1);
+    if (b.sack) this.say(b.sack, 4, '#ffcf7a');
     const { arena } = this.combat.stage;
     const [f, o] = [b.by, b.who];
     this.rest.set(f.id, CAST.rest);
@@ -839,7 +682,6 @@ export class Boarding implements Part, Mooring {
       const vital = this.combat.of(x);
       vital.safe = Math.min(vital.safe, x === f ? 2 : RIXE.shelter);
       if (!x.local) continue;
-      for (const u of this.units.all) if (u.owner === x && u.kind === 'capitaine') this.units.remove(u);
       if (x.alive) this.units.recall(x);
     }
     if (!done || !b.end || !f.alive || !o.alive) return;
@@ -864,7 +706,7 @@ export class Boarding implements Part, Mooring {
       if (torn.length) this.combat.stage.changed(o);
     } else if (fate === 'enroler') {
       const most = SPOILS.crew[stake];
-      for (const u of [...this.units.all]) if (u.owner === o && u.alive && u.kind !== 'capitaine' && gone.length < most) {
+      for (const u of [...this.units.all]) if (u.owner === o && u.alive && gone.length < most) {
         gone.push(u.kind);
         this.units.remove(u);
       }
@@ -958,12 +800,10 @@ export class Boarding implements Part, Mooring {
   }
 }
 const hitA = new THREE.Vector3();
-const NONE: readonly Plank[] = [];
 /** Ceux qu'on trouve dans ses cales quand son pont est déjà vide. */
 const HIDDEN: Hired[] = ['abordeur', 'mecano', 'tireur'];
 /** Secondes entre la défaite de l'attaquant et le moment où il est rejeté. */
 const REPEL = 2.4;
 /** Quand un vrai joueur y est : secondes pour lire qu'on est repoussé, et ce que le vainqueur a choisi. */
 const READ = { repel: 5, fate: 3 };
-const HARD = { soft: RIXE.hard, fling: RIXE.fling };
 const round = (n: number) => Math.round(n * 100) / 100;

@@ -128,3 +128,37 @@ Ce qui suit est la liste d'origine, gardée telle quelle.
 - L'onglet qui a planté pendant la partie : sans doute le PC, trop chargé. **Ne pas chercher plus loin** (sa demande).
 - Le calcul de chemin des mécanos avait quand même un défaut, trouvé dans les simulations : quatre parties simulées ont planté par manque de mémoire. Corrigé dans `src/crew/footing.ts`, sans preuve que c'était bien la cause.
 - Pas testé : Firefox, et une partie en ligne à plus de deux.
+
+## 27 décembre 2026 : l'abordage
+
+- Les combats : « beaucoup mieux », avec parer et taper.
+- L'abordage reste « ultra brouillon » : on ne comprend pas, tout le monde est perdu. Il veut quelque chose de plus simple, dans l'esprit des nouveaux combats : un poste de tir, on tire, et des abordeurs qui se battent.
+- Ceux qui prennent la voie Ville gagnent forcément tous les abordages. Le nombre doit rester un avantage, mais bien jouer doit pouvoir retourner la situation.
+- Première proposition (un poste sur le pont, un revolver) : pas l’idée. Il veut une vue fixe d’en haut, « comme sur un balcon », les soldats qui se battent en bas, une grosse sulfateuse, un grappin pour faire autre chose que tuer, et un geste simple au bon moment. Plus fun, plus grossier.
+- Deuxième proposition : le système plaît. Mais les unités sont trop voyantes, trop dessin animé (« peut-être mettre des races différentes »), et le lieu est à repenser entièrement.
+- **Proposition jouable : `idees/abordage.html`.** Clic tenu : la sulfateuse, qui surchauffe. Clic droit : le grappin, sur le costaud, un tonneau ou la sulfateuse d’en face ; on reclique quand le cercle touche l’anneau. Même geste pour couper le grappin adverse.
+- **Deux peuples, plus aucun halo.** Les Suies : trapus, noirs, casque rond, un foyer rouge dans le dos. Les Haubans : longs cirés vert-de-gris, casque d’émail à aileron, suroît. Pas de capuche pointue ni de chapeau conique : l’image évoque autre chose.
+- **Le lieu** : un disque de fer entre les deux machines, un trait de laiton au milieu, trois marches en arc, et la porte rougeoyante d’en face à atteindre.
+- Même foule des deux côtés ; être nombreux fait seulement revenir plus vite. En simulation (1500 abordages par cas) : 14 contre 4 donne 67 % aux 14 à niveau égal, 89 % aux 4 s’ils jouent bien mieux. Environ 45 secondes.
+- Rien n’est dans le jeu : c’est une démo. L’arène, les tenues et la règle sont dans `idees/abordage-sources/`.
+- **Retour sur cette démo.** Bonne idée, on garde. Mais les graphismes font « éclaté », « dessins d’enfants » : il les veut plus réalistes, avec une meilleure plateforme et une meilleure qualité finale. Plus simple aussi. Et surtout un **retour d’information vraiment clair** : le grappin doit se voir sur le côté, on doit savoir quand on peut le tirer ou non, et il doit remonter gentiment.
+- **Réponse : l’abordage refait en vraie 3D dans le moteur du jeu**, à part : page `abordage.html`, code dans `src/abordage/`. L’abordage actuel du jeu ne change pas tant que ce n’est pas validé.
+- Plus simple : le grappin ne sert plus qu’à une chose, arracher le costaud. Plus de tir sur la sulfateuse d’en face, plus de grappin à couper.
+- **Le grappin dit son état sans un mot** : crochet en haut et lampe allumée, il est prêt ; il part, le berceau est vide ; il pend sous le balcon et remonte, on attend. L’étiquette dit « Prêt », « Clic droit » quand un costaud est là, « Il remonte » sinon.
+- On vise les hommes là où on les voit. Quand on se bat à ma porte, la vue plonge un peu pour que l’arme ne cache personne.
+- En simulation (800 par cas) : 49 % à forces égales, 45 s ; 4 contre 14 : 43 % pour les 4. Deux très bons joueurs : 80 s.
+- Pas encore vérifié : le son à l’oreille, un vrai téléphone, un petit PC. Pas encore de multijoueur dans cette page.
+- **Retour sur la 3D.** Graphismes mieux, « c’est plus clair de ce qui se passe », globalement c’est ça. À pousser : la sulfateuse plus près, comme dans un FPS, qui prend une bonne partie de l’écran ; le grappin juste à côté d’elle, qui part de là et revient en traînant par terre ; tout l’écran qui vibre quand on tire ; la surchauffe avec les tuyaux rouges.
+- **Réponse** : la sulfateuse au premier plan à gauche, le lance-grappin à droite (comme le clic qui le commande), la mêlée visible entre les deux. Le crochet retombe, racle le plancher avec étincelles et bruit, puis rentre dans son tube : c’est la recharge. L’étiquette dit « Il revient ». L’écran et l’affichage tremblent, plus fort quand ça chauffe ; la visée, elle, ne tremble pas. Tubes et tuyaux virent au rouge, la vapeur sort quand c’est bloqué. Si l’ordinateur demande moins d’animations, la secousse est réduite.
+- La règle n’a pas changé. Un joueur automatique qui vise parfaitement gagne en 12 à 20 s contre le robot de la page : il est peut-être trop facile, à voir en jouant.
+- **Retour sur la sulfateuse.** « Globalement on y est ». À pousser encore : une arme immense, tout près, fixée comme si on la tenait, avec deux énormes mains dessus, légèrement Mad Max.
+- **Réponse** : elle est tenue devant soi et suit le regard. Deux gros gants cloutés, tubes en couronne de scie, chaîne, pointes, trompes de laiton, six échappements. Le lance-grappin est monté sur le côté.
+- **Sans équipage** : il veut qu’il se passe quelque chose et que ça dure un peu. **Proposition jouable dans la page, à valider** : seul, on tient sa porte 40 secondes face aux vagues ; quand la place est vide, la porte se répare. Si c’est l’autre qui est seul, on doit enfoncer sa porte avant la fin, et on peut aussi tirer dessus. Personne des deux côtés : duel de sulfateuses, porte contre porte.
+- **La zone** : aborder à la limite de la tempête tuait les deux après. Corrigé dans le vrai jeu, voir C291. Son idée des machines qui roulent vers le centre pendant l’abordage reste à faire avec le nouvel abordage : dans l’actuel, elles traverseraient les dunes et les ruines.
+- **Retour sur les mains et le rendu.** Des mains à la Doom Eternal : massives, on se sent solide. Et améliorer la sulfateuse, les petits détails, la fumée, le feu et les explosions.
+- **Réponse** : deux gantelets de fonte noire sur du cuir, une plaque par phalange, quatre grosses jointures, plaque boulonnée sur le dos, vérins à l’avant-bras. La sulfateuse gagne un réservoir de cuivre, des durites, des ressorts, des nervures, et ses ailettes rougissent. Vraie flamme de bouche, petites flammes sur les tubes trop chauds. Le tonneau saute en plusieurs temps : éclair, boule de feu, langues au sol, débris en feu, deuxième départ, colonne noire et braises.
+- Mesuré en 1920×1080 : 60 images par seconde, explosion comprise.
+- **Retour final sur la page d'essai** : « tout est nickel », sauf la jauge du haut et le pointeur, un peu enfantins. Il valide : à mettre dans le jeu, à la place de l'ancien abordage. **Fait**, voir C292 à C301.
+- **Du sang et des tas de cadavres** : « légèrement gore, pas full gore, un peu réaliste ». **Fait.**
+- Vérifié : 55 tests ; neuf parties de robots sans erreur ; deux joueurs dans un vrai salon, avec coupure de connexion de chaque côté, et un troisième qui regarde ; le tuto en entier ; 60 images par seconde avec quarante corps.
+- Pas vérifié : le son à l'oreille, un vrai téléphone, un vrai petit PC, et deux personnes à distance.

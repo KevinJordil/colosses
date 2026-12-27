@@ -83,78 +83,33 @@ export const SPOILS = {
   most: 8,
 } as const;
 
-/** L'abordage : durées en secondes, moral sur 100. */
+/** L'abordage, autour de la mêlée (dont les règles sont dans src/abordage/regle.ts). Durées en secondes. */
 export const RIXE = {
+  /** Les treuils tirent ; après, on se bat. */
   winch: 3.2,
-  fall: 0.8,
-  /** Fatigue : à partir de là, le moral baisse des deux côtés ; et la fin, quoi qu'il arrive. */
-  tired: 68,
-  weary: 1.4,
+  /** Mètres entre les deux machines : la place où l'on se bat. */
+  gap: 7,
+  /** La fin, quoi qu'il arrive : celui qui a poussé le plus loin gagne. */
   most: 90,
-  /** Moral de départ : attaquant, défenseur à genoux, défenseur debout ; et l'attaquant qui force une machine debout. */
-  start: { attack: 100, kneeling: 68, standing: 94, bold: 100 },
-  /**
-   * Sur un pont, être plus gros ou plus nombreux aide, sans décider à soi seul : les coups du plus faible portent mieux.
-   * `might`, `crew` : part de l'écart de force et de nombre qu'on lui rend ; `least`, `most` : bornes.
-   */
-  even: { might: 0.92, crew: 0.68, least: 0.55, most: 2.2 },
-  /**
-   * Traverser une passerelle sous les balles coûte cher : ceux qui abordent tapent un peu plus fort, et leur moral encaisse mieux.
-   * Contre une machine à genoux, puis contre une machine debout. Au-delà de `crowd` personnes de chaque côté, les passerelles sont encore plus meurtrières.
-   */
-  daring: { blow: [1.14, 1.15], loss: [0.86, 0.76], crowd: 5 },
-  /** Perdre tout son équipage coûte ça ; à partager entre eux. Au moins tant de gens comptés, pour qu'un seul mort ne décide pas. */
-  crew: 26,
-  least: 3.5,
-  /** Un matelot tombé ressort une fois par la trappe, après tant de secondes, avec cette part de ses forces. */
-  again: 11,
-  groggy: 0.7,
-  /** Quelqu'un jeté dans le sable compte moins qu'un mort. */
-  splash: 0.7,
-  /** Un capitaine tombé, et le supplément quand il est seul à bord. */
-  captain: 13,
-  alone: 20,
-  /** Secondes avant qu'il ressorte de sa trappe. */
-  back: 4.5,
-  /** La vanne : secondes pour l'ouvrir seul, ce que ça coûte, puis ce qui fuit chaque seconde. */
-  valve: 9,
-  valveCost: 20,
-  leak: 0.8,
-  /**
-   * Le volant de la vanne, à la main : l'aiguille va et vient en `sweep` secondes, et il faut pousser quand elle passe dans le laiton.
-   * Un bon tour avance de `good`, un peu plus à chaque tour réussi d'affilée ; raté, le volant se bloque et crache.
-   */
-  turn: { sweep: 1.05, zone: 0.24, tight: 0.14, good: 0.11, streak: 0.015, best: 0.17, slip: 0.02, stall: 0.55, burn: 4, close: 1.5, reach: 2.1 },
-  /**
-   * Le dernier carré : une fois par abordage, le camp le plus faible au départ joue son va-tout quand son moral passe sous `at`.
-   * Ses assommés ressortent d'un coup, son capitaine retrouve ses forces, et il reprend un peu de cœur.
-   */
-  stand: { at: 34, heart: 14, lasts: 9 },
+  /** Entre deux robots, la mêlée va deux fois plus vite : ils ne doivent pas quitter la partie trop longtemps. */
+  brisk: 2,
+  /** Ce que laisse la mêlée : la part de l'équipage qui n'en revient pas, chez le perdant puis chez le gagnant. */
+  toll: [0.4, 0.15],
   /** Un attaquant retourné : la part de sa bourse qu'il laisse, et la coque que retrouve celui qui a tenu. */
   turned: { purse: 0.2, hull: 0.6 },
   /** Secondes pendant lesquelles les robots laissent une machine relâchée tranquille. */
   mercy: 45,
-  /** Le mécano soigne son capitaine : jusqu'à cette distance (en hauteurs), cette part de sa vie par seconde. */
-  care: 3.4,
-  heal: 0.07,
   /** Secondes qu'on laisse à un joueur coupé pour revenir. */
   mute: 6,
   /** Secondes pour choisir ce qu'on fait du vaincu. */
   choice: 14,
+  /** La porte vole, puis seulement on lit qui a gagné. */
+  bang: 1.3,
   /** Coque du vaincu épargné, secondes à l'abri, et ce que perd un attaquant repoussé. */
   spared: 0.35,
   shelter: 7,
   repelled: 0.2,
-  /** Ce qui reste des coups que les gens se donnent entre eux, et la chance qu'un coup lourd fasse voler : la mêlée dure, et ma main compte. */
-  soft: 0.25,
-  fling: 0.1,
-  /** La même chose contre un capitaine conduit à la main. */
-  hard: 0.95,
-  /** Taille des gens sur le pont, par rapport à d'habitude : la machine redevient immense. */
-  scale: 0.56,
-  /** Entre robots, loin des joueurs : le combat se joue aux dés, en tant de secondes. */
-  far: 260,
-  dice: [16, 24],
-  /** Aux dés, ce que pèse l'écart de force. */
-  odds: 0.9,
 } as const;
+
+/** Amarrées, elles roulent vers le centre : mètres et radians par seconde, et la distance au centre où ça ne sert plus à rien. */
+export const ROLL = { pace: 2.6, turn: 0.06, near: 70 } as const;

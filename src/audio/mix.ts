@@ -107,10 +107,8 @@ export const MIX = {
   cogne: ch('pont', 1, 14, 6, 3, 0.07),
   ruade: ch('pont', 2, 14, 6, 2, 0.1),
   tombe: ch('pont', 0, 16, 5, 2, 0.12),
-  tromblon: ch('pont', 3, 30, 7, 3, 0.08),
   cri: ch('pont', -5, 20, 4, 3, 0.25),
   chaine: ch('pont', -8, 16, 1, 2, 0.4),
-  passerelle: ch('pont', 5, 40, 8, 2, 0.3),
 } satisfies Partial<Record<SoundId, Channel>>;
 export type ShotId = keyof typeof MIX;
 
@@ -139,7 +137,6 @@ export const HUM = {
   frotte: 0,
   file: -31,
   pont: -9,
-  vanne: -4,
   fuite: -7,
 } as const;
 
@@ -152,7 +149,6 @@ export const BOW: Partial<Record<ShotId, [number, number]>> = {
   devore: [0.35, 1.6],
   fente: [0.4, 0.9],
   coup: [0.7, 0.25],
-  passerelle: [0.6, 0.5],
   pose: [0.6, 0.6],
   retombee: [0.6, 0.4],
   bloc: [0.6, 0.6],

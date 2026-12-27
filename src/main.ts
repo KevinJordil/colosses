@@ -14,6 +14,7 @@ import type { Building } from './buildings/building';
 import { Buildings } from './buildings/buildings';
 import { Cargo, discard, type Prize } from './cargo';
 import { Chart } from './chart';
+import type { Salle } from './abordage/salle';
 import { Assault } from './boarding';
 import { School } from './school';
 import { Chase, Lens, shaking, type Block, type Scene } from './chase';
@@ -241,7 +242,7 @@ composer.addPass(film);
 // --- Vues
 /** La caméra suit de trois quarts : on doit voir le tambour travailler. */
 const ASIDE = 0.5;
-/** `deck` : à l'abordage, dans les yeux du capitaine (src/boarding). */
+/** `deck` : à l'abordage, à ma sulfateuse : une autre scène (src/abordage), dessinée à la place du désert. */
 type View = 'commander' | 'ground' | 'seat' | 'deck';
 let view: View = 'commander';
 const focus = new THREE.Vector3();
@@ -297,8 +298,7 @@ function setView(next: View) {
   gaze = choosing || next === 'ground' ? 0 : shape().view * 0.2;
   centre(focus, true);
   controls.enabled = next === 'commander';
-  camera.fov = choosing ? 42 : next === 'commander' ? 47 + rush.wide : next === 'seat' ? SIGHT : next === 'deck' ? 74 : 58;
-  camera.near = next === 'deck' ? 0.07 : 0.4;
+  camera.fov = choosing ? 42 : next === 'commander' ? 47 + rush.wide : next === 'seat' ? SIGHT : 58;
   measure();
   framed = place();
   frame();
@@ -320,8 +320,10 @@ function setView(next: View) {
     watcher.set(player.position.x + Math.sin(a) * away, 0, player.position.z + Math.cos(a) * away);
     watcher.y = heightAt(watcher.x, watcher.z) + 1.8;
   }
-  // Monter au poste de tir ou en descendre, sortir sur le pont : c'est un mouvement, pas une coupe.
-  if (before !== next && [before, next].some((v) => v === 'seat' || v === 'deck') && !choosing) lens.glide(camera, before === 'deck' || next === 'deck' ? 0.45 : CLIMB);
+  // Monter au poste de tir ou en descendre, c'est un mouvement, pas une coupe.
+  // L'abordage, lui, passe par un battement de noir (src/boarding).
+  painted = 0;
+  if (before !== next && [before, next].includes('seat') && ![before, next].includes('deck') && !choosing) lens.glide(camera, CLIMB);
   else lens.still();
   document.querySelector('#view')!.textContent = next === 'commander' ? 'Vue au sol' : 'Vue de la machine';
 }
@@ -1233,7 +1235,7 @@ const units = new Units(stage);
 units.link(combat);
 parts.push(units);
 /** Grappins, passerelles, et la mêlée vue par les yeux du capitaine. */
-const assault = new Assault(combat, units, renderer.domElement);
+const assault = new Assault(combat, units, renderer);
 assault.session.auto = () => bots.auto;
 parts.push(assault);
 /** Ce que les coups font aux caisses et au regard. */
@@ -1328,6 +1330,8 @@ parts.push(school);
 const sound = new Sound(combat, units, buildings, match);
 parts.push(sound);
 assault.sound = (id, options) => sound.shot(id, options);
+assault.speaker = () => sound.desk;
+assault.fallen = () => [40, 24, 12][quality.grade.plain] ?? 12;
 assault.release = () => mouse.free();
 assault.over = () => !!match.result;
 combat.charge.gaze = facing;
@@ -1938,6 +1942,7 @@ function resize() {
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(w, h);
   camera.aspect = w / h;
+  assault.resize();
   cadence.hurry();
   frame();
   camera.updateProjectionMatrix();
@@ -1998,7 +2003,7 @@ document.querySelector('#learn')!.addEventListener('click', () => {
   const { base } = player.plan;
   begin({ seed: 20, me: 0, school: true, seats: [
     { id: 0, name: 'Toi', color: COLORS[0], base, bot: false, local: true },
-    { id: 1, name: 'Vieux Clou', color: COLORS[1], base: 'chenilles', bot: true, local: true },
+    { id: 1, name: 'Vieux Clou', color: COLORS[1], base: 'chenilles', bot: true, local: true, level: 0 },
   ] });
   choose(false);
   land(1.3);
@@ -2431,7 +2436,6 @@ function step(dt: number) {
   }
   ranked = !!match.result;
   if (ranked && view !== 'commander') setView('commander');
-  if (view === 'deck') assault.see(camera, dt);
   if (view === 'commander') {
     follow(dt);
     if (!choosing && Math.abs(camera.fov - 47 - rush.wide) > 0.02) {
@@ -2461,25 +2465,53 @@ function* woven() {
 }
 scene.matrixWorldAutoUpdate = false;
 const nap = new Nap();
+/** L'abordage : la même chaîne d'images, donc les mêmes réglages, mais sur l'autre scène. */
+function melee(salle: Salle) {
+  const { uTime, uStorm } = air, [then, veil] = [uTime.value, uStorm.value], { soleil } = salle;
+  assault.see();
+  applyWeather(salle.temps, 0.35);
+  refreshShadow = painted++ % quality.grade.every === 0 || !soleil.shadow.map;
+  paint(salle, () => composer.render());
+  applyWeather(then, veil);
+}
+/** Le temps de `draw`, la chaîne regarde cette salle. */
+function paint(salle: Salle, draw: () => void) {
+  if (salle.soleil.shadow.mapSize.x !== quality.grade.shadow) {
+    salle.soleil.shadow.mapSize.setScalar(quality.grade.shadow);
+    salle.soleil.shadow.map?.dispose();
+    salle.soleil.shadow.map = null;
+    refreshShadow = true;
+  }
+  depthPass.enabled = false;
+  Object.assign(beauty, { scene: salle.scene, camera: salle.camera, clear: true });
+  Object.assign(shade, { camera: salle.camera, sun: salle.cap });
+  try {
+    draw();
+  } finally {
+    depthPass.enabled = true;
+    Object.assign(beauty, { scene, camera, clear: false });
+    Object.assign(shade, { camera, sun: air.uSun.value });
+  }
+}
 function draw() {
   renderer.info.reset();
   // Les gens, les gants et les planchers de l'abordage se taillent d'avance, par petits morceaux.
   potter(choosing);
   film.uniforms.time.value = time;
-  lens.on(camera, view === 'seat' || view === 'deck' ? 8 : camera.position.distanceTo(controls.target));
+  if (view === 'deck' && assault.salle && assault.on) return melee(assault.salle);
+  lens.on(camera, view === 'seat' ? 8 : camera.position.distanceTo(controls.target));
   sky.position.copy(camera.position);
-  terrain.look(camera, view === 'deck');
+  terrain.look(camera);
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
   settle(scene);
   camera.updateMatrixWorld();
   loom.view.eye.copy(camera.position);
-  // Debout sur un pont, les deux machines emplissent l'écran : au loin, une forme d'un pixel n'y manque à personne.
-  loom.view.pixel = (quality.grade.fine * (view === 'deck' ? 2 : 1) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
-  loom.view.shade = ((view === 'deck' ? 2 : 1) * (sun.shadow.camera.right * 2)) / sun.shadow.mapSize.x;
+  loom.view.pixel = (quality.grade.fine * 2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
+  loom.view.shade = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
   // Garder ensemble la carte et sa projection. Déplacer seulement la projection
   // faisait glisser l'ombre sur le sable entre deux calculs en qualité réduite.
-  refreshShadow = painted++ % (quality.grade.every * (view === 'deck' ? 2 : 1)) === 0 || !sun.shadow.map;
+  refreshShadow = painted++ % quality.grade.every === 0 || !sun.shadow.map;
   if (refreshShadow) sun.shadow.updateMatrices(sun);
   loom.weave(woven(), camera, sun.shadow.camera);
   herd.gather([landmarks.group, sites.group, ore.group, wayside.group], camera, sun.shadow.camera);
@@ -2515,6 +2547,8 @@ warm(renderer, scene, camera, composer.renderTarget1, player.position, () => {
 loom.hurry = false;
 showcase.warm();
 document.querySelector('#loading')!.remove();
+// La salle de l'abordage se taille pendant qu'on choisit sa machine ; ses matières se préparent dès qu'elle est finie.
+assault.build(scene.environment, (salle) => void salle.prime(renderer, composer.renderTarget1));
 room.arrive();
 const heart = new Heart(() => online.playing, step);
 renderer.setAnimationLoop((now) => {
@@ -2539,7 +2573,7 @@ function caption() {
   if (!choosing) {
     const { clientWidth, clientHeight } = pane;
     const { stats } = player.evolution;
-    assault.show(camera);
+    assault.show();
     if (view === 'deck') return;
     names.show(clientWidth, clientHeight);
     if (view === 'seat') {

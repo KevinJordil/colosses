@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { cock, drum, DRUM, hammer, BORE, MUZZLE as MOUTH, revolver } from '../crew/arsenal';
 import { CHEST, goggles, onChest, PARTS, Sculpt, shape, strap, stuff, toolShape, type Ring, type Stuff } from '../crew/body';
 import { sound } from '../crew/sculpt';
 import { armband, face, greasy, hang, lowerArm, lowerLeg, nape, pouch, soiled, swathe, upperArm, upperLeg } from '../crew/garment';
@@ -8,9 +7,9 @@ import { FINISH, type V3 } from '../parts';
 
 // Le vestiaire : chaque métier est un homme du bord (src/crew/body.ts), avec ses habits, son outil, et une forme qu'on reconnaît de loin.
 // Tireur : un long manteau, un grand chapeau, un fusil plus haut que lui. Abordeur : une armoire en tôle derrière une porte de chaudière.
-// Pillard : une capuche et un sac énorme. Mécano : un masque de soudeur et deux bouteilles. Et le capitaine, qui sort pour l'abordage.
+// Pillard : une capuche et un sac énorme. Mécano : un masque de soudeur et deux bouteilles.
 
-export type Trade = 'tireur' | 'abordeur' | 'pillard' | 'mecano' | 'capitaine';
+export type Trade = 'tireur' | 'abordeur' | 'pillard' | 'mecano';
 
 /** Les morceaux de tout le monde, puis ce que chaque métier porte en plus : à la main ou sur le dos, trois pans de toile, et deux épaulières. */
 export const LIMBS = [...PARTS, 'gear', 'tailL', 'tailR', 'back', 'capL', 'capR'] as const;
@@ -44,7 +43,6 @@ const WOOD = stuff('#6b4c2e', FAB.bois, 0.5);
 const GLASS = stuff('#12100c', FAB.verre);
 const SKIN = stuff('#8a614c', FAB.peau);
 const HAIR = stuff('#1f1813', FAB.laine);
-const GREYING = stuff('#463e36', FAB.laine);
 const THREAD = stuff('#8f7a54', FAB.corde);
 const EMBER: Stuff = { c: '#5a2d08', lit: true };
 
@@ -583,100 +581,12 @@ function grown(g: THREE.BufferGeometry, k: number) {
 }
 const plateOf = (c: string): Stuff => stuff(c, FINISH.painted, 0.66);
 
-// ------------------------------------------------------------ Le capitaine
-
-/** De combien le revers s'ouvre, du bouton au col. */
-const LAPEL = [0.02, 0.13, 0.25, 0.36, 0.42, 0.34];
-const capitaine: Outfit = {
-  pelvis: () => hips(HIDE2, (s) => {
-    // L'étui vide sur la cuisse, une sacoche à cartes.
-    s.at([0.19, -0.03, 0.03], [0.1, 0, 0.1], () => s.loft([[-0.13, 0.014, 0.026, 0, 0.02], [-0.05, 0.02, 0.036, 0, 0.012], [0.05, 0.023, 0.044], [0.06, 0.02, 0.04]], HIDE, 12, 0.02));
-    s.at([-0.165, 0.06, -0.04], [0, -1.75, 0], () => pouch(s, 0.14, 0.13, 0.045, HIDE, HIDE2, BRASS));
-  }),
-  torso: () => {
-    const s = new Sculpt().stout(1.16, 1, 1.28);
-    coat(s, COAT, BRASS);
-    nape(s, SKIN);
-    // Une chemise, un gilet de cuir ; les revers s'ouvrent dessus, doublés à la couleur du bord.
-    for (const e of [-1, 1]) {
-      const rows = [0.1, 0.17, 0.25, 0.33, 0.39, 0.43].map((y, r) => {
-        const inner = 0.1 + r * 0.045, wide = LAPEL[r];
-        const line = [0, 0.33, 0.66, 1].map((t) => e * (inner + wide * t));
-        const out = line.map((a, i) => onChest(a, y, 0.036 - i * 0.003)), back = line.map((a) => onChest(a, y, 0.016)).reverse();
-        return e > 0 ? [...out, ...back] : [...out, ...back].reverse();
-      });
-      // Le revers est du drap du manteau, usé jusqu'à la trame ; il n'en reste de couleur qu'un liseré.
-      s.grid(rows, signal(0, 1) ? TEAM : HIDE2, soiled(0.0, 0.5, 0.35));
-      if (!Sculpt.rough) s.run([0.115, 0.17, 0.25, 0.33, 0.39, 0.425].map((y, r) => onChest(e * (0.11 + r * 0.045 + LAPEL[r]), y, 0.032)), 0.0045, TEAM, 6);
-    }
-    collar(s, COAT, 0.62, 0.535);
-    // Le baudrier et le ceinturon.
-    strap(s, [[2.5, 0.38], [1.35, 0.43], [0.6, 0.35], [-0.3, 0.2], [-1.2, 0.05], [-2.4, 0.03]], 0.044, HIDE, 0.044);
-    s.loft([[-0.01, 0.166, 0.127, 0, 0, 2.3], [-0.006, 0.171, 0.132, 0, 0, 2.3], [0.04, 0.171, 0.132, 0, 0, 2.3], [0.044, 0.166, 0.127, 0, 0, 2.3]], HIDE, 17);
-    s.box(0.066, 0.056, 0.01, BRASS, [0, 0.018, 0.139]);
-    // Le foulard de cou, une chaîne de montre.
-    swathe(s, RAG, { y: 0.44, rx: 0.074, rz: 0.076, turns: 2, thick: 0.023, front: 0.012, seed: 3 });
-    if (!Sculpt.rough) s.run([onChest(0.35, 0.12, 0.03), onChest(0.2, 0.085, 0.034), onChest(-0.05, 0.09, 0.034), onChest(-0.25, 0.13, 0.03)], 0.0026, BRASS, 5);
-    return s.done();
-  },
-  head: () => {
-    const s = new Sculpt().stout(1.12);
-    face(s, SKIN, GREYING, 1, true, 0.8);
-    // La casquette de mécanicien, visière cirée, lunettes de route relevées. Le bandeau est à la couleur du bord.
-    s.loft([[0.186, 0.0785, 0.0985, 0, 0.012], [0.19, 0.0815, 0.1015, 0, 0.012], [0.214, 0.083, 0.103, 0, 0.012], [0.218, 0.08, 0.1, 0, 0.012]], TEAM, 18, 0.01);
-    s.loft([[0.212, 0.082, 0.102, 0, 0.012], [0.232, 0.099, 0.118, 0, 0.006], [0.25, 0.108, 0.126, -0.004, 0.001], [0.264, 0.103, 0.12, -0.006, -0.002], [0.271, 0.07, 0.084, -0.006, -0.004], [0.2735, 0.03, 0.04, -0.004, -0.004], [0.274, 0.004, 0.005, -0.004, -0.004]] as Ring[], signal(0, 1) ? TEAM : COAT, 18, 0.03, greasy(0.4));
-    s.at([0, 0.188, 0.096], [0.42, 0, 0], () => s.loft([[-0.004, 0.066, 0.056, 0, 0.012, 2.4], [0, 0.07, 0.06, 0, 0.012, 2.4], [0.004, 0.066, 0.056, 0, 0.012, 2.4]], stuff('#171310', FAB.cuir, 0.6), 18));
-    goggles(s, 0.232, 0.113, -0.4);
-    s.loft([[0.222, 0.0935, 0.113, 0, 0.008], [0.225, 0.0965, 0.116, 0, 0.007], [0.24, 0.1045, 0.123, -0.002, 0.004], [0.243, 0.103, 0.121, -0.003, 0.003]], HIDE2, 18);
-    // Une moustache.
-    if (!Sculpt.rough) for (const e of [-1, 1]) {
-      // Grosse au milieu, elle retombe en pointe au coin de la bouche.
-      s.at([e * 0.002, 0.1045, 0.1175], [0.25, e * 0.42, e * -1.85], () => s.loft([[-0.004, 0.0075, 0.007], [0.008, 0.0105, 0.0085], [0.022, 0.0092, 0.0075, 0.001, -0.001], [0.036, 0.005, 0.0045, 0.004, -0.003], [0.044, 0.0012, 0.0012, 0.0075, -0.004]], GREYING, 12, 0.1));
-    }
-    return s.done();
-  },
-  armL: () => sleeve(1, COAT, 1.04),
-  armR: () => sleeve(-1, COAT, 1.04),
-  capL: () => epaulette(1),
-  capR: () => epaulette(-1),
-  foreL: () => forearm(COAT, 1.04, (s) => armband(s, -0.075, 0.052, 0.056, signal(0.026, 0.05), TEAM, 0, false)),
-  foreR: () => forearm(COAT, 1.04, (s) => armband(s, -0.075, 0.052, 0.056, signal(0.026, 0.05), TEAM, 0, false)),
-  thighL: () => thigh(1, 0.98),
-  thighR: () => thigh(-1, 0.98),
-  shinL: () => shin(1),
-  shinR: () => shin(1),
-  ...greatcoat(COAT, 0.62),
-  tool: () => {
-    const s = new Sculpt().stout(1.35);
-    return hammer(s, !Sculpt.rough).done();
-  },
-  // Son revolver, dans la main gauche : le canon prolonge le bras.
-  gear: () => {
-    const s = new Sculpt().stout(1.3);
-    revolver(s, false);
-    s.at(DRUM, [0, 0, 0], () => drum(s));
-    s.at([0, 0.084, -0.006], [-0.56, 0, 0], () => cock(s));
-    return s.done().rotateZ(Math.PI).rotateX(Math.PI / 2);
-  },
-};
-/** Une patte d'épaule matelassée, une bande de la couleur du bord, un galon de laiton. */
-function epaulette(e: number) {
-  const s = new Sculpt().stout(1.2, 1, 1.2);
-  s.loft([[0.092, 0.014, 0.034, -e * 0.055], [0.084, 0.056, 0.07, -e * 0.035], [0.058, 0.082, 0.089, -e * 0.008], [0.02, 0.09, 0.096, e * 0.004], [-0.006, 0.092, 0.098, e * 0.006], [-0.016, 0.087, 0.093, e * 0.006]], signal(0, 1) ? TEAM : COAT, 16, 0.02);
-  s.loft([[-0.002, 0.0905, 0.0965, e * 0.006], [0.001, 0.0932, 0.0992, e * 0.006], [signal(0.013, 0.026), 0.0928, 0.0988, e * 0.005], [signal(0.016, 0.03), 0.09, 0.096, e * 0.004]], TEAM, 16, 0.03);
-  if (!Sculpt.rough) s.at([-e * 0.012, 0.084, 0], [0, 0, -e * 0.32], () => { s.box(0.1, 0.01, 0.046, HIDE2, [0, 0, 0]); for (const x of [-0.03, 0.0, 0.03]) s.box(0.006, 0.004, 0.047, BRASS, [x, 0.006, 0]); });
-  return s.done();
-}
-
 type Outfit = Partial<Record<Limb, () => THREE.BufferGeometry>>;
-const OUTFITS: Record<Trade, Outfit> = { tireur, abordeur, pillard, mecano, capitaine };
+const OUTFITS: Record<Trade, Outfit> = { tireur, abordeur, pillard, mecano };
 
 /** Du creux du poing au bout de ce qu'il tient : la bouche du fusil, la flamme du chalumeau. */
 export const MUZZLE: V3 = [0, -0.058, 1.36];
 export const FLAME: V3 = [0, -0.09, 0.39];
-/** La gueule du revolver, dans le repère de la main gauche. */
-export const PISTOL: V3 = [0, -MOUTH * 1.12, -BORE * 1.12];
-
 const made = new Map<string, THREE.BufferGeometry>();
 /** Un homme entier fondu en une seule forme : `aPart` dit à quel morceau appartient chaque sommet. */
 export function dress(kind: Trade, sight: 'near' | 'mid' | 'far'): THREE.BufferGeometry {

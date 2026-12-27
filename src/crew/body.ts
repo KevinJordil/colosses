@@ -247,7 +247,7 @@ function fore(kind: number) {
   s.loft([[-0.268, 0.0265, 0.0305], [-0.24, 0.032, 0.0355], [-0.215, 0.0375, 0.041], [-0.21, 0.0385, 0.042]], GLOVE, 13, 0.02);
   return s.done();
 }
-/** Le poing fermé sur un manche qui file vers +Z : le même gant que les mains du capitaine, taillé plus gros. */
+/** Le poing fermé sur un manche qui file vers +Z : un gros gant de cuir. */
 function hand(e: number) {
   const s = new Sculpt().stout(1.2);
   if (Sculpt.mid) s.at([0, 0, 0], [0, 0, 0], () => {

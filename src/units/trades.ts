@@ -24,32 +24,32 @@ export interface Job {
 export const JOBS: Record<Kind, Job> = {
   tireur: {
     job: 'Abat leurs hommes',
-    tell: 'Il tire tout seul, de loin, sur l’équipage d’en face et sur les intrus.',
-    when: 'Quand on t’aborde, ou pour vider un pont avant d’y envoyer tes gens.',
-    fears: 'L’abordeur, au corps à corps.',
-    first: 'Il tire tout seul sur les gens d’en face et sur les intrus. Cherche son grand chapeau sur ton pont.',
+    tell: 'Il tire tout seul, de loin, sur l’équipage d’en face.',
+    when: 'Avant un abordage : moins de monde en face.',
+    fears: 'Les tireurs d’en face.',
+    first: 'Il tire tout seul sur les gens d’en face. Cherche son grand chapeau sur ton pont.',
   },
   abordeur: {
-    job: 'Saute chez l’ennemi',
-    tell: 'Il passe chez l’ennemi avec toi, assomme ceux qu’il trouve et t’ouvre le chemin.',
-    when: 'À l’abordage : un ennemi à genoux, ou tout près et sans tireurs.',
-    fears: 'Les tireurs, pendant qu’il traverse.',
-    first: 'Il attend derrière son bouclier. Près d’un ennemi, [G] lance les grappins : il passe chez lui et casse tout.',
-    finger: 'Il attend derrière son bouclier. Près d’un ennemi, touche Aborder : il passe chez lui et casse tout.',
+    job: 'Vaut deux hommes',
+    tell: 'À l’abordage, il compte pour deux dans la mêlée.',
+    when: 'Avant d’aborder : un ennemi à genoux, ou tout près.',
+    fears: 'La sulfateuse d’en face.',
+    first: 'À l’abordage, il compte pour deux. Près d’un ennemi, [G] lance les grappins.',
+    finger: 'À l’abordage, il compte pour deux. Près d’un ennemi, touche Aborder.',
   },
   pillard: {
-    job: 'Vole la ferraille',
-    tell: 'Il passe chez l’ennemi, remplit son sac dans la soute et te le rapporte.',
-    when: 'Quand un ennemi a la soute pleine et des gens occupés ailleurs.',
-    fears: 'Tout le monde. S’il tombe, son sac reste par terre.',
-    first: 'Il attend, son sac sur le dos. Près d’un ennemi, [G] lance les grappins : il revient avec sa ferraille.',
-    finger: 'Il attend, son sac sur le dos. Près d’un ennemi, touche Aborder : il revient avec sa ferraille.',
+    job: 'Rapporte un sac',
+    tell: 'Abordage gagné : chaque pillard encore debout rapporte un sac de ferraille.',
+    when: 'Quand un ennemi a la soute pleine.',
+    fears: 'Une mêlée perdue : il revient les mains vides.',
+    first: 'Gagne un abordage, il te rapporte un sac de ferraille. Près d’un ennemi, [G] lance les grappins.',
+    finger: 'Gagne un abordage, il te rapporte un sac de ferraille. Près d’un ennemi, touche Aborder.',
   },
   mecano: {
     job: 'Répare la coque',
-    tell: 'Il ressoude ta coque, même en plein combat, et éteint le feu. À l’abordage, il te soigne.',
+    tell: 'Il ressoude ta coque, même en plein combat, et éteint le feu.',
     when: 'Dès que ta coque baisse, et entre deux combats.',
-    fears: 'Les intrus : il se bat mal.',
+    fears: 'Les tireurs d’en face.',
     first: 'Dès que ta coque est abîmée, il s’agenouille et la ressoude. Cherche la flamme bleue sur ton pont.',
   },
 };
@@ -103,7 +103,7 @@ export class Trades {
     const { arena } = stage;
     arena.on('wound', ({ unit, by }) => {
       if (by !== arena.me?.id) return;
-      for (const u of units.all) if (u.owner === arena.me && u.aim === unit && u.kind !== 'capitaine' && (u.act === Act.shoot || u.act === Act.hit)) {
+      for (const u of units.all) if (u.owner === arena.me && u.aim === unit && (u.act === Act.shoot || u.act === Act.hit)) {
         this.wounds.set(unit, u.kind);
         this.prove(u.kind);
         return;
@@ -204,7 +204,7 @@ export class Trades {
         const many = t.downed > 1 ? 's' : '';
         t.text = kind === 'tireur' ? `${t.downed} homme${many} abattu${many}` : `${t.downed} assommé${many}${t.sum >= 1 ? `, −${Math.round(t.sum)} coque` : ''}`;
       }
-      if (u.owner !== me || u.kind === 'capitaine') continue;
+      if (u.owner !== me) continue;
       if (u.mode !== Mode.hatch && u.alive && !this.had.has(u.kind)) {
         this.had.add(u.kind);
         this.save();

@@ -7,7 +7,7 @@ import { heightAt } from '../terrain';
 import { createCloth } from './clay';
 import { Act, Mode, RAID } from './kinds';
 import type { Person } from './person';
-import { AT, dress, FLAME, MUZZLE, N, PISTOL, type Trade } from './wardrobe';
+import { AT, dress, FLAME, MUZZLE, N, type Trade } from './wardrobe';
 
 // Tous les équipages en quelques dessins. Un homme est une seule forme (wardrobe.ts) ; la carte graphique lit la place de chacun de ses
 // morceaux dans une petite texture, remplie à chaque image : une ligne par homme, quatre cases par morceau.
@@ -62,8 +62,8 @@ const NEAR = 15;
 /** Au-delà, on ne le fait bouger qu'une image sur trois. */
 const FAR = 32;
 /** Corpulence : l'abordeur dépasse tout le monde, le pillard se faufile. */
-const BUILD: Record<Trade, number> = { tireur: 1.04, abordeur: 1.1, pillard: 0.96, mecano: 1, capitaine: 1.06 };
-const TRADES: Trade[] = ['tireur', 'abordeur', 'pillard', 'mecano', 'capitaine'];
+const BUILD: Record<Trade, number> = { tireur: 1.04, abordeur: 1.1, pillard: 0.96, mecano: 1 };
+const TRADES: Trade[] = ['tireur', 'abordeur', 'pillard', 'mecano'];
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const [a, b, c, d, p0, p1, s0, s1, fwd, left] = Array.from({ length: 10 }, () => new THREE.Vector3());
@@ -160,21 +160,7 @@ class Rank {
   }
 }
 
-/** Un volant dans le monde (boarding/flank.ts) : centre, axe, droite, haut, rayon, angle, et où se tenir. */
-export interface Helm {
-  at: THREE.Vector3;
-  out: THREE.Vector3;
-  right: THREE.Vector3;
-  up: THREE.Vector3;
-  r: number;
-  turn: number;
-  speed: number;
-  stand: THREE.Vector3;
-}
-
 export class Troupe {
-  /** Mes yeux, quand je suis sur le pont : rien ne passe à moins de quarante centimètres. */
-  eye: THREE.Vector3 | null = null;
   /** La boîte de chaque morceau, par métier. */
   private boxes = new Map<Trade, THREE.Box3[]>();
   private ranks = new Map<string, Rank>();
@@ -187,7 +173,7 @@ export class Troupe {
   private known = new WeakMap<Person, Body>();
 
   /** `aim` : où se trouve ce qu'il vise ; faux s'il ne vise rien. */
-  constructor(parent: THREE.Object3D, private most: number, private aim: (u: Person, out: THREE.Vector3) => boolean, private helm: (u: Person) => Helm | null) {
+  constructor(parent: THREE.Object3D, private most: number, private aim: (u: Person, out: THREE.Vector3) => boolean) {
     this.data = new Float32Array(most * N * 16);
     this.slots = new THREE.DataTexture(this.data, N * 4, most, THREE.RGBAFormat, THREE.FloatType);
     const cloth = woven(createCloth(), this.slots, 'troupe-tissee');
@@ -199,7 +185,7 @@ export class Troupe {
       this.boxes.set(kind, boxes);
     }
     const rank = (kind: Trade, sight: Sight, geo: THREE.BufferGeometry) => {
-      const r = new Rank(parent, `${kind}-${sight}`, sight, geo, cloth, shadow, kind === 'capitaine' ? 12 : most);
+      const r = new Rank(parent, `${kind}-${sight}`, sight, geo, cloth, shadow, most);
       this.ranks.set(kind + sight, r);
       return r;
     };
@@ -245,7 +231,7 @@ export class Troupe {
         return true;
       };
       // À la ceinture ou en travers du dos, selon la longueur de l'outil.
-      body.figure.tool = kind === 'tireur' || kind === 'mecano' || kind === 'capitaine' ? 'pelle' : 'marteau';
+      body.figure.tool = kind === 'tireur' || kind === 'mecano' ? 'pelle' : 'marteau';
       body.figure.held = 1;
     }
     const { figure: g, now } = body;
@@ -291,65 +277,14 @@ export class Troupe {
     world.compose(u.p, q2.setFromAxisAngle(Y, u.face - u.yaw).premultiply(lie), ONE);
     const at = this.row * N * 16;
     for (let i = 0; i < N; i++) out.multiplyMatrices(world, now[i]).toArray(this.data, at + i * 16);
-    if (this.eye && away < 2.4 * u.tall && this.spare(u, kind, at)) return;
     const flame = kind === 'mecano';
-    if (kind === 'capitaine') tip.fromArray(PISTOL).applyMatrix4(now[AT.gear]).applyMatrix4(world);
-    else tip.fromArray(flame ? FLAME : MUZZLE).applyMatrix4(now[flame ? AT.gear : AT.tool]).applyMatrix4(world);
+    tip.fromArray(flame ? FLAME : MUZZLE).applyMatrix4(now[flame ? AT.gear : AT.tool]).applyMatrix4(world);
     fist.set(0, -BONES.grip, 0).applyMatrix4(now[AT.handR]).applyMatrix4(world);
     const sight = away > NEAR * u.tall ? 'far' : away > CLOSE * u.tall ? 'mid' : 'near';
     const rank = this.ranks.get(kind + sight) ?? this.ranks.get(`${kind}mid`) ?? this.ranks.get(`${kind}far`)!;
     rank.put(this.row, tint, u.id % 23);
     if (close) this.ranks.get(`${kind}shade`)!.put(this.row, tint, u.id % 23);
     this.row++;
-  }
-
-  /** Trop près de mes yeux : on efface l'outil ou le bras qui me passe devant. Vrai si c'est tout son corps. */
-  private spare(u: Person, kind: Trade, at: number) {
-    const boxes = this.boxes.get(kind)!, least = 0.24 * u.tall;
-    const near = (i: number) => {
-      out.fromArray(this.data, at + i * 16);
-      const k = out.getMaxScaleOnAxis();
-      return k > 1e-6 && !boxes[i].isEmpty() && boxes[i].distanceToPoint(a.copy(this.eye!).applyMatrix4(out.invert())) * k < least;
-    };
-    if ([AT.head, AT.torso, AT.pelvis].some(near)) return true;
-    const wipe = (...parts: number[]) => { for (const i of parts) NONE.toArray(this.data, at + i * 16); };
-    for (const i of [0, 1]) {
-      const arm = [AT.armL, AT.foreL, AT.handL].map((p) => p + i), held = i ? [AT.tool] : kind === 'abordeur' || kind === 'capitaine' ? [AT.gear] : [];
-      const first = arm.findIndex(near);
-      if (first >= 0) wipe(...arm.slice(first), ...held);
-      else if (held.some(near)) wipe(...held);
-    }
-    for (const i of [AT.gear, AT.tool, AT.back, AT.tailL, AT.tailR, AT.capL, AT.capR]) if (near(i)) wipe(i);
-    return false;
-  }
-
-  /** Les deux mains sur un volant : il tire d'un côté, pousse de l'autre, et reprend plus loin. */
-  private crank(u: Person, g: Figure, body: Body, w: Helm, dt: number) {
-    const { s } = g;
-    // Du monde au repère de son pont.
-    q2.setFromAxisAngle(Y, u.yaw - u.face);
-    const home = (p: THREE.Vector3, into: THREE.Vector3) => into.copy(p).sub(u.p).applyQuaternion(q2).add(body.at);
-    // Il se cale devant : quelques pas que le jeu ne compte pas.
-    home(w.stand, d).sub(body.at).setY(0).clampLength(0, 0.95 * u.tall);
-    body.slide.lerp(d, 1 - Math.exp(-dt * 7));
-    g.pos.add(body.slide);
-    const [out3, right, up, mid] = [w.out, w.right, w.up].map((p) => p.clone().applyQuaternion(q2)).concat(home(w.at, new THREE.Vector3()));
-    g.yaw = Math.atan2(-out3.x, -out3.z);
-    const load = clamp(w.speed / 5, -1, 1);
-    g.stance = 1.9;
-    g.lean = 0.2 + 0.12 * Math.abs(load);
-    g.twist = load * 0.4;
-    g.crouch = Math.max(g.crouch, 0.14 + 0.16 * Math.abs(load));
-    g.look = mid;
-    for (const i of [0, 1] as const) {
-      // Chaque main suit la jante, puis revient en prendre un autre morceau ; jamais les deux ensemble.
-      const n = Math.floor(w.turn / 1.4 + i * 0.5), on = w.turn - (n - i * 0.5) * 1.4 - 0.7;
-      const at = (i ? -0.1 : Math.PI + 0.1) + on;
-      c.copy(mid).addScaledVector(right, Math.cos(at) * w.r).addScaledVector(up, Math.sin(at) * w.r);
-      const along = b.copy(right).multiplyScalar(-Math.sin(at)).addScaledVector(up, Math.cos(at)).multiplyScalar(i ? 1 : -1);
-      a.copy(out3).addScaledVector(Y, -0.35);
-      g.grab(i, `volant${n & 1}`, c.addScaledVector(out3, 0.01 * s), a, along);
-    }
   }
 
   /** Sur ses pieds, dans le repère du pont : ce que fait la machine ne fait pas glisser ses semelles. */
@@ -398,13 +333,6 @@ export class Troupe {
     const { beat } = u;
     // Rien pour les mains tant qu'il n'a pas de corps : les poses du buste se prennent sur l'image d'avant.
     if (anew) g.update(0);
-    const wheel = sand || body.lag > 0 ? null : this.helm(u);
-    if (wheel) {
-      g.held = 0;
-      this.crank(u, g, body, wheel, dt);
-      g.update(dt);
-      return;
-    }
     body.slide.multiplyScalar(Math.exp(-dt * 7));
     g.pos.add(body.slide);
     switch (act) {
@@ -545,14 +473,6 @@ export class Troupe {
     const along = b.copy(fwd).multiplyScalar(cos).addScaledVector(Y, sin);
     const down = a.copy(fwd).multiplyScalar(sin).addScaledVector(Y, -cos);
     const k = g.s;
-    if (kind === 'capitaine') {
-      // Au pistolet, bras gauche tendu.
-      g.yaw = u.yaw - 0.35;
-      c.copy(g.pos).addScaledVector(Y, (1.34 + kick * 0.1) * k).addScaledVector(fwd, 0.58 * k).addScaledVector(left, 0.12 * k);
-      g.grab(0, 'tir', c, along.negate(), down);
-      g.free(1);
-      return;
-    }
     g.yaw = u.yaw - 0.75;
     g.look = d.copy(g.pos).addScaledVector(Y, 1.5 * k).addScaledVector(along, 9 * k);
     c.copy(g.pos).addScaledVector(Y, 1.375 * k).addScaledVector(along, (0.2 - kick * 0.07) * k).addScaledVector(left, -0.1 * k);
@@ -560,12 +480,12 @@ export class Troupe {
     g.grab(0, 'tir', c.addScaledVector(along, 0.46 * k), down, along);
   }
 
-  /** Un grand coup de haut en bas. Le mécano et le capitaine y mettent les deux mains ; l'abordeur garde son bouclier. */
+  /** Un grand coup de haut en bas. Le mécano y met les deux mains ; l'abordeur garde son bouclier. */
   private strike(o: Bend, g: Figure, kind: Trade, heavy: boolean) {
     const k = g.s * TALL;
     // 0 : levé derrière l'épaule. 1 : abattu.
     const down = clamp((o.armR + 2.9) / 2.4, 0, 1);
-    const both = kind === 'mecano' || kind === 'capitaine' || (heavy && kind === 'pillard');
+    const both = kind === 'mecano' || (heavy && kind === 'pillard');
     const angle = (both ? 2.5 : 2.75) - down * (both ? 2.1 : 2.0);
     const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
     c.copy(g.pos).addScaledVector(fwd, (0.1 + sin * 0.24) * k).addScaledVector(Y, (0.66 - cos * (both ? 0.17 : 0.3)) * k);
@@ -634,7 +554,6 @@ export class Troupe {
       } else if (u.act === Act.fix) now[AT.tool].copy(trunk).multiply(BACK);
       return;
     }
-    if (kind === 'capitaine') gear.copy(now[AT.handL]).multiply(FIST);
     if (kind === 'pillard') {
       // Plat à l'aller, énorme au retour.
       const full = Math.min(1.5, u.load / (RAID.sack * u.might));

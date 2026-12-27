@@ -56,15 +56,6 @@ export const DECK = {
     t.bounce(0.27, 540 + 90 * v, 0.4, { gap: 0.16, keep: 0.6, count: 7 });
     return t.crunch(1.5).cut(3600);
   } },
-  /** Le tromblon du capitaine, tout près : la poudre claque, la mitraille crépite plus loin, et la tôle du pont renvoie tout. */
-  tromblon: { n: 4, make: (v, seed) => {
-    const t = new Tape(0.95, seed);
-    t.puff(0, 3, 0.0005, 0.016, 2700, 0.4).puff(0.001, 2.6, 0.001, 0.085, 880, 0.4).ring(0, 112 + 7 * v, 1.7, 0.13, 1.5).ring(0.002, 61, 1, 0.16, 0.8);
-    t.strike(0.012, pitched(FLOOR, 0.86), 0.5, 1300);
-    for (let i = 0; i < 9; i++) t.plate(0.05 + 0.2 * t.rng() ** 1.6, 700 + 1300 * t.rng(), 0.16 * t.rng(), 0.05, 0.3, 4);
-    t.noise({ at: 0.02, long: 0.85, kind: 'low', f: (k) => 1500 * (1 - k) ** 2 + 220, q: 0.6, amp: (k) => 0.7 * Math.min(1, k * 30) * (1 - k) ** 2.6 });
-    return t.crunch(2.2).dusk(8000, 1800, 0.12);
-  } },
   /** Des voix d'hommes, dans la vapeur. On les entend de derrière un mur de bruit : il ne reste que la gorge. */
   cri: { n: CRIES.length, make: (v, seed) => {
     const { long, men, f, from, to, bend } = CRIES[v];
@@ -81,13 +72,6 @@ export const DECK = {
     else for (let i = 0; i < 9 + 4 * v; i++) t.plate((t.long - 0.25) * (i / (9 + 4 * v)) ** (v ? 1 : 1.5) * t.about(0.08), (610 + 90 * v) * t.about(0.2), 0.4 * Math.sin(Math.PI * Math.min(1, 0.15 + i / (9 + 4 * v))) * t.about(0.5), 0.07, 0.35, 5);
     return t.cut(3600);
   } },
-  /** Les passerelles retombent : deux tonnes de tôle à plat, puis les crochets qui mordent. */
-  passerelle: { n: 2, make: (v, seed) => {
-    const t = new Tape(1.9, seed);
-    for (const [s, a] of [[0, 1], [0.19 + 0.05 * v, 0.55]]) t.strike(s, [[63, 0.8, 0.8], [92, 0.74, 1], [147, 0.6, 1], [231, 0.5, 0.9], [352, 0.4, 0.75], [540, 0.27, 0.6], [830, 0.17, 0.5], [1290, 0.1, 0.4], [2050, 0.06, 0.3]], 0.75 * a, 2300).ring(s, 51 + 4 * v, 1.5 * a, 0.36, 1).puff(s, 2.4 * a, 0.0008, 0.05, 1100, 0.4);
-    t.buckle({ at: 0.03, long: 0.4, count: 12, amp: 0.6, low: 260, high: 1500 }).bounce(0.42, 420, 0.4, { gap: 0.17, count: 5, fade: 0.16 });
-    return t.crunch(1.9).dusk(7000, 1300, 0.45);
-  } },
   /** Le fond, tant qu'on est là-haut : le vent entre les deux coques, les câbles qui travaillent, une fuite quelque part. */
   pont: { n: 1, loop: true, make: (_, seed) => {
     const t = new Tape(6.7, seed, true);
@@ -98,15 +82,5 @@ export const DECK = {
     t.rub({ rate: (k) => 13 + 6 * sway(3, 0.6)(k), amp: (k) => 0.12 * (sway(2, 0.7)(k) * sway(3, 0.2)(k)) ** 2, modes: [[74, 0.4, 0.8], [118, 0.36, 1], [187, 0.3, 0.9], [276, 0.22, 0.6], [431, 0.14, 0.4]], rough: 0.6 });
     for (let i = 0; i < 11; i++) t.plate(6.7 * t.rng(), 700 * t.about(0.25), 0.1 * t.rng(), 0.06, 0.4, 4);
     return t.cut(2400);
-  } },
-  /** Le volant de la vanne : il grince à chaque quart de tour, et la pression monte derrière. */
-  vanne: { n: 1, loop: true, make: (_, seed) => {
-    const t = new Tape(3.2, seed, true);
-    for (let i = 0; i < 4; i++) {
-      t.rub({ at: 0.8 * i + 0.05, long: 0.55, rate: (k) => 48 + 22 * k + 5 * i, amp: (k) => Math.sin(k * Math.PI) ** 0.8, modes: [[232, 0.1, 0.8], [349, 0.1, 1], [561, 0.08, 0.8], [887, 0.05, 0.5], [1330, 0.03, 0.25]], rough: 0.5 });
-      t.plate(0.8 * i + 0.66, 290 * t.about(0.05), 0.55, 0.1, 0.4, 6).puff(0.8 * i + 0.66, 0.5, 0.001, 0.02, 1100);
-    }
-    t.noise({ f: 1250, q: 0.7, amp: (k) => 0.35 + 0.12 * sway(31)(k) }).noise({ kind: 'low', f: 260, amp: (k) => 0.6 + 0.3 * sway(8, 0.2)(k) });
-    return t.crunch(1.4).cut(3000);
   } },
 } satisfies Record<string, Recipe>;

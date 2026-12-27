@@ -1,0 +1,226 @@
+/*
+ * L'écran de l'abordage. Presque rien sur l'image : du laiton allumé pour ce que je peux faire, du fer éteint pour ce que je ne peux pas,
+ * l'émail rouge pour le danger et rien d'autre. Les mots n'ont pas de plaque : ils sont peints, cernés de suie.
+ */
+@import '../combat/gauge.css';
+@font-face { font-family: 'Plaque Colosses'; src: url('../assets/plaque.woff') format('woff'); font-display: block; }
+:root { --plaque: 'Plaque Colosses', 'Bahnschrift', 'Arial Narrow', sans-serif; --hot: #f08c2e; }
+#ecran {
+  --os: #f3e7cc; --laiton: #e0b868; --braise: #ff9a3c; --rouge: #ff4a2a; --suie: #0b0705;
+  --brassy: linear-gradient(#e6c47e, #b98f4c 48%, #8c6a34);
+  --cerne: 0 0 2px var(--suie), 0 0 3px var(--suie), 0 1px 3px var(--suie), 0 2px 7px #0b0705e6, 0 0 14px #0b070599;
+  overflow: hidden; color: var(--os); font-family: 'Bahnschrift', 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+#ecran *, #ecran *::before { box-sizing: border-box; }
+#ecran [hidden] { display: none !important; }
+#ecran .jeu { position: absolute; inset: 0; }
+#ecran svg { display: block; overflow: visible; }
+#ecran kbd svg { width: auto; height: calc(var(--k) * 0.7); }
+
+/* --- La réglette : un instrument gravé. Un trait par camp, des graduations fines, une aiguille ; le nom de chacun au bout. */
+#ecran .front { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; display: grid; grid-template-columns: 1fr minmax(0, 560px) 1fr; align-items: start; column-gap: 18px; width: min(940px, 100vw - 28px); translate: -50% 0; }
+#ecran .front::before { content: ''; position: absolute; inset: -30px -60px -26px; z-index: -1; background: radial-gradient(ellipse 50% 50% at 50% 42%, #0b0806b8, #0b080670 52%, #0b080600); }
+#ecran .front .nom { min-width: 0; margin-top: -3px; overflow: hidden; color: #e9dfca; font: 400 19px/1.15 var(--plaque); letter-spacing: 0.06em; text-align: right; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px #000c; }
+#ecran .front .nom.lui { color: #cf8d76; text-align: left; }
+#ecran .rail { position: relative; height: 30px; }
+#ecran .rail .grave { position: absolute; left: 0; right: 0; top: 13px; height: 8px; color: #d8caac; opacity: 0.8; background: repeating-linear-gradient(90deg, currentColor 0 1px, #0000 1px 5%) 0 0 / 100% 4px no-repeat, repeating-linear-gradient(90deg, currentColor 0 1px, #0000 1px 25%) 0 0 / 100% 8px no-repeat, linear-gradient(currentColor, currentColor) 100% 0 / 1px 8px no-repeat; }
+#ecran .rail .moi, #ecran .rail .lui { position: absolute; left: 0; right: 0; top: 6px; height: 5px; overflow: hidden; }
+#ecran .rail .lui { background: #7c2a1a; box-shadow: 0 0 0 1px #0a070599; }
+#ecran .rail .moi i { position: absolute; inset: 0; background: linear-gradient(90deg, #b8a988, #f4ead2); transform: translateX(-100%); will-change: transform; }
+/* L'élan : une traînée derrière l'aiguille, du côté de celui qui pousse. */
+#ecran .rail b { position: absolute; left: 0; top: 0; width: 0; height: 24px; will-change: transform; }
+#ecran .rail b::before { content: ''; position: absolute; left: -1.5px; top: -2px; width: 3px; height: 27px; background: #fff6df; box-shadow: 0 0 0 1px #0a0705cc, 0 0 9px #ffd9925c; }
+#ecran .rail b::after { content: ''; position: absolute; left: -5px; top: -9px; border: solid #0000; border-width: 7px 5px 0; border-top-color: #e2bb6d; filter: drop-shadow(0 1px 1px #000a); }
+#ecran .rail b i { position: absolute; top: 6px; width: 64px; height: 5px; opacity: 0; transition: opacity 0.2s; }
+#ecran .rail b .va { right: 1px; background: linear-gradient(90deg, #ffe7b000, #ffe9b8); }
+#ecran .rail b .vient { left: 1px; background: linear-gradient(270deg, #ff5a3000, #ff6a3c); }
+#ecran .rail .va .va, #ecran .rail .vient .vient { opacity: 1; }
+/* Une porte cède : son nom et son bout de réglette battent. */
+#ecran .front .nom.cede { color: #ffb45c; animation: ab-cede 0.7s ease-in-out infinite alternate; }
+#ecran .front .nom.moi.cede { color: #ff6a42; }
+@keyframes ab-cede { to { opacity: 0.5; } }
+
+/* Ma porte cède : le bord noircit et rougeoie. */
+#ecran .voile { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse var(--voile, 64% 62%) at 50% 50%, #0000 48%, #56100599 72%, #2e0702d9 90%, #120201fa 106%); will-change: opacity; }
+
+/* --- Les mots. */
+/* Seul à bord : ce qu'il reste à tenir, juste sous la réglette. */
+#ecran .delai { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 38px); left: 50%; translate: -50% 0; color: var(--os); font: 400 25px/1 var(--plaque); letter-spacing: 0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: var(--cerne); }
+#ecran .delai.presse { color: #ffb347; }
+#ecran .mot { position: absolute; top: 0; left: 0; color: var(--os); font: 400 40px/1 var(--plaque); letter-spacing: 0.03em; white-space: nowrap; text-shadow: var(--cerne); will-change: transform; }
+#ecran .mot.pres { font-size: 32px; }
+#ecran .mot.bon { color: #ffd98c; }
+#ecran .mot.mal { color: #ff7a58; }
+#ecran .mot.mat { color: #cbbfa8; font-size: 25px; }
+#ecran .mot.vif { color: #fff; font-size: 46px; }
+
+/* --- Le viseur : des traits d'un cheveu, une ombre dessous, aucun contour. */
+#ecran .mire { position: absolute; top: -60px; left: -60px; width: 120px; height: 120px; will-change: transform; }
+#ecran .mire svg { filter: drop-shadow(0 0 0.8px #000) drop-shadow(0 0 2px #000c); }
+#ecran .mire .croix path { stroke: #fbf5e6; stroke-width: 2; transition: stroke 0.08s; }
+#ecran .mire .point { fill: #f6efde; }
+#ecran .mire.sur .croix path { stroke: #ffb45c; }
+#ecran .mire.sur .point { fill: #ffb45c; }
+#ecran .mire.dur .croix path { stroke: #93a0aa; }
+#ecran .mire.dur .point { fill: #93a0aa; }
+/* La chaleur : deux arcs qui montent ensemble, à gauche et à droite. */
+#ecran .chaleur { opacity: 0; transition: opacity 0.25s; }
+#ecran .tiede .chaleur { opacity: 1; }
+#ecran .chaleur .fond { stroke: #f6efde40; stroke-width: 1; }
+#ecran .chaleur .feu { stroke: #eadcb8; stroke-width: 3; }
+#ecran .chaud .feu { stroke: #ffa640; }
+#ecran .brule .feu { stroke: #ff5430; animation: ab-bat 0.18s steps(2, jump-none) infinite; }
+@keyframes ab-bat { from { stroke: #ff4a26; } to { stroke: #ffc08a; } }
+#ecran .bloque .feu { stroke: #d8402a; }
+#ecran .bloque .fond { stroke: #d8402a66; }
+#ecran .bloque .croix { opacity: 0.22; }
+#ecran .touche, #ecran .bouclier { opacity: 0; }
+#ecran :is(.touche, .bouclier, .croix, .ferme) { transform-box: fill-box; transform-origin: center; }
+#ecran .mire.efface { opacity: 0.35; }
+#ecran .touche path { stroke: #fff; stroke-width: 1.7; }
+#ecran .touche.mort path { stroke: #ff5a34; stroke-width: 2.4; }
+#ecran .bouclier path { stroke: #b9c4cc; stroke-width: 1.5; }
+
+/* --- Le grappin : allumé, éteint. Le même dessin partout. */
+#ecran .tour { fill: none; stroke: #0b0705cc; stroke-width: 8; rotate: -90deg; }
+#ecran .tour .monte { stroke: #a39478; stroke-width: 6; }
+#ecran .creux { stroke: #0b0705; stroke-width: 7.5; }
+#ecran .trait { stroke: #8d8271; stroke-width: 3.6; }
+#ecran .treuil { position: absolute; top: 0; left: 0; display: grid; grid-auto-flow: column; align-items: center; gap: 8px; margin-left: -72px; width: 144px; height: 38px; justify-content: center; padding: 0 10px; border-radius: 3px; color: #968a76; font-size: 17px; white-space: nowrap; background: #14100ddb; box-shadow: 0 0 0 1px #0a0705, inset 0 0 0 1px #57493566; }
+#ecran .treuil kbd { --k: 25px; margin: 0 0 var(--lip); opacity: 0.45; }
+#ecran .treuil .oui, #ecran .treuil .calme, #ecran .treuil.appelle .calme, #ecran .treuil:not(.appelle) kbd, #ecran .treuil.pret .non, #ecran .treuil.pret i { display: none; }
+#ecran .treuil i { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: #a08a62; transform-origin: 0 50%; }
+#ecran .treuil.pret { background: linear-gradient(#ffffff40, #0000 40%), var(--email) 0 0 / 300px 60px, var(--brassy); box-shadow: 0 0 0 1px #0a0705, inset 0 1px 0 #fff0c499, 0 0 18px #ffb34a66, 0 3px 7px #0009; color: #1d1307; font-weight: 700; }
+/* Prêt, sans personne à accrocher : on ne montre pas encore la touche. */
+#ecran .treuil.appelle .oui, #ecran .treuil.pret:not(.appelle) .calme { display: inline; }
+#ecran .treuil.pret kbd { opacity: 1; }
+#ecran .treuil.appelle, #ecran .croc.appelle { animation: ab-appelle 0.7s ease-in-out infinite alternate; }
+@keyframes ab-appelle { to { filter: brightness(1.28); } }
+#ecran .refus { filter: saturate(0.4) brightness(0.8); animation: none !important; }
+
+/* Le repère au-dessus du costaud. */
+#ecran .proie { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+#ecran .proie .bec { position: absolute; left: -10px; top: -12px; width: 20px; fill: #6d6353; stroke: var(--suie); stroke-width: 2; }
+#ecran .proie .tete { position: absolute; left: -22px; bottom: 16px; display: flex; align-items: center; transform-origin: 22px 100%; }
+#ecran .proie .rond { position: relative; flex: none; width: 44px; height: 44px; padding: 8px; border-radius: 50%; background: #1a1511e6; }
+#ecran .proie .tour { position: absolute; inset: 0; }
+#ecran .proie .dit { display: none; align-items: center; gap: 6px; margin-left: 9px; font: 400 25px/1 var(--plaque); letter-spacing: 0.02em; text-shadow: var(--cerne); white-space: nowrap; }
+#ecran .proie .dit kbd { --k: 28px; }
+#ecran .proie strong { display: none; font-weight: 400; color: #ffd98c; }
+#ecran .proie em { font-style: normal; }
+#ecran .proie.neuf strong { display: inline; }
+#ecran .proie.gauche .tete { left: auto; right: -22px; flex-direction: row-reverse; transform-origin: calc(100% - 22px) 100%; }
+#ecran .proie.gauche .dit { margin: 0 9px 0 0; }
+#ecran.doigt .proie :is(kbd, em) { display: none; }
+#ecran .proie.parle .dit { display: flex; }
+#ecran .proie.pret .rond { background: radial-gradient(circle at 40% 30%, #f3d798, #c1964f 70%); box-shadow: 0 0 16px #ffb34a80; }
+#ecran .proie.pret .monte { stroke: #ffe7ae; }
+#ecran .proie.pret .creux { stroke: none; }
+#ecran .proie.pret .trait { stroke: #1d1307; stroke-width: 4.4; }
+#ecran .proie.pret .bec { fill: #e8c680; animation: ab-bec 0.45s ease-in-out infinite alternate; }
+@keyframes ab-bec { to { transform: translateY(4px); } }
+
+/* Le mien est pris : des griffes rouges sur lui. */
+#ecran .pris { position: absolute; top: -36px; left: -36px; width: 72px; height: 72px; }
+#ecran .pris svg { animation: ab-pris 0.24s steps(2, jump-none) infinite; }
+#ecran .pris .creux { stroke-width: 8.5; }
+#ecran .pris .trait { stroke: #ff4a2a; stroke-width: 4.6; }
+@keyframes ab-pris { from { opacity: 1; } to { opacity: 0.45; } }
+
+/* Le cercle : quand l'anneau entre dans la bande, on clique. */
+#ecran .cercle { position: absolute; top: -150px; left: -150px; width: 300px; height: 300px; will-change: transform; }
+#ecran .cercle .bande { stroke: #ffc46a; opacity: 0.34; }
+#ecran .cercle .bord { stroke: #ffdf9f; stroke-width: 1.8; filter: drop-shadow(0 0 1px #000); }
+#ecran .cercle .noir { stroke: #0b0705cc; stroke-width: 9; vector-effect: non-scaling-stroke; }
+#ecran .cercle .clair { stroke: #ffb04a; stroke-width: 5; vector-effect: non-scaling-stroke; }
+#ecran .cercle.pile .bande { stroke: #fff; opacity: 1; }
+#ecran .cercle.pile .bord { stroke: #fff; stroke-width: 3; }
+#ecran .cercle.pile .clair { stroke: #ff7a1c; }
+#ecran .cercle.bien .ferme, #ecran .cercle.rate .ferme { display: none; }
+#ecran .cercle.bien .bande { stroke: #ffd27a; opacity: 1; }
+#ecran .cercle.rate .bande { stroke: #756c5f; opacity: 0.6; }
+#ecran .cercle.rate .bord { stroke: #a59a88; stroke-dasharray: 22 12; }
+#ecran .cercle kbd { --k: 34px; position: absolute; left: 50%; top: 50%; margin: 0; translate: -50% 82px; opacity: 0.75; }
+#ecran .cercle.pile kbd { translate: -50% 85px; opacity: 1; border-color: #fff; background: linear-gradient(#fff6de, #ffcf7a); box-shadow: 0 0 14px #fff8; color: #201305; }
+#ecran .cercle:is(.bien, .rate) kbd, #ecran.doigt .cercle kbd { display: none; }
+
+/* Au doigt : un gros bouton rond, sous le pouce droit. */
+#ecran .croc { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(26px, calc(env(safe-area-inset-bottom) + 10px)); width: 84px; height: 84px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 40% 28%, #37302a, #15110e 72%); box-shadow: 0 0 0 2px #0a0705, 0 4px 12px #000a; pointer-events: auto; touch-action: none; }
+#ecran .croc::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
+#ecran .croc .tour { position: absolute; inset: 0; }
+#ecran .croc span { display: block; padding: 17px; }
+#ecran .croc.pret { background: radial-gradient(circle at 40% 26%, #ffe9b4, #d3a659 56%, #8f6a31); box-shadow: 0 0 0 2px #0a0705, 0 0 24px #ffb34a99, 0 4px 12px #000a; }
+#ecran .croc.pret .creux { stroke: none; }
+#ecran .croc.pret .trait { stroke: #1d1307; stroke-width: 4.2; }
+#ecran .croc.pret .monte { stroke: #fff0c8; }
+#ecran .croc.pile { background: #fff; box-shadow: 0 0 0 4px #ff7a1c, 0 0 34px #fff; }
+#ecran .croc.pile .creux { stroke: none; }
+#ecran .croc.pile .trait { stroke: #1d1307; }
+#ecran .croc:active { scale: 0.94; }
+
+/* --- Avant, après : une ombre sur le côté, le jeu derrière. */
+#ecran .cartes { position: absolute; inset: 0; pointer-events: auto; cursor: default; background: linear-gradient(90deg, #0d0907f2, #0d0907d9 30%, #0d090780 50%, #0d090700 72%); animation: ab-vient 0.25s ease-out; }
+@keyframes ab-vient { from { opacity: 0; } }
+#ecran .carte { position: absolute; left: clamp(24px, 6.5vw, 130px); top: 50%; display: grid; justify-items: start; gap: 22px; max-width: min(520px, 100vw - 48px); translate: 0 -50%; }
+#ecran h1 { margin: 0; color: #f2cf8d; font: 400 clamp(46px, 6vw, 92px)/0.95 var(--plaque); letter-spacing: 0.02em; text-shadow: 0 2px 0 #000, 0 3px 14px #000; white-space: nowrap; }
+#ecran .carte ul { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; font-size: 20px; line-height: 1.2; }
+#ecran .carte li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 13px; }
+#ecran .carte li kbd { --k: 32px; margin: 0 0 var(--lip); }
+#ecran .carte li i { justify-self: center; width: 30px; color: var(--laiton); }
+#ecran .carte li .porte { width: 24px; color: var(--laiton); }
+#ecran .carte li .trait { stroke: var(--laiton); stroke-width: 4; }
+#ecran:not(.doigt) .pouce, #ecran.doigt .souris { display: none !important; }
+#ecran .carte p { margin: 0; font-size: 20px; }
+#ecran .carte p b { color: #f2cf8d; font: 400 34px/1 var(--plaque); }
+#ecran .carte p b:nth-child(2) { margin-left: 18px; }
+#ecran .choix { display: grid; gap: 8px; }
+#ecran .eux { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; margin: 0; padding: 0; border: 0; }
+#ecran .eux legend { float: left; min-width: 42px; margin-right: 11px; padding: 0; color: #b5a88f; font-size: 16px; }
+#ecran .eux button { min-width: 40px; min-height: 36px; margin-left: -1px; padding: 0 12px; border: 1px solid #0c0907; background: linear-gradient(#3f372e, #26201b); box-shadow: inset 0 1px 0 #ffe9c03d, 0 0 0 1px #5e4a2c; color: var(--os); font: inherit; font-size: 15px; cursor: pointer; }
+#ecran .eux button[aria-pressed='true'] { background: var(--brassy); color: #1a120a; font-weight: 700; }
+#ecran .gros { min-width: 230px; min-height: 66px; padding: 0 20px; border: 14px solid transparent; border-block-width: 10px; border-image: url('../assets/ui/bouton.svg') 25% fill / 16px; background: none; color: #1d1307; font: 400 34px/1 var(--plaque); letter-spacing: 0.04em; text-shadow: 0 1px 0 #f7dfa67a; cursor: pointer; transition: filter 0.12s; }
+#ecran .gros:hover, #ecran .eux button:hover { filter: brightness(1.14); }
+#ecran .gros:active { translate: 0 1px; }
+#ecran button:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 2px; }
+#ecran .perdu h1 { color: #e2694b; }
+
+@media (max-width: 700px) {
+  #ecran .front { grid-template-columns: 1fr 1fr; gap: 5px 14px; width: calc(100vw - 36px); }
+  #ecran .front .rail { grid-area: 1 / 1 / 2 / 3; }
+  #ecran .front .nom { margin: 0; font-size: 15px; text-align: left; }
+  #ecran .front .nom.lui { text-align: right; }
+  #ecran .delai { top: calc(max(12px, env(safe-area-inset-top)) + 34px); font-size: 22px; }
+  #ecran .mot { font-size: 32px; }
+  #ecran .mot.pres { font-size: 28px; }
+  #ecran .mot.mat { font-size: 22px; }
+  #ecran .mot.vif { font-size: 42px; }
+  /* En hauteur, l'ombre monte du bas. */
+  #ecran .cartes { background: linear-gradient(0deg, #0d0907f5, #0d0907e0 42%, #0d090700 74%); }
+  #ecran .carte { left: 24px; right: 24px; top: auto; bottom: max(30px, calc(env(safe-area-inset-bottom) + 14px)); gap: 18px; translate: none; }
+  #ecran h1 { font-size: min(56px, 14vw); }
+  #ecran .carte ul, #ecran .carte p { font-size: 18px; }
+  #ecran .carte p b:nth-child(2) { margin-left: 8px; }
+  #ecran .voile { --voile: 88% 60%; }
+  #ecran .eux legend { width: 100%; margin: 0 0 8px; }
+  #ecran .eux button { min-height: 44px; min-width: 52px; }
+  #ecran .carte .gros { justify-self: stretch; }
+}
+@media (max-height: 500px) { #ecran .front { grid-template-columns: 1fr minmax(0, 46vw) 1fr; width: calc(100vw - 150px); } #ecran .carte { gap: 12px; } #ecran h1 { font-size: 42px; } #ecran .carte ul { gap: 6px; font-size: 16px; } #ecran .gros { min-height: 52px; font-size: 26px; } }
+@media (min-width: 1700px) {
+  #ecran .front { grid-template-columns: 1fr minmax(0, 700px) 1fr; width: 1180px; }
+  #ecran .front .nom { font-size: 23px; }
+  #ecran .mot { font-size: 50px; }
+  #ecran .mot.pres { font-size: 40px; }
+  #ecran .mot.mat { font-size: 30px; }
+  #ecran .carte ul, #ecran .carte p { font-size: 25px; }
+  #ecran .mire { top: -78px; left: -78px; width: 156px; height: 156px; }
+  #ecran .cercle { top: -200px; left: -200px; width: 400px; height: 400px; }
+  #ecran .cercle kbd { --k: 44px; translate: -50% 110px; }
+  #ecran .cercle.pile kbd { translate: -50% 114px; }
+  #ecran .proie :is(.tete, .bec) { zoom: 1.3; }
+  #ecran .pris { top: -46px; left: -46px; width: 92px; height: 92px; }
+  #ecran .mot.vif { font-size: 60px; }
+  #ecran .treuil { width: 164px; margin-left: -82px; height: 44px; font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { #ecran * { animation: none !important; transition: none !important; } }

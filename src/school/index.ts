@@ -278,8 +278,8 @@ export class School implements Part {
         done: () => !!this.assault.session.of(me()),
       },
       {
-        id: 'pont', title: 'Prends son pont',
-        say: () => 'Traverse la passerelle, va à sa vanne et ouvre-la.',
+        id: 'pont', title: 'Enfonce sa porte',
+        say: () => key('[Clic] tire sur ses hommes. [ClicD] ton grappin, sur le costaud.', 'Appuie et glisse pour tirer. Le crochet : sur le costaud.'),
         update: () => {
           const { session } = this.assault;
           const b = session.of(me());

@@ -142,7 +142,7 @@ export class Shade extends Pass {
   private smooth = this.quad(SMOOTH, { tShade: { value: null }, uPix: { value: new THREE.Vector2() } });
   readonly lay = this.quad(LAY, { tDiffuse: { value: null }, tShade: { value: null }, uHalf: { value: new THREE.Vector2() }, uForce: { value: 1 }, uShow: { value: false } });
 
-  constructor(private camera: THREE.PerspectiveCamera, private sun: THREE.Vector3) {
+  constructor(public camera: THREE.PerspectiveCamera, public sun: THREE.Vector3) {
     super();
     for (const t of [this.half, this.soft]) t.texture.minFilter = t.texture.magFilter = THREE.NearestFilter;
   }

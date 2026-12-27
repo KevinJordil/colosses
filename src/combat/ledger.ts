@@ -36,7 +36,7 @@ export const BLOWS: Record<Blow, Word> = {
   acide: { many: 'Acide', one: 'acide', sort: 'feu', advice: 'Il crache l’acide derrière lui : ne le suis pas de près.' },
   scie: { many: 'Scie', one: 'scie', sort: 'choc', advice: 'Sa scie coupe ce qui la touche : ne reste pas collé à lui.' },
   souffle: { many: 'Explosion', one: 'explosion', sort: 'choc', advice: 'Une machine détruite explose : éloigne-toi avant qu’elle saute.' },
-  devoree: { many: 'Dévorée', one: 'dévorée', sort: 'equipage', advice: 'Abordée puis dévorée : garde ta vanne, et recrute des tireurs et un mécano.' },
+  devoree: { many: 'Dévorée', one: 'dévorée', sort: 'equipage', advice: 'Abordée puis dévorée : recrute du monde, et garde ton grappin pour son costaud.' },
   abordage: { many: 'Abordeurs', one: 'abordeurs', sort: 'equipage', advice: 'Son équipage t’a eu : recrute des tireurs, ils défendent ton pont.' },
   fusil: { many: 'Tireurs', one: 'tireurs', sort: 'equipage', advice: 'Ses tireurs te visaient de son pont : recrute les tiens.' },
   effondrement: { many: 'Bâtiment', one: 'bâtiment', sort: 'choc', advice: 'Recule dès qu’un bâtiment penche.' },

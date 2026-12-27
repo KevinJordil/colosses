@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Colosses, essai de l’abordage</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; background: #17120e; overflow: hidden; }
+      #scene, #ecran { position: fixed; inset: 0; }
+      #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: none; }
+      #ecran { pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="ecran"></div>
+    <script type="module" src="/src/abordage/main.ts"></script>
+  </body>
+</html>

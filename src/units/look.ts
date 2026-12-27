@@ -3,11 +3,9 @@ import type { Stage } from '../stage';
 import { createCloth, MODEL, SCULPT } from './clay';
 import { Act, Mode, TALL } from './kinds';
 import type { Person } from './person';
-import { Troupe, type Helm } from './troupe';
+import { Troupe } from './troupe';
 import type { Units } from './units';
 
-/** Les deux camps d'un abordage. Les mêmes que dans boarding.css : --ami et --ennemi. */
-export const CAMPS = { mine: '#3aa0cf', foe: '#e8321a' };
 
 /** Six équipages pleins, et ceux qui viennent de tomber. */
 const MOST = 110;
@@ -101,7 +99,7 @@ export class Look {
       this.herds.push(h);
       return h;
     };
-    this.troupe = new Troupe(this.group, MOST, (u, out) => !!u.aim && units.target(u.aim, out), (u) => this.helm(u));
+    this.troupe = new Troupe(this.group, MOST, (u, out) => !!u.aim && units.target(u.aim, out));
     this.sack = herd(SCULPT.sack(), MOST);
     this.hook = herd(SCULPT.hook(), MOST);
     this.rope = herd(SCULPT.rope(), MOST * LINKS);
@@ -111,24 +109,13 @@ export class Look {
     stage.scene.add(this.group);
   }
 
-  /** Pendant mon abordage, les couleurs des joueurs s'effacent : les miens en bleu, ceux d'en face en rouge. */
-  camps: { mine: Person['owner']; foe: Person['owner'] } | null = null;
-  /** Celui dont on voit par les yeux : on ne le dessine pas. */
-  inside: Person | null = null;
-  /** Le volant qu'il est en train de tourner, s'il en tient un. */
-  helm: (u: Person) => Helm | null = () => null;
-  /** Ceux qui viennent de rentrer par leur porte : on ne les dessine plus. */
-  gone: (u: Person) => boolean = () => false;
-
   reset() {
-    this.inside = this.camps = null;
     for (const h of this.herds) {
       h.clear();
       h.show();
     }
     this.troupe.clear();
     this.troupe.show();
-    this.inside = null;
     this.order.length = 0;
   }
 
@@ -151,12 +138,11 @@ export class Look {
     const { camera } = this.stage;
     for (const h of this.herds) h.clear();
     this.troupe.clear();
-    this.troupe.eye = this.inside ? camera.position : null;
     const { order } = this;
     let shown = 0;
     for (const u of this.units.all) {
       const d = u.p.distanceTo(camera.position);
-      if (d > SIGHT || u === this.inside || this.gone(u)) continue;
+      if (d > SIGHT) continue;
       const slot = (order[shown] ??= { u, d });
       slot.u = u;
       slot.d = d;
@@ -178,14 +164,13 @@ export class Look {
     this.troupe.show();
   }
 
-  private hatch({ f, decks, hatch, opened, size, kept }: { kept: unknown; f: Person['owner']; decks: { place(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3; xOf(c: number): number; zOf(c: number): number; height(c: number): number; yaw: number }[]; hatch: number; opened: number; size: number }) {
+  private hatch({ f, decks, hatch, opened, size }: { f: Person['owner']; decks: { place(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3; xOf(c: number): number; zOf(c: number): number; height(c: number): number; yaw: number }[]; hatch: number; opened: number; size: number }) {
     if (hatch < 0 || !f.alive || f.machine.busy) return;
     const deck = decks[0];
     deck.place(deck.xOf(hatch), deck.height(hatch), deck.zOf(hatch), v);
     if (v.distanceTo(this.stage.camera.position) > SIGHT) return;
-    const k = (this.units.mooring?.stature(f) ?? TALL[size as 1 | 2 | 3]) * 0.62;
-    // Sur le flanc rabattu, elle s'ouvre dos à l'ennemi : le capitaine en sort en le voyant.
-    quat.setFromAxisAngle(UP, deck.yaw + (kept ? Math.PI / 2 : 0));
+    const k = TALL[size as 1 | 2 | 3] * 0.62;
+    quat.setFromAxisAngle(UP, deck.yaw);
     m.compose(v, quat, s.setScalar(k));
     const tint = this.tint(f.color);
     this.frame.put(m, tint, true);
@@ -218,13 +203,6 @@ export class Look {
         [o.legL, o.legR] = [-0.8 - step * 0.6, -0.8 + step * 0.6];
         break;
       case Act.shoot: {
-        if (u.kind === 'capitaine') {
-          o.armL = -1.57 - Math.max(0, 1 - beat * 4) * 0.5;
-          o.side = -0.1;
-          o.armR = -0.25;
-          [o.legL, o.legR] = [-0.35, 0.3];
-          break;
-        }
         // Le recul le pousse en arrière.
         const kick = Math.max(0, 1 - beat * 5);
         o.armR = -1.57 - kick * 0.25;
@@ -340,14 +318,12 @@ export class Look {
 
   private draw(u: Person, close: boolean, away: number) {
     this.gesture(u);
-    const { camps } = this;
-    const foe = u.owner === camps?.foe;
-    const tint = this.tint(foe ? CAMPS.foe : u.owner === camps?.mine ? CAMPS.mine : u.owner.color);
+    const tint = this.tint(u.owner.color);
     color.copy(tint);
     if (u.flash > 0) color.addScalar(u.flash);
     this.troupe.draw(u, pose, color, close, away, this.time);
     color.copy(tint);
-    if (u.alive && (camps ? foe : u.abroad) && u.mode !== Mode.sand) {
+    if (u.alive && u.abroad && u.mode !== Mode.sand) {
       // De près, on voit bien qui c'est : il se fait petit.
       const k = THREE.MathUtils.clamp(away / (16 * u.tall), 0.45, 1);
       v.set(u.p.x, u.p.y + u.tall * 1.55 + Math.sin(this.time * 2 + u.id) * 0.03 * u.tall, u.p.z);

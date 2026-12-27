@@ -1,6 +1,5 @@
 /* L'abordage : la même vitre fumée et les mêmes plaques que le reste du poste de commande. */
-/* Deux couleurs, toujours les mêmes, quelles que soient celles des joueurs : bleu pour les miens, rouge pour ceux d'en face. */
-#boarding { --ami: #4db4e2; --ennemi: #ff4a2e; position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+#boarding { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
 #casting { position: absolute; left: 50%; top: 118px; display: grid; justify-items: center; gap: 6px; min-width: 330px; padding: 9px 20px 10px; transform: translateX(-50%); border: 0; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); }
 #casting b { font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
 #casting span { color: var(--bone); font-size: 15px; }
@@ -14,98 +13,22 @@
 #casting.danger { border-color: var(--alarm); background: var(--alert); }
 #casting.danger span { color: #ffeedd; }
 
-/* Les deux camps face à face : des plaques de fonte, et le moral en dix crans d'émail. */
-#morale { position: absolute; left: 50%; top: 12px; display: grid; grid-template-columns: minmax(0, 306px) 70px minmax(0, 306px); align-items: center; width: min(700px, calc(100% - 130px)); transform: translateX(-50%); }
-#morale p { display: grid; grid-template-columns: 1fr auto; gap: 7px 8px; padding: 8px 15px 11px; border-radius: 3px; background: linear-gradient(var(--way, 90deg), var(--team) 0 6px, #0a0705 6px 7px, #0000 7px), var(--socle); box-shadow: var(--arete); }
-#morale p b { overflow: hidden; color: #efe3cb; font-family: var(--plaque); font-size: 18px; font-weight: 400; line-height: 1.1; letter-spacing: 0.04em; text-overflow: ellipsis; text-shadow: 0 -1px 0 #000, 0 1px 2px #000; white-space: nowrap; }
-#morale p em { white-space: nowrap; color: var(--bone); font-size: 13.5px; font-style: normal; line-height: 1.3; }
-#morale .leak em { color: #ff9a7c; font-weight: 700; }
-/* Ce qui vient de faire perdre du moral. */
-#morale .lost em { color: #ffd9a0; font-weight: 700; }
-#morale .jauge { --tall: 14px; grid-column: 1 / -1; }
-#morale .mine { --team: var(--ami); }
-#morale .his { --way: -90deg; --team: var(--ennemi); }
-#morale .mine b { color: #bfe6f8; }
-#morale .his b { color: #ffc3b4; }
-/* Les deux jauges se vident vers le milieu : on voit qui recule. */
-#morale .mine .jauge { justify-self: end; scale: -1 1; }
-#morale .low .jauge, #lives .low .jauge, #captain.low .jauge { --bas: #ff3f1f; }
-#morale time { font-family: var(--plaque); font-size: 32px; line-height: 1; text-align: center; text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+/* La salle de l'abordage prend tout l'écran ; ce qui est écrit dessus vient de src/abordage/ecran.css. */
+#ecran { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+/* On quitte le volant : un battement de noir, le temps de descendre à la sulfateuse. */
+#dusk { position: fixed; inset: 0; z-index: 2; background: #0b0705; opacity: 0; pointer-events: none; transition: opacity 0.45s ease-out; }
+#dusk.down { opacity: 1; transition: opacity 0.26s ease-in; }
 
-/* La vie des gens, au-dessus de leur tête. */
-#lives > div { position: absolute; left: 0; top: 0; padding: 3px 4px 3px 7px; border-radius: 2px; background: linear-gradient(90deg, var(--team) 0 4px, #0000 4px), #14100de6; box-shadow: 0 0 0 1px #0a0705, 0 1px 4px #0008; }
-#lives > .enemy { --team: var(--ennemi); --haut: #f0563c; --bas: #ff2a10; box-shadow: 0 0 0 1px #0a0705, 0 0 0 2px var(--ennemi), 0 1px 4px #0008; }
-#lives > .mate { --team: var(--ami); --haut: #8fd0ee; padding-block: 1px 2px; box-shadow: 0 0 0 1px #0a0705, 0 0 0 2px var(--ami), 0 1px 4px #0008; }
-#lives > .mate:not(.hurt) .jauge { display: none; }
-#lives b { display: block; color: #ffd0c4; font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; }
-#lives .mate b { color: #cdeefc; }
-#lives b:empty { display: none; }
-/* Un homme n'a pas de blindage, le moral non plus. */
-#boarding .jauge { margin-bottom: 0 !important; }
-#boarding .mail { display: none; }
-#lives .jauge { --tall: 7px; box-shadow: inset 0 1px 2px #000; }
-
-#deck-plate { position: fixed; z-index: 2; left: 50%; top: 86px; display: grid; justify-items: center; gap: 2px; width: max-content; max-width: calc(100% - 24px); padding: 6px 48px 8px; transform: translateX(-50%); border-block: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); pointer-events: none; text-align: center; text-shadow: 0 1px 2px #000; }
-#deck-plate b { color: var(--gold); font-family: var(--plaque); font-size: 21px; font-weight: 400; line-height: 1.1; letter-spacing: 0.04em; }
-#deck-plate span { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 5px; font-size: 17px; }
-#deck-plate.alarm { border-color: var(--alarm); background: linear-gradient(90deg, transparent, #4a130cf2 14% 86%, transparent); }
-#deck-plate.alarm b { color: #ffd9cc; }
-/* Le chemin pour gagner : ce qui est fait s'éteint, l'étape en cours brille. */
-#deck-plate ol { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; margin: 0 0 3px; padding: 0; list-style: none; counter-reset: pas; }
-#deck-plate li { display: flex; align-items: center; gap: 5px; color: var(--dim); font-size: 14px; line-height: 1.4; counter-increment: pas; }
-#deck-plate li::before { content: counter(pas); display: grid; place-content: center; width: 17px; height: 17px; border-radius: 50%; background: #0c0907; box-shadow: 0 0 0 1px var(--rim); font-size: 12px; font-weight: 700; line-height: 1; }
-#deck-plate li + li { padding-left: 12px; background: linear-gradient(var(--hair), var(--hair)) left / 8px 1px no-repeat; }
-#deck-plate li.now { color: #ffe3b4; font-weight: 700; }
-#deck-plate li.now::before { background: var(--hot); color: #1a0e06; }
-#deck-plate li.done { text-decoration: line-through; opacity: 0.7; }
-
-/* Comment on gagne, pendant que les treuils tirent. */
-#brief { position: absolute; left: 10px; top: 252px; width: 318px; padding: 11px 16px 13px; border-radius: 3px; background: linear-gradient(var(--hot), var(--hot)) left / 4px 100% no-repeat, var(--socle); box-shadow: var(--arete); }
+/* Comment on se bat, pendant que les treuils tirent. */
+#brief { position: absolute; left: 50%; top: 13%; display: grid; justify-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); padding: 14px 34px 17px; transform: translateX(-50%); border-radius: 3px; background: var(--socle); box-shadow: var(--arete); }
 #brief[hidden] { display: none; }
-#brief h2 { color: var(--gold); font-family: var(--plaque); font-size: 22px; font-weight: 400; line-height: 1.1; letter-spacing: 0.03em; }
-#brief p { margin: 3px 0 8px; color: #f4e8cf; font-size: 15.5px; line-height: 1.3; }
-#brief .camps { padding: 5px 0 6px; border-block: 1px solid var(--hair); font-size: 16.5px; }
-#brief .camps b { font-weight: 700; }
-#brief .enemy { color: #ff7a62; }
-#brief .mate { color: #7ccdf2; }
-#brief ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-#brief li { padding-top: 6px; border-top: 1px solid var(--hair); }
-#brief li b { display: block; color: #ffe3b4; font-family: var(--plaque); font-size: 18px; font-weight: 400; line-height: 1.15; }
-#brief li span { color: var(--bone); font-size: 14.5px; line-height: 1.35; }
-
-#captain { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; justify-content: center; gap: 0 4px; padding-bottom: 36px; transform: translateX(-50%); }
-#captain div { display: grid; align-items: center; gap: 6px; padding: 8px 14px 9px; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); }
-#captain .heart { grid-template-columns: auto auto auto; gap: 13px; padding-inline: 26px; background: var(--boulons), var(--socle); }
-#captain div > span { color: var(--gold); font-family: var(--plaque); font-size: 18px; line-height: 1; letter-spacing: 0.04em; white-space: nowrap; }
-#captain .shots > span { color: var(--dim); font-size: 15px; }
-#captain .heart b { min-width: 58px; color: #f4e8cf; font-family: var(--plaque); font-size: 32px; font-weight: 400; line-height: 0.8; text-align: right; text-shadow: 0 2px 0 #000; }
-#captain .heart b::after { content: '%'; margin-left: 3px; font-size: 17px; opacity: 0.75; }
-#captain .jauge { --tall: 22px; }
-#captain.low .heart { box-shadow: inset 0 1px 0 #ffe6bd47, 0 0 0 2px #ff4a26, 0 0 16px #ff3a16a6; }
-#captain.low .heart b { color: #ff8364; }
-#captain q { min-width: 92px; color: var(--hot); font-size: 16px; line-height: 11px; letter-spacing: 3px; quotes: none; }
-#captain small { position: absolute; left: 50%; bottom: 0; display: flex; width: max-content; max-width: calc(100vw - 24px); flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 16px; transform: translateX(-50%); color: var(--ink); font-size: 14px; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
-
-#captain small > span { display: flex; align-items: center; gap: 5px; }
-#captain small > span[hidden] { display: none; }
-#captain small > span.now { color: #ffcf8a; font-weight: 700; }
-/* Sur une ligne ici : on les a déjà apprises au volant. */
-#captain small .steer { display: flex; gap: 0; }
-
-#sight { position: absolute; left: 50%; top: 50%; }
-#sight i { position: absolute; width: 8px; height: 8px; margin: -4px; border: 2px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 1px #0009, inset 0 0 0 1px #0006; }
-#sight i.hit { margin: -8px; width: 16px; height: 16px; border-color: #fff; }
-#sight i.felled { margin: -11px; width: 22px; height: 22px; border-color: var(--hot); }
-#sight.enemy i { width: 16px; height: 16px; margin: -8px; border-color: var(--ennemi); }
-#sight.mate i { border-color: var(--ami); }
-#sight.enemy b.who { color: #ff8a74; }
-#sight.mate b.who { color: #a6def6; }
-#sight b.who { left: 14px; top: -9px; font-size: 18px; }
-#sight b { position: absolute; left: 20px; top: -34px; font-family: var(--plaque); font-size: 25px; font-weight: 400; line-height: 1; white-space: nowrap; text-shadow: 0 2px 3px #000; }
+#brief h2 { color: var(--gold); font-family: var(--plaque); font-size: 30px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
+#brief ol { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 30px; margin: 0; padding: 0; list-style: none; }
+#brief li { display: flex; align-items: center; gap: 8px; color: #f4e8cf; font-size: 18px; line-height: 1.3; }
 
 /* La fin : gagné ou perdu, pourquoi, et ce qui se passe maintenant. */
 #boarding-end { position: absolute; left: 50%; top: 9%; display: grid; justify-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); padding: 14px 44px 16px; transform: translateX(-50%); border-block: 3px solid #c8492f; background: var(--socle); box-shadow: 0 6px 18px #000b; text-align: center; animation: press 0.2s cubic-bezier(0.6, 0, 1, 0.7); }
-#boarding-end[hidden], #boarding:has(#boarding-end:not([hidden])) #morale { display: none; }
+#boarding-end[hidden] { display: none; }
 #boarding-end.won { border-color: #f0b04a; }
 #boarding-end b { color: #ff8364; font-family: var(--plaque); font-size: clamp(40px, 6vw, 68px); font-weight: 400; line-height: 0.95; letter-spacing: 0.03em; text-shadow: 0 2px 0 #000; }
 #boarding-end.won b { color: #ffcf7a; }
@@ -117,47 +40,6 @@
   #boarding-end span { font-size: 14px; }
   #boarding-end strong { font-size: 16px; }
 }
-
-/* D'où vient le coup : un croissant rouge de ce côté. */
-#hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 130px #8c1f12cc; }
-#hurt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px; border-radius: 50%; border: 9px solid transparent; border-top-color: #ff5a3c; transform: rotate(var(--from, 0rad)); }
-
-.pin-valve { position: absolute; left: 0; top: 0; display: grid; gap: 3px; min-width: 88px; padding: 4px 9px 6px; border: 1px solid var(--hot); background: var(--pane); text-align: center; }
-.pin-valve b { font-family: var(--plaque); font-size: 16px; font-weight: 400; line-height: 1; letter-spacing: 0.04em; }
-.pin-valve i { height: 5px; background: #ffffff1c; }
-.pin-valve u { display: block; height: 100%; background: var(--hot); }
-.pin-valve em { color: #ffe3b4; font-size: 14px; font-style: normal; font-weight: 700; line-height: 1; }
-.pin-valve i[hidden] { display: none; }
-.pin-valve.alarm { border-color: var(--alarm); background: var(--alert); }
-.pin-valve.near { opacity: 0.75; }
-
-/* La vanne : un manomètre d'émail noir. La plage de laiton est ce qu'on regarde ; en bas, de combien elle est ouverte. À côté du volant, jamais sur les mains. */
-#valve-dial { position: absolute; left: calc(50% + 150px); top: 23%; display: grid; justify-items: center; gap: 1px; width: 236px; }
-#valve-dial[hidden] { display: none; }
-#valve-dial svg { display: block; width: 176px; margin-bottom: 6px; filter: drop-shadow(0 4px 8px #0009); }
-#valve-dial path { fill: none; stroke-linecap: butt; }
-#valve-dial .rim { fill: url(#valve-brass); }
-#valve-dial .rail { stroke: #ffffff17; stroke-width: 18; }
-#valve-dial .zone { stroke: #ffc34d; stroke-width: 20; filter: drop-shadow(0 0 5px #ff9a2c); }
-#valve-dial .open { stroke: var(--hot); stroke-width: 8; }
-#valve-dial .ticks { stroke: #d8c8a4; stroke-width: 2; }
-#valve-dial .needle { stroke: #fff6e2; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(1px 2px 1px #000); }
-#valve-dial .hub { fill: #a5824a; stroke: #1a130c; stroke-width: 2; }
-#valve-dial text { fill: #efe3cb; font-family: var(--plaque); font-size: 34px; text-anchor: middle; }
-#valve-dial :is(b, span) { padding-inline: 12px; background: var(--socle); text-align: center; }
-#valve-dial b { padding-block: 6px 2px; box-shadow: var(--arete); clip-path: inset(-4px -4px 0); font-family: var(--plaque); font-size: 18px; font-weight: 400; line-height: 1.1; }
-#valve-dial b, #valve-dial span { width: 100%; box-sizing: border-box; }
-#valve-dial b { border-radius: 3px 3px 0 0; }
-#valve-dial span { padding-block: 1px 6px; border-radius: 0 0 3px 3px; box-shadow: var(--arete); clip-path: inset(0 -4px -12px); color: var(--bone); font-size: 13.5px; line-height: 1.2; }
-#valve-dial { gap: 0; }
-/* Le cadran dit tout : plus besoin de montrer où est la vanne. */
-#boarding:has(#valve-dial:not([hidden])) .pin-valve { opacity: 0; }
-#valve-dial.good .zone { stroke: #fff2c4; }
-#valve-dial.good .rim { fill: #ffe2a0; }
-#valve-dial.miss .rim { fill: var(--alarm); }
-#valve-dial.miss .needle { stroke: var(--alarm); }
-
-#grab { position: absolute; left: 50%; top: 62%; padding: 8px 40px; transform: translateX(-50%); border-block: 1px solid var(--hot); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); font-size: 18px; }
 
 #fate { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; width: min(860px, calc(100% - 24px)); transform: translateX(-50%); pointer-events: auto; }
 #fate h2 { padding: 8px 56px 10px; border-block: 1px solid var(--hair); background: linear-gradient(90deg, transparent, var(--pane) 14% 86%, transparent); font-family: var(--plaque); font-size: 30px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; }
@@ -178,27 +60,16 @@
 .verdict kbd { position: absolute; left: 6px; top: 8px; }
 .verdict:hover:not(:disabled) { border-color: var(--hot); }
 
-#stick, #gun, #club { position: absolute; pointer-events: auto; touch-action: none; }
-#stick { left: 26px; bottom: 26px; width: 128px; height: 128px; border: 2px solid var(--hair); border-radius: 50%; background: #0f0c0a88; }
-#stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: var(--brassy); }
-#gun, #club { right: 26px; width: 104px; height: 78px; font-family: var(--plaque); font-size: 20px; }
-#gun { bottom: 120px; }
-#club { bottom: 26px; }
-
-/* `body.boarding` : sur le pont, la machine attend. Ni coque, ni cartes, ni équipage à acheter. */
+/* `body.boarding` : à la sulfateuse, la machine attend. Ni coque, ni cartes, ni équipage à acheter. */
 .boarding :is(#hull, #rival, #cue, #dial, #bottom, #mine, #crew, #gauges, #offers, #hint, #hooked, #raid, #ranks, #chart, #atlas, .foe, .label, .pin, #seat) { display: none !important; }
-.boarding #scene { cursor: crosshair; }
+.boarding #scene { cursor: none; }
+.boarding:has(#fate:not([hidden])) #scene { cursor: default; }
 .boarding #note { position: fixed; top: 178px; }
 .boarding #stamp { top: 27%; }
 .casting #note { margin-top: 112px; }
 .casting #stamp { top: 31%; }
 
 @media (max-width: 900px) {
-  #morale { width: calc(100% - 70px); left: 8px; transform: none; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); }
-  #morale p b { font-size: 14px; }
-  #deck-plate { padding-inline: 14px; }
-  #deck-plate span { font-size: 14px; }
-  #deck-plate li:not(.now) { font-size: 0; }
   #fate .row { gap: 6px; }
   .verdict { grid-template-rows: 62px auto auto 1fr auto; padding: 6px; }
   .verdict .photo { height: 62px; }
@@ -211,21 +82,9 @@
 /* Une pièce se fait arracher en même temps : les deux plaques l'une sous l'autre. */
 body:has(#hooked:not([hidden])) #casting { top: 190px; }
 
-@media (max-height: 500px) {
-  #boarding:has(#valve-dial:not([hidden])) #deck-plate { display: none; }
-  #valve-dial { left: calc(50% + 74px); top: 64px; width: 168px; }
-  #valve-dial svg { width: 122px; margin-bottom: 4px; }
-  #valve-dial b { font-size: 15px; }
-  #valve-dial span { font-size: 12.5px; }
-  #morale p { gap: 3px 8px; padding: 4px 13px 7px; }
-  #morale .jauge { --tall: 10px; }
-  #deck-plate { top: 62px; }
-  #deck-plate ol { display: none; }
-  /* Pas la place : les étapes, elles, restent en haut. */
-  #brief { display: none; }
-  #captain { padding-bottom: 12px; }
-  #captain div { padding-block: 5px; }
-  #captain .jauge { --tall: 14px; }
-  #captain .heart b { min-width: 46px; font-size: 24px; }
-  #captain div > span { font-size: 15px; }
+@media (max-width: 700px), (max-height: 500px) {
+  #brief { top: 8%; padding: 10px 18px 12px; gap: 8px; }
+  #brief h2 { font-size: 24px; }
+  #brief ol { gap: 5px 18px; }
+  #brief li { font-size: 16px; }
 }
