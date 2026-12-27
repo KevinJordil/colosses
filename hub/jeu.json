@@ -2,14 +2,74 @@
   "nom": "Colosses",
   "description": "Des machines géantes dans le désert : ramasse des pièces, grandis, aborde les autres et finis en tête.",
   "couleur": "#c9772b",
-  "duree": "10 ou 20 min",
+  "duree": {
+    "min": 10,
+    "max": 20
+  },
   "joueurs": {
     "min": 1,
-    "max": 6
+    "max": 6,
+    "ideal": {
+      "min": 3,
+      "max": 6
+    },
+    "robots": true
   },
+  "niveau": "moyen",
+  "genres": [
+    "combat",
+    "stratégie"
+  ],
+  "but": "Avoir la machine la plus lourde à la fin.",
+  "regles": [
+    "Roule dans le sable : ta machine ramasse la ferraille toute seule. C'est ton poids.",
+    "Les grandes carcasses qui fument à l'horizon rapportent le plus. Clique dessus, ta machine y va.",
+    "À chaque niveau, choisis une carte sur trois : la pièce se soude à ta machine.",
+    "Tire sur les autres, charge-les ou aborde-les pour prendre leur ferraille.",
+    "Détruit, tu reviens 7 secondes plus tard, un peu plus petit.",
+    "Plus tu es gros, plus tu es lent, et plus on te voit de loin."
+  ],
+  "commandes": [
+    {
+      "action": "Conduire",
+      "ordinateur": "W A S D"
+    },
+    {
+      "action": "Regarder autour",
+      "ordinateur": "Souris"
+    },
+    {
+      "action": "Aller où tu vises, attraper",
+      "ordinateur": "Clic"
+    },
+    {
+      "action": "Foncer sur l'autre",
+      "ordinateur": "Tenir le clic, lâcher"
+    },
+    {
+      "action": "Monter au poste de tir",
+      "ordinateur": "Clic droit"
+    },
+    {
+      "action": "Lancer le harpon",
+      "ordinateur": "F"
+    },
+    {
+      "action": "Aborder",
+      "ordinateur": "G"
+    },
+    {
+      "action": "Prendre une carte",
+      "ordinateur": "1, 2 ou 3"
+    },
+    {
+      "action": "Voir la carte",
+      "ordinateur": "M"
+    }
+  ],
+  "enCours": true,
   "env": {
     "PROXY": "1"
   },
-  "memoire": "600m",
-  "enCours": true
+  "memoire": "600m"
 }
