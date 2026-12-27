@@ -109,7 +109,7 @@ export class Boarding implements Part, Mooring {
 
     arena.on('jet', ({ by, who, n, from, to }) => {
       const [f, o] = [arena.fighter(by), arena.fighter(who)];
-      if (!f || !o) return;
+      if (!f || !o || ![0, 1, 2].includes(n)) return;
       let c = this.casts.get(by);
       if (!c || c.who !== o) this.casts.set(by, (c = this.fresh(f, o)));
       c.ties[n] = { from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), age: 0, worn: 0 };

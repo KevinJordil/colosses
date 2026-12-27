@@ -77,7 +77,15 @@ export class Socket {
     this.#raw = raw;
     raw.setNoDelay(true);
     raw.setTimeout(0);
-    raw.on('data', (chunk) => this.#read(chunk));
+    raw.on('data', (chunk) => {
+      // Un message qui fait rater le serveur coupe sa ligne : sinon il resterait là, relu à chaque morceau suivant.
+      try {
+        this.#read(chunk);
+      } catch (e) {
+        console.error(e);
+        this.close(1011, 'erreur');
+      }
+    });
     raw.on('error', () => this.#gone());
     raw.on('close', () => this.#gone());
     raw.on('end', () => raw.destroy());
@@ -146,6 +154,8 @@ export class Socket {
   }
 
   #read(chunk) {
+    // On a raccroché : ce qui arrive encore ne compte plus.
+    if (!this.open) return;
     this.#heard = performance.now();
     this.#chunks.push(chunk);
     this.#held += chunk.length;

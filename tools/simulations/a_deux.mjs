@@ -80,7 +80,7 @@ const agree = async () => {
 };
 for (let i = 0; i < 40 && !(await b.run('jeu.arena.me.alive')); i++) await nap(1);
 console.log('retour de B |', await agree());
-await b.run(`(() => { jeu.arena.tell('kneel', { who: ${who}, by: jeu.arena.me.id }); return 1; })()`);
+await a.run(`(() => { const { me, fighters } = jeu.arena; jeu.arena.tell('kneel', { who: me.id, by: fighters.find((f) => f !== me).id }); return 1; })()`);
 console.log('vengeance de B |', await agree());
 console.log('fins', JSON.stringify([await a.run('fins'), await b.run('fins')]));
 console.log('erreurs', JSON.stringify([[...new Set(a.faults)], [...new Set(b.faults)]], null, 1));

@@ -4,7 +4,10 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { connect } from 'node:net';
+import { Duplex } from 'node:stream';
 import { after, before, test } from 'node:test';
+import { HOLD, Rooms } from '../server/rooms.mjs';
+import { Socket } from '../server/socket.mjs';
 
 const PORT = 18080 + Math.floor(Math.random() * 1000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -422,4 +425,81 @@ test('celui qui ne lit rien est coupé, sans gêner les autres', { timeout: 6000
   assert.ok(Date.now() - from > 2000);
   assert.equal(a.code, 0);
   s.destroy();
+});
+
+test('l’hôte ne confie que des machines : le géant n’a pas de place à table', async () => {
+  const { all: [a, b] } = await match(2, 1);
+  a.say({ k: 'soul', d: { 200: { niveau: 1 }, 99: {}, constructor: {}, 2: { niveau: 4 } } });
+  a.say({ k: 't', c: 7 });
+  await a.get('t', (m) => m.c === 7);
+  a.ws.close();
+  assert.deepEqual((await b.get('room', (r) => r.host === 1)).gifts[2].soul, { niveau: 4 });
+});
+
+test('la fin, le titan et les murs qui cèdent : l’hôte seul le dit', async () => {
+  const { all: [a, b, c] } = await match(3);
+  const desert = [['over', { result: { rank: [], awards: [] } }], ['titan', { panic: 1 }], ['crack', { b: 1, step: 1, by: 1, with: -1, at: 3, x: 0, z: 0 }], ['again', { seed: 1 }]];
+  b.tell(...desert, ['fin', { by: 1 }]);
+  await c.get('e', (m) => m.l.some(([t]) => t === 'fin'));
+  a.tell(...desert);
+  await c.get('e', (m) => m.f === 0);
+  assert.deepEqual(c.events().map(([f, t]) => [f, t]), [[1, 'fin'], [0, 'over'], [0, 'titan'], [0, 'crack']]);
+});
+
+test('ce qui arrive à une machine, c’est celui qui la conduit qui le dit', async () => {
+  const { all: [a, b, c] } = await match(3);
+  b.tell(['kneel', { who: 0, by: 1 }], ['broken', { who: 0, by: 1, what: 'train', seconds: 5 }], ['kneel', { who: 1, by: 0 }], ['hurt', { who: 0, by: 1, amount: 3, at: [0, 1, 0] }]);
+  await a.get('e');
+  await c.get('e');
+  assert.deepEqual(c.events().map(([, t, d]) => [t, d.who]), [['kneel', 1], ['hurt', 0]]);
+});
+
+test('un nombre est un nombre, un corps a une taille raisonnable', async () => {
+  const { all: [, b, c] } = await match(3);
+  const blow = { who: 0, by: 1, amount: 3, at: [0, 1, 0] };
+  const kit = { base: 'roues', forms: [], pieces: [['mitrailleuse', 1]], shapes: [] };
+  b.tell(['hurt', { ...blow, amount: '3' }], ['hurt', { ...blow, amount: {} }], ['hurt', { ...blow, at: [0, null, 0] }], ['shove', { who: 0, by: 1, x: 'a', z: 0, up: 0 }]);
+  b.say(`{"k":"e","run":${b.run},"n":${++b.n},"l":[["hurt",{"who":0,"by":1,"amount":1e999}],["hurt",null],["kneel",5]]}`);
+  b.tell(['kit', { who: 1, kit: { ...kit, more: 'x'.repeat(9000) } }], ['kit', { who: 1, kit }], ['hurt', blow]);
+  await c.get('e', (m) => m.l.some(([t]) => t === 'hurt'));
+  assert.deepEqual(c.events().map(([, t, d]) => [t, d]), [['kit', { who: 1, kit }], ['hurt', blow]]);
+});
+
+test('une place promise à un nouveau venu ne se conduit pas à deux', () => {
+  const clock = performance.now;
+  const rooms = new Rooms();
+  try {
+    const line = () => ({ said: [], open: true, send(m) { this.said.push(JSON.parse(m)); }, glimpse() {}, close() { this.open = false; this.onClose(); }, onClose() {} });
+    const enter = (hello) => { const socket = line(); return { socket, ...rooms.enter(socket, { v: 2, ...hello }) }; };
+    const host = enter({});
+    const { room } = host;
+    const all = [host, ...Array.from({ length: 5 }, () => enter({ room: room.code }))];
+    room.hear(host.seat, '{"k":"go"}');
+    const { token } = all[5].seat;
+    all[5].socket.close();
+    performance.now = () => clock.call(performance) + HOLD + 100;
+    room.tick();
+    const late = enter({ room: room.code });
+    assert.equal(late.seat.id, 5);
+    // L'ancien revient trop tard : il n'y a plus de place.
+    assert.equal(enter({ room: room.code, token }).seat, undefined);
+    // Le nouveau renonce : la place est de nouveau à lui.
+    late.socket.close();
+    assert.equal(enter({ room: room.code, token }).seat, all[5].seat);
+  } finally {
+    performance.now = clock;
+    rooms.close();
+  }
+});
+
+test('un message que le serveur rate coupe sa ligne, et n’est lu qu’une fois', async (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  const raw = Object.assign(new Duplex({ read() {}, write: (_chunk, _how, done) => done() }), { setNoDelay() {}, setTimeout() {} });
+  const socket = new Socket(raw);
+  let read = 0;
+  socket.onMessage = () => { read++; throw new Error('raté'); };
+  const frame = Buffer.from([0x81, 0x82, 0, 0, 0, 0, 104, 105]);
+  for (let i = 0; i < 5; i++) raw.emit('data', frame);
+  assert.deepEqual([read, socket.open, said.mock.callCount()], [1, false, 1]);
+  raw.destroy();
 });

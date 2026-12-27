@@ -35,11 +35,17 @@ const BUILD = 12 * second;
 
 /** Évènements gardés pour ceux qui se raccrochent. */
 const LOG = { count: 6000, bytes: 1.5 * 1024 * 1024 };
-const LIMITS = { bytes: 64 * 1024, batch: 200, taken: 4000, soul: 24 * 1024 };
+/** Tous les salons ensemble : au-delà, chacun remonte moins loin, et celui qui revient redemande le désert. */
+const LOGS = 40 * 1024 * 1024;
+const LIMITS = { bytes: 64 * 1024, batch: 200, taken: 4000, soul: 24 * 1024, kit: 8 * 1024 };
 /** Ceux-là ne viennent que du serveur ou de la page elle-même. */
-const RESERVED = ['taken', 'came', 'gone', 'owner'];
-/** L'hôte les dit au nom du désert, quel que soit celui qui les a provoqués. */
-const DESERT = ['crack'];
+const RESERVED = ['taken', 'came', 'gone', 'owner', 'again'];
+/** L'hôte seul les dit, au nom du désert, quel que soit celui qui les a provoqués. */
+const DESERT = ['crack', 'titan', 'over'];
+/** Ce qui arrive à une machine, dit par celui qui la conduit, jamais par celui d'en face. */
+const OWN = ['kit', 'down', 'reborn', 'kneel', 'rise', 'broken', 'split', 'felt', 'frenzy', 'robbed', 'given', 'troop', 'smoke'];
+/** Toujours des nombres, ou des listes de nombres. Autre chose abîmerait la machine de celui qui l'entend. */
+const NUMBERS = ['who', 'by', 'with', 'x', 'z', 'yaw', 'up', 'at', 'from', 'to', 'tip', 'push', 'berths', 'until', 'n', 'b', 'step', 'unit', 'amount', 'share', 'plates', 'worn', 'seconds', 'time', 'p', 'warn', 'flight', 'radius', 'side', 'panic', 'purse', 'scrap', 'want', 'got', 'stake', 'tension', 'rope'];
 /** Ceux-là ne doivent jamais se perdre. */
 const LASTING = ['claim', 'kit', 'down', 'reborn'];
 
@@ -50,6 +56,7 @@ const isId = (v) => Number.isInteger(v) && v >= 0 && v < MOST;
 /** Des données emboîtées à l'infini feraient tomber le serveur en les redisant. Les nôtres ont moins de dix étages. */
 const shallow = (v, left = 24) => typeof v !== 'object' || v === null || (left > 0 && Object.values(v).every((w) => shallow(w, left - 1)));
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNumber = (v) => (Array.isArray(v) ? v.every(isNumber) : Number.isFinite(v) && Math.abs(v) < 1e7);
 
 export function cleanName(raw, fallback) {
   if (typeof raw !== 'string') return fallback;
@@ -98,6 +105,7 @@ export class Rooms {
 
   #tick() {
     for (const [code, room] of this.#rooms) {
+      room.memory = Math.min(LOG.bytes, LOGS / this.#rooms.size);
       let alive = false;
       // Un salon abîmé ferme seul : les autres continuent.
       try {
@@ -135,8 +143,10 @@ class Room {
   level = 1;
   places = 0;
   taken = new Map();
-  /** Le désert vu par l'hôte, et le dernier évènement qu'il avait reçu à ce moment-là. */
+  /** Le désert vu par l'hôte, et le dernier évènement qu'il avait reçu à ce moment-là. Gardé en texte, comme `kit` et `soul` : bien plus léger. */
   world = null;
+  /** Taille permise au journal. */
+  memory = LOG.bytes;
   #log = [];
   #logged = 0;
   #seq = 0;
@@ -180,6 +190,8 @@ class Room {
   join(socket, hello) {
     const token = typeof hello.token === 'string' ? hello.token : '';
     let seat = [...this.seats.values(), ...this.incoming.values()].find((s) => s.token && s.token === token);
+    // Quelqu'un d'autre arrive déjà à cette place : ils ne la conduiront pas à deux.
+    if (seat && this.incoming.has(seat.id) && this.incoming.get(seat.id) !== seat) seat = null;
     // Un jeton retrouvé dans un autre onglet ne chasse personne.
     if (seat?.socket && hello.soft) seat = null;
     if (seat) {
@@ -279,7 +291,7 @@ class Room {
     const gifts = {};
     if (this.phase === 'play') for (const s of this.seats.values()) {
       const mine = this.owner(s.id) === to.id;
-      if (all || (mine && s.given !== to.id)) gifts[s.id] = { kit: s.kit, soul: mine ? s.soul : null, down: s.down };
+      if (all || (mine && s.given !== to.id)) gifts[s.id] = { kit: JSON.parse(s.kit), soul: mine ? JSON.parse(s.soul) : null, down: s.down };
       if (mine) s.given = to.id;
     }
     to.socket.send(JSON.stringify({ k: 'room', code: this.code, phase: this.phase, host: this.host, minutes: this.minutes, level: this.level, seats, gifts }));
@@ -324,7 +336,7 @@ class Room {
     const { world } = this;
     const message = { k: 'begin', run: this.run, seed: this.seed, host: this.host, start: this.start, now: now(), late, last: this.#seq, minutes: this.minutes, level: this.level, places: this.places, seats: seats.map((s) => this.#view(s)) };
     if (late) {
-      Object.assign(message, { taken: [...this.taken], world: world?.data ?? null, poses: this.#poses(seats)?.toString('base64') ?? null, states: Object.fromEntries(seats.map((s) => [s.id, { kit: s.kit, soul: s.id === to.id ? s.soul : null, down: s.down }])) });
+      Object.assign(message, { taken: [...this.taken], world: world && JSON.parse(world.data), poses: this.#poses(seats)?.toString('base64') ?? null, states: Object.fromEntries(seats.map((s) => [s.id, { kit: JSON.parse(s.kit), soul: s.id === to.id ? JSON.parse(s.soul) : null, down: s.down }])) });
     }
     to.socket.send(JSON.stringify(message));
     // Ce que le désert de l'hôte ne contenait pas encore. Le réentendre deux fois ne gêne personne.
@@ -453,11 +465,11 @@ class Room {
         return message.length <= LIMITS.bytes && this.#fleeting(seat, m);
       case 'soul':
         if (!isObject(m.d) || message.length > LIMITS.soul) return true;
-        for (const [id, soul] of Object.entries(m.d)) if (!lobby && this.owner(Number(id)) === seat.id) this.seats.get(Number(id)).soul = soul;
+        for (const [id, soul] of Object.entries(m.d)) if (!lobby && isId(Number(id)) && this.owner(Number(id)) === seat.id) this.seats.get(Number(id)).soul = JSON.stringify(soul);
         return true;
       case 'world':
         if (!host || lobby || m.run !== this.run || !Number.isInteger(m.last)) return true;
-        this.world = { data: m.data, last: m.last, at: this.#seq, from: seat.id };
+        this.world = { data: JSON.stringify(m.data ?? null), last: m.last, at: this.#seq, from: seat.id };
         if (this.#asked) this.#admit();
         return true;
     }
@@ -483,6 +495,7 @@ class Room {
     this.#asked = 0;
     this.world = null;
     this.#log = [];
+    this.#logged = 0;
     for (const [id, s] of this.seats) {
       if (s.bot && s.token && !s.socket) this.seats.delete(id);
       else Object.assign(s, { bot: s.bot && !s.token, ready: false, entered: false, waiting: 0, given: undefined });
@@ -520,12 +533,14 @@ class Room {
    */
   #allowed(seat, type, data) {
     if (typeof type !== 'string' || !/^[a-zA-Z]{1,24}$/.test(type) || RESERVED.includes(type)) return false;
+    if (!isObject(data) || NUMBERS.some((key) => data[key] !== undefined && !isNumber(data[key]))) return false;
     const mine = (id) => isId(id) && this.owner(id) === seat.id;
-    if (type === 'kit' || type === 'down' || type === 'reborn') return isObject(data) && mine(data.who) && isObject(data.kit);
-    if (!isObject(data)) return true;
+    if (DESERT.includes(type)) return seat.id === this.host;
+    if (OWN.includes(type) && !mine(data.who)) return false;
+    if (type === 'kit' || type === 'down' || type === 'reborn') return isObject(data.kit) && JSON.stringify(data.kit).length <= LIMITS.kit;
     const named = [data.by, data.who].filter((v) => v !== undefined && !NEUTRAL.includes(v));
     if (!named.length || named.some(mine)) return true;
-    return seat.id === this.host && (DESERT.includes(type) || data.by === undefined || NEUTRAL.includes(data.by));
+    return seat.id === this.host && (data.by === undefined || NEUTRAL.includes(data.by));
   }
 
   #events(seat, m) {
@@ -551,8 +566,8 @@ class Room {
         continue;
       }
       if (!this.#allowed(seat, type, data)) continue;
-      const own = isObject(data) ? this.seats.get(data.who) : null;
-      if (type === 'kit' || type === 'down' || type === 'reborn') own.kit = data.kit;
+      const own = this.seats.get(data.who);
+      if (type === 'kit' || type === 'down' || type === 'reborn') own.kit = JSON.stringify(data.kit);
       if (type === 'down') own.down = true;
       if (type === 'reborn') own.down = false;
       out.push([type, data]);
@@ -576,8 +591,12 @@ class Room {
     const e = { q: ++this.#seq, from, all, text: JSON.stringify({ k: 'e', q: this.#seq, f: from, l: list }) };
     this.#log.push(e);
     this.#logged += e.text.length;
-    while (this.#log.length > LOG.count || this.#logged > LOG.bytes) this.#logged -= this.#log.shift().text.length;
+    this.#forget();
     for (const s of this.seats.values()) if (s.socket && !s.waiting && (all || s.id !== from)) s.socket.send(e.text);
+  }
+
+  #forget() {
+    while (this.#log.length > LOG.count || this.#logged > this.memory) this.#logged -= this.#log.shift().text.length;
   }
 
   // --- Le temps qui passe
@@ -585,6 +604,7 @@ class Room {
   /** Chaque seconde. Faux quand le salon doit fermer. */
   tick() {
     const t = now();
+    this.#forget();
     if (!this.here.length) return t - this.#empty < EMPTY;
     if (this.phase === 'lobby' ? t - this.#used > IDLE_LOBBY : t - this.start > LONGEST) return false;
     let changed = false;

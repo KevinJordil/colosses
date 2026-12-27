@@ -383,6 +383,11 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C300. Les corps restent et s'entassent.** Quarante au plus, vingt-quatre ou douze sur un petit PC ; les plus anciens disparaissent. Un tonneau qui explose les fait voler. *(toi : « des tas de cadavres » ; limite : Claude)*
 - **C301. Une réglette et un viseur gravés, fins.** À la place de la jauge et du pointeur, jugés enfantins. *(toi ; forme : Claude)*
 
+### Un serveur plus solide (27 décembre 2026)
+
+- **C302. Ce qui arrive à une machine, seul celui qui la conduit le dit ; ce qui arrive au désert et la fin de la partie, l'hôte seul.** Le serveur vérifie aussi que les nombres sont des nombres. Pourquoi : une page qui se trompe ne doit pas abîmer la partie des autres. Précise C70. *(Claude)*
+- **C303. La mémoire d'un salon est comptée.** Quand il y a vraiment beaucoup de salons, chacun garde un journal plus court : après une coupure, on redemande le désert à l'hôte au lieu de rejouer ce qu'on a manqué. *(Claude)*
+
 ## Remplacées
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
 - **R2. Le jeu est lent et lourd dès le départ.** Remplacée par C8 : trop gros et pénible au début. La lourdeur se mérite.
