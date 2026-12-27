@@ -103,7 +103,7 @@ export class Panel {
     if (!end.won) next = attacker ? `Il te repousse : −${pct(RIXE.repelled)} de vie, −${pct(RIXE.turned.purse)} de ferraille` : `Il s’en va. Ta vie remonte à ${pct(RIXE.turned.hull)}`;
     else if (!end.fate) next = won ? 'Choisis ta récompense' : `${foe} choisit : te dévorer, prendre une pièce, ou ton équipage`;
     else if (won) next = { devorer: `Tu dévores ${foe}`, arracher: torn ? `Tu prends : ${torn}` : 'Il n’avait rien à prendre', enroler: 'Son équipage passe chez toi' }[end.fate];
-    else next = end.fate === 'devorer' ? `${foe} te dévore. Tu reviens dans un instant` : `${end.fate === 'arracher' ? `Il te prend : ${torn || 'rien'}` : 'Ton équipage passe chez lui'}. Tu repars avec ${pct(RIXE.spared)} de vie, ${RIXE.shelter} s à l’abri`;
+    else next = end.fate === 'devorer' ? `${foe} te dévore. ${this.boarding.combat.final() ? 'Tu es éliminé' : 'Tu reviens dans un instant'}` : `${end.fate === 'arracher' ? `Il te prend : ${torn || 'rien'}` : 'Ton équipage passe chez lui'}. Tu repars avec ${pct(RIXE.spared)} de vie, ${RIXE.shelter} s à l’abri`;
     const box = this.fin;
     const [title, because, then] = box.children;
     box.classList.toggle('won', won);

@@ -299,6 +299,8 @@ export class Board {
     const mine = f === arena.me;
     if (mine || killer === arena.me) {
       // Ce qui a fait tomber l'un de nous se lit en grand au milieu : le journal n'en dit pas plus.
+    } else if (this.combat.final()) {
+      // Pendant la dernière vie, l'élimination s'annonce en grand (src/match).
     } else if (killer) this.tell(killer, eaten ? ' a dévoré ' : ' a détruit ', f);
     else if (by === TITAN) this.tell('Le Titan a détruit ', f);
     else this.tell(f, ' est en miettes');
@@ -307,7 +309,7 @@ export class Board {
       hud.stamp(eaten ? 'Dévorée' : 'Détruite', `${f.name}${how ? ` : ${how}` : ''}. ${eaten ? 'Elle passe au broyeur' : 'Avale sa carcasse'}`, '#ffc04d', 3.4);
     }
     if (mine) {
-      this.title.textContent = killer ? `${eaten ? 'Dévoré' : 'Détruit'} par ${killer.name}` : by === TITAN ? 'Détruit par le Titan' : this.cause === 'tempete' ? 'Avalé par la tempête' : this.cause === 'effondrement' ? 'Écrasé par un bâtiment' : 'Ta machine est détruite';
+      this.title.textContent = killer ? `${this.combat.final() ? 'Éliminé' : eaten ? 'Dévoré' : 'Détruit'} par ${killer.name}` : by === TITAN ? 'Détruit par le Titan' : this.cause === 'tempete' ? 'Avalé par la tempête' : this.cause === 'effondrement' ? 'Écrasé par un bâtiment' : 'Ta machine est détruite';
       this.account(f);
     }
   }
@@ -471,6 +473,8 @@ export class Board {
   /** Ce qu'on gagne à le faire tomber, au-delà de sa carcasse. */
   private owed(f: Fighter) {
     const { owed } = this.combat.of(this.combat.stage.arena.me);
+    // Dernière vie : le butin ne sert plus à rien.
+    if (this.combat.final()) return '';
     const prize = this.combat.stakes.bounty(f);
     return owed?.by === f.id && owed.weight ? `vengeance ${owed.weight} t` : prize ? `prime ${prize}` : '';
   }
@@ -599,9 +603,10 @@ export class Board {
       this.dealt = null;
       return;
     }
-    // Trop tard pour revenir : on le dit, et il n'y a rien à choisir.
-    if (this.combat.tooLate(back)) {
-      say(this.clock, 'La partie finit avant ton retour. Ton poids compte quand même.');
+    // Éliminé : on le dit, et il n'y a rien à choisir.
+    const outed = this.combat.outed(this.combat.stage.arena.me);
+    if (outed !== null) {
+      say(this.clock, outed);
       this.cards.replaceChildren();
       this.dealt = [];
       return;

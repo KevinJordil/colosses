@@ -11,6 +11,11 @@
 #ranks li.me { color: var(--gold); }
 #ranks li.me b, #ranks li.me span { font-weight: 700; }
 #ranks li.down { opacity: 0.6; }
+#ranks li.out { opacity: 0.45; }
+#ranks li.out b { text-decoration: line-through; }
+#ranks.final .clock { justify-content: flex-start; gap: 8px; }
+#ranks.final .clock b { color: var(--hot); }
+#ranks.final .clock span { color: var(--bone); }
 .flag { display: none; }
 /* La taille : I, II, III, comme sur une plaque de constructeur. */
 .size { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; font-style: normal; line-height: 1; text-align: center; opacity: 0.75; }
@@ -35,13 +40,14 @@
 #finish { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 16px; width: min(760px, calc(100% - 24px)); max-height: calc(100% - 28px); overflow-y: auto; padding: 4px 8px 6px; animation: raise 0.3s ease-out; }
 @keyframes raise { from { translate: 0 30px; opacity: 0; } }
 #finish h1 { color: var(--ink); font-family: var(--plaque); font-size: 48px; font-weight: 400; line-height: 1; letter-spacing: 0.03em; text-align: center; text-shadow: 0 3px 0 #000; text-wrap: balance; }
+#finish .how { margin-top: -8px; color: var(--bone); font-size: 19px; text-align: center; text-shadow: 0 1px 3px #000; text-wrap: balance; }
 #finish.won h1 { color: #ffd68a; text-shadow: 0 3px 0 #000, 0 0 26px #f0791c; }
 .podium { display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 6px; }
 .podium li { display: grid; justify-items: center; min-width: 0; }
 .podium .photo { width: min(100%, 176px); height: 112px; margin: 2px 0 -9px; object-fit: contain; filter: drop-shadow(0 0 18px #c8641c66); }
 .podium .step1 .photo { width: min(100%, 214px); height: 142px; }
 .podium b { max-width: 100%; overflow: hidden; color: var(--ink); font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
-.podium span { font-weight: 700; font-variant-numeric: tabular-nums; }
+.podium span { text-align: center; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
 .podium .step1 b { font-size: 21px; }
 .podium small { color: var(--dim); font-size: 13px; }
 /* Des caisses de fonte, avec une bande d'émail à la couleur du joueur. */
@@ -84,7 +90,10 @@
   #ranks li b { max-width: 96px; }
   #ranks li .size, #ranks li:not(.first, .me), #ranks:has(.hot) li:not(.me) { display: none; }
   #ranks li.me::before { content: attr(data-place); font-weight: 700; }
-  #ranks li.me:not(.first) b, #ranks .clock span:not(.hot) { display: none; }
+  #ranks li.me:not(.first) b, #ranks:not(.final) .clock span:not(.hot) { display: none; }
+  /* À la fin, la place ne dit plus rien : on lit sa coque. */
+  #ranks.final li.me::before { content: none; }
+  #ranks.final li:not(.me) { display: none; }
 }
 @media (max-width: 700px) {
   #count strong { font-size: 170px; }
@@ -95,6 +104,7 @@
   #alarm span { font-size: 14px; }
   #finish { gap: 10px; padding: 0; }
   #finish h1 { font-size: 32px; }
+  #finish .how { margin-top: -4px; font-size: 16px; }
   .podium .photo { height: 70px; }
   .podium .step1 .photo { height: 92px; }
   .step1 div { height: 62px; }
@@ -114,6 +124,7 @@
 @media (max-height: 500px) and (min-width: 701px) {
   #finish { gap: 7px; }
   #finish h1 { font-size: 30px; }
+  #finish .how { margin-top: -4px; font-size: 14px; }
   .podium small { display: none; }
   .podium .photo { height: 58px; margin-bottom: -6px; }
   .podium .step1 .photo { height: 78px; }

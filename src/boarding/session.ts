@@ -641,6 +641,8 @@ export class Boarding implements Part, Mooring {
     }
     if (!end.fate) {
       if (!b.by.local) return void (end.t > RIXE.choice + 6 && this.close(b, true));
+      // Dernière vie : pas de butin à choisir, le perdant est éliminé.
+      if (this.combat.final()) return void (end.t > 0.2 && this.choose(b, 'devorer'));
       const wait = this.human(b.by) ? RIXE.choice : 1.6;
       if (end.t < wait) return;
       this.choose(b, ...this.prefer(b));

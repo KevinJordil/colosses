@@ -438,12 +438,12 @@ test('l’hôte ne confie que des machines : le géant n’a pas de place à tab
 
 test('la fin, le titan et les murs qui cèdent : l’hôte seul le dit', async () => {
   const { all: [a, b, c] } = await match(3);
-  const desert = [['over', { result: { rank: [], awards: [] } }], ['titan', { panic: 1 }], ['crack', { b: 1, step: 1, by: 1, with: -1, at: 3, x: 0, z: 0 }], ['again', { seed: 1 }]];
+  const desert = [['over', { result: { rank: [], awards: [] } }], ['titan', { panic: 1 }], ['sirene', { boons: [[0, 1.13], [1, 1]] }], ['crack', { b: 1, step: 1, by: 1, with: -1, at: 3, x: 0, z: 0 }], ['again', { seed: 1 }]];
   b.tell(...desert, ['fin', { by: 1 }]);
   await c.get('e', (m) => m.l.some(([t]) => t === 'fin'));
   a.tell(...desert);
   await c.get('e', (m) => m.f === 0);
-  assert.deepEqual(c.events().map(([f, t]) => [f, t]), [[1, 'fin'], [0, 'over'], [0, 'titan'], [0, 'crack']]);
+  assert.deepEqual(c.events().map(([f, t]) => [f, t]), [[1, 'fin'], [0, 'over'], [0, 'titan'], [0, 'sirene'], [0, 'crack']]);
 });
 
 test('ce qui arrive à une machine, c’est celui qui la conduit qui le dit', async () => {

@@ -86,7 +86,6 @@ Une note par choix, numérotée, dans l'ordre. On n'efface jamais une note : si 
 - **C70. Chacun simule ce qui lui appartient et prévient les autres.** Le serveur transmet et tranche quand deux joueurs prennent la même chose. Pourquoi : simple, léger, et suffisant entre amis. *(Claude)*
 - **C71. Jouer seul, c'est la même partie contre des machines conduites par l'ordinateur.** Elles servent aussi à compléter un salon. *(Claude)*
 - **C72. Détruit, tu repars petit, avec une de tes pièces.** Ta carcasse reste à piller. *(toi)* **Je refais un choix** : le concept disait que l'éliminé devenait tireur chez un survivant.
-- **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Le poids, c'est toute la ferraille gagnée. À la fin, la tempête se referme sur le centre. *(Claude, à contester)* **Je refais un choix** : comme on renaît, « le dernier debout gagne » ne marche plus. La définition du poids est remplacée par C122.
 - **C74. L'équipage s'achète avec la ferraille, par des boutons en bas de l'écran**, comme dans Age of War. *(toi, précisé par C111)*
 - **C75. La ferraille gagnée compte deux fois : pour le niveau, et dans la soute qui paie l'équipage.** Acheter ne fait jamais perdre de niveau. C'est toujours une seule ressource, C17 tient. *(Claude)*
 
@@ -388,7 +387,22 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C302. Ce qui arrive à une machine, seul celui qui la conduit le dit ; ce qui arrive au désert et la fin de la partie, l'hôte seul.** Le serveur vérifie aussi que les nombres sont des nombres. Pourquoi : une page qui se trompe ne doit pas abîmer la partie des autres. Précise C70. *(Claude)*
 - **C303. La mémoire d'un salon est comptée.** Quand il y a vraiment beaucoup de salons, chacun garde un journal plus court : après une coupure, on redemande le désert à l'hôte au lieu de rejouer ce qu'on a manqué. *(Claude)*
 
+### La dernière vie (27 décembre 2026)
+
+- **C304. La partie finit par une dernière vie.** Une minute avant l'heure, une sirène sonne. Après elle, détruit veut dire éliminé, et le dernier debout gagne. Avant elle, on revient toujours. *(toi)* **Je refais un choix** : le plus lourd gagnait (C73), et la fin tombait d'un coup sans qu'on comprenne pourquoi.
+- **C305. L'heure ne coupe plus rien.** On va jusqu'au bout. Le cercle tient 50 secondes, se resserre, puis se ferme entièrement. Si deux machines se fuient encore après trois minutes et demie, la plus abîmée perd. *(toi ; durées : Claude)*
+- **C306. Le poids donne de la coque pour la dernière vie.** 25 % en plus pour le premier, rien pour le dernier, entre les deux pour les autres. À deux joueurs, 12,5 % seulement. Grossir sert encore, sans décider seul. *(toi ; valeur : Claude, à contester)*
+- **C307. Le dernier cercle fait 200 mètres au lieu de 130**, et le mur se met en route 4 min 40 avant la sirène, quelle que soit la durée. Pourquoi : que les combats ne se mélangent plus. *(toi ; valeurs : Claude)* **Je refais un choix** (C95, C161).
+- **C308. On voit qui est encore en jeu.** Leur nombre à la place de l'heure, l'état de chaque coque, et un mot à chaque élimination : qui a eu qui. *(toi ; forme : Claude)*
+- **C309. Éliminé, on regarde les autres.** D'abord celui qui t'a eu, puis un clic pour changer. Qui arrive après la sirène regarde aussi. *(toi ; clic : Claude)*
+- **C310. Le dernier coup passe au ralenti, puis un écran simple** : qui gagne, comment, et qui a eu chacun. *(toi)*
+- **C311. Pendant la dernière vie, on ne se relève qu'une fois.** Une machine à genoux se relève ; la fois d'après, le coup de trop détruit. Pourquoi : des robots se mettaient à genoux sept fois de suite sans que personne ne tombe. *(Claude)*
+- **C312. Pendant la dernière vie, un abordage gagné élimine.** Plus de choix de butin : il ne servirait plus à rien. *(Claude, à contester)*
+- **C313. Dix secondes à l'abri au retour, même tout près de la fin**, au lieu de vingt. *(Claude)* **Je refais un choix** (C123).
+- **C314. La sirène attend la fin d'un abordage en cours**, une minute au plus. Pourquoi : une partie de robots s'était finie une seconde après la sirène. *(Claude)*
+
 ## Remplacées
+- **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Remplacée par C304. Le poids compte toujours, mais comme un avantage pour la fin (C306).
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.
 - **R2. Le jeu est lent et lourd dès le départ.** Remplacée par C8 : trop gros et pénible au début. La lourdeur se mérite.
 - **R3. Même machine pour tous, seule la mobilité change.** Remplacée par C9 : on avait juste un changement de châssis.

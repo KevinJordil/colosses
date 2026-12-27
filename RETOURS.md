@@ -162,3 +162,11 @@ Ce qui suit est la liste d'origine, gardée telle quelle.
 - **Du sang et des tas de cadavres** : « légèrement gore, pas full gore, un peu réaliste ». **Fait.**
 - Vérifié : 55 tests ; neuf parties de robots sans erreur ; deux joueurs dans un vrai salon, avec coupure de connexion de chaque côté, et un troisième qui regarde ; le tuto en entier ; 60 images par seconde avec quarante corps.
 - Pas vérifié : le son à l'oreille, un vrai téléphone, un vrai petit PC, et deux personnes à distance.
+
+## 27 décembre 2026 : la fin de partie
+
+- **Retour** : à la fin on se retrouve à quatre ou cinq, « des gros fights et on comprend rien », puis « paf, ça se finit », sans savoir pourquoi ni avec qui. Trois solutions proposées ; il choisit **« Dernière vie », avec tous les ajouts**.
+- **Réponse** : une sirène, puis détruit veut dire éliminé et le dernier debout gagne. Cercle plus large, liste de ceux qui restent, un mot par élimination, dernier coup au ralenti, écran de fin simple. Éliminé, on regarde les autres. Voir C304 à C314. **Fait.**
+- Vérifié : 57 tests ; trente-six parties de robots à 2, 3 et 4 sans erreur, dont les réglages ont changé en route ; trois et quatre joueurs dans un vrai salon, avec un retardataire et un hôte qui s'en va ; le tuto ; la taille d'un téléphone.
+- La fin dure entre 30 secondes et 3 minutes. À deux, le plus lourd gagne 4 fois sur 8 à taille égale, toujours s'il a une taille d'avance (4 sur 4) : à surveiller en jouant.
+- Pas vérifié : la sirène à l'oreille, un vrai téléphone, un vrai petit PC, et deux personnes à distance.

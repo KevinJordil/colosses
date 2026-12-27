@@ -1,24 +1,37 @@
 import { PLAY_RADIUS } from '../terrain';
 
 /** Les règles en deux phrases. Tout le reste s'en déduit. */
-export const RULES = (minutes: number) => `Mange le désert, puis les autres. Dans ${minutes} minutes, le plus lourd gagne.`;
+export const RULES = 'Mange le désert, puis les autres. À la fin, une seule vie : le dernier debout gagne.';
 
 /** Durées proposées, en minutes. */
 export const LENGTHS = [10, 20] as const;
 /** Secondes avant de pouvoir rouler. */
 export const COUNT = 4;
 /** Rayon du dernier cercle. */
-export const LAST = 130;
+export const LAST = 200;
 /** Rayon du premier arrêt. */
 export const FIRST = PLAY_RADIUS * 0.3;
 const OUT = PLAY_RADIUS + 70;
 
+/** Secondes de jeu avant la dernière vie : une minute avant l'heure dite. Après, il n'y a plus d'horloge. */
+export const siren = (minutes: number) => minutes * 60 - 60;
 /**
- * Combien de temps avant la fin la tempête se referme : cinq minutes sur vingt, la moitié d'une partie de dix.
+ * Combien de temps avant la sirène la tempête se referme.
  * Plus tôt, les premières rencontres arrivent quand il reste le temps de s'en remettre.
- * Le mur avance à 5,4 m/s puis à 3,6. La plus lente des grosses fait 8,2 m/s, 7,2 dans le mur : même rattrapée, elle en ressort toujours.
+ * Le mur avance à 5,1 m/s puis à 2,6. La plus lente des grosses fait 8,2 m/s, 7,2 dans le mur : même rattrapée, elle en ressort toujours.
  */
-export const closing = (minutes: number) => (minutes >= 15 ? 300 : minutes * 60 * 0.5);
+export const closing = (_minutes: number) => 280;
+
+/**
+ * La dernière vie, en secondes après la sirène. Le cercle attend, se resserre, puis se ferme pour de bon :
+ * deux joueurs qui se fuient finissent par se rencontrer.
+ * `wait` : la sirène attend jusque-là la fin d'un abordage en cours.
+ */
+export const FINALE = { wait: 60, hold: 50, tight: 100, radius: 75, shut: 140, dark: 165, most: 210 };
+/** Au premier du classement, tant de coque en plus pour la dernière vie ; au dernier, rien ; les autres entre les deux. */
+export const BOON = 0.25;
+/** À deux, moitié moins : sinon le plus lourd gagne presque toujours. */
+export const boonOf = (place: number, count: number) => 1 + (count > 1 ? ((count > 2 ? BOON : BOON / 2) * (count - 1 - place)) / (count - 1) : 0);
 
 /** Les dormeurs se découvrent plus vite dans une partie courte. */
 export const hasteOf = (minutes: number) => (minutes >= 15 ? 1 : minutes / 25);
@@ -29,8 +42,10 @@ export type Phase = 'compte' | 'libre' | 'referme' | 'dernier' | 'fini';
 
 export interface Moment {
   phase: Phase;
-  /** Secondes restantes dans la partie. */
+  /** Secondes avant la dernière vie, puis zéro. */
   left: number;
+  /** Secondes depuis la sirène. */
+  late: number;
   /** Rayon de sable encore calme. Infini tant que le mur n'est pas levé. */
   wall: number;
   /** De 0 à 1 : la tempête ordinaire se calme et part dans le mur. */
@@ -42,17 +57,19 @@ export interface Moment {
  * tout le monde voit le même, même celui qui arrive en cours de route.
  */
 export function momentAt(time: number, minutes: number): Moment {
-  const end = COUNT + minutes * 60;
+  const end = COUNT + siren(minutes);
   const left = Math.max(0, end - time);
+  const late = Math.max(0, time - end);
   const span = closing(minutes);
   const t = 1 - left / span;
   const gathered = Math.min(1, Math.max(0, (t + 0.12) / 0.12));
-  if (time < COUNT) return { phase: 'compte', left: minutes * 60, wall: Infinity, gathered: 0 };
-  if (t < 0) return { phase: 'libre', left, wall: Infinity, gathered };
+  if (time < COUNT) return { phase: 'compte', left: siren(minutes), late, wall: Infinity, gathered: 0 };
+  if (t < 0) return { phase: 'libre', left, late, wall: Infinity, gathered };
   // Il avance, il s'arrête le temps de souffler, puis il ferme.
-  const ease = (from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
-  const wall = OUT - (OUT - FIRST) * ease(0, 0.6) - (FIRST - LAST) * ease(0.66, 0.9);
-  return { phase: left <= 0 ? 'fini' : t < 0.9 ? 'referme' : 'dernier', left, wall, gathered };
+  const ease = (at: number, from: number, to: number) => Math.min(1, Math.max(0, (at - from) / (to - from)));
+  const { hold, tight, radius, shut, dark } = FINALE;
+  const wall = OUT - (OUT - FIRST) * ease(t, 0, 0.68) - (FIRST - LAST) * ease(t, 0.74, 1) - (LAST - radius) * ease(late, hold, tight) - radius * ease(late, shut, dark);
+  return { phase: left > 0 ? 'referme' : 'dernier', left, late, wall, gathered };
 }
 
 /** Part de la coque perdue par seconde, une fois bien pris dans le mur. */

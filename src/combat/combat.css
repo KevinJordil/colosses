@@ -80,6 +80,8 @@
 .why li span { color: var(--bone); font-size: 16px; }
 .why li i { grid-column: 1 / -1; height: 7px; border-radius: 1px; background: linear-gradient(#ffffff40, #0000 40%, #0006), var(--email) 0 0 / 300px 60px, #b5321a; box-shadow: 0 0 0 1px #0a0705; }
 .why p { max-width: 620px; color: var(--gold); font-size: 17px; line-height: 1.3; text-align: center; text-wrap: balance; }
+/* Éliminé, on regarde les autres : il ne reste qu'une ligne. */
+.watching #fallen > :not(strong) { display: none; }
 #fallen > strong { padding: 5px 16px 6px; border-radius: 3px; background: var(--socle); box-shadow: var(--arete); font-size: 16px; font-weight: 400; }
 .saved { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; }
 .saved p { flex-basis: 100%; text-align: center; }
@@ -88,7 +90,7 @@
 /* Celle qu'on garde ; les autres restent dans l'épave. */
 .saved .card:not(.picked) { filter: brightness(0.55) saturate(0.6); }
 .saved .picked { outline: 2px solid #ffe2a8; outline-offset: 2px; }
-.fallen #bottom, .fallen #seat, .fallen #hint, .fallen #hull, .fallen #rival, body.fallen #note, .fallen .pop, .fallen .foe, .fallen .label, .fallen .dealt, .fallen #struck { display: none; }
+.fallen #bottom, .fallen #seat, .fallen #hint, .fallen #hull, .fallen #rival, body.fallen #note, .fallen .pop, .fallen:not(.watching) .foe, .fallen .label, .fallen .dealt, .fallen #struck { display: none; }
 .choosing #hull, .choosing #feed, .choosing #hooked, .choosing #fallen { display: none; }
 
 /* Au poste de tir : la chauffe à droite du viseur, la zone visée au-dessus. */
@@ -134,7 +136,7 @@
 #top:has(#hooked:not([hidden])) ~ #stamp { top: 30%; }
 #stamp b { color: color-mix(in srgb, var(--tone) 45%, #f4ead8); font-family: var(--plaque); font-size: clamp(40px, 5.4vw, 66px); font-weight: 400; line-height: 0.95; letter-spacing: 0.06em; }
 #stamp span { color: var(--bone); font-size: 16px; }
-.fallen #stamp, .fallen #gauges, .choosing #stamp, .choosing #danger, .choosing #struck, .fallen #danger, .mapping #stamp { display: none; }
+.fallen:not(.watching) #stamp, .fallen #gauges, .choosing #stamp, .choosing #danger, .choosing #struck, .fallen #danger, .mapping #stamp { display: none; }
 @media (max-width: 700px) { #stamp { padding-inline: 40px; } #struck > div { font-size: 13px; } .why { padding-inline: 10px; } .why p { font-size: 15px; } .fallen #chart { display: none; } body:not(.seated) #note { margin-left: 96px; padding-inline: 14px; } }
 @media (prefers-reduced-motion: reduce) { #danger.dying { animation: none; opacity: 0.6; } }
 

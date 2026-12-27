@@ -202,7 +202,7 @@ export class School implements Part {
       },
       {
         id: 'gratter', title: 'Ramasse de la ferraille',
-        say: () => 'Roule sur le sable noir. Le plus lourd à la fin gagne.',
+        say: () => 'Roule sur le sable noir. Plus tu en manges, plus tu grandis.',
         start: () => (this.base = me().evolution.earned),
         part: () => (me().evolution.earned - this.base) / 14,
         done: () => me().evolution.earned - this.base > 14,
@@ -470,8 +470,8 @@ export class School implements Part {
     this.war.clear();
     const list = el('ul');
     for (const [head, rest] of [
-      ['Le plus lourd à la fin gagne.', ''],
-      ['Détruit ?', ' Tu reviens, en plus petit.'],
+      ['Le dernier debout gagne.', ' À la fin, une seule vie.'],
+      ['Détruit avant ?', ' Tu reviens, en plus petit.'],
       ['Trop gros pour toi ?', ' File : les petits vont plus vite.'],
     ]) {
       const li = el('li');

@@ -26,6 +26,8 @@ export interface Rank {
   who: number;
   weight: number;
   size: number;
+  /** Qui l'a éliminé. Absent pour le vainqueur, négatif si ce n'est personne. */
+  by?: number;
 }
 /** Le résultat, dit par l'hôte : le même pour tous. */
 export interface Result {
@@ -71,9 +73,10 @@ export class Tally {
     else r.wrecks++;
   }
 
-  fell(who: number, by: number) {
+  /** `back` : elle peut encore revenir. */
+  fell(who: number, by: number, back: boolean) {
     const [r, k] = [this.records.get(who), this.records.get(by)];
-    if (r) r.downs++;
+    if (r && back) r.downs++;
     if (k) k.kills++;
   }
 
@@ -102,11 +105,11 @@ export class Tally {
     return this.records.get(id);
   }
 
-  /** Classement et trois titres : le plus frappant d'abord, jamais deux fois la même personne si on peut. */
-  result(): Result {
+  /** Classement et trois titres : le plus frappant d'abord, jamais deux fois la même personne si on peut. `outs` : les éliminés, du premier au dernier. */
+  result(winner: number, outs: { who: number; by: number }[]): Result {
     const { fighters } = this.stage.arena;
-    const rank = [...fighters].sort((a, b) => b.weight - a.weight || a.id - b.id).map((f) => ({ who: f.id, weight: Math.round(f.weight), size: f.evolution.size as number }));
-    const winner = rank[0]?.who;
+    const fallen = (id: number) => (id === winner ? outs.length : outs.findIndex((o) => o.who === id));
+    const rank = [...fighters].sort((a, b) => fallen(b.id) - fallen(a.id) || b.weight - a.weight).map((f) => ({ by: outs.find((o) => o.who === f.id && f.id !== winner)?.by, who: f.id, weight: Math.round(f.weight), size: f.evolution.size as number }));
     const kinds: { title: string; of: (r: Record, id: number) => number; from: number; usual: number; said: (v: number) => string }[] = [
       { title: 'Presque', of: (r, id) => (id === winner ? 0 : r.led), from: 45, usual: 200, said: (v) => `en tête pendant ${clock(v)}, et puis non` },
       { title: 'Increvable', of: (r) => r.downs, from: 1, usual: 1.6, said: (v) => `${v} fois en morceaux, ${v} fois de retour` },

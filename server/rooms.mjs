@@ -41,7 +41,7 @@ const LIMITS = { bytes: 64 * 1024, batch: 200, taken: 4000, soul: 24 * 1024, kit
 /** Ceux-là ne viennent que du serveur ou de la page elle-même. */
 const RESERVED = ['taken', 'came', 'gone', 'owner', 'again'];
 /** L'hôte seul les dit, au nom du désert, quel que soit celui qui les a provoqués. */
-const DESERT = ['crack', 'titan', 'over'];
+const DESERT = ['crack', 'titan', 'sirene', 'over'];
 /** Ce qui arrive à une machine, dit par celui qui la conduit, jamais par celui d'en face. */
 const OWN = ['kit', 'down', 'reborn', 'kneel', 'rise', 'broken', 'split', 'felt', 'frenzy', 'robbed', 'given', 'troop', 'smoke'];
 /** Toujours des nombres, ou des listes de nombres. Autre chose abîmerait la machine de celui qui l'entend. */

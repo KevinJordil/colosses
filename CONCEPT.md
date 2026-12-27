@@ -141,11 +141,11 @@ Dix-sept bâtiments morts, avec de vrais étages : immeubles, usines, silos, ch�
 2. **Simple à comprendre.** Peu d'unités et peu d'armes, chacune avec un rôle clair.
 3. **Jouable de 2 à 6** sur le même principe, sans carte spéciale par nombre de joueurs.
 4. **Facile à lancer entre amis** : un lien, un pseudo, pas de compte.
-5. **Personne ne s'ennuie** : détruit, on revient en 7 secondes.
+5. **Personne ne s'ennuie** : détruit, on revient en 7 secondes. Sauf pendant la dernière vie, tout à la fin : là, on regarde les autres.
 
 ## Déroulement d'une partie
 
-**10 ou 20 minutes. Le plus lourd gagne** : le poids, c'est la ferraille gagnée, moins ce qu'on se fait prendre. Deux voisins se croisent dès les premières minutes, autour d'un géant à se disputer.
+**10 ou 20 minutes, puis une dernière vie. Le dernier debout gagne.** Avant la sirène, on grossit et on revient si on est détruit. Après, détruit veut dire éliminé. Le poids, c'est la ferraille gagnée, moins ce qu'on se fait prendre : il donne de la coque en plus pour la fin. Deux voisins se croisent dès les premières minutes, autour d'un géant à se disputer.
 
 Un affrontement se joue en 4 temps :
 

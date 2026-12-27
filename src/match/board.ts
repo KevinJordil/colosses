@@ -1,7 +1,7 @@
 import { say } from '../say';
 import type { Arena, Fighter } from '../arena';
 import { machinePhoto } from '../photos';
-import type { Result } from './tally';
+import type { Rank, Result } from './tally';
 import './match.css';
 
 const el = (tag: string, className = '', text = '') => {
@@ -100,18 +100,22 @@ export class Board {
     document.body.classList.remove('counting');
   }
 
-  /** Quatre fois par seconde suffisent. `storm` : secondes avant le mur, négatif une fois levé. */
-  update(dt: number, { fighters, me }: Arena, leader: Fighter | null, left: number, storm: number) {
+  /**
+   * Quatre fois par seconde suffisent. `storm` : secondes avant le mur, négatif une fois levé.
+   * `out` : la dernière vie a commencé, et il dit qui est éliminé.
+   */
+  update(dt: number, { fighters, me }: Arena, leader: Fighter | null, left: number, storm: number, out: ((id: number) => boolean) | null) {
     if ((this.wait -= dt) > 0) return;
     this.wait = 0.25;
-    const clock = time(left);
-    say(this.hand, clock);
-    const soon = storm > 60 ? 'poids' : storm > 0 ? `Mur dans ${Math.ceil(storm)} s` : 'Le mur avance';
+    const alive = out ? fighters.filter((f) => !out(f.id)).length : 0;
+    say(this.hand, out ? String(alive) : time(left));
+    const soon = out ? 'encore en jeu' : left < 60 ? 'Dernière vie' : storm > 60 ? 'avant la fin' : storm > 0 ? `Mur dans ${Math.ceil(storm)} s` : 'Le mur avance';
+    this.board.classList.toggle('final', !!out);
     if (this.warn.textContent !== soon) {
       this.warn.textContent = soon;
-      this.warn.classList.toggle('hot', storm <= 60);
+      this.warn.classList.toggle('hot', !out && storm <= 60);
     }
-    const order = [...fighters].sort((a, b) => b.weight - a.weight || a.id - b.id);
+    const order = [...fighters].sort((a, b) => (out ? Number(out(a.id)) - Number(out(b.id)) : 0) || b.weight - a.weight || a.id - b.id);
     // Parti pour de bon : sa ligne s'en va aussi.
     if (this.rows.size > order.length) for (const [id, { row }] of this.rows) if (!order.some((f) => f.id === id)) {
       row.remove();
@@ -126,13 +130,14 @@ export class Board {
       line.was = f.weight;
       if (line.lost > 0) line.lost--;
       if (this.list.children[i] !== row) this.list.insertBefore(row, this.list.children[i] ?? null);
-      const state = `${f === me ? 'me ' : ''}${f === leader ? 'first ' : ''}${f.alive ? '' : 'down'}`;
+      const state = `${f === me ? 'me ' : ''}${f === leader ? 'first ' : ''}${f.alive ? '' : 'down '}${out?.(f.id) ? 'out' : ''}`;
       if (row.className !== state) row.className = state;
       const place = i ? `${i + 1}e` : '1er';
       if (row.dataset.place !== place) row.dataset.place = place;
       if (size.dataset.size !== String(f.evolution.size)) size.dataset.size = String(f.evolution.size);
-      const now = !f.alive ? 'détruit' : line.lost ? weight.dataset.lost! : tons(f.weight);
-      weight.classList.toggle('lost', !!line.lost && f.alive);
+      // Une fois la sirène passée, le poids ne compte plus : on lit la coque qui reste.
+      const now = out?.(f.id) ? 'éliminé' : !f.alive ? (out ? 'revient' : 'détruit') : out ? `${Math.ceil(Math.max(0, f.hull / f.sturdy) * 100)} %` : line.lost ? weight.dataset.lost! : tons(f.weight);
+      weight.classList.toggle('lost', !out && !!line.lost && f.alive);
       say(weight, now);
     });
   }
@@ -148,24 +153,34 @@ export class Board {
     document.body.classList.add('finished');
     const who = (id: number) => fighters.find((f) => f.id === id);
     const place = rank.findIndex((r) => r.who === me.id) + 1;
-    const title = el('h1', '', place === 1 ? 'Tu es le plus lourd !' : `${who(rank[0].who)?.name ?? 'Un autre'} gagne, tu finis ${place}e`);
+    const title = el('h1', '', place === 1 ? 'Tu es le dernier debout !' : `${who(rank[0].who)?.name ?? 'Un autre'} gagne, tu finis ${place}e`);
     title.id = 'finish-title';
     this.finish.classList.toggle('won', place === 1);
+    // Pourquoi c'est fini, en une ligne.
+    const [first, second] = rank;
+    const last = second && who(second.who);
+    const by = (r: Rank) => (r.by === undefined || r.by < 0 ? undefined : who(r.by));
+    const how = el('p', 'how', !last ? '' : by(second)?.id === first.who
+      ? `${first.who === me.id ? 'Tu as' : `${who(first.who)?.name ?? 'Il'} a`} éliminé ${last === me ? 'le dernier en face : toi' : last.name} pour finir`
+      : `${last === me ? 'Tu es tombé' : `${last.name} est tombé`} en dernier`);
+    const fate = (r: Rank) => (r === first ? 'dernier debout' : by(r) ? `éliminé par ${by(r) === me ? 'toi' : by(r)!.name}` : 'éliminé');
     const podium = el('ol', 'podium');
-    rank.slice(0, 3).forEach(({ who: id, weight, size }, i) => {
+    rank.slice(0, 3).forEach((r, i) => {
+      const { who: id, weight, size } = r;
       const f = who(id);
       const step = el('li', `step${i + 1}${id === me.id ? ' me' : ''}`);
       step.style.setProperty('--mine', f?.color ?? 'var(--dim)');
       const block = el('div', '', String(i + 1));
-      step.append(el('b', '', f?.name ?? '?'), el('span', '', tons(weight)), el('small', '', `taille ${size}`), ...(f ? [machinePhoto(f.evolution.base, f.evolution.forms)] : []), block);
+      step.append(el('b', '', f?.name ?? '?'), el('span', '', fate(r)), el('small', '', `${tons(weight)}, taille ${size}`), ...(f ? [machinePhoto(f.evolution.base, f.evolution.forms)] : []), block);
       podium.append(step);
     });
     const rest = el('ul', 'rest');
-    rank.slice(3).forEach(({ who: id, weight }, i) => {
+    rank.slice(3).forEach((r, i) => {
+      const { who: id } = r;
       const f = who(id);
       const li = el('li', id === me.id ? 'me' : '');
       li.style.setProperty('--mine', f?.color ?? 'var(--dim)');
-      li.append(el('i', '', `${i + 4}`), el('b', '', f?.name ?? '?'), el('span', '', tons(weight)));
+      li.append(el('i', '', `${i + 4}`), el('b', '', f?.name ?? '?'), el('span', '', fate(r)));
       rest.append(li);
     });
     const facts = el('ul', 'facts');
@@ -194,7 +209,7 @@ export class Board {
     leave.addEventListener('click', () => this.onLeave());
     const doors = el('div', 'doors');
     doors.append(again, leave);
-    this.finish.replaceChildren(title, podium, ...(rank.length > 3 ? [rest] : []), facts, doors);
+    this.finish.replaceChildren(title, ...(how.textContent ? [how] : []), podium, ...(rank.length > 3 ? [rest] : []), facts, doors);
     this.finish.hidden = false;
     again.focus({ preventScroll: true });
   }

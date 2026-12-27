@@ -24,6 +24,8 @@ interface Down {
 /** À genoux : à bout de coque, une machine s'affaisse et fume au lieu d'exploser. C'est le moment de l'aborder. */
 export class Knees {
   private down = new Map<number, Down>();
+  /** Pendant la dernière vie, on ne se relève qu'une fois : celles-ci l'ont déjà fait. Après, un coup de trop détruit. */
+  private spent = new Set<number>();
   /** De combien chacune est affaissée, de 0 à 1 : la caisse descend et remonte en douceur. */
   private bent = new Map<number, number>();
   /** Tant que c'est vrai, son compte à rebours attend : on est en train de l'aborder. */
@@ -36,6 +38,7 @@ export class Knees {
       const f = arena.fighter(who);
       if (!f?.alive || this.down.has(who)) return;
       this.down.set(who, { left: KNEEL.lasts, since: 0, by });
+      if (combat.final()) this.spent.add(who);
       this.collapse(f, by);
     });
     arena.on('rise', ({ who, share }) => {
@@ -44,19 +47,24 @@ export class Knees {
       if (!f?.alive) return;
       if (f.local) f.hull = Math.max(f.hull, f.sturdy * share);
       f.machine.jolt(4);
-      if (f === arena.me) combat.stage.hud.note('Ta machine se relève. File, ou rends les coups', 3.5);
+      if (f === arena.me) combat.stage.hud.note(this.spent.has(who) ? 'Ta machine se relève. La prochaine fois, c’est fini' : 'Ta machine se relève. File, ou rends les coups', 3.5);
     });
     for (const name of ['down', 'reborn', 'gone'] as const) arena.on(name, ({ who }) => void this.down.delete(who));
     arena.remember('genoux', {
       fighter: {
-        save: (f) => this.down.get(f.id)?.left ?? 0,
-        load: (f, left: number) => void (Number(left) > 0 && f.alive && this.down.set(f.id, { left: Number(left), since: 9, by: NOBODY })),
+        save: (f) => [this.down.get(f.id)?.left ?? 0, this.spent.has(f.id)],
+        load: (f, data: [number, boolean] | number) => {
+          const [left, spent] = Array.isArray(data) ? data : [data, false];
+          if (Number(left) > 0 && f.alive) this.down.set(f.id, { left: Number(left), since: 9, by: NOBODY });
+          if (spent) this.spent.add(f.id);
+        },
       },
     });
   }
 
   begin() {
     this.down.clear();
+    this.spent.clear();
     this.bent.clear();
   }
 
@@ -80,16 +88,21 @@ export class Knees {
   spare(f: Fighter, real: number, cause: string) {
     // Perdue toute seule dans la tempête, elle y reste. En plein duel, elle tombe à genoux comme sous un coup : l'autre a sa chance, et elle aussi.
     if (cause === 'tempete' && !this.duelling(f)) return real;
+    if (this.doomed(f)) return real;
     if (this.of(f)) return Math.min(real * KNEEL.soft, f.sturdy * KNEEL.most);
     return Math.min(real, Math.max(0, f.hull - f.sturdy * KNEEL.floor));
   }
 
   /** Après un coup : tombe-t-elle à genoux ? Chez son propriétaire. */
   check(f: Fighter, by: number, cause = '') {
-    if (this.of(f) || f.hull <= 0 || f.hull > f.sturdy * KNEEL.at) return;
+    if (this.of(f) || this.doomed(f) || f.hull <= 0 || f.hull > f.sturdy * KNEEL.at) return;
     const storm = cause === 'tempete';
     if (storm && !this.duelling(f)) return;
     this.combat.stage.arena.tell('kneel', { who: f.id, by: storm ? this.combat.of(f).foe : by });
+  }
+  /** Elle s'est déjà relevée une fois pendant la dernière vie, et elle est debout : plus rien ne la retient. */
+  doomed(f: Fighter) {
+    return this.spent.has(f.id) && !this.of(f);
   }
   /** Quelqu'un vient-il de la toucher ? */
   private duelling(f: Fighter) {

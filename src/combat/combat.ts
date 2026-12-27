@@ -142,8 +142,11 @@ export class Combat implements Piece {
   allowed: (x: number, z: number) => boolean = () => true;
   /** Secondes à l'abri au retour, et si revenir vaut encore le coup. À brancher par la partie : les mêmes chez tous. */
   shelter: () => number = () => 7;
-  worthwhile: () => boolean = () => true;
-  tooLate: (back: number) => boolean = () => false;
+  worthwhile: (f: Fighter) => boolean = () => true;
+  /** La dernière vie a commencé : détruit veut dire éliminé. */
+  final: () => boolean = () => false;
+  /** Éliminé pour de bon : ce qu'on lui dit à la place du compte à rebours. */
+  outed: (f: Fighter) => string | null = () => null;
   /** Faux pendant le compte à rebours et après la fin : personne ne blesse personne. */
   running: () => boolean = () => true;
   /** Une explosion ou une onde de choc, dite une seule fois : chez celui qui l'a causée. Pour ce qui n'est pas de la tôle. */
@@ -832,8 +835,8 @@ export class Combat implements Piece {
     vital.back ??= AWAY;
     if (!f.local) return;
     vital.back -= dt;
-    // Trop près de la fin, on ne revient pas pour quelques secondes.
-    if (vital.back > 0 || !this.worthwhile()) return;
+    // Après la dernière sirène, on ne revient plus.
+    if (vital.back > 0 || !this.worthwhile(f)) return;
     const { evolution } = f;
     evolution.restart(vital.choices[0] ?? null, vital.left);
     const at = this.haven(f);

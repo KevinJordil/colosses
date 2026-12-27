@@ -493,6 +493,8 @@ export class Sound implements Part {
       }
       else if (phase === 'referme' || phase === 'dernier' || phase === 'fini') {
         this.shot('corne', { rate: phase === 'referme' ? 1 : phase === 'dernier' ? 1.12 : 0.84 });
+        // La dernière vie : deux appels, on ne peut pas les confondre avec le mur.
+        if (phase === 'dernier') this.shot('corne', { rate: 1.25, delay: 1.5 });
         this.mixer!.duck(0.6, 2.4, 'machine', 'monde');
       }
     }

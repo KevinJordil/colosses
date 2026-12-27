@@ -206,7 +206,10 @@ export class Brain {
   // --- Ce qu'il décide
 
   private ponder() {
-    const { f, stage, match, skill, persona, rng } = this;
+    const { f, stage, match, skill, rng } = this;
+    // Dernière vie : plus rien à ramasser, il faut se battre. On craint moins, on ose plus.
+    const last = match.lastLife;
+    const persona = last ? { ...this.persona, flees: this.persona.flees * 1.5, attacks: this.persona.attacks * 2, hunt: 1 } : this.persona;
     const { machine: m } = f;
     this.look();
     const mine = means.threat(f) || 0.01;
@@ -309,7 +312,7 @@ export class Brain {
     }
     // Une proie ? Jamais deux chasseurs sur la même, et l'humain compte comme les autres.
     const late = match.staged && match.now.phase !== 'libre' ? 2.2 : stage.arena.setup.minutes === 10 ? 2 : 1.4;
-    if (this.mood !== 'chasse' && this.time > this.calm && hurt > 0.5 && rng() < 0.4 * persona.hunt * skill.daring * late) {
+    if (this.mood !== 'chasse' && (last || this.time > this.calm) && hurt > (last ? 0.25 : 0.5) && rng() < 0.4 * persona.hunt * skill.daring * late) {
       const target = stage.arena.foes(f).find((o) => {
         const g = this.seen.get(o.id);
         if (!g || this.sulking(o) || means.sheltered(o)) return false;

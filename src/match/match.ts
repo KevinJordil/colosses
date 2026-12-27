@@ -3,9 +3,10 @@ import type { Fighter } from '../arena';
 import type { Part, Stage } from '../stage';
 import { Board } from './board';
 import { desertFor, refuge, type Desert, type Start } from './desert';
-import { biteOf, closing, costOf, COUNT, hasteOf, MIRE, momentAt, RULES, spareOf, TAIL, wearAt, type Moment } from './rules';
+import { biteOf, boonOf, closing, costOf, COUNT, FINALE, hasteOf, MIRE, momentAt, RULES, SPARE, spareOf, TAIL, wearAt, type Moment } from './rules';
 import { yardDesert } from '../school/yard';
 import { bullyOf } from '../revanche';
+import { touch } from '../settings';
 import { PLAY_RADIUS } from '../terrain';
 import { Tally, type Result } from './tally';
 import { Banner, Wall } from './wall';
@@ -24,6 +25,8 @@ declare module '../arena' {
     level?: Level;
   }
   interface Happenings {
+    /** La sirène : à partir de là, détruit veut dire éliminé. Dite par l'hôte : qui est dans la finale, et sa coque en plus. */
+    sirene: { boons: [number, number][] };
     /** L'hôte a compté : c'est fini. */
     over: { result: Result };
     /** Quelqu'un veut rejouer ; l'hôte répond par `again`. */
@@ -32,6 +35,16 @@ declare module '../arena' {
     again: { seed: number };
   }
 }
+
+/** Une élimination, dans l'ordre où elles arrivent. */
+interface Out {
+  who: number;
+  by: number;
+}
+/** Le dernier coup se voit au ralenti : tant de secondes, à cette allure. */
+const FINISH = { lasts: 3.4, pace: 0.24 };
+/** Éliminé, on regarde d'abord sa carcasse et ce qui nous a eu. */
+const MOURN = 5;
 
 const angleTo = (x: number, z: number) => Math.atan2(x, z);
 
@@ -62,6 +75,16 @@ export class Match implements Part {
   private told = '';
   private called = false;
   private dir = new THREE.Vector3();
+  /** Ceux de la dernière vie, une fois la sirène passée. */
+  private final: Set<number> | null = null;
+  private outs: Out[] = [];
+  /** Il n'en reste qu'un : le ralenti, avant le classement. */
+  private end: { winner: number; t: number } | null = null;
+  /** Secondes avant de dire ce que mon poids me donne : une chose à la fois. */
+  private boast = 0;
+  /** Secondes depuis mon élimination, et qui je regarde. */
+  private gone = 0;
+  private watched: Fighter | null = null;
   /** Mon écran dans le mur, de 0 à 1 : la vue se bouche. */
   squall = 0;
   /** Relance avec la même tablée ; main la branche sur `begin`. */
@@ -74,7 +97,13 @@ export class Match implements Part {
     this.tally = new Tally(stage);
     arena.on('taken', ({ key, who }) => this.tally.took(key, who));
     arena.on('crack', ({ step, by }) => step === 8 && this.tally.razed(by));
-    arena.on('down', ({ who, by }) => this.tally.fell(who, by));
+    arena.on('down', ({ who, by }) => this.tally.fell(who, by, !this.final));
+    // Après tous les autres : ce qu'on dit ici remplace le message d'une destruction ordinaire.
+    arena.on('down', ({ who, by }) => this.lose(who, by));
+    arena.on('gone', ({ who }) => this.lose(who, -1, true));
+    // L'hôte l'avait encore cru en vie au moment de la sirène, mais il était déjà tombé : il revient, comme les autres.
+    arena.on('reborn', ({ who }) => void (this.outs = this.outs.filter((o) => o.who !== who)));
+    arena.on('sirene', ({ boons }) => this.wail(boons));
     arena.on('over', ({ result }) => this.finish(result));
     arena.on('wish', () => {
       if (arena.host && this.result && !this.called) {
@@ -96,7 +125,7 @@ export class Match implements Part {
   }
   /** On peut rouler et se battre. */
   get running() {
-    return !this.staged || (this.now.phase !== 'compte' && !this.result);
+    return !this.staged || (this.now.phase !== 'compte' && !this.result && !this.end);
   }
   /** Rayon du sable encore calme. */
   get radius() {
@@ -107,12 +136,153 @@ export class Match implements Part {
   ahead(seconds: number) {
     return this.staged ? momentAt(this.stage.time + seconds, this.stage.arena.setup.minutes!).wall : Infinity;
   }
-  /** Reste-t-il assez de temps pour qu'un retour en jeu serve à quelque chose ? */
-  worthwhile = () => !this.staged || this.stage.time < 1 || (!this.result && this.now.left > 10);
-  /** Elle ne reviendra pas : la partie finit avant. */
-  tooLate = (back: number) => this.staged && this.stage.time > 1 && this.now.left - back <= 10;
-  /** Secondes à l'abri au retour : le cercle est petit à la fin, et les autres sont gros. Fonction du temps commun. */
-  shelter = () => (!this.staged || this.now.phase === 'libre' ? 7 : this.now.left > 90 ? 10 : 20);
+  /** Peut-elle encore revenir ? */
+  worthwhile = (f: Fighter) => !this.staged || this.stage.time < 1 || (!this.result && !this.end && !this.isOut(f.id));
+  /** Est-elle prise dans un abordage ? À brancher. */
+  engaged: (f: Fighter) => boolean = () => false;
+  /** Secondes à l'abri au retour. Fonction du temps commun. */
+  shelter = () => (!this.staged || this.now.phase === 'libre' ? 7 : 10);
+
+  // --- La dernière vie
+
+  /** La sirène a sonné : détruit veut dire éliminé. */
+  get lastLife() {
+    return !!this.final;
+  }
+  isOut(id: number) {
+    return this.outs.some((o) => o.who === id);
+  }
+  /** Ceux qui peuvent encore gagner. */
+  private get standing() {
+    return this.stage.arena.fighters.filter((f) => !this.isOut(f.id));
+  }
+  /** Le temps s'étire sur le dernier coup. */
+  get pace() {
+    return this.end && !this.result ? FINISH.pace : 1;
+  }
+  /** Ce qu'on écrit à celui qui est éliminé. */
+  outed = (f: Fighter) => {
+    if (!this.isOut(f.id)) return null;
+    const { watched } = this;
+    if (!watched) return `Tu finis ${this.place(f.id)}e${this.end ? '' : '. Regarde la fin'}`;
+    return this.end ? `${watched.name} gagne` : this.standing.length > 1 ? `Tu regardes ${watched.name}. ${touch() ? 'Touche l’écran' : 'Clic'} : le suivant` : `Tu regardes ${watched.name}`;
+  };
+  /** Sa place : le dernier éliminé est deuxième. */
+  private place(id: number) {
+    const i = this.outs.findIndex((o) => o.who === id);
+    return this.standing.length + this.outs.length - i;
+  }
+  /** Éliminé, je regarde quelqu'un d'autre. Rien tant que je suis dans la partie. */
+  get watching(): Fighter | null {
+    return this.result ? null : this.watched;
+  }
+  /** Le suivant, ou le précédent. */
+  turn(step: number) {
+    if (!this.isOut(this.stage.arena.me.id) || this.end) return;
+    const all = this.standing.filter((f) => f.alive);
+    if (!all.length) return;
+    const i = this.watched ? all.indexOf(this.watched) : -1;
+    this.watched = all[(i + step + all.length) % all.length];
+    this.gone = Math.max(this.gone, MOURN);
+  }
+
+  private wail(boons: [number, number][]) {
+    if (this.final || this.result) return;
+    const { arena, hud } = this.stage;
+    this.final = new Set(boons.map(([who]) => who));
+    for (const [who, boon] of boons) {
+      const f = arena.fighter(who);
+      if (f) f.boon = Number(boon) || 1;
+    }
+    // Le poids a fini de compter : plus d'étendard, tout le monde se vaut.
+    this.leader = null;
+    hud.stamp('Dernière vie', 'Détruit, tu es éliminé', '#ff6a3a', 4);
+    this.boast = 4.2;
+  }
+
+  /** Une machine tombe, ou quelqu'un s'en va. Pendant la dernière vie, elle est éliminée. */
+  private lose(who: number, by: number, left = false) {
+    if (!this.final || this.result || this.end || this.isOut(who)) return;
+    const { arena, hud } = this.stage;
+    const f = arena.fighter(who);
+    if (!f) return;
+    this.outs.push({ who, by });
+    const { standing } = this;
+    if (standing.length <= 1) return this.last();
+    const { me } = arena;
+    const killer = arena.fighter(by);
+    const rest = `Plus que ${standing.length}`;
+    if (f === me) {
+      this.gone = 0;
+      return;
+    }
+    const how = left ? `${f.name} est parti` : killer && killer !== me ? `${killer.name} a éliminé ${f.name}` : `${f.name} est éliminé`;
+    if (killer === me) hud.stamp('Éliminé', `${f.name}. ${rest}`, '#ffc04d', 3);
+    else if (this.isOut(me.id)) hud.stamp(rest, how, '#ff8a3c', 3);
+    else hud.note(`${how}. ${rest}`, 4, '#ff8a4a');
+  }
+
+  /** Il n'en reste qu'un, ou plus personne : alors c'est le dernier tombé. */
+  private last() {
+    const { arena, hud } = this.stage;
+    const [alone] = this.standing;
+    const winner = alone?.id ?? this.outs.pop()?.who ?? arena.me.id;
+    // Personne n'a été éliminé : il jouait seul, rien à ralentir.
+    this.end = { winner, t: this.outs.length ? 0 : FINISH.lasts };
+    const f = arena.fighter(winner);
+    if (this.outs.length) hud.stamp('Dernier debout', f === arena.me ? 'Tu gagnes la partie' : `${f?.name ?? 'Personne'} gagne la partie`, '#ffc04d', 9);
+  }
+
+  /** Ce qui se passe entre la sirène et le classement. `dt` : temps du jeu, étiré par le ralenti. */
+  private finale(dt: number) {
+    const { arena, hud } = this.stage;
+    const { fighters, me } = arena;
+    if (!this.final) {
+      // Un abordage commencé avant se finit avant : perdre une seconde après la sirène ne s'expliquerait pas.
+      if (this.now.phase === 'dernier' && arena.host && (this.now.late > FINALE.wait || !fighters.some((f) => f.alive && this.engaged(f)))) {
+        const order = [...fighters].sort((a, b) => b.weight - a.weight || a.id - b.id);
+        arena.tell('sirene', { boons: order.map((f, i) => [f.id, Math.round(boonOf(i, order.length) * 100) / 100]) });
+      }
+      return;
+    }
+    // Arrivé après la sirène : il regarde.
+    for (const f of fighters) if (!this.final.has(f.id) && (f.alive || !this.isOut(f.id))) {
+      if (!this.isOut(f.id)) this.outs.unshift({ who: f.id, by: -1 });
+      f.alive = false;
+      f.settle();
+    }
+    if (!this.end && this.standing.length <= 1) this.last();
+    // Ils se fuient encore, le cercle fermé : la coque départage.
+    if (!this.end && this.now.late > FINALE.most && arena.host) {
+      const share = (f: Fighter) => (f.alive ? f.hull / f.sturdy : 0);
+      const order = this.standing.sort((a, b) => share(a) - share(b) || a.weight - b.weight);
+      for (const f of order.slice(0, -1)) this.outs.push({ who: f.id, by: -1 });
+      this.last();
+    }
+    const more = Math.round((me.boon - 1) * 100);
+    if (this.boast > 0 && (this.boast -= dt) <= 0 && more && !this.isOut(me.id)) hud.note(`Ton poids te donne ${more} % de coque en plus`, 4, '#ffcf7a');
+    const out = this.isOut(me.id);
+    if (out) {
+      this.gone += dt / this.pace;
+      const lost = this.watched && !this.end && (!this.watched.alive || this.isOut(this.watched.id));
+      if (this.end) {
+        // Le dernier tombé regarde sa propre fin ; les autres, le vainqueur.
+        if (this.watched || this.outs[this.outs.length - 1]?.who !== me.id) this.watched = arena.fighter(this.end.winner) ?? null;
+      } else if (lost || (!this.watched && this.gone > MOURN)) {
+        const mine = this.outs.find((o) => o.who === (lost ? this.watched!.id : me.id));
+        const killer = this.standing.find((f) => f.alive && f.id === mine?.by);
+        this.watched = killer ?? this.standing.find((f) => f.alive) ?? null;
+      }
+    } else this.watched = null;
+    document.body.classList.toggle('watching', !!this.watched);
+    if (!this.end) return;
+    this.end.t += dt / this.pace;
+    if (this.end.t < FINISH.lasts || (!arena.host && this.end.t < FINISH.lasts + 5)) return;
+    // L'hôte compte ; s'il a disparu, chacun finit avec ce qu'il voit.
+    const result = this.tally.result(this.end.winner, this.outs);
+    if (arena.host) arena.tell('over', { result });
+    else this.finish(result);
+  }
 
   /** Le désert de cette partie : à appeler avec les seules ruines, avant de placer les géants. */
   desert(seed: number, seats: number): Desert {
@@ -135,7 +305,7 @@ export class Match implements Part {
     // On l'annonce quand on peut les voir.
     if (this.unveiled && storm < 0.35) {
       this.unveiled = false;
-      hud.note('Le vent a découvert d’autres géants', 4);
+      if (!this.final) hud.note('Le vent a découvert d’autres géants', 4);
     }
   }
   private unveiled = false;
@@ -173,6 +343,10 @@ export class Match implements Part {
 
   begin() {
     this.urged = false;
+    this.final = this.end = this.watched = null;
+    this.outs = [];
+    this.gone = this.boast = 0;
+    document.body.classList.remove('watching');
     const { fighters } = this.stage.arena;
     this.now = momentAt(this.stage.time, this.stage.arena.setup.minutes ?? 20);
     this.leader = this.result = null;
@@ -198,26 +372,23 @@ export class Match implements Part {
     const { arena, time } = this.stage;
     const minutes = arena.setup.minutes!;
     this.now = momentAt(time, minutes);
+    if (this.result || this.end) this.now.phase = 'fini';
     if (this.now.phase === 'compte' || this.result) this.hold();
     else this.pins.clear();
     if (this.now.phase === 'compte') {
-      this.board.counting(COUNT - time, RULES(minutes));
+      this.board.counting(COUNT - time, RULES);
     } else this.board.counted();
     this.storm(dt);
     if (this.result) {
       this.banner.update(dt, this.leader, this.stage);
       return;
     }
-    this.crown(dt);
+    if (this.final) this.banner.update(dt, null, this.stage);
+    else this.crown(dt);
     this.tally.update(dt, this.leader, (f) => this.outside(f));
-    this.board.update(dt, arena, this.leader, this.now.left, this.now.left - closing(minutes));
+    this.board.update(dt, arena, this.leader, this.now.left, this.now.left - closing(minutes), this.final && ((id) => this.isOut(id)));
     this.announce();
-    // L'hôte compte ; s'il a disparu, chacun finit avec ce qu'il voit.
-    if (this.now.phase === 'fini' && (arena.host || time > COUNT + minutes * 60 + 5)) {
-      const result = this.tally.result();
-      if (arena.host) arena.tell('over', { result });
-      else this.finish(result);
-    }
+    this.finale(dt);
   }
 
   /** Personne ne bouge : avant le départ et après la fin. */
@@ -240,7 +411,7 @@ export class Match implements Part {
     const { arena, camera } = this.stage;
     const { wall } = this.now;
     this.wall.update(dt, wall, this.stage);
-    const lost = this.outside(arena.me) && arena.me.alive && !this.result && !this.spared(arena.me);
+    const lost = this.outside(arena.me) && arena.me.alive && !this.result && !this.end && !this.spared(arena.me);
     this.squall += ((lost ? 0.85 : 0) - this.squall) * Math.min(1, dt * 1.6);
     if (lost) {
       const { position } = arena.me.machine;
@@ -253,7 +424,7 @@ export class Match implements Part {
     if (tick) this.wear -= 1;
     for (const f of arena.fighters) {
       if (!f.local) continue;
-      const out = f.alive && !this.result && this.outside(f);
+      const out = f.alive && !this.result && !this.end && this.outside(f);
       // Un abordage se finit toujours : le mur passe autour. Après, de quoi filer avant qu'il ne morde.
       const was = f.alive ? (this.lost.get(f) ?? 0) : 0;
       const kept = f.alive && this.spared(f);
@@ -262,7 +433,7 @@ export class Match implements Part {
         else if (!kept && this.held.has(f)) this.stage.hud.note(`Rentre vers le centre : le vent te pousse, tu as ${Math.ceil(-was)} s`, 5, '#ff8a4a');
       }
       if (kept) this.held.add(f); else this.held.delete(f);
-      const since = kept ? (out ? -this.respite(f) : 0) : out ? was + dt : Math.max(0, was - 3 * dt);
+      const since = kept ? (out ? -(this.now.wall > 30 ? this.respite(f) : SPARE) : 0) : out ? was + dt : Math.max(0, was - 3 * dt);
       // Sous voiles, on file même là-dedans ; sous le sable, on ne sent rien.
       f.machine.mire = !out || kept ? 1 : since < 0 && this.inward(f) ? TAIL : since >= 0 && !f.machine.shapes.has('voiles') ? MIRE : 1;
       this.lost.set(f, since);
@@ -306,17 +477,19 @@ export class Match implements Part {
     const { hud } = this.stage;
     const { phase, left } = this.now;
     const early = left - closing(this.stage.arena.setup.minutes!);
-    const said = phase === 'dernier' ? 'dernier' : phase === 'referme' ? 'referme' : early < 60 ? 'bientot' : '';
+    // La sirène parle toute seule (wail). Une minute avant, on la voit venir.
+    const said = phase === 'dernier' || phase === 'fini' ? '' : phase === 'referme' ? (left < 60 ? 'derniere' : 'referme') : early < 60 ? 'bientot' : '';
     if (said === this.told || !said) return;
     this.told = said;
     if (said === 'bientot') hud.note('Une énorme tempête arrive des bords. Prépare-toi à rejoindre le centre', 6);
     if (said === 'referme') hud.note('La tempête se referme : reste du côté du centre', 6, '#ff8a4a');
-    if (said === 'dernier') hud.note('Dernier cercle. Le plus lourd gagne !', 5, '#ff8a4a');
+    if (said === 'derniere') hud.note('Dans une minute, dernière vie : après, on ne revient plus', 6, '#ff8a4a');
   }
 
   private finish(result: Result) {
     if (this.result || !this.staged) return;
     this.result = result;
+    document.body.classList.remove('watching');
     const { arena } = this.stage;
     // La caméra va vers lui : le tableau de fin prend la moitié basse.
     this.leader = arena.fighter(result.rank[0]?.who ?? -1) ?? this.leader;
@@ -325,9 +498,20 @@ export class Match implements Part {
 
   /** Pour celui qui arrive en cours de route : le temps commun suffit, sauf si c'est déjà fini. */
   get state() {
-    return { result: this.result };
+    const { fighters } = this.stage.arena;
+    return { result: this.result, final: this.final && fighters.filter((f) => this.final!.has(f.id)).map((f) => [f.id, f.boon] as [number, number]), outs: this.outs };
   }
   adopt(state: Match['state']) {
+    // Ceux-là sont de la dernière vie ; moi, si je n'y étais pas, je regarde.
+    if (state.final && !this.final) {
+      this.final = new Set(state.final.map(([who]) => who));
+      for (const [who, boon] of state.final) {
+        const f = this.stage.arena.fighter(who);
+        if (f) f.boon = Number(boon) || 1;
+      }
+      this.outs = (state.outs ?? []).filter((o) => Number.isFinite(o?.who));
+      this.leader = null;
+    }
     if (state.result) this.finish(state.result);
   }
 }

@@ -473,7 +473,7 @@ function turnBoom(dx: number, dy: number) {
   turnedAt = clockTime;
 }
 /** Le jeu tient la souris tant qu'il n'y a rien à cliquer. Sur un pont, l'abordage s'en occupe. */
-const mouse = new Mouse(renderer.domElement, () => view === 'deck' && !match.result ? locked() : !choosing && (view === 'commander' || view === 'seat') && !mapScreen.open && !match.result && !menu.shown && !choice.busy && !choice.takes && !document.querySelector('dialog[open]'), () => view !== 'deck' && menu.open());
+const mouse = new Mouse(renderer.domElement, () => view === 'deck' && !match.result ? locked() : !choosing && (view === 'commander' || view === 'seat') && !mapScreen.open && !match.result && match.outed(arena.me) === null && !menu.shown && !choice.busy && !choice.takes && !document.querySelector('dialog[open]'), () => view !== 'deck' && menu.open());
 /** Le classement est à l'écran, et on a tout rangé pour lui. */
 let ranked = false;
 /** Le clic est tenu : la vapeur monte dès qu'elle peut. */
@@ -711,6 +711,11 @@ const GESTURES = [...Object.values(MOVES).map((m) => m.code), 'ShiftRight'];
 addEventListener('keydown', (e) => {
   // Au classement, il n'y a plus rien à conduire : on lit et on clique.
   if (e.ctrlKey || e.metaKey || e.altKey || choosing || match.result) return;
+  // Éliminé : on passe d'une machine à l'autre.
+  if (match.outed(arena.me) !== null && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
+    const way = ['KeyA', 'ArrowLeft'].includes(e.code) ? -1 : ['KeyD', 'ArrowRight', 'Space'].includes(e.code) ? 1 : 0;
+    if (way) return e.preventDefault(), match.turn(way);
+  }
   if (view === 'seat') {
     if (e.code === 'KeyC' && !e.repeat) raise();
     // F lance le harpon, et le tient tendu tant qu'on appuie.
@@ -824,6 +829,7 @@ addEventListener('blur', () => touching.clear());
 renderer.domElement.addEventListener('pointerup', (e) => {
   const from = pressed;
   pressed = null;
+  if (match.outed(arena.me) !== null) return match.turn(1);
   if (!from || locked() || !commands() || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) return;
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
@@ -1299,6 +1305,7 @@ combat.onWreck = ({ key, at: p, wreck }) => mapScreen.mark(key, p.x, p.z, 'carca
 arena.on('taken', ({ key }) => mapScreen.unmark(key.replace(/^site:/, '')));
 const names = new Names(stage, (f) => combat.board.names(f));
 const match = new Match(stage);
+match.engaged = (f) => !!assault.session.of(f);
 match.spared = (f) => combat.kneeling(f) || assault.session.gripped(f);
 const bots = new Bots(stage, match);
 parts.push(match, bots);
@@ -1358,7 +1365,8 @@ match.onRematch = () => online.link?.say({ k: 'replay' });
 combat.allowed = match.allows;
 combat.shelter = match.shelter;
 combat.worthwhile = match.worthwhile;
-combat.tooLate = match.tooLate;
+combat.final = () => match.lastLife;
+combat.outed = match.outed;
 combat.running = () => match.running;
 combat.stakes.leader = () => match.leader;
 /** Ce que les robots savent faire de leurs mains. */
@@ -2288,8 +2296,8 @@ let ordered: THREE.Vector3 | null = null;
 let orderedAt = -9;
 function follow(dt: number) {
   const { target } = controls;
-  // En fin de partie, on regarde le vainqueur.
-  const star = (match.result && match.leader?.machine) || null;
+  // En fin de partie, on regarde le vainqueur ; éliminé, ceux qui se battent encore.
+  const star = (match.result ? match.leader : match.watching)?.machine ?? null;
   const foe = star ? null : brawl(dt);
   if (star) focus.copy(star.body.position);
   else {
@@ -2311,7 +2319,7 @@ function follow(dt: number) {
 
   const orbit = rig.open(target);
   // Quelle que soit la raison du changement de taille : une carte, un vol, une renaissance.
-  const wide = star ? (roomy() * star.plan.view * 0.82) / clear : standoff();
+  const wide = star ? (roomy() * star.plan.view * (match.result ? 0.82 : 1.2)) / clear : standoff();
   if (!choosing && stood !== wide) {
     orbit.radius *= wide / stood;
     rig.grow(wide / stood);
@@ -2377,7 +2385,9 @@ function follow(dt: number) {
 
 let time = 0;
 let clockTime = 0;
-function step(dt: number) {
+function step(real: number) {
+  // Le dernier coup se voit au ralenti, chez tout le monde.
+  const dt = real * match.pace;
   // Tant qu'on choisit sa première machine, la partie n'a pas commencé.
   // En ligne, l'horloge est commune : la tempête tombe sur tout le monde en même temps.
   if (!choosing) time = arena.wire ? arena.wire.now : time + dt;
@@ -2454,8 +2464,9 @@ function step(dt: number) {
   shake *= Math.exp(-5 * dt);
   lens.update(dt, shake, player.plan.size);
 
-  sun.position.copy(player.position).addScaledVector(air.uSun.value, 190);
-  sun.target.position.copy(player.position);
+  const lit = view === 'commander' && match.watching ? match.watching.machine.position : player.position;
+  sun.position.copy(lit).addScaledVector(air.uSun.value, 190);
+  sun.target.position.copy(lit);
 }
 
 function* woven() {

@@ -20,13 +20,14 @@
     "combat",
     "stratégie"
   ],
-  "but": "Avoir la machine la plus lourde à la fin.",
+  "but": "Être la dernière machine debout.",
   "regles": [
     "Roule dans le sable : ta machine ramasse la ferraille toute seule. C'est ton poids.",
     "Les grandes carcasses qui fument à l'horizon rapportent le plus. Clique dessus, ta machine y va.",
     "À chaque niveau, choisis une carte sur trois : la pièce se soude à ta machine.",
     "Tire sur les autres, charge-les ou aborde-les pour prendre leur ferraille.",
     "Détruit, tu reviens 7 secondes plus tard, un peu plus petit.",
+    "À la fin, une sirène sonne : c'est la dernière vie. Détruit, tu es éliminé.",
     "Plus tu es gros, plus tu es lent, et plus on te voit de loin."
   ],
   "commandes": [

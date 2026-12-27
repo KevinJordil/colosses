@@ -115,6 +115,8 @@ export class Fighter implements Seat {
   purse = 0;
   /** Ce qu'il pèse au classement. */
   weight = 0;
+  /** Coque en plus pour la dernière vie, selon sa place au classement (src/match). */
+  boon = 1;
   machine!: Machine;
   feeding!: Feeding;
   /** Sa place au sol, pour que les autres le contournent. */
@@ -134,7 +136,7 @@ export class Fighter implements Seat {
   /** Coque pleine : elle dépend de la taille, des blindages, et un peu de la base : rapide et mince, ou lente et épaisse. Réglé sur des centaines de duels de robots. */
   get sturdy() {
     const { size, stats, base } = this.evolution;
-    return { roues: [1, 1.03, 1.01], chenilles: [1.1, 1.07, 1.07], pattes: [1.05, 1.05, 1.05] }[base][size - 1] * [100, 220, 420][size - 1] * (1 + stats.hull);
+    return { roues: [1, 1.03, 1.01], chenilles: [1.1, 1.07, 1.07], pattes: [1.05, 1.05, 1.05] }[base][size - 1] * [100, 220, 420][size - 1] * (1 + stats.hull) * this.boon;
   }
 
   /** Applique ce qu'un autre ordinateur dit de cette machine ; `late` : secondes de trajet, qu'elle a continué de rouler. */
