@@ -85,7 +85,7 @@ export class Stakes {
     const left = this.rush.get(f.id) ?? 0;
     if (left > 0) {
       this.rush.set(f.id, left - dt);
-      this.fume(dt, f);
+      this.fume(f);
     }
     if (!f.local) return;
     const share = f.hull / f.sturdy;
@@ -136,16 +136,17 @@ export class Stakes {
     }
   }
 
-  private fume(dt: number, f: Fighter) {
+  private fume(f: Fighter) {
     if (hidden(f)) return;
     const { particles } = this.combat.stage;
     const { machine } = f;
     const { plan } = machine;
+    const { u } = plan;
+    const going = { x: Math.sin(machine.yaw) * machine.speed, z: Math.cos(machine.yaw) * machine.speed };
     for (let i = 0; i < 2; i++) {
-      if (Math.random() > dt * 22) continue;
-      const p = machine.body.localToWorld(this.p.set((Math.random() - 0.5) * plan.w * 0.5, plan.h * 0.5, -plan.l * 0.3));
+      const p = machine.body.localToWorld(this.p.set((i - 0.5) * plan.w * 0.4, plan.h * 0.45, -plan.l * (0.26 + 0.08 * i)));
       p.y = Math.max(p.y, heightAt(p.x, p.z) + 1);
-      particles.emit(p, [(Math.random() - 0.5) * 4, 8 + 3 * plan.u, (Math.random() - 0.5) * 4], { color: Math.random() < 0.4 ? '#ffc070' : '#ff5a14', power: 3, size: 0.55 * plan.u, grow: 1.4 * plan.u, heat: 1, life: 0.55 });
+      particles.blaze.burn(machine, 75 + i, p, { wide: 0.6 * u, tall: 3.4 * u, going });
     }
   }
 }

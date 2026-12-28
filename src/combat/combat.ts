@@ -582,7 +582,7 @@ export class Combat implements Piece {
     vital.ache += ([0, 0.3, 0.65, 1][hurt] - vital.ache) * Math.min(1, dt * 1.6);
     machine.limpBy(vital.ache, f.id % 2 ? 1 : -1);
     const go = Math.min(1, Math.abs(machine.speed) / 14);
-    vital.smoke += dt * [0, 10, 15, 20][hurt] * (1 + 0.8 * go);
+    vital.smoke += dt * [0, 10, 12, 9][hurt] * (1 + 0.8 * go);
     while (vital.smoke > 1) {
       vital.smoke--;
       const from = 1 + Math.floor(Math.random() * hurt);
@@ -591,12 +591,16 @@ export class Combat implements Piece {
       const size = (hurt > 2 ? 0.6 : dark ? 0.5 : 0.42) * u ** 0.75;
       particles.plume(p, machine.yaw, machine.speed, Math.random() * dt, 4 + 2 * u, { color: dark ? '#120e0c' : hurt > 1 ? '#3a322c' : '#574e46', size, grow: size * 4.5, opacity: 0.7, life: 2.4 });
     }
-    const flames = [0, 0, 7, 26][hurt] + (vital.burning > 0 ? 34 : 0);
-    if (Math.random() < dt * flames) {
-      if (vital.burning > 0 || !this.wounds.leak(machine, 2 + Math.floor(Math.random() * (hurt - 1)), p)) spot(Math.random() * 9);
-      // Elle tient à la tôle : elle avance avec la machine.
-      const along = machine.speed * 0.85;
-      particles.emit(p, [Math.sin(machine.yaw) * along + (Math.random() - 0.5) * 2, 2.5 + u, Math.cos(machine.yaw) * along + (Math.random() - 0.5) * 2], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.34 * u ** 0.8, grow: 0.5 * u ** 0.8, heat: 1, life: 0.5 });
+    // Le feu tient à ses plaies : de petites flammes d'abord, puis des grandes. Aspergée, c'est toute la carcasse qui prend.
+    const going = { x: Math.sin(machine.yaw) * machine.speed, z: Math.cos(machine.yaw) * machine.speed };
+    const doused = Math.min(1, vital.burning / 1.2);
+    if (hurt > 1 || doused) for (const { slot, stage, at, out, size, open } of this.wounds.blazing(machine, hurt > 1 ? 2 : 1)) {
+      const big = hurt > 2 ? (stage > 2 ? 1 : 0.72) : 0.4;
+      particles.blaze.burn(machine, slot, at, { wide: size * (0.5 + 0.3 * big), tall: size * (0.9 + 2.9 * big) * (0.85 + 0.3 * ((slot * 0.37) % 1)), force: open * (0.45 + 0.55 * big), going, out, soot: 0.4 + 0.6 * big });
+    }
+    if (doused) for (let i = 0; i < 7; i++) {
+      spot(i * 1.7 + 0.4);
+      particles.blaze.burn(machine, 60 + i, p, { wide: (0.42 + 0.1 * (i % 3)) * u ** 0.8, tall: (1.3 + 0.5 * ((i * 5) % 4)) * u ** 0.8, force: doused, going, soot: 0.6 });
     }
     if (vital.corroded > 0 && Math.random() < dt * 9) {
       spot(Math.random() * 9);
@@ -886,7 +890,14 @@ export class Combat implements Piece {
     // Par bouffées serrées, plus ou moins fournies : un fil continu, jamais une boule.
     const puffs = Math.random() < dt * 9 * (0.65 + 0.35 * Math.sin(age * 1.7) * Math.sin(age * 0.61));
     if (puffs) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half * 0.5, s.tall * 0.55, (Math.random() - 0.5) * s.half * 0.5)), [WIND.x * 2, 3 + (1 + Math.random()) * k, WIND.y * 2], { color: Math.random() < 0.3 ? '#3a2d24' : '#14100d', size: (0.4 + Math.random() * 0.35) * k, grow: (2.4 + Math.random() * 1.6) * k, opacity: 0.55, gravity: -1.6, life: 6 + Math.random() * 3 });
-    if (age < 25 && Math.random() < dt * 9) this.stage.particles.emit(this.p.copy(s.at).add(this.q.set((Math.random() - 0.5) * s.half, s.tall * 0.6, (Math.random() - 0.5) * s.half)), [0, 3, 0], { color: '#ff5a14', power: 3, size: 0.3 * k, grow: 0.6 * k, heat: 1, life: 0.5 });
+    // Elle brûle encore un moment, en trois foyers qui baissent l'un après l'autre.
+    for (let i = 0; i < 3; i++) {
+      const left = Math.min(1, (16 + 9 * i - age) / 8);
+      if (left <= 0) continue;
+      this.p.set(s.at.x + Math.sin(i * 2.3 + s.half) * s.half * 0.42, 0, s.at.z + Math.cos(i * 2.3 + s.half) * s.half * 0.42);
+      this.p.y = heightAt(this.p.x, this.p.z) + s.tall * (0.5 - 0.1 * i);
+      this.stage.particles.blaze.burn(s, i, this.p, { wide: (0.85 - 0.12 * i) * k, tall: (3.6 - 0.6 * i) * k, force: left, soot: 0.8 });
+    }
   }
 
   /** Coup d'un tireur : le dos est fragile. Renvoie le multiplicateur. */

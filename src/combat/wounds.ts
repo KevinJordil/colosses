@@ -193,6 +193,19 @@ export class Wounds {
     return true;
   }
 
+  /** Les plaies ouvertes qui brûlent, de `from` à 3, dans le monde : la place, le sens, et combien chacune est ouverte. */
+  *blazing(m: Machine, from: number): Generator<{ slot: number; stage: number; at: THREE.Vector3; out: THREE.Vector3; size: number; open: number }> {
+    const parts = this.bodies.get(m)?.parts ?? [];
+    for (const [k, w] of parts.entries()) for (let i = (from - 1) * HOLES; i < w.at.length; i++) {
+      const o = w.at[i];
+      if (o.open < 0.3) continue;
+      w.body.localToWorld(this.seen.at.copy(o.p).addScaledVector(o.out, 0.1 * o.size));
+      this.seen.out.copy(o.out).transformDirection(w.body.matrixWorld);
+      yield { slot: k * SPOTS.length + i, stage: 1 + Math.floor(i / HOLES), ...this.seen, size: o.size, open: o.open };
+    }
+  }
+  private seen = { at: new THREE.Vector3(), out: new THREE.Vector3() };
+
   private open(m: Machine, stage: number) {
     // Tant que sa peau n'est pas relevée, on ne sait pas où percer.
     if (!m.relief) return;

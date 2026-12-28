@@ -1081,6 +1081,7 @@ function begin(setup: Setup) {
   powers.reset();
   for (const p of gifts.values()) discard(p.mound);
   gifts.clear();
+  particles.blaze.clear();
   for (const f of arena.fighters) if (f !== arena.me) gift(f);
   connect();
   fight();
@@ -1805,6 +1806,9 @@ let blown = 0;
 let plumes = 0;
 let dredged = 0;
 let discharged = 0;
+/** Secondes avant qu'une cheminée crache, et laquelle. */
+let belch = 2;
+let belcher = 0;
 const heading = new THREE.Vector3();
 const point = new THREE.Vector3();
 function exhale(dt: number) {
@@ -1818,8 +1822,16 @@ function exhale(dt: number) {
     // Chacune son tour : au hasard, une cheminée crache par paquets.
     vents[++vent % vents.length].getWorldPosition(at);
     particles.plume(at, player.yaw, player.speed, smoke / puffs, 4.5 * (0.4 + k), { color: '#231c18', size: 0.9 * k, grow: 5.2 * k, opacity: 0.5 - 0.2 * Math.min(1, Math.abs(player.speed) / 14), life: 2.6 });
-    if (Math.random() < 0.14) particles.emit(at, [Math.sin(player.yaw) * player.speed * 0.85, 7 * k, Math.cos(player.yaw) * player.speed * 0.85], { color: '#ff6a1c', power: 2, size: 1.2 * k, heat: 1, life: 0.3 });
   }
+  // De temps en temps une cheminée s'enflamme ; à fond, toutes crachent le feu.
+  const { exhausts } = player;
+  if ((belch -= dt) < -0.45) belch = 1.2 + Math.random() * 3.4, belcher = Math.floor(Math.random() * exhausts.length);
+  const going = { x: Math.sin(player.yaw) * player.speed, z: Math.cos(player.yaw) * player.speed };
+  exhausts.forEach((o, i) => {
+    if (!player.sprinting && (belch > 0 || i !== belcher)) return;
+    const k = u * 0.32;
+    particles.blaze.burn(player, 70 + i, o.getWorldPosition(at), { wide: 0.75 * k, tall: (player.sprinting ? 3.6 : 2.4) * k, going, soot: 0 });
+  });
   // Voiles de sable qui passent au ras du sol, et devant l'objectif quand ça souffle.
   blown += dt * (8 + storm * 46);
   camera.getWorldDirection(heading);
@@ -1850,12 +1862,14 @@ function exhale(dt: number) {
     const [ix, iy, iz] = player.plan.intake.at;
     if (Math.random() < dt * 30) particles.spark(bodyPoint(point.set(ix + jitter(player.plan.intake.w), iy + jitter(u), iz)), 7, Math.random() < 0.7 ? '#ff9a3c' : '#ffe2b0', 7 * u);
     if (Math.random() < dt * 16) particles.emit(bodyPoint(point.set(ix + jitter(player.plan.intake.w), iy, iz + 0.4 * u)), [jitter(4), 2 + Math.random() * 3 * u, jitter(4)], { color: '#2a1d14', size: 0.6 * u, grow: 2.4 * u, opacity: 0.5, life: 1.4 });
-    for (const id of ['flammes', 'brasero'] as const) for (const { at: p, way } of player.flames(id)) if (Math.random() < dt * 50) particles.emit(p, [way.x * 9 * u + jitter(2), way.y * 9 * u - 1, way.z * 9 * u + jitter(2)], { color: '#ff6a1c', power: 2.6, size: 0.22 * u, grow: 0.8 * u, heat: 1, life: 0.35 });
+    let slot = 80;
+    for (const id of ['flammes', 'brasero'] as const) for (const { at: p, way } of player.flames(id)) particles.blaze.burn(player, slot++, p, { wide: 0.42 * u, tall: 2.6 * u, out: way, jet: 0.8, soot: 0.3 });
     shake = Math.max(shake, 0.035 * u);
   }
+  let nozzle = 100;
   if (player.sprinting) for (const id of ['reacteur', 'cracheur', 'avion'] as const) for (const { at: p, way } of player.flames(id)) {
     const force = id === 'cracheur' ? 1.8 : 1;
-    if (Math.random() < dt * 90) particles.emit(p, [way.x * 13 * u + jitter(2), way.y * 13 * u + jitter(1.4), way.z * 13 * u + jitter(2)], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3, size: 0.3 * u * force, grow: 0.9 * u * force, heat: 1, life: 0.3 * force });
+    particles.blaze.burn(player, nozzle++, p, { wide: 0.4 * u * force, tall: 3.4 * u * force, out: way, jet: 0.7, soot: 0.25 });
     if (Math.random() < dt * 30) dust(point.copy(p).setY(heightAt(p.x, p.z)), 1, 0.6 * u, 6 * u);
   }
   // Le front de coupe et les rejets n'ont pas le même débit : le filtre se vide à l'arrêt.
@@ -2581,8 +2595,11 @@ scene.environment = showcase.environment = reflections(renderer, quality.grade.e
 // Tout ce qu'on verra pour la première fois en pleine partie se prépare derrière l'écran de chargement.
 loom.hurry = true;
 warm(renderer, scene, camera, composer.renderTarget1, player.position, () => {
-  // Leur forme simple aussi : la première flaque à l'écran en a besoin.
+  // Leur forme simple aussi : la première flaque à l'écran en a besoin. Elle se peint dans une texture, comme tout le reste :
+  // sans le dire, three préparerait une deuxième fois chaque matière, pour un dessin direct à l'écran qu'on ne fait jamais.
+  renderer.setRenderTarget(composer.renderTarget1);
   haze.aside(() => renderer.compile(scene, camera));
+  renderer.setRenderTarget(null);
   for (let i = 0; i < 6; i++) draw();
 });
 loom.hurry = false;

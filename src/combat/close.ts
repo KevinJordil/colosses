@@ -181,13 +181,14 @@ export class Close {
   private flare(dt: number, m: Machine, id: PieceId, foe: Machine) {
     const { particles } = this.combat.stage;
     const { u } = m.plan;
-    for (const { at } of m.flames(id)) for (let n = dt * 70; n > Math.random(); n--) {
+    let slot = 80;
+    for (const { at } of m.flames(id)) {
       const way = this.q.copy(foe.body.position).sub(at);
-      const far = way.length();
-      way.divideScalar(far || 1);
-      const v = 15 + 7 * u;
-      const spread = 3.4;
-      particles.emit(at, [way.x * v + (Math.random() - 0.5) * spread, way.y * v + 1.5 + (Math.random() - 0.5) * 2, way.z * v + (Math.random() - 0.5) * spread], { color: Math.random() < 0.3 ? '#ffd08a' : '#ff5a14', power: 3.4, size: 0.24 * u, grow: 1.7 * u ** 0.8, heat: 1, life: Math.min(0.8, far / v) });
+      const far = Math.min(way.length(), 6 + 5 * u);
+      way.normalize();
+      particles.blaze.burn(m, slot++, at, { wide: 0.2 * far + 0.25 * u, tall: far * 1.05, out: way, jet: 1, soot: 1.2 });
+      // Des gouttes de carburant en feu, qui dépassent le jet.
+      if (Math.random() < dt * 40) particles.emit(at, [way.x * 20 + (Math.random() - 0.5) * 5, way.y * 20 + 2, way.z * 20 + (Math.random() - 0.5) * 5], { color: '#ff8a3a', power: 6, size: 0.12 * u ** 0.5, heat: 1, gravity: 14, life: 0.7 });
     }
   }
 

@@ -412,6 +412,15 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C322. Basse et Petit PC gardent l'ancienne image.** Les nouveaux effets n'y tournent pas. *(Claude, suite de C289)*
 - **C323. Plus de drapeau ni de fumée de couleur sur le premier.** Pourquoi : laid, et ça n'apprenait rien. La prime sur sa tête reste, écrite sur son étiquette quand on le vise. *(toi)* **Je refais un choix** (C95, C213).
 
+### Le feu (28 décembre 2026)
+
+- **C324. Le feu est un volume accroché à la machine.** Des langues sortent des trous, montent, se couchent avec la vitesse et restent collées à la tôle. Pourquoi : les anciennes flammes étaient des images plates qui flottaient. *(toi : « plus réaliste » ; forme : Claude, suite de C215)*
+- **C325. Le feu éclaire la tôle autour de lui.** En Haute et Moyenne seulement. *(Claude)*
+- **C326. La fumée noire et les braises partent du bout des flammes.** *(Claude)*
+- **C327. Un seul feu partout.** Trous de coque, incendie, carcasse, cheminées en sprint, lance-flammes, réacteurs, brasero. *(Claude)*
+- **C328. Les nouvelles flammes tournent aussi en Basse et Petit PC, en plus simple.** Sans la lueur. **Je refais un choix** : C322 y gardait l'ancienne image ; elle vaut toujours pour le reste. *(Claude)*
+- **C329. Le chargement ne prépare plus les effets deux fois.** Le reste du calcul reste comme il est : en partie, le processeur n'est pas à fond. *(toi : « j'en laisse comme ça » ; forme : Claude)*
+
 ## Remplacées
 - **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Remplacée par C304. Le poids compte toujours, mais comme un avantage pour la fin (C306).
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.

@@ -175,7 +175,8 @@ export class Armour {
       const out = this.n.copy(c.side).transformDirection(f.machine.body.matrixWorld);
       const v = 9 * Math.sqrt(u);
       if (Math.random() < dt * 34) particles.emit(at, [out.x * v + (Math.random() - 0.5) * 3, 2 + Math.random() * 3, out.z * v + (Math.random() - 0.5) * 3], { color: '#e6ddce', size: 0.28 * u, grow: 2 * u, opacity: 0.5, life: 0.8 });
-      if (Math.random() < dt * 30) particles.emit(at, [out.x * 2 + (Math.random() - 0.5) * 2, 1 + Math.random() * 3, out.z * 2 + (Math.random() - 0.5) * 2], { color: Math.random() < 0.4 ? '#ffd08a' : '#ff5a14', power: 4, size: 0.4 * u, grow: 0.8 * u, heat: 1, life: 0.35 });
+      const { machine: m } = f;
+      particles.blaze.burn(m, 95, at, { wide: 0.5 * u, tall: 1.9 * u, out, going: { x: Math.sin(m.yaw) * m.speed, z: Math.cos(m.yaw) * m.speed }, soot: 0.3 });
       if (Math.random() < dt * 7) particles.spark(at, 10, '#ffc27a', 8 * Math.sqrt(u));
     }
   }

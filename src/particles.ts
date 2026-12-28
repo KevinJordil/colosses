@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bake } from './baker';
+import { Blaze } from './blaze';
 import { air, DUST, OVERLAY, WIND } from './materials';
 import { seeded } from './random';
 import { heightAt } from './relief';
@@ -418,6 +419,19 @@ export class Particles {
   private lamps = { uFires: { value: this.fires.map(() => new THREE.Vector4()) }, uFireInks: { value: this.fires.map(() => new THREE.Vector3()) } };
   /** L'air brûlant, qui fait trembler l'image. */
   private tremor = new Tremor();
+  /** Les flammes qui tiennent à quelque chose, et ce qu'elles lâchent. */
+  readonly blaze = new Blaze({
+    embers: (...o) => this.embers(...o),
+    smoke: (at, axis, wide, force, going) => {
+      const big = 0.7 + 0.6 * Math.random();
+      const q = this.emit(at, [axis.x * 0.9 + going.x * 0.45 + WIND.x * 1.4 + (Math.random() - 0.5) * wide, 1.6 + axis.y * 0.9, axis.z * 0.9 + going.z * 0.45 + WIND.y * 1.4 + (Math.random() - 0.5) * wide], {
+        color: Math.random() < 0.75 ? '#120e0c' : '#241b15', size: wide * 0.55 * big, grow: wide * 3 * big, opacity: 0.62 * Math.sqrt(force), life: 1.5 + Math.random() * 1.5,
+      });
+      // Encore du feu dans les plis, le temps de quitter la flamme.
+      q.glow = 0.12 + 0.3 * Math.random() ** 2;
+      if (soft.full && Math.random() < 0.1) this.tremor.breathe(at, wide * 1.6, wide * 1.4, 2.4, 0.008, 0.8);
+    },
+  });
 
   /** `extra` : de la place en plus pour les petits grains, quand la passe des fumées tourne. */
   constructor(private count = 2600, private extra = 1000) {
@@ -501,7 +515,7 @@ export class Particles {
         #endif
       }`;
     this.mesh = twofold(this.geo, (rich) => volume(vertex, rich ? this.lamps : {}, rich));
-    this.mesh.add(this.tremor.mesh);
+    this.mesh.add(this.tremor.mesh, this.blaze.group);
     this.mesh.onBeforeRender = (_, scene, camera) => {
       camera.getWorldPosition(this.eye);
       gauge(scene);
@@ -804,6 +818,7 @@ export class Particles {
   update(dt: number) {
     const { live, eye, data } = this;
     this.clock += dt;
+    this.blaze.update(dt, eye);
     if (soft.on) {
       this.smoulder(dt);
       this.tremor.update(dt);

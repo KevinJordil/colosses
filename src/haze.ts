@@ -33,6 +33,8 @@ export function entrust(mesh: THREE.Mesh, veil: Veil = 'puffs', turn?: (on: bool
 /** Ce que les bouffées lisent du monde : sa profondeur, et l'ombre du soleil. */
 export const world = {
   tBehind: { value: null as THREE.Texture | null },
+  /** L'image du monde, avant les fumées : la lueur d'un feu y lit la couleur de ce qu'elle éclaire. */
+  tScene: { value: null as THREE.Texture | null },
   /** Plus près et plus loin que voit l'œil. */
   uLens: { value: new THREE.Vector2(0.4, 3200) },
   uShadow: { value: null as THREE.Texture | null },
@@ -195,6 +197,7 @@ export class Haze extends Pass {
     renderer.getClearColor(ink);
     gauge(this.scene);
     world.tBehind.value = this.world!.depthTexture;
+    world.tScene.value = readBuffer.texture;
     world.uLens.value.set(camera.near, camera.far);
     renderer.autoClear = false;
     renderer.setClearColor(0, 0);
@@ -229,7 +232,7 @@ export class Haze extends Pass {
     for (const mesh of this.woken) mesh.visible = false;
     this.woken.length = 0;
     // Le monde va y être redessiné : on ne garde pas la main dessus.
-    world.tBehind.value = null;
+    world.tBehind.value = world.tScene.value = null;
     camera.layers.mask = mask;
     renderer.autoClear = autoClear;
     renderer.setClearColor(ink, alpha);
