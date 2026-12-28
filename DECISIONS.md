@@ -116,7 +116,7 @@ Une note par choix, numérotée, dans l'ordre. On n'efface jamais une note : si 
 - **C94. On peut entrer dans une partie déjà commencée**, et rejouer avec la même tablée sans repasser par le salon. *(Claude)*
 
 ### La partie et les robots (25 décembre 2026)
-- **C95. Partie de 10 ou 20 minutes.** Les cinq dernières (quatre pour une courte), un mur de tempête se referme sur le centre ; dehors on ralentit et la coque s'use. Le premier du classement porte un étendard que tout le monde voit. *(Claude, précise C73)*
+- **C95. Partie de 10 ou 20 minutes.** Les cinq dernières (quatre pour une courte), un mur de tempête se referme sur le centre ; dehors on ralentit et la coque s'use. *(Claude, précise C73)*
 - **C96. Trois forces de robots : Tranquilles, Coriaces, Féroces.** Elles changent leur attention et leur audace, jamais les règles ni la vitesse. *(Claude)*
 
 ### La grande carte (25 décembre 2026)
@@ -273,7 +273,6 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C210. Les cargos, l'usine, la station et l'immeuble sont abandonnés depuis trente ans** : peinture partie, vitres crevées, sable entré dedans. Leurs obstacles n'ont pas bougé. *(Claude, demandé par toi)*
 - **C211. Les formes se rangent sur deux octets au lieu de quatre** (`src/half.ts`), sauf les positions. Ne jamais y mettre une petite mesure ajoutée à un grand nombre : à 1000, le pas est d'un demi-mètre. *(Claude)*
 - **C212. Les fumées et la poussière sont des traînées, jamais des boules.** Pourquoi : une machine lancée distançait ses bouffées et on les comptait une à une. Elles sont semées sur le chemin parcouru, et c'est l'air qui les déchire. *(Claude)*
-- **C213. Le fumigène du premier est une colonne continue, à la teinture usée, qui s'efface de près.** Pourquoi : il sert de cap de loin, sans teinter l'écran de près. *(Claude)*
 - **C214. Aucun visage sur les petites machines.** Pourquoi : deux phares et une bouche les rendaient mignonnes. Ce sont des engins de chantier volés, des treuils sur pattes, des établis qui marchent. *(Claude)*
 - **C215. Le feu est fait de charbons et de suie, pas de lumière unie.** Pourquoi : un aplat orange fait dessin animé. *(Claude)*
 - **C216. La couleur du bord est une vieille teinture.** Pourquoi : pure, elle faisait figurine. De près elle est sale et passée, de loin elle reste un signal. *(Claude)*
@@ -411,6 +410,7 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C320. Les couleurs changent selon le moment.** Sept ambiances : désert, tempête, Miroir, casse, abordage, dernière vie, épave. *(toi : « étalonnage » ; forme : Claude)*
 - **C321. Un cran de qualité de plus.** Quand l'ordinateur peine, les effets de cinéma s'éteignent d'abord ; la netteté et la matière ne baissent qu'ensuite. *(Claude)*
 - **C322. Basse et Petit PC gardent l'ancienne image.** Les nouveaux effets n'y tournent pas. *(Claude, suite de C289)*
+- **C323. Plus de drapeau ni de fumée de couleur sur le premier.** Pourquoi : laid, et ça n'apprenait rien. La prime sur sa tête reste, écrite sur son étiquette quand on le vise. *(toi)* **Je refais un choix** (C95, C213).
 
 ## Remplacées
 - **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Remplacée par C304. Le poids compte toujours, mais comme un avantage pour la fin (C306).
@@ -443,3 +443,4 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C137. Chaque carte montre la photo de la pièce, collée sur un croquis de ta machine.** Remplacée par C143. L'idée reste : la vraie pièce en image.
 - **C101. Une carte dessinée sur du papier, touche M.** Remplacée par C153. Ce qu'elle montre ne change pas : les lieux, ce qu'on voit vraiment, et celui qui mène.
 - **C114. Tous les bruits sont fabriqués par le jeu, sans fichier et sans musique.** Remplacée par C168 et C169. La touche B coupe toujours tout, et il n'y a toujours aucun fichier son.
+- **C213. Le fumigène du premier est une colonne continue, à la teinture usée.** Remplacée par C323 : il n'y en a plus.

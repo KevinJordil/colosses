@@ -316,7 +316,7 @@ export class Brain {
       const target = stage.arena.foes(f).find((o) => {
         const g = this.seen.get(o.id);
         if (!g || this.sulking(o) || means.sheltered(o)) return false;
-        // Celui qui mène porte une prime et un étendard : on vient de loin pour lui, et à deux s'il le faut.
+        // Celui qui mène porte une prime : on vient de loin pour lui, et à deux s'il le faut.
         const prize = o === match.leader;
         const pack = [...this.others()].filter((b) => b !== this && b.prey === o);
         const might = mine + (prize ? pack.reduce((s, b) => s + means.threat(b.f) * 0.7, 0) : 0);

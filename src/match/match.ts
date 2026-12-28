@@ -9,7 +9,7 @@ import { bullyOf } from '../revanche';
 import { touch } from '../settings';
 import { PLAY_RADIUS } from '../terrain';
 import { Tally, type Result } from './tally';
-import { Banner, Wall } from './wall';
+import { Wall } from './wall';
 
 /** Force d'une machine sans pilote. */
 export type Level = 0 | 1 | 2;
@@ -55,7 +55,6 @@ const angleTo = (x: number, z: number) => Math.atan2(x, z);
 export class Match implements Part {
   readonly board = new Board();
   private wall = new Wall();
-  readonly banner = new Banner();
   private tally: Tally;
   private pins = new Map<Fighter, { x: number; z: number; yaw: number }>();
   /** Celles que la tempête épargne : à genoux, ou prises dans un abordage. À brancher par main. */
@@ -115,7 +114,7 @@ export class Match implements Part {
     // Après l'image en cours : on ne change pas de désert au milieu d'un pas de temps.
     arena.on('again', ({ seed }) => queueMicrotask(() => this.onReplay(seed)));
     this.board.onAgain = () => arena.tell('wish', { who: arena.setup.me });
-    stage.scene.add(this.wall.group, this.banner.group);
+    stage.scene.add(this.wall.group);
     arena.remember('partie', { world: { save: () => this.state, load: (state: Match['state']) => this.adopt(state) } });
   }
 
@@ -194,7 +193,7 @@ export class Match implements Part {
       const f = arena.fighter(who);
       if (f) f.boon = Number(boon) || 1;
     }
-    // Le poids a fini de compter : plus d'étendard, tout le monde se vaut.
+    // Le poids a fini de compter : plus de premier, tout le monde se vaut.
     this.leader = null;
     hud.stamp('Dernière vie', 'Détruit, tu es éliminé', '#ff6a3a', 4);
     this.boast = 4.2;
@@ -361,7 +360,7 @@ export class Match implements Part {
     this.unveiled = false;
     fighters.forEach((f) => this.price(f));
     this.rouse(this.stage.arena.wire?.now ?? 0, true);
-    this.wall.group.visible = this.banner.group.visible = false;
+    this.wall.group.visible = false;
     if (this.staged) this.board.begin(fighters);
     else this.board.hide();
   }
@@ -379,12 +378,8 @@ export class Match implements Part {
       this.board.counting(COUNT - time, RULES);
     } else this.board.counted();
     this.storm(dt);
-    if (this.result) {
-      this.banner.update(dt, this.leader, this.stage);
-      return;
-    }
-    if (this.final) this.banner.update(dt, null, this.stage);
-    else this.crown(dt);
+    if (this.result) return;
+    if (!this.final) this.crown(dt);
     this.tally.update(dt, this.leader, (f) => this.outside(f));
     this.board.update(dt, arena, this.leader, this.now.left, this.now.left - closing(minutes), this.final && ((id) => this.isOut(id)));
     this.announce();
@@ -444,7 +439,7 @@ export class Match implements Part {
     }
   }
 
-  /** Le plus lourd porte l'étendard. Il faut une vraie avance pour le lui prendre, sinon il clignote. */
+  /** Le plus lourd est en tête, et sa tête vaut plus cher. Il faut une vraie avance pour lui prendre la place, sinon elle change sans cesse. */
   private crown(dt: number) {
     // Qui domine qui : une fois par seconde suffit, et chacun ne compte que pour ses machines.
     if ((this.gauge -= dt) <= 0) {
@@ -466,11 +461,10 @@ export class Match implements Part {
       if (this.crowned > 1.5) {
         this.leader = top;
         this.crowned = 0;
-        if (time > 60 && top === arena.me) hud.note('Tu passes en tête : tout le monde te voit', 3, top.color);
+        if (time > 60 && top === arena.me) hud.note('Tu passes en tête : ta prime monte', 3, top.color);
         else if (time > 60) hud.tell(top, ' passe en tête');
       }
     } else this.crowned = 0;
-    this.banner.update(dt, this.leader, this.stage);
   }
 
   private announce() {

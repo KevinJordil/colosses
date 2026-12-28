@@ -1844,7 +1844,7 @@ function exhale(dt: number) {
     }
   }
   // Les géants fument de loin : c'est un cap, même derrière une dune. Le Titan, lui, fume par toutes ses cheminées.
-  columns.update([...match.banner.plumes(), ...landmarks.plumes(), ...rival.plumes()]);
+  columns.update([...landmarks.plumes(), ...rival.plumes()]);
   // La gueule crache des étincelles, les cheminées des flammes.
   if (feeding.grinding) {
     const [ix, iy, iz] = player.plan.intake.at;

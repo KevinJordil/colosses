@@ -178,3 +178,4 @@ Ce qui suit est la liste d'origine, gardée telle quelle.
 - Coût pour la carte graphique (RTX 2080 Ti, 1080p) : en Haute, jusqu'à presque deux fois plus qu'avant dans la scène la plus chargée. En Basse et Petit PC, quelques dixièmes de milliseconde.
 - Se voit peu : la lumière à travers la peau (de près, à contre-jour), les voiles de sable et l'air qui tremble.
 - Pas vérifié : Firefox, une petite carte graphique, un vrai téléphone, et le flou à l'œil en jouant.
+- **Le drapeau et la petite fumée sur nous** : « vraiment pas beau, ça sert à quoi ? ». Ils montraient qui est en tête. **Enlevés.** La prime, « assez marrante », reste. Voir C323.

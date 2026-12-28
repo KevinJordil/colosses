@@ -242,16 +242,4 @@
     });
     return '\n' + all.sort((a, b) => b[0] - a[0]).slice(0, 34).map((x) => (x[0] / 1e3).toFixed(0) + 'k ' + x.slice(1).join(' ')).join('\n');
   };
-  /** L'étendard et le fumigène du premier, de près. */
-  scenes.etendard = () => {
-    scenes.roues1(); const m = J.arena.me.machine, b = m.body.position, k = 1.15 * m.plan.u ** 0.75;
-    let flag; J.scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'PlaneGeometry' && o.material.alphaTest === 0.5) flag = o; });
-    if (!flag) return 'pas de drapeau';
-    const g = flag.parent; g.visible = true; g.scale.setScalar(k); g.position.set(b.x, b.y + m.plan.h * 0.5, b.z);
-    if (flag.material.color.getHexString() === 'ffffff') flag.material.color.set(J.arena.me.color).offsetHSL(0.02, -0.26, -0.13).lerp(new THREE.Color('#6b5b48'), 0.25);
-    const p = flag.geometry.getAttribute('position');
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), t = 3, slant = x * 2.1 + (y - 3.1) * 1.3; p.setZ(i, (Math.sin(slant - t * 4.3) * 0.2 + Math.sin(slant * 2.3 - t * 6.1 + y * 2) * 0.075) * Math.min(1, x * 0.7) + Math.sin(x * 7 - t * 13 + y * 3) * 0.03 * x); p.setY(i, y - x * x * 0.055 - (3.95 - y) * x * 0.02 + Math.sin(slant * 0.9 - t * 3.7) * 0.05 * x); }
-    p.needsUpdate = true; flag.geometry.computeVertexNormals();
-    const c = new THREE.Vector3(1.5, 3, 0).applyMatrix4(new THREE.Matrix4().compose(g.position, g.quaternion, g.scale)); eye(c, 6.5 * k, sunAt() + 0.5, 0.3, 40);
-  };
 })();

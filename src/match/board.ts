@@ -10,14 +10,6 @@ const el = (tag: string, className = '', text = '') => {
   e.textContent = text;
   return e;
 };
-/** Un fanion : le même dessin sur le tableau et sur le mât du premier. */
-const flag = () => {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', '0 0 16 16');
-  s.setAttribute('class', 'flag');
-  s.innerHTML = '<path d="M3 1v14M4 2l10 1.5-3 2.7 3 3L4 10z"/>';
-  return s;
-};
 export const tons = (w: number) => `${Math.round(w).toLocaleString('fr-FR')} t`;
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -78,7 +70,7 @@ export class Board {
     row.style.setProperty('--mine', f.color);
     const [name, size, weight] = [el('b', '', f.name), el('i', 'size'), el('span')];
     size.append(el('u'), el('u'), el('u'));
-    row.append(flag(), name, size, weight);
+    row.append(name, size, weight);
     const line = { row, name, size, weight, was: f.weight, lost: 0 };
     this.rows.set(f.id, line);
     return line;

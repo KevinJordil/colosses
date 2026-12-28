@@ -70,7 +70,7 @@ void RE_Direct_Soft(const in IncidentLight directLight, const in vec3 geometryPo
         // La lumière traverse la teinture au lieu de rebondir dessus : la couleur sort plus franche, jamais délavée.
         // Et plus on regarde vers le soleil, plus il en vient.
         vec3 dye = mix(ink, ink * ink / max(max(ink.r, ink.g), max(ink.b, 0.02)), 0.15);
-        // Le soleil est très jaune : pris tel quel, il ferait d'un étendard sarcelle un drapeau vert. On garde la couleur du camp.
+        // Le soleil est très jaune : pris tel quel, il ferait d'une toile sarcelle une toile verte. On garde la couleur du camp.
         dye *= mix(vec3(1.0), vec3(max(max(directionalLights[0].color.r, directionalLights[0].color.g), directionalLights[0].color.b)) / max(directionalLights[0].color, vec3(1e-3)), 0.6 * smoothstep(0.0, 0.1, ink.b - ink.r));
         out3 = lit * softFlow * back * dye * (0.4 + 0.22 * toward * toward * toward);
       } else {

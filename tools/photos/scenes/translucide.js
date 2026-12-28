@@ -72,16 +72,4 @@
   scenes.voiles_contre2 = voiles(Math.PI + 0.7, 1.0, 1);
   scenes.voiles_soleil = voiles(0.5, 1.15, 2);
   scenes.voiles_pres = voiles(Math.PI - 0.2, 0.6, -2, 40, 2);
-
-  /** Le grand étendard, de près. */
-  const etendard = (cap, k = 6.5) => () => {
-    scenes.etendard();
-    let flag; J.scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'PlaneGeometry' && o.material.alphaTest === 0.5) flag = o; });
-    const g = flag.parent; g.updateMatrixWorld(true);
-    eye(new THREE.Vector3(1.5, 3, 0).applyMatrix4(g.matrixWorld), k * g.scale.x, sunAt() + cap, 0.3, 40);
-  };
-  scenes.etendard_contre = etendard(Math.PI - 0.4);
-  scenes.etendard_contre2 = etendard(Math.PI + 0.6);
-  scenes.etendard_soleil = etendard(0.5);
-
 })();
