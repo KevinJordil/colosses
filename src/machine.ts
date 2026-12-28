@@ -6,6 +6,7 @@ import { Rolling, Walking, type Drive, type DriveId, type Motion } from './drive
 import type { Evolution } from './evolution';
 import { heed, turnTables, UNITS, weld, weldDrum, type Beat, type Host, type Weld } from './forge';
 import { createGrabbers, type Grabber } from './grabbers';
+import type { Post } from './reach';
 import { build } from './filters';
 import { WIND } from './materials';
 import { IRON } from './parts';
@@ -548,6 +549,11 @@ export class Machine extends Pilot {
     for (const s of this.shapes.values()) for (const o of s.sweeps ?? []) this.skins[0].skin.sweep(o);
     yield* this.brace();
     this.plant();
+    // Les bras de ramassage doivent aussi voir les voiles, la grue et les mâts.
+    for (const s of this.shapes.values()) for (const o of new Set([...(s.cab ? [s.cab] : []), ...s.pieces.map((p) => p.object)])) {
+      if (o.parent && !(s instanceof Gang) && !s.relief.includes(o)) this.skins[0].skin.overhang(o, chain(o, this.rig.cab));
+      yield 'gréement';
+    }
     yield 'attaches';
 
     // L'équipage marche sur ce qui couvre le plus de pont : la caisse, une moitié, la mâchoire du haut.
@@ -816,12 +822,16 @@ export class Machine extends Pilot {
     this.crew.shuffle();
     this.shape<Sails>('voiles')?.trim(this.skins[0].skin);
     this.fittings.forEach(heed);
-    for (const g of this.grabbers) g.heed?.();
+    this.enthrone();
+    for (const g of this.grabbers) g.heed(this.around(g));
+  }
+
+  private enthrone() {
     if (this.nest) {
       this.perch.settle(0, 0, 0, 0.3 * this.plan.u);
       return this.sit();
     }
-    const spot = this.skins[0].skin.perch(this.plan.w, this.plan.l);
+    const spot = this.skins[0].skin.perch(this.plan.w, this.plan.l, this.grabbers.map((g) => g.foot), 3.4 * this.plan.u);
     if (!spot) return;
     const [x, y, z] = spot.foot;
     // Entre deux roues géantes, il faut voir par-dessus.
@@ -848,6 +858,39 @@ export class Machine extends Pilot {
     this.perch.ride(mount.carry(this.seat, this.p), this.foot, this.floor, mount.turned(this.q));
   }
 
+  /** Tout ce qu'un bras peut heurter et qui n'est pas dans le relief de la caisse. */
+  private around(arm: Grabber): Post[] {
+    const { plan: { specs, legs, gait, mount, h, l, u, size }, sifter, trailers } = this;
+    const ground = -mount.ride;
+    const posts: Post[] = [];
+    for (const s of specs) {
+      const [hz, top] = s.kind === 'track' ? [s.length / 2, s.height] : [s.radius, s.radius * 2.2];
+      posts.push({ x: s.x, z: s.z, hx: s.width * 0.55, hz: hz * 1.04, top: ground + top });
+    }
+    // La cuisse, de la hanche au genou ; et le pied, plus large mais tout en bas.
+    if (gait) for (const { side, z, spread = gait.spread } of legs) {
+      const { hip, segment } = gait;
+      const knee = Math.min(hip[1] + segment * 0.54, h * 0.28) + 0.3 * u;
+      posts.push({ x: side * (hip[0] + spread + 0.2 * segment) * 0.5, z, hx: (spread + 0.2 * segment - hip[0]) * 0.5, hz: 0.2 * segment, top: knee });
+      posts.push({ x: side * spread, z, hx: 0.34 * segment, hz: 0.32 * segment, top: ground + 0.35 * segment });
+    }
+    posts.push({ x: 0, z: sifter.ahead, hx: sifter.width * 0.5 + 0.3 * u, hz: sifter.radius * 1.3, top: ground + sifter.radius * 2.4 });
+    let back = -l / 2;
+    for (const { plan: t } of trailers) {
+      const mid = back - t.drawbar + t.axle;
+      posts.push({ x: 0, z: mid, hx: t.w * 0.75, hz: t.l * 0.55, top: ground + t.mount.ride + t.h * 0.8 });
+      back = mid - t.l / 2;
+    }
+    // Le siège et son tireur, tout en haut de leur mât.
+    if (this.perched >= 0) {
+      const { x, y, z } = this.perch.group.position;
+      // Son canon tourne tout autour de lui.
+      posts.push({ x, z, hx: 1.5 * u, hz: 1.5 * u, top: y + (size > 1 ? 2.1 : 1.9) * u });
+    }
+    for (const g of this.grabbers) if (g !== arm) posts.push({ x: g.foot.x, z: g.foot.z, hx: 0.7 * u, hz: 0.7 * u, top: g.reach.y + 0.3 * u });
+    return posts;
+  }
+
   /** Met à jour le tambour et les grappins ; les pièces, elles, tombent une par une. */
   equip(instant = false) {
     const { base, stats } = this.evolution;
@@ -860,14 +903,19 @@ export class Machine extends Pilot {
       const { skin } = this.skins[0];
       this.grabbers = createGrabbers(base, this.plan, stats.meals, (x, z) => skin.near('top', x, z, this.plan.l * 0.5, -1, true) ?? { at: [x, this.plan.h / 2, z], owner: 0 }, skin);
       for (const g of this.grabbers) {
-        // Sans socle, les chaînes partent du fond de la gueule, dans la moitié avant.
-        const mount = this.rig.rack.at(g.owner ?? (this.rig.hull.halves ? 1 : 0));
+        const mount = this.rig.rack.at(g.owner);
         mount.group.add(g.group);
-        if (g.owner !== undefined) skin.reserve(g.foot.x, g.foot.z, 0.35 * u);
-        // On lui montre sa cible dans le repère de la caisse ; il la veut dans celui de la tôle qui le porte.
+        skin.reserve(g.foot.x, g.foot.z, 0.7 * u);
+        // On lui montre sa prise dans le repère de la caisse ; il la veut dans celui de la tôle qui le porte.
         const reach = g.update.bind(g);
-        const at = new THREE.Vector3();
-        g.update = (dt, target, grip, time) => reach(dt, target && (mount.group === this.body ? target : mount.group.worldToLocal(this.body.localToWorld(at.copy(target)))), grip, time);
+        const [pin, plumb, turned] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()];
+        g.update = (dt, task, up, time) => reach(dt, task && (mount.group === this.body ? task : { ...task, pin: mount.group.worldToLocal(this.body.localToWorld(pin.copy(task.pin))) }), mount.group === this.body ? up : plumb.copy(up).transformDirection(this.body.matrixWorld).applyQuaternion(mount.group.getWorldQuaternion(turned).invert()), time);
+        g.heed(this.around(g));
+      }
+      // Le siège s'écarte des nouveaux bras.
+      if (this.perched >= 0) {
+        this.perched = -1;
+        this.lodge();
       }
     }
   }

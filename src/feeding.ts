@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import type { Grabber, Task } from './grabbers';
 import { gripPoint } from './grip';
 import type { Machine } from './machine';
 import { shredded } from './materials';
 import { shredWith, type Site, type Sites } from './sites';
+import { wrap, type Route, type Spot } from './reach';
 import type { Crane } from './shapes/sky';
 import { heightAt } from './terrain';
 
@@ -25,14 +27,22 @@ interface Meal {
   fit: number;
   yaw: number;
   spin: number;
-  /** Prises locales sur les tôles, conservées jusqu'au lâcher. */
+  /** Prise locale sur la tôle, conservée jusqu'au lâcher. */
   pin?: THREE.Vector3;
-  other?: THREE.Vector3;
+  /** Où le bras l'amène au sol, autour de son pied. */
+  spot?: Spot;
+  /** Dans combien de temps il regarde à nouveau s'il y a mieux. */
+  look?: number;
+  /** Par où il la passe au-dessus de la machine, et d'où elle part. */
+  route?: Route & { yaw: number; r: number };
 }
 
 export type Verdict = 'ok' | 'far' | 'aside' | 'big' | 'busy';
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** Devant une gueule, le moment de la levée où la griffe s'ouvre. */
+const FREE = 0.86;
 
 /** Le grappin se lance à la main ; la suite prend son temps, et pèse sur la machine. */
 export class Feeding {
@@ -55,6 +65,9 @@ export class Feeding {
   private hung = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private up = new THREE.Vector3(0, 1, 0);
+  private plumb = new THREE.Vector3();
+  private hold = new THREE.Vector3();
+  private w = new THREE.Vector3();
 
   private craneGrip(m: Meal, who: Machine, lift: number) {
     const { group, half, tall } = m.site;
@@ -123,7 +136,7 @@ export class Feeding {
   rebase(who: Machine) {
     for (const m of this.meals) {
       m.fit = this.fit(who, m.site);
-      m.pin = m.other = undefined;
+      m.pin = m.spot = m.route = undefined;
       if (m.phase !== 'lift' && m.phase !== 'grind' && m.phase !== 'hoist') continue;
       m.crane = false;
       m.hand = Math.max(0, m.hand);
@@ -142,9 +155,41 @@ export class Feeding {
     return Math.min(1, Math.max(0.16, room));
   }
 
+  /** Le bras qui s'occupe de cette prise. */
+  private arm(who: Machine, m: Meal): Grabber | undefined {
+    return m.crane || m.hand < 0 ? undefined : who.grabbers[m.hand];
+  }
+
+  /** Cherche au sol, du côté de la prise, une place d'où la lever sans rien toucher ; vrai si elle a changé. */
+  private aside(who: Machine, m: Meal, arm: Grabber) {
+    const p = who.body.worldToLocal(this.hold.copy(m.site.group.position));
+    const before = m.spot;
+    m.look = 0.15;
+    m.spot = arm.reach.spot(p.x - arm.foot.x, p.y + m.site.tall * 0.8, p.z - arm.foot.z, m.site.half + 0.35 * who.plan.u, before);
+    return !before || Math.abs(wrap(before.yaw - m.spot.yaw)) > 0.01;
+  }
+
+  /** Tirée tout droit, elle passerait à travers une roue ou une patte : elle en fait le tour. */
+  private skirt(who: Machine, m: Meal, arm: Grabber) {
+    const { position } = m.site.group;
+    const p = who.body.worldToLocal(this.hold.copy(position));
+    const [dx, dz] = [p.x - arm.foot.x, p.z - arm.foot.z];
+    const r = Math.hypot(dx, dz) || 1e-3;
+    const least = arm.reach.clear(Math.atan2(dx, dz), m.site.half * 0.9);
+    if (r >= least) return;
+    p.x += dx * (least / r - 1);
+    p.z += dz * (least / r - 1);
+    who.body.localToWorld(p);
+    position.x = p.x;
+    position.z = p.z;
+  }
+
   /** Point vers lequel tire le câble, au sol. */
-  private hitch(who: Machine, site: Site, out: THREE.Vector3) {
+  private hitch(who: Machine, m: Meal, out: THREE.Vector3) {
     const { plan, yaw, position } = who;
+    const { site } = m;
+    const arm = this.arm(who, m);
+    if (arm && m.spot) return who.body.localToWorld(out.set(arm.foot.x + Math.sin(m.spot.yaw) * m.spot.r, -plan.mount.ride, arm.foot.z + Math.cos(m.spot.yaw) * m.spot.r));
     const ahead = plan.intake.mode === 'front' ? plan.l * 0.5 + 1.6 * plan.u + site.half : 0;
     return out.set(position.x + Math.sin(yaw) * ahead, 0, position.z + Math.cos(yaw) * ahead);
   }
@@ -180,11 +225,25 @@ export class Feeding {
     this.onTake(site);
   }
 
+  /** Vrai si le bras est encore occupé par une autre prise. */
+  private queued(who: Machine, m: Meal) {
+    if (m.crane || m.hand < 0 || (who.sprinting && who.evolution.pieces.has('cracheur'))) return false;
+    for (const o of this.meals) {
+      if (o === m) return false;
+      if (o.hand === m.hand && !o.crane && o.phase !== 'grind') return true;
+    }
+    return false;
+  }
+
   /** Le câble part, sans rien vérifier. */
   reel(who: Machine, site: Site, hand = 0) {
     site.state = 'caught';
     const d = site.group.position.distanceTo(who.body.position);
-    this.meals.push({ site, hand, phase: 'fly', t: 0, span: THREE.MathUtils.clamp(d / 30, 0.35, 1.3), rope: d, from: new THREE.Vector3(), now: new THREE.Vector3(), fit: this.fit(who, site), yaw: 0, spin: 0 });
+    const p = who.body.worldToLocal(this.v.copy(site.group.position));
+    const arm = who.grabbers[hand];
+    // Le bras se tourne, puis la griffe part : la moitié du temps chacun.
+    const span = arm ? THREE.MathUtils.clamp(2 * arm.swing(Math.atan2(p.x - arm.foot.x, p.z - arm.foot.z)), 0.7, 1.6) : THREE.MathUtils.clamp(d / 30, 0.35, 1.3);
+    this.meals.push({ site, hand, phase: 'fly', t: 0, span, rope: d, from: new THREE.Vector3(), now: new THREE.Vector3(), fit: this.fit(who, site), yaw: 0, spin: 0 });
   }
 
   /** Tout ce qu'elle tient, au bout d'un câble ou en l'air. */
@@ -225,6 +284,7 @@ export class Feeding {
       const { group } = site;
       // Une grosse prise pour ta taille prend plus de temps.
       const heavy = [0.6, 0.8, 1.25, 2][THREE.MathUtils.clamp(site.size - who.evolution.size + 1, 0, 3)];
+      if (m.phase === 'fly' && this.queued(who, m)) continue;
       m.t = Math.min(1, m.t + dt / m.span);
       const next = (phase: Meal['phase'], span: number) => {
         m.phase = phase;
@@ -277,6 +337,10 @@ export class Feeding {
 
       if (m.phase === 'fly' || m.phase === 'pull' || m.phase === 'haul') {
         const p = group.position;
+        const arm = this.arm(who, m);
+        // La place change de côté quand la machine tourne : le câble se rend, la prise ne saute pas.
+        m.look = (m.look ?? 0) - dt;
+        const moved = arm && (m.phase === 'fly' ? !m.spot : m.look <= 0) && this.aside(who, m, arm);
         if (m.phase === 'fly') {
           if (m.t >= 1) {
             next('pull', 1.3 * heavy);
@@ -284,7 +348,7 @@ export class Feeding {
             this.onBite(site);
           }
         } else {
-          const goal = this.hitch(who, site, this.v);
+          const goal = this.hitch(who, m, this.v);
           let [dx, dz] = [p.x - goal.x, p.z - goal.z];
           let d = Math.hypot(dx, dz) || 1e-3;
           if (m.phase === 'pull') {
@@ -295,18 +359,21 @@ export class Feeding {
             this.onDrag(site, 1);
             if (m.t >= 1) next('haul', 1);
           } else {
-            const reel = ((2.3 + 1.5 * u) * stats.reel) / Math.sqrt(heavy);
+            // Le bras l'amène plus loin sur le côté qu'avant : le treuil tourne plus vite, le temps reste le même.
+            const reel = (((arm ? 3.3 : 2.3) + (arm ? 2.2 : 1.5) * u) * stats.reel) / Math.sqrt(heavy);
+            if (moved) m.rope = Math.max(m.rope, d);
             m.rope = Math.min(m.rope, d) - reel * dt;
             if (m.rope < d) {
               const k = Math.max(0, m.rope) / d;
               [dx, dz, d] = [dx * k, dz * k, d * k];
               p.x = goal.x + dx;
               p.z = goal.z + dz;
+              if (arm) this.skirt(who, m, arm);
             }
             this.onDrag(site, 0.45);
-            const close = front ? 0.8 * u : Math.max(plan.w, plan.l * 0.5) * 0.6 + site.half + 1.2 * u;
+            const close = arm ? 0.45 * u : front ? 0.8 * u : Math.max(plan.w, plan.l * 0.5) * 0.6 + site.half + 1.2 * u;
             if (d < close) {
-              next('lift', (front ? 0.9 : 1.5) * Math.sqrt(heavy));
+              next('lift', (arm ? 2 : front ? 0.9 : 1.5) * Math.sqrt(heavy));
               body.worldToLocal(m.from.copy(p));
               const off = site.yaw - who.yaw;
               m.yaw = Math.atan2(Math.sin(off), Math.cos(off));
@@ -323,7 +390,9 @@ export class Feeding {
 
       if (m.phase === 'lift') {
         const t = smooth(m.t);
-        if (front) {
+        const arm = this.arm(who, m);
+        if (arm) this.carry(who, m, arm);
+        else if (front) {
           m.now.set(THREE.MathUtils.lerp(m.from.x, ix, Math.min(1, t * 1.3)), 0, THREE.MathUtils.lerp(m.from.z, iz + site.half * m.fit * 1.05, t));
           // Hissée tout de suite : elle passe par-dessus le tambour, qui s'enfonce.
           m.now.y = THREE.MathUtils.lerp(m.from.y, iy - plan.h * 0.3, 1 - (1 - t) ** 3) + Math.sin(Math.PI * t) * 0.75 * u;
@@ -338,12 +407,12 @@ export class Feeding {
           next('grind', (2.4 * heavy) / stats.digest / eager);
           shredWith(site, this.shred);
         }
-      } else if (front) m.now.set(ix, iy - plan.h * 0.3, iz + site.half * m.fit * (1.05 - m.t * 2.15) + (m.crane ? 1.2 * u * (1 - m.t) : 0));
+      } else if (front) m.now.set(ix, iy - plan.h * 0.3, iz + site.half * m.fit * (1.05 - m.t * 2.15) + (m.crane || m.route ? 1.2 * u * (1 - m.t) : 0));
       else m.now.set(ix, iy + 0.25 * u - m.t * (site.tall * m.fit * 1.25 + 0.3 * u), iz);
 
       const shudder = m.phase === 'grind' ? Math.sin(who.time * 40) * 0.026 : 0;
       group.position.copy(m.now).applyMatrix4(body.matrixWorld);
-      group.scale.setScalar(THREE.MathUtils.lerp(1, m.fit, m.phase === 'lift' ? smooth(m.t) : 1));
+      group.scale.setScalar(THREE.MathUtils.lerp(1, m.fit, m.phase === 'lift' ? (m.route ? THREE.MathUtils.smoothstep(m.t, 0.34, 0.8) : smooth(m.t)) : 1));
       m.yaw *= Math.exp(-3 * dt);
       this.q.setFromAxisAngle(this.up, m.yaw + m.spin + shudder).premultiply(body.quaternion);
       group.quaternion.slerp(this.q, 1 - Math.exp(-dt * (m.phase === 'lift' ? 6 : 18)));
@@ -354,19 +423,51 @@ export class Feeding {
       }
     }
     crane?.clasp();
+    this.plumb.set(0, 1, 0).applyQuaternion(this.q.copy(body.quaternion).invert());
     who.grabbers.forEach((g, i) => {
-      const m = this.meals.find((o) => o.hand === i && o.phase !== 'grind' && o.phase !== 'hoist');
-      if (!m) return g.update(dt, null, 0, who.time);
+      const m = this.meals.find((o) => o.hand === i && !o.crane && o.phase !== 'grind' && o.phase !== 'hoist' && !(o.phase === 'lift' && front && o.t > FREE));
+      if (!m) return g.update(dt, null, this.plumb, who.time);
       const { group, half, tall } = m.site;
-      if (!m.pin || (g.other && !m.other)) {
-        const origin = plan.base === 'pattes' ? null : g.group.localToWorld(g.foot.clone());
-        if (origin && !g.other) origin.y += 1.4 * u;
-        m.pin = gripPoint(group, half, tall, origin, g.other ? -0.35 : 0);
-        if (g.other) m.other = gripPoint(group, half, tall, origin, 0.35);
-      }
-      if (g.other && m.other) g.group.worldToLocal(group.localToWorld(g.other.copy(m.other)));
-      const target = body.worldToLocal(group.localToWorld(this.v.copy(m.pin))).sub(g.group.position);
-      g.update(dt, target, m.phase === 'fly' ? m.t : 1, who.time);
+      m.pin ??= gripPoint(group, half, tall, null);
+      if (!m.spot) this.aside(who, m, g);
+      const pin = body.worldToLocal(group.localToWorld(this.v.copy(m.pin)));
+      const phase: Task['phase'] = m.phase === 'fly' ? 'fly' : m.phase === 'lift' ? 'lift' : 'drag';
+      g.update(dt, { pin, phase, t: m.t, spot: m.spot! }, this.plumb, who.time);
     });
+  }
+
+  /** Levée tout droit à côté de la machine, passée par-dessus, puis posée dans la bouche. */
+  private carry(who: Machine, m: Meal, arm: Grabber) {
+    const { plan } = who;
+    const { intake: { at: [ix, iy, iz], w, mode }, u } = plan;
+    const { half, tall } = m.site;
+    const { reach, foot } = arm;
+    // Les mâchoires s'ouvrent haut : on pose devant elles, pas dessous.
+    const ledge = who.shapes.has('machoires') ? Math.max(0, plan.l * 0.5 + 1.6 * u - iz) : 0;
+    const lip = ledge ? 1.6 * u : 0;
+    const goal = mode === 'front' ? this.hold.set(ix, iy - plan.h * 0.3, iz + half * m.fit * 1.05 + 1.2 * u) : this.hold.set(ix, iy + 0.25 * u, iz);
+    const polar = (p: THREE.Vector3) => ({ yaw: Math.atan2(p.x - foot.x, p.z - foot.z), r: Math.hypot(p.x - foot.x, p.z - foot.z) });
+    const to = polar(this.w.copy(goal).setZ(goal.z + ledge));
+    if (!m.route) {
+      const from = polar(m.from);
+      const high = m.pin?.y ?? tall;
+      m.route = { ...from, ...reach.route(from, to, half, m.fit, high + arm.hang, { x: goal.x, y: goal.y + 0.7 * u, z: goal.z, r: Math.max(w * 0.6, half * m.fit) }) };
+    }
+    const { route, t } = m;
+    const ease = THREE.MathUtils.smoothstep;
+    // On ne tourne qu'une fois assez haut, on ne descend qu'une fois au-dessus.
+    const last = mode === 'front' ? FREE : 1;
+    const round = ease(t, 0.3 * last, 0.82 * last);
+    const yaw = route.yaw + route.sweep * round;
+    const r = THREE.MathUtils.lerp(route.r, to.r, round);
+    const over = Math.max(route.over, m.from.y, goal.y);
+    // Devant une gueule, la griffe lâche au bord : la prise finit seule, tirée par le broyeur.
+    if (mode === 'front' && t > FREE) {
+      const k = (t - FREE) / (1 - FREE);
+      m.now.set(goal.x, goal.y + lip * (1 - k), goal.z + ledge * (1 - k * k * (3 - 2 * k)));
+      return;
+    }
+    m.now.set(foot.x + Math.sin(yaw) * r, THREE.MathUtils.lerp(THREE.MathUtils.lerp(m.from.y, over, ease(t, 0, 0.4 * last)), goal.y + lip, ease(t, 0.76 * last, last)), foot.z + Math.cos(yaw) * r);
+    m.spin = 0.16 * Math.sin(t * Math.PI * 2) * (1 - t);
   }
 }

@@ -421,6 +421,14 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C328. Les nouvelles flammes tournent aussi en Basse et Petit PC, en plus simple.** Sans la lueur. **Je refais un choix** : C322 y gardait l'ancienne image ; elle vaut toujours pour le reste. *(Claude)*
 - **C329. Le chargement ne prépare plus les effets deux fois.** Le reste du calcul reste comme il est : en partie, le processeur n'est pas à fond. *(toi : « j'en laisse comme ça » ; forme : Claude)*
 
+### Le bras qui ramasse
+
+- **C330. Un vrai bras de grue sur chaque machine.** Je refais un choix : avant, chaque base avait son engin (deux chaînes, un harpon, un bras). Maintenant c'est le même bras partout : tourelle, flèche à vérins, avant-bras qui s'allonge, treuil, griffe. Chaque base garde sa peinture, sa griffe, et la chaîne reste aux chenilles. Remplace la partie « crochet, chaînes » de C265 ; mordre dans la vraie tôle reste. *(toi : « que ce soit joli, pro » ; forme : Claude)*
+- **C331. Le bras connaît la forme de la machine.** Il lit la hauteur de tout ce qui l'entoure : pièces soudées, roues, pattes, tambour, siège, voiles, remorques. Il passe au-dessus, ou fait le tour si c'est trop haut. À chaque pièce ajoutée, il regarde à nouveau. *(toi : « que ça passe pas à travers » ; forme : Claude)*
+- **C332. L'épave vient sur le côté, puis passe par-dessus.** La griffe la traîne jusqu'à une place libre, le bras la lève, tourne, et la pose dans le broyeur. Devant une gueule, il la lâche au bord. *(forme : Claude)*
+- **C333. Ramasser prend à peu près le même temps qu'avant.** Le chemin est plus long, donc le treuil tire plus vite. Pourquoi : c'est l'image qui change, pas l'équilibre. *(Claude)*
+- **C334. Le bras choisit sa place, et le siège s'en écarte.** La pièce « Deuxième harpon » s'appelle maintenant « Deuxième bras » sur toutes les machines. *(Claude)*
+
 ## Remplacées
 - **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Remplacée par C304. Le poids compte toujours, mais comme un avantage pour la fin (C306).
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.

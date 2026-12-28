@@ -47,6 +47,8 @@ export class Skin {
   private berths: Berth[] = [];
   /** Ce que balaie ce qui bouge devant la tôle : roues, échelle à godets, crible. */
   private swept: Skin | null = null;
+  /** Ce qui domine la caisse sans qu'on puisse s'y souder : voiles, flèches, mâts. */
+  private rigging: Skin | null = null;
   /** Vrai tant qu'on refuse une place dans la course de ce qui bouge. */
   wary = true;
 
@@ -152,6 +154,21 @@ export class Skin {
     const k = this.index(u, v);
     const h = k < 0 ? VOID : this.maps.get(face)![k];
     return h === VOID || (owner >= 0 && this.owners.get(face)![k] !== owner) ? null : h;
+  }
+
+  /** Le plus haut à cet endroit, ce qui bouge compris. */
+  peak(x: number, z: number): number | null {
+    let top = this.height('top', x, z);
+    for (const o of [this.swept, this.rigging]) {
+      const h = o?.height('top', x, z) ?? null;
+      if (h !== null && (top === null || h > top)) top = h;
+    }
+    return top;
+  }
+
+  /** Un objet que rien ne doit heurter, mais où rien ne se soude. */
+  overhang(object: THREE.Object3D, matrix: THREE.Matrix4) {
+    (this.rigging ??= new Skin(this.cell, this.half, this.limits)).stamp(object, matrix);
   }
 
   /** Le point de tôle fixe le plus proche, vu de cette face, sur ce porteur si on le demande ; `flat` : au milieu d'un coin plat. */
@@ -346,7 +363,7 @@ export class Skin {
   }
 
   /** Pied du siège, au plus près du milieu du toit, et hauteur au-dessus de presque tout (mâts mis à part). */
-  perch(w: number, l: number) {
+  perch(w: number, l: number, arms: { x: number; z: number }[] = [], room = 0) {
     const heights: number[] = [];
     for (let x = -w / 2; x <= w / 2; x += this.cell) for (let z = -l / 2; z <= l / 2; z += this.cell) {
       const h = this.height('top', x, z);
@@ -368,7 +385,9 @@ export class Skin {
     for (let x = -0.3; x <= 0.3; x += 0.1) for (let z = -0.36; z <= 0.3; z += 0.06) {
       const spot = this.near('top', x * w, z * l, 0.2 * w, -1, true);
       if (!spot) continue;
-      const far = Math.hypot(spot.at[0] * 1.4, spot.at[2] + l * 0.12) + (busy(spot.at[0], spot.at[2]) ? 1e3 : 0) + (whirl(spot.at[0], spot.at[2]) ? 1e2 : 0);
+      const far = Math.hypot(spot.at[0] * 1.4, spot.at[2] + l * 0.12) + (busy(spot.at[0], spot.at[2]) ? 1e3 : 0) + (whirl(spot.at[0], spot.at[2]) ? 1e2 : 0)
+        // Et à l'écart des bras, qui doivent pouvoir tourner.
+        + arms.reduce((sum, a) => sum + 3 * Math.max(0, room - Math.hypot(a.x - spot.at[0], a.z - spot.at[2])), 0);
       if (far < least) [best, least] = [spot, far];
     }
     return best && { foot: best.at, owner: best.owner, high: heights[Math.floor(heights.length * 0.97)] };
