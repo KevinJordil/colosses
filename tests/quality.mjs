@@ -8,7 +8,7 @@ const { Quality, guess } = await import('../src/quality.ts');
 const { Cadence } = await import('../src/cadence.ts');
 
 /** Ce que chaque cran coûte à la carte, comme dans quality.ts. */
-const COST = [3.4, 3.2, 2.5, 1.8, 1.1, 0.8, 0.65, 0.47];
+const COST = [5, 3.9, 3, 2.7, 1.8, 1.1, 0.8, 0.65, 0.47];
 /** Une partie. `slow` : combien de fois la carte est plus lente que celle des mesures ; `cpu` : millisecondes hors dessin. */
 function play({ slow, cpu = 5, hz = 60, card = '', minutes = 5, start, change }) {
   kept.clear();
@@ -33,26 +33,26 @@ function play({ slow, cpu = 5, hz = 60, card = '', minutes = 5, start, change })
 
 test('chaque carte commence au bon cran', () => {
   const at = {
-    'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)': 6,
-    'ANGLE (Intel, Intel(R) HD Graphics 520 (0x00001916) Direct3D11 vs_5_0 ps_5_0, D3D11)': 6,
-    'Intel(R) HD Graphics, or similar': 6,
-    'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)': 5,
-    'ANGLE (Intel, Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)': 3,
-    'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)': 1,
-    'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)': 5,
-    'ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)': 5,
-    'ANGLE (AMD, AMD Radeon 780M Graphics (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)': 4,
+    'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)': 7,
+    'ANGLE (Intel, Intel(R) HD Graphics 520 (0x00001916) Direct3D11 vs_5_0 ps_5_0, D3D11)': 7,
+    'Intel(R) HD Graphics, or similar': 7,
+    'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)': 6,
+    'ANGLE (Intel, Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)': 4,
+    'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)': 2,
+    'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)': 6,
+    'ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)': 6,
+    'ANGLE (AMD, AMD Radeon 780M Graphics (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)': 5,
     'ANGLE (AMD, AMD Radeon RX 6800 XT (0x000073BF) Direct3D11 vs_5_0 ps_5_0, D3D11)': 0,
-    'ANGLE (NVIDIA, NVIDIA GeForce MX450 (0x00001F97) Direct3D11 vs_5_0 ps_5_0, D3D11)': 5,
+    'ANGLE (NVIDIA, NVIDIA GeForce MX450 (0x00001F97) Direct3D11 vs_5_0 ps_5_0, D3D11)': 6,
     'ANGLE (NVIDIA, NVIDIA GeForce RTX 2080 Ti (0x00001E07) Direct3D11 vs_5_0 ps_5_0, D3D11)': 0,
     'GeForce GTX 980, or similar': 0,
-    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)': 7,
-    'Apple GPU': 2,
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)': 8,
+    'Apple GPU': 3,
     '': 0,
   };
   for (const [name, step] of Object.entries(at)) assert.equal(guess(name), step, name);
-  assert.equal(guess('', 4), 2);
-  assert.equal(guess('', 8, true), 4);
+  assert.equal(guess('', 4), 3);
+  assert.equal(guess('', 8, true), 5);
 });
 
 test('une bonne carte reste en haut', () => {

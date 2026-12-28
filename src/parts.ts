@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kiln } from './kiln';
 import { decals, DECALS, glow, grit, OVERLAY, type Decal } from './materials';
 import { seeded, type Rng } from './random';
+import { THIN } from './translucent';
 
 /** Les métaux que le shader sait distinguer. */
 export const FINISH = { painted: 1, cast: 2, zinc: 3, brass: 4, burnt: 5, bare: 6 } as const;
@@ -17,6 +18,8 @@ export interface Mat {
   f?: Finish;
   /** Hauteur des tôles rivetées, en mètres ; négatif : rivets au bord seulement, espacés d'autant. */
   p?: number;
+  /** Une toile mince : le jour passe au travers (translucent.ts). */
+  thin?: boolean;
 }
 export const metal = (c: string, r = 0.5, f: Finish = 'painted', p = 0): Mat => ({ c, m: 1, r, f, p });
 export const matte = (c: string): Mat => ({ c, m: 0, r: 0 });
@@ -233,7 +236,7 @@ function pour(shape: Cast, from: THREE.BufferGeometry, out: Pour, at: number) {
     normal[o + 2] = nz / long;
   }
   // Où est le haut, vu de cette face : c'est de là que coule la rouille. Rangé avec la finition, en huitaines.
-  if (finish || shape.turning) for (let i = at; i < at + count; i += 3) {
+  if (finish >= 1 || shape.turning) for (let i = at; i < at + count; i += 3) {
     const [q, t] = [i * 4, i * 3];
     const lay = shape.turning ? TURNING : uphill(aEdge[q + 4] - aEdge[q], aEdge[q + 5] - aEdge[q + 1], aEdge[q + 8] - aEdge[q], aEdge[q + 9] - aEdge[q + 1], position[t + 4] - position[t + 1], position[t + 7] - position[t + 1]);
     for (let c = 0; c < 12; c += 4) surf[q + c] += lay * 8;
@@ -406,7 +409,7 @@ export class Batch {
     if (size) matrix.multiply(stretched.makeScale(...size));
     const shade = 0.82 + this.rng() * 0.36;
     const rust = THREE.MathUtils.clamp(mat.r + (this.rng() - 0.5) * 0.25, 0, 1);
-    this.shapes.push({ source, matrix, edge, k, finish: mat.m ? FINISH[mat.f ?? 'painted'] : 0, rust, plate: mat.p ?? 0, color: ink(mat.c, mat.f ?? 'painted'), shade, turning: this.turning });
+    this.shapes.push({ source, matrix, edge, k, finish: (mat.m ? FINISH[mat.f ?? 'painted'] : 0) + (mat.thin ? THIN : 0), rust, plate: mat.p ?? 0, color: ink(mat.c, mat.f ?? 'painted'), shade, turning: this.turning });
   }
 
   box(w: number, h: number, d: number, mat: Mat, pos: V3, rot?: V3) {
@@ -654,7 +657,7 @@ export class Batch {
         for (const v of [a, b, c, a, c, d, a, c, b, a, d, c]) out.push(v.x, v.y, v.z);
       }
     }
-    this.push(raw(out), mat, placed(pos, rot));
+    this.push(raw(out), { ...mat, thin: true }, placed(pos, rot));
   }
 
   /** Pochoir à moitié effacé, face vers +Z. */

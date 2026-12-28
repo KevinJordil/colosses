@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { grainMaps, WAVES } from './grain';
+import { crustMaps, grainMaps, WAVES } from './grain';
 import { COMMON, oreMap, weathered } from './materials';
+import { BRINE, BRINE_END, BRINE_HEAD, BRINE_LIGHT, mirrorMaps } from './mirror';
 import { rutMaps } from './ruts';
 
 /** Ce que le sol lit : hauteurs, zones et routes (ground.ts les remplit), et l'œil, qui décide du niveau de détail. */
@@ -17,7 +18,7 @@ export const soilMaps = {
 /** Le sol : rides du vent qui bifurquent, gravier dans les creux, sable qui coule sur les pentes raides, et une matière par zone. */
 export const soil = new THREE.MeshStandardMaterial();
 soil.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, oreMap, soilMaps, grainMaps, rutMaps);
+  Object.assign(shader.uniforms, oreMap, soilMaps, grainMaps, crustMaps, rutMaps, mirrorMaps);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', /* glsl */ `#include <common>
       varying vec3 vLp;
@@ -44,7 +45,7 @@ soil.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace('uniform vec3 diffuse;', /* glsl */ `uniform vec3 diffuse;
       uniform sampler2D uOre; uniform float uOreSpan; uniform sampler2D uZones; uniform sampler2D uRoads; uniform vec3 uGround;
-      uniform sampler2D uRipples; uniform sampler2D uPebbles; uniform sampler2D uLit; uniform sampler2D uRuts; uniform vec3 uRutsAt;
+      uniform sampler2D uRipples; uniform sampler2D uPebbles; uniform sampler2D uLit; uniform sampler2D uRuts; uniform vec3 uRutsAt; uniform sampler2D uRock; uniform sampler2D uSalt;
             ${COMMON.replace('varying vec3 vLn;', '')}`)
     .replace(
       '#include <color_fragment>',
@@ -146,6 +147,10 @@ soil.onBeforeCompile = (shader) => {
       float rough = 0.95;
       float stoneH = 0.0;
       vec3 crag = vec3(0.0);
+      // Les cartes de relief : seulement quand les matières sont complètes. bite : leur pente, dans le repère du monde.
+      bool fineRelief = uPlain < 0.5;
+      vec2 bite = vec2(0.0);
+      float carvedSalt = 0.0;
       if (!rich) {
         // La roche en deux lectures : ses bancs, et le vernis sombre.
         vec4 bank = texture2D(uDetail, vec2(vLp.y * 0.046, (xz.x + xz.y) * 0.004));
@@ -204,7 +209,25 @@ soil.onBeforeCompile = (shader) => {
         earth *= mix(1.0, (0.78 + 0.34 * ledge) * (1.0 - 0.22 * seam) * (1.0 - 0.3 * clamp(rise.y, 0.0, 1.0)), cliff);
         rise *= min(1.0, 0.7 / max(length(rise), 1e-3));
         stoneH += (s2.g * 0.15 + s3.g * 0.05 - bedding * 0.1 - split * 0.14) * cliff * (1.0 - smoothstep(20.0, 80.0, away));
-        crag = (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * mix(1.0, 0.32, smoothstep(50.0, 240.0, away)) * (1.0 - smoothstep(300.0, 800.0, away));
+        // De près, la pierre : bancs, fentes, grain rongé. La carte suit les mêmes couches que la couleur.
+        vec2 chisel = vec2(0.0);
+        if (fineRelief) {
+          stoneH = 0.0;
+          // La pierre affleure dès que la pente est raide, même sous un voile de sable.
+          float stony0 = smoothstep(0.0, 0.6, cliff);
+          float high = layer / 0.42;
+          vec2 climb = stride / 0.42;
+          #define SLAB(name, k, o) vec4 name = vec4(0.0); { if (face.x > 0.0) name += textureGrad(uRock, vec2(vLp.z, high) * k + o, vec2(stepX.z, climb.x) * k, vec2(stepY.z, climb.y) * k) * face.x; if (face.y > 0.0) name += textureGrad(uRock, vec2(vLp.x, high) * k + o + 0.37, vec2(stepX.x, climb.x) * k, vec2(stepY.x, climb.y) * k) * face.y; }
+          SLAB(big, 0.087, 0.0)
+          float tight = 1.0 - smoothstep(14.0, 45.0, away);
+          vec4 tiny = vec4(0.5, 0.5, 0.76, 0.8);
+          if (tight > 0.0) { SLAB(bits, 0.41, 0.23) tiny = mix(tiny, bits, tight); }
+          chisel = ((big.rg - 0.5) * 1.8 + (tiny.rg - 0.5) * 1.2) * (1.0 - smoothstep(160.0, 520.0, away)) * stony0;
+          earth *= mix(1.0, (0.3 + 0.88 * big.a) * (0.4 + 0.75 * tiny.a), stony0);
+          rough = mix(rough, clamp(big.b * 0.6 + tiny.b * 0.5, 0.5, 1.0), cliff);
+        }
+        crag = vec3(face.y * chisel.x, chisel.y, face.x * chisel.x);
+        crag += (vec3(face.y, 0.0, face.x) * rise.x + vec3(0.0, 1.0, 0.0) * rise.y) * cliff * mix(1.0, 0.32, smoothstep(50.0, 240.0, away)) * (1.0 - smoothstep(300.0, 800.0, away));
       }
       // Le lac de sel : des plaques, leurs bourrelets, et la poussière qui les ternit.
       if (salt > LESS) {
@@ -218,6 +241,23 @@ soil.onBeforeCompile = (shader) => {
         earth = mix(earth, white, salt);
         rough = mix(rough, 0.72 + 0.2 * fine.g, salt);
         stoneH += (rib * 0.055 + net * -0.018 + grain.g * 0.012) * salt;
+      }
+
+      // La croûte, de près : bourrelets de cristaux, cloques, plaques polies. Elle sert aussi aux creux durcis.
+      float baked = max(salt, crust * 0.55);
+      if (fineRelief && baked > LESS) {
+        const mat2 turned2 = mat2(0.6, 0.8, -0.8, 0.6);
+        vec4 rime = AT(uSalt, 0.23, 0.0);
+        // La même en plus grand et de travers : on ne voit pas le motif revenir.
+        vec4 rime2 = textureGrad(uSalt, turned2 * xz * 0.071 + 0.4, turned2 * stepX.xz * 0.071, turned2 * stepY.xz * 0.071);
+        bite = ((rime.rg - 0.5) * 0.75 + (rime2.rg - 0.5) * turned2 * 0.7) * baked * (1.0 - smoothstep(90.0, 320.0, away));
+        float bump = rime.a * 0.5 + rime2.a * 0.5;
+        earth *= mix(1.0, 0.76 + 0.5 * bump, baked * 0.8);
+        rough = mix(rough, clamp(rime.b * 0.55 + rime2.b * 0.55, 0.3, 1.0), salt);
+        rough -= (0.8 - rime.b) * 0.16 * crust * (1.0 - salt);
+        // La hauteur des bourrelets sert encore à l'eau, qui les laisse dépasser ; leur pente, elle, vient de la carte.
+        stoneH += (bump - 0.5) * 0.06 * salt;
+        carvedSalt = salt;
       }
 
       // Du gravier, là où le vent n'a laissé que lui.
@@ -236,6 +276,8 @@ soil.onBeforeCompile = (shader) => {
       }
       earth = mix(earth, mix(vec3(0.13, 0.095, 0.072), vec3(0.42, 0.335, 0.25), stones2.a) * (0.8 + 0.4 * grain.g), bit2 * 0.8);
       earth = mix(earth, mix(vec3(0.15, 0.105, 0.075), vec3(0.45, 0.35, 0.25), stones.a), bit * 0.85);
+      // Un caillou verni par le vent luit un peu ; le sable, jamais.
+      if (fineRelief) rough = mix(rough, 0.84 + 0.1 * stones.a, max(bit, bit2 * 0.7));
       tilt = mix(tilt, (stones.rg * 2.0 - 1.0) * 1.3, bit) + (stones2.rg * 2.0 - 1.0) * 0.75 * bit2;
 
       // Le métal enfoui : sable noirci de rouille, semé d'éclats qui brillent. Il disparaît là où on a gratté.
@@ -300,9 +342,19 @@ soil.onBeforeCompile = (shader) => {
       // Le grain : visible seulement de tout près.
       float close = 1.0 - smoothstep(4.0, 22.0, away);
       vec2 dustGrain = vec2(0.5);
-      if (rich && close > 0.0) dustGrain = vec2(AT(uPebbles, 1.7, 0.0).a, TA(uPebbles, 1.7, 0.5).a);
+      float quartz = 0.0;
+      if (rich && close > 0.0) {
+        vec4 g1 = AT(uPebbles, 1.7, 0.0), g2 = TA(uPebbles, 1.7, 0.5);
+        dustGrain = vec2(g1.a, g2.a);
+        if (fineRelief) {
+          // Les gros grains, avec leur vraie pente ; ils sont de quartz, donc moins mats que la poussière autour.
+          bite += (g1.rg + g2.gr - 1.0) * 0.34 * close * loose;
+          quartz = max(g1.b * step(0.55, g1.a), g2.b * step(0.55, g2.a)) * close * loose;
+          rough -= quartz * 0.14;
+        }
+      }
       earth *= 1.0 + ((dustGrain.x - 0.5) * 0.34 * close + (grain.g - 0.5) * 0.16 + (fine.g - 0.5) * 0.12) * (1.0 - tar * 0.5);
-      tilt += (dustGrain - 0.5) * 0.3 * close * loose;
+      tilt += (dustGrain - 0.5) * (fineRelief ? 0.16 : 0.3) * close * loose;
 
       // Des voiles de sable filent au ras du sol.
       float veil = 0.0;
@@ -310,16 +362,23 @@ soil.onBeforeCompile = (shader) => {
       veil = smoothstep(0.26, 0.5, veil) * (0.13 + 0.72 * uStorm) * (1.0 - 0.6 * max(cliff, zone.b * (1.0 - uStorm)));
       earth = mix(earth, vec3(0.47, 0.345, 0.225), veil);
       tilt *= 1.0 - veil * 0.6;
+      bite *= (1.0 - veil * 0.6) * (1.0 - turned * 0.8);
       diffuseColor.rgb = earth;
-      stoneH *= 1.0 - smoothstep(60.0, 260.0, away);`,
+      stoneH *= 1.0 - smoothstep(60.0, 260.0, away);
+      ${BRINE}
+      bite *= 1.0 - film;`,
     )
+    // L'eau du lac de sel (mirror.ts).
+    .replace('uniform vec3 diffuse;', `uniform vec3 diffuse;${BRINE_HEAD}`)
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${BRINE_LIGHT}`)
+    .replace('#include <dithering_fragment>', `#include <dithering_fragment>${BRINE_END}`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(rough, 0.42, glint), 0.5, oily * 0.7);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = glint * 0.5;')
     .replace('#include <normal_fragment_maps>', /* glsl */ `
       // Les rides penchent la pente du terrain. Le vent les pousse : leur axe suit la même rotation.
       vec2 lean = wind * tilt.x + vec2(-wind.y, wind.x) * tilt.y;
-      normal = normalize((viewMatrix * vec4(normalize(relief - vec3(lean.x + cut.x, 0.0, lean.y + cut.y) * relief.y - crag), 0.0)).xyz);
-      normal = bumped(-vViewPosition, normal, stoneH, 1.0);`)
+      normal = normalize((viewMatrix * vec4(normalize(relief - vec3(lean.x + cut.x + bite.x, 0.0, lean.y + cut.y + bite.y) * relief.y - crag), 0.0)).xyz);
+      normal = bumped(-vViewPosition, normal, stoneH * (1.0 - carvedSalt), 1.0);`)
     .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse *= mix(0.04, 1.0, sunny) * (1.0 - 0.3 * rut.r * (1.0 - rut.g));\nreflectedLight.directSpecular *= sunny;\nreflectedLight.indirectDiffuse *= 1.0 - 0.35 * hollow * loose;')
     // Tout au loin, le plateau se perd dans la poussière avant que le sol ne s'arrête.
     .replace('#include <premultiplied_alpha_fragment>', /* glsl */ `

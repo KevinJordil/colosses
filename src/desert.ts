@@ -61,10 +61,12 @@ vec3 duneAt(vec2 at, vec4 lie, float steep, float away, out vec2 lean) {
     earth = mix(earth, scrap * (0.75 + 0.5 * fine.g), one * 0.9);
   }
   float close = 1.0 - smoothstep(4.0, 22.0, away);
-  vec4 dustGrain = texture2D(uPebbles, at * 1.7);
+  vec4 dustGrain = texture2D(uPebbles, at * 1.7), dustGrain2 = texture2D(uPebbles, at.yx * 1.7 + 0.5);
   earth *= 1.0 + (dustGrain.a - 0.5) * 0.34 * close + (grain.g - 0.5) * 0.16 + (fine.g - 0.5) * 0.12;
-  tilt += (vec2(dustGrain.a, texture2D(uPebbles, at.yx * 1.7 + 0.5).a) - 0.5) * 0.3 * close;
+  tilt += (vec2(dustGrain.a, dustGrain2.a) - 0.5) * (uPlain > 0.5 ? 0.3 : 0.2) * close;
+  // Les gros grains, avec leur vraie pente.
   lean = wind * tilt.x + vec2(-wind.y, wind.x) * tilt.y;
+  if (uPlain < 0.5) lean += (dustGrain.rg + dustGrain2.gr - 1.0) * 0.15 * close;
   return earth;
 }`;
 
@@ -136,6 +138,7 @@ function sink(material: THREE.MeshStandardMaterial, key: string) {
         gritRough = mix(gritRough, 0.97, loose);
         gritMetal *= 1.0 - loose;
         gritHeight = mix(gritHeight, g2.g * 0.012 + g1.g * 0.012, loose);
+        grooves *= 1.0 - loose;
         // Au ras du sol, le ciel ne descend plus : le contact s'assombrit.
         coat *= mix(mix(0.6 + 0.4 * wn.y * wn.y, 1.0, drowned), 1.0, smoothstep(0.0, 0.32, above + 0.05));
       }

@@ -72,6 +72,8 @@ export class Lot {
   private places = new THREE.DataTexture(new Float32Array(MOST * 16), ROW * 4, LINES, THREE.RGBAFormat, THREE.FloatType);
   /** Ce qu'on dessine : début et longueur de chaque morceau d'ordre. */
   private shown = { starts: new Int32Array(MOST), counts: new Int32Array(MOST), n: 0 };
+  /** Les mêmes, à gros traits : pour l'eau, qui brouille tout. */
+  private glassy = { starts: this.shown.starts, counts: new Int32Array(MOST), n: 0 };
   private shaded = { starts: new Int32Array(MOST), counts: new Int32Array(MOST), n: 0 };
   /** Ce qui est ramassé dans l'image en cours, avant d'être rangé. */
   private n = 0;
@@ -89,7 +91,7 @@ export class Lot {
     return renderer.extensions.has('WEBGL_multi_draw');
   }
 
-  constructor(private renderer: THREE.WebGLRenderer) {
+  constructor(private renderer: THREE.WebGLRenderer, private view: { floor: number }) {
     this.gl = renderer.getContext() as WebGL2RenderingContext;
     this.geometry.boundingSphere = new THREE.Sphere();
     const names = new THREE.DataTexture(Uint32Array.from({ length: MOST }, (_, i) => i), 128, MOST / 128, THREE.RedIntegerFormat, THREE.UnsignedIntType);
@@ -104,7 +106,7 @@ export class Lot {
     mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
     // Semé au loin, il ne cache presque rien : la passe de profondeur coûterait plus qu'elle n'épargne.
     mesh.layers.set(OVERLAY);
-    mesh.onBeforeRender = () => load(this.shown);
+    mesh.onBeforeRender = () => load(this.view.floor ? this.glassy : this.shown);
     mesh.onBeforeShadow = () => load(this.shaded);
     mesh.onAfterShadow = () => load(this.shown);
   }
@@ -204,11 +206,12 @@ export class Lot {
     this.tally[rank + 1]++;
     this.n++;
   }
-  close() {
-    const { n, who, where, from, shift, rank, least, dark, tally, shown, shaded, places, mesh } = this;
+  /** `glass` : l'eau est à l'image, il faudra aussi les gros traits. */
+  close(glass: boolean) {
+    const { n, who, where, from, shift, rank, least, dark, tally, shown, shaded, glassy, places, mesh } = this;
     mesh.visible = n > 0;
     for (let i = 1; i < 7; i++) tally[i] += tally[i - 1];
-    shown.n = n;
+    shown.n = glassy.n = n;
     shaded.n = tally[3];
     const data = places.image.data as Float32Array;
     for (let i = 0; i < n; i++) {
@@ -220,6 +223,7 @@ export class Lot {
       const piece = who[i];
       shown.starts[slot] = shaded.starts[slot] = piece.first * 4;
       shown.counts[slot] = this.cut(piece.steps, least[i]);
+      if (glass) glassy.counts[slot] = this.cut(piece.steps, Math.max(least[i] * 4, 0.3));
       if (rank[i] < 3) shaded.counts[slot] = this.cut(piece.steps, dark[i]);
     }
     who.length = where.length = n;

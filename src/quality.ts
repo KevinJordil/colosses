@@ -19,6 +19,8 @@ export interface Grade {
   every: number;
   /** Matières simplifiées ; 2 : sans rivets, coulures ni petits reliefs. */
   plain: 0 | 1 | 2;
+  /** Reflets dans l'eau, rayons dans l'air, fumées douces, flou de mouvement, ombres qui s'adoucissent. */
+  film: boolean;
   /** En pixels : ce qui est plus petit à l'écran n'est pas dessiné. */
   fine: number;
   /** Netteté du sol vu de biais. */
@@ -32,20 +34,22 @@ export interface Grade {
 }
 const ALL = Infinity;
 const GRADES: readonly Grade[] = [
-  { sharp: 1, dots: 1.5, most: ALL, samples: 4, shadow: 4096, every: 1, plain: 0, fine: 0.7, slant: 4, reach: 400, halo: true, rate: 120 },
+  { sharp: 1, dots: 1.5, most: ALL, samples: 4, shadow: 4096, every: 1, plain: 0, film: true, fine: 0.7, slant: 4, reach: 400, halo: true, rate: 120 },
   // D'abord les ombres, qui se remarquent moins que la netteté.
-  { sharp: 1, dots: 1.5, most: ALL, samples: 4, shadow: 2048, every: 2, plain: 0, fine: 1, slant: 4, reach: 400, halo: true, rate: 120 },
-  { sharp: 0.85, dots: 1.25, most: ALL, samples: 4, shadow: 2048, every: 2, plain: 0, fine: 1.3, slant: 2, reach: 400, halo: true, rate: 120 },
-  { sharp: 0.8, dots: 1, most: 2, samples: 2, shadow: 2048, every: 2, plain: 1, fine: 1.8, slant: 2, reach: 400, halo: true, rate: 60 },
-  { sharp: 0.75, dots: 1, most: 1.3, samples: 0, shadow: 1024, every: 2, plain: 1, fine: 2.4, slant: 1, reach: 320, halo: true, rate: 60 },
+  { sharp: 1, dots: 1.5, most: ALL, samples: 4, shadow: 2048, every: 2, plain: 0, film: true, fine: 1, slant: 4, reach: 400, halo: true, rate: 120 },
+  { sharp: 0.85, dots: 1.25, most: ALL, samples: 4, shadow: 2048, every: 2, plain: 0, film: true, fine: 1.3, slant: 2, reach: 400, halo: true, rate: 120 },
+  // Les effets de cinéma s'éteignent avant que l'image ne perde sa matière et sa netteté.
+  { sharp: 0.9, dots: 1.25, most: ALL, samples: 4, shadow: 2048, every: 2, plain: 0, film: false, fine: 1.3, slant: 2, reach: 400, halo: true, rate: 120 },
+  { sharp: 0.8, dots: 1, most: 2, samples: 2, shadow: 2048, every: 2, plain: 1, film: false, fine: 1.8, slant: 2, reach: 400, halo: true, rate: 60 },
+  { sharp: 0.75, dots: 1, most: 1.3, samples: 0, shadow: 1024, every: 2, plain: 1, film: false, fine: 2.4, slant: 1, reach: 320, halo: true, rate: 60 },
   // Les puces dessinées dans le processeur. Un petit écran garde plus de sa définition qu'un grand.
-  { sharp: 0.72, dots: 1, most: 0.76, samples: 0, shadow: 1024, every: 3, plain: 2, fine: 3.2, slant: 1, reach: 240, halo: true, rate: 60 },
-  { sharp: 0.68, dots: 1, most: 0.56, samples: 0, shadow: 1024, every: 3, plain: 2, fine: 4.5, slant: 1, reach: 180, halo: true, rate: 60 },
-  { sharp: 0.6, dots: 1, most: 0.37, samples: 0, shadow: 1024, every: 4, plain: 2, fine: 5.5, slant: 1, reach: 140, halo: false, rate: 60 },
+  { sharp: 0.72, dots: 1, most: 0.76, samples: 0, shadow: 1024, every: 3, plain: 2, film: false, fine: 3.2, slant: 1, reach: 240, halo: true, rate: 60 },
+  { sharp: 0.68, dots: 1, most: 0.56, samples: 0, shadow: 1024, every: 3, plain: 2, film: false, fine: 4.5, slant: 1, reach: 180, halo: true, rate: 60 },
+  { sharp: 0.6, dots: 1, most: 0.37, samples: 0, shadow: 1024, every: 4, plain: 2, film: false, fine: 5.5, slant: 1, reach: 140, halo: false, rate: 60 },
 ];
 /** Ce que coûte chaque cran à la carte, mesuré sur la même scène : de quoi sauter droit au bon. */
-const COST = [3.4, 3.2, 2.5, 1.8, 1.1, 0.8, 0.65, 0.47];
-const FIXED: Record<Exclude<Level, 'auto'>, number> = { haute: 0, moyenne: 2, basse: 4, mini: 7 };
+const COST = [5, 3.9, 3, 2.7, 1.8, 1.1, 0.8, 0.65, 0.47];
+const FIXED: Record<Exclude<Level, 'auto'>, number> = { haute: 0, moyenne: 2, basse: 5, mini: 8 };
 
 const KEY = 'jeu.qualite';
 const recall = (): { level?: Level; step?: number; patience?: number } => {
@@ -73,29 +77,29 @@ const PATIENCE = [20, 600];
  * ou sans carte du tout, part plus bas, quitte à remonter : mieux vaut une première minute fluide et un peu moins nette que l'inverse.
  */
 const CARDS: [RegExp, number][] = [
-  [/swiftshader|llvmpipe|softpipe|basic render/i, 7],
+  [/swiftshader|llvmpipe|softpipe|basic render/i, 8],
   // Les Arc : une vraie carte porte un nom à une lettre et trois chiffres, « Graphics » tout court est dans le processeur.
-  [/\barc\b.*\b[ab]\d{3}m?\b/i, 1],
-  [/\barc\b/i, 3],
-  [/iris.*xe/i, 5],
-  [/intel.*(hd|uhd|iris|gma)|\b(uhd|hd) graphics/i, 6],
-  [/intel/i, 5],
-  [/radeon.*\b[678][4-9]0m\b/i, 4],
-  [/radeon.*\b[67][0-3]0m\b/i, 6],
-  [/radeon(\(tm\))? r[2-7] graphics/i, 6],
-  [/radeon(\(tm\))? (rx )?(vega \d+ )?(mobile )?graphics|vega \d+ mobile/i, 5],
-  [/mali|adreno|powervr/i, 4],
-  [/geforce (gt\b|mx ?\d|\d{3}m\b)|quadro (k|nvs)/i, 5],
-  [/gtx (9[56]0m|[678][5-7]0m?|1050)\b/i, 3],
-  [/gtx (1650|1060|9[56]0)\b/i, 1],
+  [/\barc\b.*\b[ab]\d{3}m?\b/i, 2],
+  [/\barc\b/i, 4],
+  [/iris.*xe/i, 6],
+  [/intel.*(hd|uhd|iris|gma)|\b(uhd|hd) graphics/i, 7],
+  [/intel/i, 6],
+  [/radeon.*\b[678][4-9]0m\b/i, 5],
+  [/radeon.*\b[67][0-3]0m\b/i, 7],
+  [/radeon(\(tm\))? r[2-7] graphics/i, 7],
+  [/radeon(\(tm\))? (rx )?(vega \d+ )?(mobile )?graphics|vega \d+ mobile/i, 6],
+  [/mali|adreno|powervr/i, 5],
+  [/geforce (gt\b|mx ?\d|\d{3}m\b)|quadro (k|nvs)/i, 6],
+  [/gtx (9[56]0m|[678][5-7]0m?|1050)\b/i, 4],
+  [/gtx (1650|1060|9[56]0)\b/i, 3],
   // Safari ne dit pas laquelle : on part au milieu.
-  [/\bapple\b/i, 2],
+  [/\bapple\b/i, 3],
 ];
 
 /** Où commencer : la carte, puis le nombre de cœurs, puis le doigt à la place de la souris. */
 export function guess(card: string, cores = 8, finger = false) {
   const known = CARDS.find(([name]) => name.test(card))?.[1];
-  return Math.max(known ?? (cores <= 4 ? 2 : 0), finger ? FIXED.basse : 0);
+  return Math.max(known ?? (cores <= 4 ? 3 : 0), finger ? FIXED.basse : 0);
 }
 
 export class Quality {
@@ -143,7 +147,7 @@ export class Quality {
   /** Ce qui est dessiné en ce moment, même en auto. */
   get shown(): Exclude<Level, 'auto'> {
     const { rank } = this;
-    return rank < FIXED.moyenne ? 'haute' : rank < FIXED.basse ? 'moyenne' : rank < 6 ? 'basse' : 'mini';
+    return rank < FIXED.moyenne ? 'haute' : rank < FIXED.basse ? 'moyenne' : rank < 7 ? 'basse' : 'mini';
   }
   private get rank() {
     return this.chosen === 'auto' ? this.step : FIXED[this.chosen];

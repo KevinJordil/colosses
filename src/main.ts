@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Abilities } from './abilities';
 import { Dial } from './dial';
@@ -40,6 +39,9 @@ import { faults, guard } from './guard';
 import { Harpoon } from './harpoon';
 import { Helm } from './helm';
 import { Hoist } from './hoist';
+import { lieOf, newLie } from './areas';
+import { Blur } from './blur';
+import { Film } from './grade';
 import { Impact } from './impact';
 import { Hud } from './hud';
 import { warm as castNext } from './giants/cast';
@@ -69,6 +71,7 @@ import { Ore } from './ore';
 import { flush, potter } from './ahead';
 import { warm } from './warm';
 import { Showcase } from './showcase';
+import { mirror, splash, wetAt } from './mirror';
 import { cardName, startQuality, type Grade } from './quality';
 import { Cadence } from './cadence';
 import { finest } from './ground';
@@ -90,9 +93,12 @@ import type { Part, Stage } from './stage';
 import { stoke } from './steam';
 import { Units } from './units/units';
 import { createTerrain, heightAt, PLAY_RADIUS, type Obstacle } from './terrain';
-import { createSky, reflections } from './sky';
+import { createSky, reflections, tendSky } from './sky';
 import { ruts } from './ruts';
+import { soften, steady } from './soft';
 import { Shade } from './shade';
+import { Haze } from './haze';
+import { Grains } from './grains';
 import { Nap, settle } from './still';
 import { Wayside } from './wayside';
 import { applyWeather, stormAt } from './weather';
@@ -132,6 +138,7 @@ sun.shadow.camera.far = 420;
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.2;
 scene.add(sun, sun.target);
+soften(scene, sun);
 // Contre-jour froid : détache la silhouette de la suie.
 const rim = new THREE.DirectionalLight('#a3bcd2', 1.3);
 rim.position.set(-0.8, 0.35, -0.6);
@@ -169,6 +176,8 @@ const headlight = new THREE.SpotLight('#ffc987', 0, 100, 0.42, 0.8);
 const particles = new Particles();
 const columns = new Columns();
 scene.add(particles.mesh, columns.mesh);
+const grains = new Grains(particles);
+scene.add(grains.mesh);
 const chunks = new Chunks();
 scene.add(chunks.mesh);
 /** Les machines, fondues en quelques grands dessins. */
@@ -206,6 +215,8 @@ const beauty = new (class extends RenderPass {
   override render(...args: Parameters<RenderPass['render']>) {
     // La passe de profondeur ignore ce qui passe au broyeur.
     renderer.shadowMap.needsUpdate = refreshShadow;
+    haze.world = args[2];
+    blur.depth = args[2].depthTexture;
     super.render(...args);
   }
 })(scene, camera);
@@ -214,29 +225,19 @@ composer.addPass(beauty);
 renderer.shadowMap.autoUpdate = false;
 const shade = new Shade(camera, air.uSun.value);
 composer.addPass(shade);
+Object.assign(shade, { light: sun });
+Object.assign(shade.shafts, { fire: furnace, beam: headlight });
+// Les fumées, une fois le monde et ses ombres finis (haze.ts).
+const haze = new Haze(scene, camera);
+composer.addPass(haze);
+/** Ce qui bouge s'étale (blur.ts). Après tout ce qui se peint dans le monde, avant que les lumières bavent. */
+const blur = new Blur(loom);
+onOptions((o) => void (blur.force = o.blur));
+composer.addPass(blur);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.6, 1.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-const film = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
-    float rand(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.00085;
-      vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
-      // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
-      c = clamp(c, 0.0, 1.0);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.52);
-      float l = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(vec3(l), c, 1.16);
-      c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
-      c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.016 * (1.0 - 0.6 * l);
-      c *= 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.5;
-      gl_FragColor = vec4(c, 1.0);
-    }`,
-});
+const film = new Film();
 composer.addPass(film);
 
 // --- Vues
@@ -323,6 +324,7 @@ function setView(next: View) {
   // Monter au poste de tir ou en descendre, c'est un mouvement, pas une coupe.
   // L'abordage, lui, passe par un battement de noir (src/boarding).
   painted = 0;
+  blur.cut();
   if (before !== next && [before, next].includes('seat') && ![before, next].includes('deck') && !choosing) lens.glide(camera, CLIMB);
   else lens.still();
   document.querySelector('#view')!.textContent = next === 'commander' ? 'Vue au sol' : 'Vue de la machine';
@@ -1003,6 +1005,7 @@ function grabNearest() {
 // --- Poussière, fumée, étincelles
 const jitter = (n: number) => (Math.random() - 0.5) * n;
 const dust = (p: THREE.Vector3, amount: number, size: number, speed: number, color = '#8a6340') => {
+  if (wetAt(p.x, p.z)) return splash(particles, p, Math.random() * 7, speed, size * 1.6, amount * 0.7);
   for (let i = 0; i < amount; i++) {
     const a = Math.random() * Math.PI * 2;
     const v = speed * (0.5 + Math.random() * 0.6);
@@ -1159,6 +1162,7 @@ function attend(f: Fighter) {
     terrain.print(foot, yaw, width, length);
     if (camera.position.distanceTo(foot) > 200) return;
     if (m.plan.base === 'pattes') dust(foot, m.plan.size + 1, width * 0.32, 2 + width);
+    else if (wetAt(foot.x, foot.z)) splash(particles, foot, yaw, m.speed, width, 1 + 0.4 * m.plan.size);
     else particles.wake(foot, yaw, m.speed, width, 0.8 + 0.4 * m.plan.size);
   };
   m.onClang = (p, big) => particles.spark(p, big ? 14 : 18, '#ffb35c', 6 * m.plan.u);
@@ -1366,6 +1370,7 @@ combat.allowed = match.allows;
 combat.shelter = match.shelter;
 combat.worthwhile = match.worthwhile;
 combat.final = () => match.lastLife;
+blur.movers.push(combat.shards.mesh, combat.slabs.mesh, combat.shells.group);
 combat.outed = match.outed;
 combat.running = () => match.running;
 combat.stakes.leader = () => match.leader;
@@ -1461,6 +1466,7 @@ function connect() {
     terrain.print(foot, yaw, width, length);
     const { size } = player.plan;
     if (stomps) dust(foot, 6 + size * 3, width * 0.32, 2 + width);
+    else if (wetAt(foot.x, foot.z)) splash(particles, foot, yaw, player.speed, width, 1.6 + 0.45 * size);
     else particles.wake(foot, yaw, player.speed, width, 1.4 + 0.45 * size);
     if (stomps) shake = Math.max(shake, 0.05 * (size - 1));
   };
@@ -1825,6 +1831,7 @@ function exhale(dt: number) {
     const v = 14 + storm * 22 + Math.random() * 8;
     particles.emit(at, [WIND.x * v, jitter(2), WIND.y * v], { color: '#96693e', size: 3 + storm * 5, grow: 9, opacity: 0.07 + storm * 0.13, life: 2 + Math.random() * 1.6 });
   }
+  grains.update(dt, camera, storm);
   // Une épave ne trahit sa présence que par un mince filet, et de près.
   plumes += dt * 2.2;
   if (plumes > 1) {
@@ -1860,7 +1867,7 @@ function exhale(dt: number) {
       dredged--;
       scatterAcross(player.sifter, player.yaw, at);
       const v = (1 + Math.random() * 2.4) * Math.sqrt(k);
-      particles.emit(at, [back[0] * v + jitter(1.4), 1.2 + Math.random() * 2.6 * Math.sqrt(k), back[1] * v + jitter(1.4)], { color: Math.random() < 0.5 ? '#a87b4c' : '#8a6340', size: 0.32 * k, grow: 1.5 * k, opacity: 0.5, gravity: 5, life: 0.9 });
+      particles.emit(at, [back[0] * v + jitter(1.4), 1.2 + Math.random() * 2.6 * Math.sqrt(k), back[1] * v + jitter(1.4)], { color: wetAt(at.x, at.z) ? '#a39d8d' : Math.random() < 0.5 ? '#a87b4c' : '#8a6340', size: 0.32 * k, grow: 1.5 * k, opacity: 0.5, gravity: 5, life: 0.9 });
     }
     discharged += dt * 32 * player.sifter.discharge;
     while (discharged >= 1) {
@@ -1896,7 +1903,15 @@ const quality = startQuality((grade: Grade) => {
   }
   air.uPlain.value = grade.plain;
   shade.enabled = !grade.plain;
+  shade.full = grade.shadow === 4096;
+  // Sans les effets de cinéma, chacun d'eux se croit sur un petit ordinateur.
+  const film = grade.film ? grade : { ...grade, plain: 1 as const };
+  soften.on = grade.film;
+  shade.rays = grade.film;
+  mirror.tune(film);
+  haze.tune(film);
   bloom.enabled = grade.halo;
+  blur.grade(film);
   finest.reach = grade.reach;
   slant(renderer, grade.slant);
   resize();
@@ -2385,6 +2400,7 @@ function follow(dt: number) {
 
 let time = 0;
 let clockTime = 0;
+const here = newLie();
 function step(real: number) {
   // Le dernier coup se voit au ralenti, chez tout le monde.
   const dt = real * match.pace;
@@ -2398,6 +2414,8 @@ function step(real: number) {
   // Dans le mur, c'est ma vue qui se bouche, pas la météo des autres.
   applyWeather(clockTime, Math.max(storm, match.squall));
   sun.intensity = SUNLIGHT * (1 - storm * 0.82);
+  lieOf(controls.target.x, controls.target.z, here);
+  film.feel(real, { storm: Math.max(storm, match.squall), salt: here.salt, scrap: here.scrap, deck: view === 'deck', last: match.lastLife, hull: choosing ? 1 : arena.me.hull / arena.me.sturdy });
   [there.x, there.z] = [rival.position.x, rival.position.z];
   for (const f of arena.fighters) f.settle();
   kiln.tick(dt);
@@ -2467,6 +2485,7 @@ function step(real: number) {
   const lit = view === 'commander' && match.watching ? match.watching.machine.position : player.position;
   sun.position.copy(lit).addScaledVector(air.uSun.value, 190);
   sun.target.position.copy(lit);
+  steady(sun);
 }
 
 function* woven() {
@@ -2474,13 +2493,20 @@ function* woven() {
   yield { root: rival.body, at: rival.body.position, reach: 60 };
   for (const { machine: m } of arena.fighters) yield { root: m.root, at: m.body.position, reach: m.longest + m.plan.handling.girth * 3 + 12 };
 }
+/** Les mêmes, pour le flou : leur caisse et ses cotes. */
+function* bodied() {
+  for (const { machine } of arena.fighters) yield machine;
+  yield { root: rival.body, body: rival.body, plan: { w: 16, h: 20, l: 34, view: 30 } };
+}
 scene.matrixWorldAutoUpdate = false;
 const nap = new Nap();
 /** L'abordage : la même chaîne d'images, donc les mêmes réglages, mais sur l'autre scène. */
 function melee(salle: Salle) {
+  blur.cut();
   const { uTime, uStorm } = air, [then, veil] = [uTime.value, uStorm.value], { soleil } = salle;
   assault.see();
   applyWeather(salle.temps, 0.35);
+  tendSky(renderer, quality.grade.every === 1);
   refreshShadow = painted++ % quality.grade.every === 0 || !soleil.shadow.map;
   paint(salle, () => composer.render());
   applyWeather(then, veil);
@@ -2495,13 +2521,16 @@ function paint(salle: Salle, draw: () => void) {
   }
   depthPass.enabled = false;
   Object.assign(beauty, { scene: salle.scene, camera: salle.camera, clear: true });
-  Object.assign(shade, { camera: salle.camera, sun: salle.cap });
+  Object.assign(shade, { camera: salle.camera, sun: salle.cap, light: salle.soleil });
+  shade.shafts.stir([]);
+  Object.assign(haze, { scene: salle.scene, camera: salle.camera });
   try {
     draw();
   } finally {
     depthPass.enabled = true;
     Object.assign(beauty, { scene, camera, clear: false });
-    Object.assign(shade, { camera, sun: air.uSun.value });
+    Object.assign(shade, { camera, sun: air.uSun.value, light: sun });
+    Object.assign(haze, { scene, camera });
   }
 }
 function draw() {
@@ -2512,7 +2541,10 @@ function draw() {
   if (view === 'deck' && assault.salle && assault.on) return melee(assault.salle);
   lens.on(camera, view === 'seat' ? 8 : camera.position.distanceTo(controls.target));
   sky.position.copy(camera.position);
-  terrain.look(camera);
+  tendSky(renderer, quality.grade.every === 1);
+  /** L'œil renversé, quand l'eau du Miroir est à l'image. */
+  const glass = mirror.aim(camera, renderer, woven());
+  terrain.look(camera, false, glass);
   ruts.press(renderer, camera.position, clockTime);
   // Les places de tout le monde, une fois pour toutes les passes.
   settle(scene);
@@ -2524,11 +2556,15 @@ function draw() {
   // faisait glisser l'ombre sur le sable entre deux calculs en qualité réduite.
   refreshShadow = painted++ % quality.grade.every === 0 || !sun.shadow.map;
   if (refreshShadow) sun.shadow.updateMatrices(sun);
-  loom.weave(woven(), camera, sun.shadow.camera);
-  herd.gather([landmarks.group, sites.group, ore.group, wayside.group], camera, sun.shadow.camera);
+  loom.weave(woven(), camera, sun.shadow.camera, glass);
+  if (choosing) blur.cut();
+  else blur.look({ camera, held: view === 'ground' ? null : (view === 'commander' && (match.result ? match.leader : match.watching)?.machine || player).root, aiming: view === 'seat', gap: blur.gap }, bodied());
+  herd.gather([landmarks.group, sites.group, ore.group, wayside.group], camera, sun.shadow.camera, glass);
+  if (shade.enabled) shade.shafts.stir(arena.fighters.map((f) => f.machine));
   if (!choosing) guard('cartes', () => showcase.paint(clockTime));
   nap.begin(scene, camera.layers);
   try {
+    if (glass) haze.aside(() => mirror.paint(renderer, scene, sky, loom.view));
     composer.render();
   } finally {
     nap.end();
@@ -2540,19 +2576,13 @@ const clock = new THREE.Timer();
 const room = new RoomScreen(online, () => table);
 choose(true);
 await baked();
-{
-  // Le ciel sert aussi de reflet sur l'acier et les flaques : toujours celui d'un temps à peine voilé, matières complètes.
-  const { uTime, uStorm, uPlain } = air;
-  const [time, veil, plain] = [uTime.value, uStorm.value, uPlain.value];
-  applyWeather(0, 0.35);
-  uPlain.value = 0;
-  scene.environment = showcase.environment = reflections(renderer);
-  applyWeather(time, veil);
-  uPlain.value = plain;
-}
+// Le ciel sert aussi de reflet sur l'acier et les flaques : la même image pour toutes les scènes, tenue à jour par `tendSky`.
+scene.environment = showcase.environment = reflections(renderer, quality.grade.every === 1);
 // Tout ce qu'on verra pour la première fois en pleine partie se prépare derrière l'écran de chargement.
 loom.hurry = true;
 warm(renderer, scene, camera, composer.renderTarget1, player.position, () => {
+  // Leur forme simple aussi : la première flaque à l'écran en a besoin.
+  haze.aside(() => renderer.compile(scene, camera));
   for (let i = 0; i < 6; i++) draw();
 });
 loom.hurry = false;
@@ -2570,12 +2600,13 @@ renderer.setAnimationLoop((now) => {
   if (!menu.paused) guard('pas de jeu', () => heart.frame(online.playing ? gone : impact.drag(gone) * choice.pace));
   mouse.update(gone);
   sightUp(gone);
-  if (impact.still(gone)) return;
+  if (impact.still(gone)) return blur.cut();
   // En pause rien ne bouge ; sur l'accueil, un petit PC attend ses amis sans souffler comme un four.
   const slow = menu.paused ? 5 : choosing && quality.grade.plain ? 30 : 0;
   if (!cadence.due(now, slow || (choosing ? 60 : quality.grade.rate))) return;
   if (slow) quality.doze();
   else quality.watch(cadence.gap);
+  blur.gap = cadence.gap;
   draw();
   caption();
 });
@@ -2606,5 +2637,5 @@ function caption() {
   }
 }
 
-if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { flush, composer, depthPass, beauty, loom, herd, rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE, SPLIT, CHARGE }, ruts, shade, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.defineProperty(window, 'jeu', { value: { blur, flush, composer, haze, grains, depthPass, beauty, loom, herd, rules: { REVANCHE, LOSS, AMBUSH, TAPER, PATHS, PIECES, FORCE, SPLIT, CHARGE }, ruts, shade, mirror, caption, film, bloom, sun, school, assault, choice, faults, online, sound, rig, lens, hoist, showcase, shaking, mapScreen, menu, guide, THREE, BASES, arena, stage, parts, combat, units, buildings, heightAt, match, bots, table, begin, draw, showOff, terrain, hud, rival, camera, controls, renderer, scene, step, setView, setBase, choose, pick, outfit, FORGE, SITE_SCRAP, get player() { return player; }, get sites() { return sites; }, get feeding() { return feeding; }, get ore() { return ore; }, get landmarks() { return landmarks; }, get goal() { return goal; }, get cargo() { return cargo; }, get harpoon() { return harpoon; }, get aimed() { return aimed; }, get view() { return view; }, look, sit, hunt, trigger, letGo, headTo, grab, chunks, get quality() { return quality; } } });
 

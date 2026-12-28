@@ -366,7 +366,7 @@ export class Smith extends Batch {
   /** Une vraie toile : lourde, plissée, plus longue par endroits, percée et effilochée en bas. */
   override cloth(w: number, h: number, mat: Mat, pos: V3, rot?: V3) {
     // Teinture passée, crasse et poussière : le tissu ne brille pas.
-    const faded = matte(`#${new THREE.Color(mat.c).lerp(GRIME, 0.42).getHexString()}`);
+    const faded = { ...matte(`#${new THREE.Color(mat.c).lerp(GRIME, 0.42).getHexString()}`), thin: true };
     // La pièce compte sur ces tirages-là : on les dépense comme avant.
     new Batch(this.shared).cloth(w, h, mat, pos, rot);
     const [nx, ny] = [18, 14];

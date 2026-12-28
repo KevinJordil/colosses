@@ -12,7 +12,7 @@ import { ashore, stay, type Stand } from './mounts';
 import type { Skin } from '../skin';
 import { damp, forged, wrap, type Rise, type Shape } from './shape';
 
-const CANVAS = [matte('#b39a72'), matte('#8d7350'), matte('#a4441f'), matte('#c9b48c'), matte('#5e5a4a'), matte('#9a8a6a')];
+const CANVAS = [matte('#b39a72'), matte('#8d7350'), matte('#a4441f'), matte('#c9b48c'), matte('#5e5a4a'), matte('#9a8a6a')].map((m) => ({ ...m, thin: true }));
 
 /**
  * Une voile à lattes, cousue de bâches dépareillées : guindant sur l'axe Y, elle part vers -Z.

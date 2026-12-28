@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Half } from './half';
 import { heightAt } from './terrain';
-import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomShadow, loomSlots, OVERLAY } from './materials';
+import { decals, decalsLoom, glow, glowLoom, grit, gritLoom, loomDepth, loomFlow, loomPast, loomShadow, loomSlots, OVERLAY } from './materials';
 import { Welder } from './weld';
 
 /**
@@ -65,6 +65,8 @@ export class Sheet {
   readonly mesh: THREE.Mesh;
   /** La même, pour la passe de profondeur. */
   readonly pre: THREE.Mesh;
+  /** Et pour l'image des vitesses (blur.ts). */
+  readonly flow: THREE.Mesh;
   readonly geometry = new THREE.BufferGeometry();
   /** Taille de chaque forme, de la plus grande à la plus petite, et où elle finit dans l'index : de loin, on s'arrête plus tôt. */
   private sizes: Float32Array;
@@ -126,14 +128,16 @@ export class Sheet {
 
     this.mesh = new THREE.Mesh(geometry, fabric.material);
     this.pre = new THREE.Mesh(geometry, loomDepth);
+    this.flow = new THREE.Mesh(geometry, loomFlow);
+    this.flow.visible = false;
     this.mesh.castShadow = this.mesh.receiveShadow = fabric.solid;
     this.mesh.customDepthMaterial = loomShadow;
     this.mesh.layers.set(OVERLAY);
-    if (!fabric.deep) this.pre.layers.mask = 0;
-    for (const m of [this.mesh, this.pre]) {
+    if (!fabric.deep) this.pre.layers.mask = this.flow.layers.mask = 0;
+    for (const m of [this.mesh, this.pre, this.flow]) {
       m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
       // La pré-passe ne sert qu'aux creux et aux contacts : un boulon de trois pixels n'y change rien.
-      const spare = m === this.pre ? 3 : 1;
+      const spare = m === this.pre ? 3 : m === this.flow ? 5 : 1;
       m.onBeforeRender = () => this.cut(this.finest() * spare);
     }
     this.mesh.onBeforeShadow = () => this.cut(this.view.shade * 3);
@@ -144,7 +148,7 @@ export class Sheet {
   /** Sous cette taille, à cette distance, une forme ne remplit même plus un pixel. */
   private finest() {
     const { center, radius } = this.geometry.boundingSphere!;
-    return Math.max(0, center.distanceTo(this.view.eye) - radius) * this.view.pixel;
+    return Math.max(this.view.floor, Math.max(0, center.distanceTo(this.view.eye) - radius) * this.view.pixel);
   }
 
   private cut(least: number) {
@@ -161,6 +165,7 @@ export class Sheet {
   free() {
     this.mesh.removeFromParent();
     this.pre.removeFromParent();
+    this.flow.removeFromParent();
     this.geometry.dispose();
   }
 }
@@ -170,6 +175,8 @@ interface View {
   eye: THREE.Vector3;
   /** Taille d'un détail visible, en mètres par mètre de distance. */
   pixel: number;
+  /** Dans l'eau du Miroir : la plus petite forme à dessiner, en mètres, même tout près. Zéro ailleurs. */
+  floor: number;
   /** Plus petit détail qui laisse une ombre. */
   shade: number;
 }
@@ -183,6 +190,8 @@ class Cloth {
   used = 0;
   /** À l'écran, ou assez près pour y jeter une ombre. */
   near = true;
+  /** Ses dessins en série de cette image : patins, godets. */
+  rows: THREE.InstancedMesh[] = [];
   /** Hauteur du sable dessous : la poussière monte depuis là. */
   sand = 0;
   constructor(readonly root: THREE.Object3D) {}
@@ -210,7 +219,9 @@ export class Loom {
   readonly group = new THREE.Group();
   /** Les mêmes toiles, sans matière, pour la pré-passe de profondeur. Une scène à part : la parcourir ne coûte rien. */
   readonly depths = new THREE.Scene();
-  readonly view: View = { eye: new THREE.Vector3(), pixel: 0, shade: 0 };
+  /** Et une troisième fois, pour l'image des vitesses : vide de tout travail tant que `trace` n'est pas appelé. */
+  readonly flows = new THREE.Scene();
+  readonly view: View = { eye: new THREE.Vector3(), pixel: 0, floor: 0, shade: 0 };
   /** Pour comparer : sans le métier, tout se dessine comme avant. */
   enabled = true;
   private cloths = new Map<THREE.Object3D, Cloth>();
@@ -220,26 +231,30 @@ export class Loom {
   private free: number[] = [];
   private top = 0;
   private data = loomSlots.image.data as Float32Array;
+  /** Les places de l'image d'avant ; rien tant que le flou de mouvement est éteint. */
+  private past: Float32Array | null = null;
+  private base = new THREE.Matrix4();
   private box = new THREE.Box3();
   private c = new THREE.Vector3();
   private m = new THREE.Matrix4();
   private ball = new THREE.Sphere();
-  private sights = [new THREE.Frustum(), new THREE.Frustum()];
+  private sights = [new THREE.Frustum(), new THREE.Frustum(), new THREE.Frustum()];
   /** Au chargement : tisse tout de suite, pour que ses matières soient prêtes. */
   hurry = false;
   /** Déjà une toile tissée à cette image. */
   private busy = false;
 
   constructor() {
-    this.group.matrixWorldAutoUpdate = this.depths.matrixWorldAutoUpdate = false;
+    this.group.matrixWorldAutoUpdate = this.depths.matrixWorldAutoUpdate = this.flows.matrixWorldAutoUpdate = false;
   }
 
   /** Juste avant de dessiner, une fois toutes les matrices à jour. */
-  weave(actors: Iterable<Actor>, camera: THREE.Camera, light: THREE.Camera) {
+  weave(actors: Iterable<Actor>, camera: THREE.Camera, light: THREE.Camera, glass?: THREE.Camera) {
     this.stamp++;
     this.busy = false;
     const { ball, sights } = this;
-    [camera, light].forEach((c, i) => sights[i].setFromProjectionMatrix(this.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
+    // Sans eau à l'image, son regard est celui de la caméra.
+    [camera, light, glass ?? camera].forEach((c, i) => sights[i].setFromProjectionMatrix(this.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
     for (const { root, at, reach } of actors) {
       if (!this.enabled) break;
       let cloth = this.cloths.get(root);
@@ -261,6 +276,57 @@ export class Loom {
     loomSlots.clearUpdateRanges();
     for (let i = 0; i < this.top; i += ROW) loomSlots.addUpdateRange(i * 16, Math.min(ROW, this.top - i) * 16);
     loomSlots.needsUpdate = true;
+  }
+
+  /**
+   * Où était chaque morceau dans l'image d'avant, pour en tirer sa vitesse. À appeler après `weave`, une fois par image dessinée.
+   * `now`, `was` : du monde à l'image, maintenant et avant. `held` : la machine que la caméra suit ; `ride` : ce que sa caisse a fait depuis.
+   * Elle, on ne compte que ce qui tourne ou bat par rapport à sa caisse. `most` : au-delà de ce trajet, c'est une téléportation.
+   */
+  trace(now: THREE.Matrix4, was: THREE.Matrix4, held: THREE.Object3D | null, ride: THREE.Matrix4, most: number) {
+    const { data, base } = this, out = loomPast.image.data as Float32Array;
+    const fresh = !this.past;
+    const past = (this.past ??= new Float32Array(data.length));
+    let any = false;
+    for (const { root, sheets, near } of this.cloths.values()) {
+      const own = root === held;
+      if (own) base.multiplyMatrices(now, ride);
+      else base.copy(was);
+      const b = base.elements, still = (own ? now : was).elements;
+      for (const sheet of sheets) {
+        let stirs = own;
+        if (near && !fresh && sheet.mesh.visible) for (const { slot, shown } of sheet.parts) {
+          if (slot < 0 || !shown) continue;
+          const i = slot * 16;
+          const known = past[i + 15] !== 0 && Math.abs(past[i + 12] - data[i + 12]) + Math.abs(past[i + 13] - data[i + 13]) + Math.abs(past[i + 14] - data[i + 14]) < most;
+          if (known && !stirs) for (let k = 0; k < 15; k++) if (k !== 3 && Math.abs(past[i + k] - data[i + k]) > 2e-4) {
+            stirs = true;
+            break;
+          }
+          const m = known ? b : still, p = known ? past : data;
+          for (let c = 0; c < 4; c++) {
+            const j = i + c * 4, x = p[j], y = p[j + 1], z = p[j + 2], w = c === 3 ? 1 : 0;
+            for (let l = 0; l < 4; l++) out[j + l] = m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l] * w;
+          }
+        }
+        any ||= stirs && !own;
+        sheet.flow.visible = stirs && near && !fresh && sheet.mesh.visible;
+      }
+    }
+    past.set(this.top ? data.subarray(0, this.top * 16) : data);
+    if (fresh || !this.top) return false;
+    loomPast.clearUpdateRanges();
+    for (let i = 0; i < this.top; i += ROW) loomPast.addUpdateRange(i * 16, Math.min(ROW, this.top - i) * 16);
+    loomPast.needsUpdate = true;
+    return any;
+  }
+  /** Le flou s'éteint, ou l'image a sauté : on ne sait plus rien d'avant. */
+  forget() {
+    this.past = null;
+  }
+  /** Ce qui se dessine en série sur les machines visibles, et sur laquelle. */
+  *rows(): Generator<[THREE.InstancedMesh, THREE.Object3D]> {
+    for (const { root, near, rows } of this.cloths.values()) if (near) for (const m of rows) yield [m, root];
   }
 
   /**
@@ -308,7 +374,7 @@ export class Loom {
   private follow(cloth: Cloth) {
     if (this.ahead.length) this.claim(cloth);
     const { parts, fresh } = cloth;
-    fresh.length = 0;
+    fresh.length = cloth.rows.length = 0;
     this.visit(cloth.root, cloth);
     for (const part of parts.values()) if (part.seen !== this.stamp) {
       if (!within(part.mesh, cloth.root) || part.mesh.geometry !== part.geometry || part.mesh.material !== part.stuff) this.release(cloth, part);
@@ -348,6 +414,7 @@ export class Loom {
         }
       } else if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
         if (!(mesh.layers instanceof Shy)) mesh.layers = new Shy(cloth, mesh.layers.mask);
+        if (mesh.material === grit) cloth.rows.push(mesh as THREE.InstancedMesh);
       } else if (fits(mesh)) cloth.fresh.push(mesh);
     }
     for (const child of o.children) this.visit(child, cloth);
@@ -370,6 +437,7 @@ export class Loom {
         const slot = this.free.pop() ?? (this.top < SLOTS ? this.top++ : -1);
         if (slot < 0) break;
         p.slot = slot;
+        if (this.past) this.past[slot * 16 + 15] = 0;
       }
       taken.push(p);
       verts += p.verts;
@@ -394,6 +462,7 @@ export class Loom {
     cloth.calm = CALM;
     this.group.add(sheet.mesh);
     this.depths.add(sheet.pre);
+    this.flows.add(sheet.flow);
   }
 
   /** Les petites toiles des pièces soudées une par une finissent dans une seule. */

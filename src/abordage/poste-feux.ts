@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { grit, OVERLAY } from '../materials';
 import type { Particles } from '../particles';
+import { soft } from '../haze';
 import { niveau, SAND, WALL } from './plan';
 import type { Formes } from './poste-formes';
 
@@ -72,7 +73,7 @@ export class Feux {
     const { d: way } = t;
     if (t.quoi === 'homme') {
       // De la poussière d'habit et des bouts de toile ; le sang vient de sang.ts.
-      for (let i = 0; i < 5; i++) fumee.emit(p, [way.x * 1.4 + any(1.8), 0.3 + Math.random() * 1.1, way.z * 1.4 + any(1.8)], { color: i % 2 ? '#4a3d31' : '#6e5c48', size: 0.13, grow: 0.55, opacity: 0.6, life: 0.3 + Math.random() * 0.35 });
+      for (let i = soft.on ? 2 : 0; i < 5; i++) fumee.emit(p, [way.x * 1.4 + any(soft.on ? 3 : 1.8), 0.3 + Math.random() * 1.1, way.z * 1.4 + any(soft.on ? 3 : 1.8)], { color: i % 2 ? '#4a3d31' : '#6e5c48', size: 0.13, grow: 0.55, opacity: soft.on ? 0.3 : 0.6, life: 0.3 + Math.random() * 0.35 });
       for (let i = 0; i < 4; i++) fumee.emit(p, [way.x * 2 + any(4), 1 + Math.random() * 2.2, any(4)], { color: '#2e251d', size: 0.045, opacity: 1, gravity: 9, life: 0.4 });
     } else if (t.quoi === 'gros' || t.quoi === 'tonneau') {
       const n = t.quoi === 'gros' ? 13 : 9;

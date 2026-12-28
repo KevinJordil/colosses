@@ -122,6 +122,7 @@ export class Menu {
     place.append(Object.assign(document.createElement('h3'), { textContent: 'Image et commandes' }));
     pick('Image', 'quality', [['Auto', 'auto'], ['Haute', 'haute'], ['Moyenne', 'moyenne'], ['Basse', 'basse'], ['Petit PC', 'mini']]);
     slide('Secousses de caméra', 'shaking', [0, 100], () => options.shake, (shake) => setOptions({ shake }));
+    slide('Flou de mouvement', 'blurring', [0, 100], () => options.blur, (blur) => setOptions({ blur }));
     slide('Vitesse de la souris', 'mousing', [30, 250], () => options.mouse, (mouse) => setOptions({ mouse }));
     pick('Clavier', 'keys', [['QWERTZ', 'qwertz'], ['AZERTY', 'azerty'], ['QWERTY', 'qwerty']]);
   }

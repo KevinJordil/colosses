@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OVERLAY } from '../materials';
 import { Particles } from '../particles';
 import { createSky } from '../sky';
+import { soften } from '../soft';
 import { Ecran } from './ecran';
 import { Gens } from './gens';
 import { Lieu } from './lieu';
@@ -60,6 +61,7 @@ export class Salle {
     soleil.shadow.bias = -0.0004;
     soleil.shadow.normalBias = 0.05;
     soleil.position.copy(cap).multiplyScalar(80);
+    soften(scene, soleil);
     const contre = new THREE.DirectionalLight('#a3bcd2', 2);
     contre.position.set(-0.8, 0.35, -0.6);
     scene.add(sky, new THREE.HemisphereLight('#93a6be', '#a87a4e', 0.75), soleil, soleil.target, contre, fumee.mesh);

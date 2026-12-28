@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bake } from './baker';
+import { flowing } from './blur';
 import { BREEZE } from './grid';
 import { seeded } from './random';
 
@@ -8,7 +9,7 @@ export const OVERLAY = 1;
 export const IRON_INK = '#2b2a2c';
 
 /** Une carte de matière, qui se répète ; ses points arrivent plus tard (baker.ts). */
-function pattern(name: 'detail' | 'wear') {
+function pattern(name: 'detail' | 'wear' | 'plate' | 'scale' | 'rock' | 'salt') {
   const texture = new THREE.DataTexture(null, 1024, 1024, THREE.RGBAFormat);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
@@ -20,6 +21,14 @@ function pattern(name: 'detail' | 'wear') {
 }
 export const detail = pattern('detail');
 export const wear = { value: pattern('wear') };
+/** Une carte de relief : elle apporte ses étages flous, où la pente perdue est devenue de la rugosité (maps.ts). */
+export function carved(name: 'plate' | 'rock' | 'salt') {
+  const texture = pattern(name);
+  texture.generateMipmaps = false;
+  return texture;
+}
+/** Le relief du métal : la tôle saine, puis la rouille et le bord des écailles. */
+export const reliefs = { uPlate: { value: carved('plate') }, uScale: { value: pattern('scale') } };
 
 /** L'air du désert, partagé par toutes les matières. */
 export const WIND = new THREE.Vector2(BREEZE.x, BREEZE.y);
@@ -135,6 +144,7 @@ vec3 bumped(vec3 pos, vec3 n, float h, float amount) {
  */
 const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
   shader.uniforms.uWear = wear;
+  Object.assign(shader.uniforms, reliefs);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec4 aSurf; attribute vec4 aEdge;\n#ifdef HERD\nattribute float aShift;\n#endif\nvarying vec4 vSurf; varying vec4 vEdge; varying vec3 vLp; varying vec3 vLn; varying float vHigh;')
     .replace(
@@ -173,6 +183,23 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       'uniform vec3 diffuse;',
       /* glsl */ `uniform vec3 diffuse;\n${COMMON}\nvarying vec4 vSurf; varying vec4 vEdge; varying float vHigh;
       uniform sampler2D uWear;
+      uniform sampler2D uPlate; uniform sampler2D uScale;
+      /** Les poids des trois faces : celles qui ne comptent presque pas ne sont pas lues. */
+      vec3 facing(vec3 w) { w = max(w - 0.03, 0.0); return w / (w.x + w.y + w.z); }
+      /**
+       * Une pente lue dans une carte, remise dans l'espace de l'objet : chaque face rend la sienne le long de ses deux axes.
+       * Une pente n'a pas de côté : la même formule sert à gauche et à droite, dessus et dessous, sans rien retourner.
+       */
+      vec3 climb(vec2 x, vec2 y, vec2 z, vec3 w) { return vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z, 0.0) * w.z; }
+      /** Penche la normale selon cette pente. L'objet tourne : ses axes à l'écran se retrouvent dans le pas d'un pixel. */
+      vec3 pressed(vec3 pos, vec3 n, vec3 slope, vec3 a, vec3 b) {
+        vec3 va = dFdx(pos), vb = dFdy(pos);
+        float aa = dot(a, a), ab = dot(a, b), bb = dot(b, b);
+        float s = dot(slope, a), t = dot(slope, b);
+        vec3 lean = (va * (bb * s - ab * t) + vb * (aa * t - ab * s)) / max(aa * bb - ab * ab, 1e-25);
+        // De profil, le calcul s'emballe : la pente ne peut pas dépasser celle de la carte.
+        return normalize(n - lean * min(1.0, length(slope) / max(length(lean), 1e-6)));
+      }
       float hash21(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
       /** Une coulure par colonne, ou pas : elle naît en haut (away = 0), s'amincit et se perd. */
       float weep(float along, float away, float pitch, float reach, float seed) {
@@ -208,10 +235,27 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         fine = triplanar(vLp * 1.55 + 0.11, gw);
       }
       vec4 worn = faces(uWear, vLp * 0.34 + 0.19, gw);
-      float wall = turning ? 0.0 : 1.0 - gw.y;
-      float run = 0.0;
       vec3 ax = dFdx(vLp);
       vec3 ay = dFdy(vLp);
+      // La carte de la tôle : pente, rugosité, creux. En qualité basse, on garde l'ancien relief, sans rien lire de plus.
+      bool fineRelief = uPlain < 0.5;
+      vec4 skin = vec4(0.5, 0.5, 0.5, 0.62);
+      vec3 grooves = vec3(0.0);
+      vec3 sides = vec3(0.0);
+      if (fineRelief) {
+        sides = facing(gw);
+        vec4 x = vec4(0.5), y = vec4(0.5), z = vec4(0.5);
+        const float K = 0.47;
+        if (sides.x > 0.0) x = textureGrad(uPlate, vLp.zy * K + 0.53, ax.zy * K, ay.zy * K);
+        if (sides.y > 0.0) y = textureGrad(uPlate, vLp.xz * K + 0.29, ax.xz * K, ay.xz * K);
+        if (sides.z > 0.0) z = textureGrad(uPlate, vLp.xy * K + 0.71, ax.xy * K, ay.xy * K);
+        skin = x * sides.x + y * sides.y + z * sides.z;
+        grooves = climb(x.rg - 0.5, y.rg - 0.5, z.rg - 0.5, sides);
+      }
+      /** Force du relief, part de la rugosité lue dans la carte, ce que la rouille a pris, et le bord des écailles. */
+      float relief = 1.25, marked = 0.0, gone = 0.0, peel = 0.0;
+      float wall = turning ? 0.0 : 1.0 - gw.y;
+      float run = 0.0;
       if (rich && !turning && wall > 0.02) {
         // Un mur ne regarde que d'un côté ; sur un coin arrondi, les deux se fondent.
         float side = clamp((gw.x / max(gw.x + gw.z, 1e-4) - 0.04) / 0.92, 0.0, 1.0);
@@ -353,6 +397,10 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         coat = mix(coat, steel, shine * 0.8);
         gritRough = mix(gritRough, 0.34, shine * 0.8);
         gritMetal = mix(gritMetal, 0.95, shine * 0.8);
+        // Le bord d'une écaille est une marche : c'est elle qui accroche la lumière.
+        peel = (flaked * (1.0 - flaked) * 4.0 + primer * (1.0 - primer) * 1.6) * 0.018 / chipSoft;
+        gone = flaked * rusted;
+        marked = 1.0 - 0.7 * flaked;
         gritHeight += -0.0022 * primer - 0.002 * flaked + flaked * rusted * worn.a * 0.004;
       } else if (finish == 2) {
         // Fonte : grenue, d'un brun de vieille graisse, piquée ; polie là où ça frotte.
@@ -369,6 +417,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         coat = mix(coat, steel * 0.95, bright * 0.8);
         gritRough = mix(gritRough, 0.33, bright * 0.8);
         gritMetal = mix(gritMetal, 0.96, bright * 0.8);
+        relief = 1.9; marked = 0.9; gone = bloom;
         gritHeight += fine.g * 0.004 + fine.a * 0.002 + worn.a * 0.002;
       } else if (finish == 3) {
         // Galvanisé : fleurs de zinc, sels blancs qui coulent, rouille aux coupes et aux trous.
@@ -380,6 +429,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         coat = mix(coat, rust * 1.15, bloom);
         gritRough = mix(0.4 + 0.2 * flower + 0.16 * mid.g, 0.94, bloom);
         gritMetal = mix(0.72, 0.03, bloom);
+        relief = 0.8; marked = 0.8; gone = bloom;
         gritHeight += fine.r * 0.001 + bloom * worn.a * 0.002;
       } else if (finish == 4) {
         // Laiton : brun de graisse et de main, vert-de-gris dans les creux, or sur les arêtes seulement.
@@ -390,6 +440,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         coat = mix(coat, vec3(0.085, 0.15, 0.115), verdigris * 0.6);
         gritRough = mix(0.24 + 0.34 * tarnish, 0.88, verdigris * 0.7) + 0.16 * (fine.g - 0.4);
         gritMetal = mix(1.0 - 0.3 * tarnish, 0.25, verdigris * 0.8);
+        relief = 0.8; marked = 0.55;
         gritHeight += fine.g * 0.0012;
       } else if (finish == 5) {
         // Acier brûlé : paille, violet, bleu, puis la suie.
@@ -404,6 +455,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         coat = mix(coat, rust, bloom * 0.85);
         gritRough = mix(0.4 + 0.26 * mid.g, 0.93, bloom);
         gritMetal = 0.8 * (1.0 - bloom);
+        relief = 1.1; marked = 0.8; gone = bloom * 0.85;
         gritHeight += fine.g * 0.0015 + bloom * worn.a * 0.002;
       } else if (finish == 6) {
         // Acier nu : poli où ça glisse, sinon gris, gras et taché.
@@ -416,6 +468,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         gritRough = clamp(mix(0.14, 0.5, decay) + 0.22 * (mid.r - 0.4) + stain * 0.35 - oil * 0.12, 0.1, 0.95);
         gritMetal = 1.0 - stain * smoothstep(0.1, 0.5, decay) * 0.8;
         coat = mix(coat, steel * 1.1, rub * 0.6);
+        relief = 0.6; marked = 0.45; gone = stain * smoothstep(0.1, 0.5, decay) * 0.85;
         gritHeight += fine.g * 0.0008;
       } else {
         // Caoutchouc, toile, bois : mat, passé, craquelé.
@@ -423,7 +476,24 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
         coat = mix(coat, vec3(dot(coat, vec3(0.33))) * 1.2 + 0.008, 0.25);
         gritRough = 0.86 + 0.1 * fine.g;
         gritMetal = 0.0;
+        relief = 1.3; marked = 0.2;
         gritHeight = fine.g * 0.003 + fine.a * 0.002;
+      }
+
+      if (fineRelief) {
+        // Le petit relief vient des cartes, plus des dérivées de l'écran : net de près, calme de loin.
+        gritHeight = 0.0;
+        gritRough = clamp(gritRough + (skin.b - 0.5) * marked * (1.0 - gone), 0.1, 1.0);
+        coat *= mix(1.0, 0.72 + 0.45 * skin.a, 1.0 - 0.6 * gone);
+        grooves *= relief * (1.0 - gone);
+        if (gone + peel > 0.01) {
+          vec4 x = vec4(0.5), y = vec4(0.5), z = vec4(0.5);
+          const float K = 0.34;
+          if (sides.x > 0.0) x = textureGrad(uScale, vLp.zy * K + 0.19, ax.zy * K, ay.zy * K);
+          if (sides.y > 0.0) y = textureGrad(uScale, vLp.xz * K + 0.19, ax.xz * K, ay.xz * K);
+          if (sides.z > 0.0) z = textureGrad(uScale, vLp.xy * K + 0.19, ax.xy * K, ay.xy * K);
+          grooves += climb(x.rg - 0.5, y.rg - 0.5, z.rg - 0.5, sides) * gone * 0.9 - climb(x.ba - 0.5, y.ba - 0.5, z.ba - 0.5, sides) * peel * 1.5;
+        }
       }
 
       // --- Ce qui se dépose
@@ -452,7 +522,8 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       if (!isMetal && turning) sandy = clamp(0.06 + 0.85 * smoothstep(0.34, 0.8, hollow) * (0.3 + 1.1 * mid.r) + 0.5 * (mid.g - 0.5) + 0.3 * (fine.g - 0.5), 0.03, 0.7);
       if (!isMetal && !turning) sandy = clamp(sandy * 1.15 + 0.05, 0.0, 0.85);
       coat = mix(coat, vec3(0.33, 0.238, 0.152) * (0.7 + 0.5 * fine.g), sandy);
-      gritHeight = mix(gritHeight, gritHeight * 0.6 + fine.g * 0.003, settled);
+      if (!fineRelief) gritHeight = mix(gritHeight, gritHeight * 0.6 + fine.g * 0.003, settled);
+      grooves *= 1.0 - 0.7 * sandy;
       gritRough = mix(gritRough, 0.96, sandy);
       gritMetal *= 1.0 - sandy;
       diffuseColor.rgb = coat * mix(0.55, 1.0, vSurf.z);`,
@@ -462,6 +533,7 @@ const gritShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
       // Relief en mètres ; il s'efface quand un pixel devient plus gros que lui.
       if (rich) normal = bumped(-vViewPosition, normal, gritHeight, 1.0 - smoothstep(0.03, 0.4, grainPx));
+      if (fineRelief) normal = pressed(-vViewPosition, normal, grooves, ax, ay);
       // Le plan de la face, retrouvé par ses propres coordonnées : pas besoin de tangentes dans la géométrie.
       float turnedQ = qx.x * qy.y - qx.y * qy.x;
       if (abs(turnedQ) > 1e-12 && dot(lean, lean) > 1e-7) {
@@ -488,6 +560,10 @@ export const shredded = (plane: THREE.Plane) => createGrit([plane]);
 /** Où est chaque morceau tissé par loom.ts : une matrice par morceau, quatre cases de texture. */
 export const loomSlots = new THREE.DataTexture(new Float32Array(4096 * 4 * 4), 4096, 4, THREE.RGBAFormat, THREE.FloatType);
 loomSlots.needsUpdate = true;
+/** Même rangement : du morceau à sa place dans l'image d'avant (loom.ts, `trace`). Et la matière qui en tire les vitesses. */
+export const loomPast = new THREE.DataTexture(new Float32Array(4096 * 4 * 4), 4096, 4, THREE.RGBAFormat, THREE.FloatType);
+export const loomFlow = flowing('attribute float aPart; uniform highp sampler2D uSlots; uniform highp sampler2D uPast;\nmat4 row(highp sampler2D t) { int s = int(aPart + 0.5); ivec2 c = ivec2((s % 1024) * 4, s / 1024); return mat4(texelFetch(t, c, 0), texelFetch(t, c + ivec2(1, 0), 0), texelFetch(t, c + ivec2(2, 0), 0), texelFetch(t, c + ivec2(3, 0), 0)); }',
+  'mat4 m = row(uSlots); m[0][3] = 0.0; here = m * vec4(position, 1.0); was = row(uPast) * vec4(position, 1.0);', { uSlots: { value: loomSlots }, uPast: { value: loomPast } });
 /** La même matière, sur des morceaux fondus en un seul dessin : chaque sommet va chercher la matrice du sien. */
 function loomed<T extends THREE.Material>(material: T, key: string): T {
   const before = material.onBeforeCompile;

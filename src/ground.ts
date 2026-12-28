@@ -42,6 +42,8 @@ export class Ground {
   private count = 0;
   private limits = bounds()[0];
   private frustum = new THREE.Frustum();
+  /** Ce que l'eau reflète (mirror.ts), quand on la voit. */
+  private glass?: THREE.Frustum;
   private m = new THREE.Matrix4();
   private box = new THREE.Box3();
 
@@ -98,9 +100,10 @@ export class Ground {
   }
 
   /** À appeler juste avant de dessiner, une fois la caméra à sa place : choisit les carreaux. */
-  look(camera: THREE.PerspectiveCamera) {
+  look(camera: THREE.PerspectiveCamera, glass?: THREE.Camera) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.glass = glass && (this.glass ?? new THREE.Frustum()).setFromProjectionMatrix(this.m.multiplyMatrices(glass.projectionMatrix, glass.matrixWorldInverse));
     const { x, y, z } = camera.position;
     soilMaps.uEye.value.set(x, y, z);
     soilMaps.uReach.value = finest.reach;
@@ -128,7 +131,7 @@ export class Ground {
     box.min.z = z0;
     box.max.x = x0 + size;
     box.max.z = z0 + size;
-    if (!this.frustum.intersectsBox(box)) return;
+    if (!this.frustum.intersectsBox(box) && !this.glass?.intersectsBox(box)) return;
     if (level && d < finest.reach * 2 ** (level - 1)) {
       // Du plus près au plus loin : ce qui est derrière une dune n'est pas calculé pour rien.
       const [a0, b0] = [x < x0 + size / 2 ? 0 : 1, z < z0 + size / 2 ? 0 : 1];

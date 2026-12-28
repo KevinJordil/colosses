@@ -44,7 +44,7 @@ export interface Terrain {
   ground: THREE.Mesh;
   /** Choisit le détail du sol pour cette vue : juste avant de dessiner, la caméra à sa place. */
   /** `deck` : vu du pont d'une machine. */
-  look(camera: THREE.PerspectiveCamera, deck?: boolean): void;
+  look(camera: THREE.PerspectiveCamera, deck?: boolean, glass?: THREE.Camera): void;
   group: THREE.Group;
   obstacles: Obstacle[];
   topples: Topple[];
@@ -221,9 +221,9 @@ export function createTerrain(): Terrain {
 
   return {
     ground: soil.mesh,
-    look: (camera, deck = false) => {
+    look: (camera, deck = false, glass) => {
       soil.hidden = deck;
-      soil.look(camera);
+      soil.look(camera, glass);
     },
     group,
     obstacles,

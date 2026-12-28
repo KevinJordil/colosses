@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { flush, potter } from '../ahead';
 import { baked } from '../baker';
+import { Film } from '../grade';
 import { air } from '../materials';
 import { Shade } from '../shade';
-import { reflections } from '../sky';
+import { reflections, tendSky } from '../sky';
 import { createTerrain } from '../terrain';
 import { applyWeather } from '../weather';
 import { Abordage, NIVEAUX, REGLE, ROBOTS } from './regle';
@@ -43,29 +43,11 @@ const { monde, scene, camera, cap } = salle;
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new Shade(camera, cap));
+composer.addPass(Object.assign(new Shade(camera, cap), { light: salle.soleil }));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.6, 1.6));
 composer.addPass(new OutputPass());
-const film = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
-    float rand(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec2 off = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.00085;
-      vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
-      // Le tirage : un contraste de pellicule, des noirs à peine froids, des lumières à peine chaudes.
-      c = clamp(c, 0.0, 1.0);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.52);
-      float l = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(vec3(l), c, 1.16);
-      c += mix(vec3(-0.006, 0.0, 0.008), vec3(0.008, 0.002, -0.008), smoothstep(0.1, 0.8, l));
-      c += (rand(vUv * 900.0 + fract(time) * 17.0) - 0.5) * 0.016 * (1.0 - 0.6 * l);
-      c *= 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.5;
-      gl_FragColor = vec4(c, 1.0);
-    }`,
-});
+const film = new Film();
+film.feel(Infinity, { deck: true });
 composer.addPass(film);
 
 // --- Les gestes
@@ -103,6 +85,7 @@ function image(brut: number) {
   // Seul, il vise ce que le robot vise.
   salle.image(brut, (dt) => { if (salle.joue) for (let n = 0; n < 2; n++) monde.regle.pas(dt / 2); });
   air.uTime.value = film.uniforms.time.value = salle.temps;
+  tendSky(renderer);
   potter(!salle.joue);
   composer.render(brut);
 }

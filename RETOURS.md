@@ -170,3 +170,11 @@ Ce qui suit est la liste d'origine, gardée telle quelle.
 - Vérifié : 57 tests ; trente-six parties de robots à 2, 3 et 4 sans erreur, dont les réglages ont changé en route ; trois et quatre joueurs dans un vrai salon, avec un retardataire et un hôte qui s'en va ; le tuto ; la taille d'un téléphone.
 - La fin dure entre 30 secondes et 3 minutes. À deux, le plus lourd gagne 4 fois sur 8 à taille égale, toujours s'il a une taille d'avance (4 sur 4) : à surveiller en jouant.
 - Pas vérifié : la sirène à l'oreille, un vrai téléphone, un vrai petit PC, et deux personnes à distance.
+
+## 28 décembre 2026 : l'image
+
+- **Retour** : il veut des textures procédurales, des cartes de relief et de rugosité, de l'occlusion ambiante, un ciel HDRI, des ombres douces, des réflexions planaires, de la diffusion sous la surface, des particules, un éclairage volumétrique, du flou de mouvement et un étalonnage des couleurs. **Tout est fait**, voir C315 à C322.
+- Vérifié : 78 tests ; une partie de robots à quatre dessinée du début à la fin en changeant de qualité et de vue ; le tuto en entier ; quatre joueurs sur un serveur d'essai ; pause, abordage, mort et retour, aussi en taille de téléphone. Aucune erreur.
+- Coût pour la carte graphique (RTX 2080 Ti, 1080p) : en Haute, jusqu'à presque deux fois plus qu'avant dans la scène la plus chargée. En Basse et Petit PC, quelques dixièmes de milliseconde.
+- Se voit peu : la lumière à travers la peau (de près, à contre-jour), les voiles de sable et l'air qui tremble.
+- Pas vérifié : Firefox, une petite carte graphique, un vrai téléphone, et le flou à l'œil en jouant.

@@ -1,11 +1,12 @@
 import type * as THREE from 'three';
-import { MAPS, type MapName } from './maps';
+import { MAPS, RELIEF, type MapName } from './maps';
 
 /**
- * Les cartes se gravent pendant que la page construit le monde : deux ouvriers, chacun sa liste, à peu près aussi longues l'une que l'autre.
+ * Les cartes se gravent pendant que la page construit le monde : trois ouvriers, chacun sa liste, à peu près aussi longues l'une que l'autre.
+ * `scale` vient juste après `wear` : elle reprend ce qu'il a calculé.
  * La page ne les attend qu'une fois, juste avant sa première image.
  */
-const LISTS: MapName[][] = [['wear', 'detail', 'pebbles'], ['volutes', 'ripples', 'zones', 'roads', 'lit']];
+const LISTS: MapName[][] = [['wear', 'scale', 'detail', 'plate', 'pebbles'], ['rock', 'salt', 'ripples'], ['volutes', 'zones', 'roads', 'lit']];
 const made = new Map<MapName, Uint8Array>();
 const waiting = new Map<MapName, THREE.DataTexture>();
 /** Ce qu'il faut donner à chaque carte ; `lit` attend le relief. */
@@ -59,7 +60,10 @@ export async function baked() {
   crew.forEach((worker, i) => worker ?? rescue(LISTS[i]));
   await all;
   for (const [name, texture] of waiting) {
-    texture.image.data = made.get(name)!;
+    const data = made.get(name)!;
+    texture.image.data = data;
+    // Une carte de relief arrive avec ses étages flous, rangés à la suite.
+    if (!texture.generateMipmaps) for (let n = RELIEF, at = 0; n; at += n * n * 4, n >>= 1) (texture.mipmaps as unknown[]).push({ data: data.subarray(at, at + n * n * 4), width: n, height: n });
     texture.needsUpdate = true;
   }
   waiting.clear();

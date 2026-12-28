@@ -6,6 +6,8 @@ export interface Options {
   quality: 'auto' | 'mini' | 'basse' | 'moyenne' | 'haute';
   /** Secousses de caméra, de 0 à 1. */
   shake: number;
+  /** Flou de mouvement, de 0 à 1. */
+  blur: number;
   /** Vitesse de la souris, 1 au départ. */
   mouse: number;
   /** Les lettres écrites à l'écran. On lit la place des touches : tous les claviers marchent toujours. */
@@ -30,7 +32,7 @@ export const calm = asks('(prefers-reduced-motion: reduce)');
 export const touch = asks('(hover: none)');
 
 function load(): Options {
-  const base: Options = { quality: 'auto', shake: calm() ? 0 : 1, mouse: 1, keys: 'qwertz' };
+  const base: Options = { quality: 'auto', shake: calm() ? 0 : 1, blur: calm() ? 0 : 0.5, mouse: 1, keys: 'qwertz' };
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Options>;
     // Un clavier deviné, surtout par une vieille version, ne vaut rien : seul le choix du joueur se garde.

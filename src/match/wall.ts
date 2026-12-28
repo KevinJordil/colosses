@@ -5,6 +5,7 @@ import type { Column } from '../particles';
 import { seeded } from '../random';
 import type { Stage } from '../stage';
 import { heightAt } from '../terrain';
+import { translucent } from '../translucent';
 
 const TALL = 150;
 
@@ -220,9 +221,14 @@ export class Banner {
       p.setY(i, 3.1 + (p.getY(i) - 3.1) * (1 - far * 0.25));
     }
     this.rest = (p.array as Float32Array).slice();
-    this.cloth = new THREE.Mesh(g, weathered(new THREE.MeshStandardMaterial({ map: canvas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.8 }), 'banner'));
+    const dyed = new THREE.MeshStandardMaterial({ map: canvas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.8 });
+    // À contre-jour, le soleil passe au travers.
+    dyed.onBeforeCompile = (shader) => translucent(shader, 'softKind = 2; softThin = 0.16; softFlow = 0.5;');
+    this.cloth = new THREE.Mesh(g, weathered(dyed, 'banner'));
     // Hors de la passe de profondeur : elle ne connaît pas les trous.
     this.cloth.layers.set(OVERLAY);
+    // La fonte devant elle la cache du soleil.
+    this.cloth.receiveShadow = true;
     this.group.add(pole, yard, this.cloth);
     this.group.traverse((o) => o instanceof THREE.Mesh && (o.castShadow = true));
     this.group.visible = false;

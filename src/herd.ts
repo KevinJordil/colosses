@@ -20,6 +20,7 @@ const FORGET = 600;
 interface View {
   eye: THREE.Vector3;
   pixel: number;
+  floor: number;
   shade: number;
 }
 
@@ -206,26 +207,29 @@ export class Herd {
   private sphere = new THREE.Sphere();
   private frustum = new THREE.Frustum();
   private shadow = new THREE.Frustum();
+  /** Ce que l'eau reflète (mirror.ts), quand on la voit. */
+  private glass?: THREE.Frustum;
   private m = new THREE.Matrix4();
 
   private lot: Lot | null;
 
   constructor(private view: View, renderer: THREE.WebGLRenderer) {
     this.group.matrixWorldAutoUpdate = false;
-    this.lot = Lot.fits(renderer) ? new Lot(renderer) : null;
+    this.lot = Lot.fits(renderer) ? new Lot(renderer, view) : null;
     if (this.lot) this.group.add(this.lot.mesh);
   }
 
   /** Juste avant de dessiner, toutes les places à jour. `light` : le soleil, dont l'ombre est déjà cadrée. */
-  gather(roots: Iterable<THREE.Object3D>, camera: THREE.Camera, light: THREE.Camera) {
+  gather(roots: Iterable<THREE.Object3D>, camera: THREE.Camera, light: THREE.Camera, glass?: THREE.Camera) {
     this.stamp++;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.glass = glass && (this.glass ?? new THREE.Frustum()).setFromProjectionMatrix(this.m.multiplyMatrices(glass.projectionMatrix, glass.matrixWorldInverse));
     this.shadow.setFromProjectionMatrix(this.m.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse));
     this.seen.clear();
     this.lot?.begin();
     for (const b of this.breeds.values()) for (const band of b.bands) band.clear();
     for (const root of roots) if (root.visible) this.visit(root);
-    this.lot?.close();
+    this.lot?.close(!!glass);
     for (const [geometry, b] of this.breeds) {
       for (const band of b.bands) band.close();
       if (!b.gone && this.stamp - b.used < FORGET) continue;
@@ -292,14 +296,14 @@ export class Herd {
     // Un tas écrasé s'élargit un peu.
     sphere.radius = breed.radius * scale * 1.1;
     const shade = breed.solid && this.shadow.intersectsSphere(sphere);
-    if (!shade && !this.frustum.intersectsSphere(sphere)) return;
+    const seen = this.frustum.intersectsSphere(sphere) || !!this.glass?.intersectsSphere(sphere);
+    if (!shade && !seen) return;
     const far = Math.max(0, sphere.center.distanceTo(this.view.eye) - sphere.radius);
     const size = (sphere.radius * 2) / (far * this.view.pixel * breed.coarse);
     if (size < 1) return;
     // Grand de quelques pixels, il ne jette pas d'ombre qu'on remarque.
     if (breed.piece) {
       const dark = shade && size > 8;
-      const seen = this.frustum.intersectsSphere(sphere);
       if (!dark && !seen) return;
       const least = (far * this.view.pixel * breed.coarse) / scale;
       // Une forme de moins de quatre pixels à l'écran n'y fait pas d'ombre qu'on voie.

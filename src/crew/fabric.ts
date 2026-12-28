@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FACES, grit, gritLoom } from '../materials';
+import { isThin, translucent } from '../translucent';
 
 // La toile, le cuir, la peau, le bois, la corde : tout ce que les gens portent et tiennent, calculé dans le shader, sans dépliage.
 // Ces matières ont un numéro négatif dans `aSurf.x` : la matière des machines (materials.ts) les prend pour de la toile unie si l'on
@@ -11,6 +12,7 @@ export const FAB = { toile: -1, cuir: -2, peau: -3, bois: -4, corde: -5, laine: 
 /**
  * Ce qui se calcule après la matière des machines, et la remplace.
  * aSurf = (matière, usure de ce point, lumière ambiante, axe du fil du bois), aEdge = (autour, le long) pour la corde.
+ * Pour la peau, l'usure dit la finesse : 0 la joue, 1 l'oreille, que le soleil traverse (translucent.ts).
  */
 const COLOR = /* glsl */ `
   int fab = int(floor(0.5 - vSurf.x));
@@ -175,6 +177,9 @@ export function clothed<T extends THREE.Material>(material: T, key: string): T {
       }`)
       .replace('#include <lights_physical_fragment>', 'if (fab > 0) { roughnessFactor = fabRough; metalnessFactor = fabMetal; }\n#include <lights_physical_fragment>');
     before.call(material, shader, renderer);
+    // Un vêtement a un corps derrière lui : on ne lui passe que sa propre épaisseur. Une voile est seule dans le vent, et immense.
+    translucent(shader, `if (fab == 3) { softKind = 1; softThin = clamp(vSurf.y, 0.0, 1.0); }
+      else if (${isThin('vSurf.x')}) { softKind = 2; softThin = fab > 0 ? 0.015 : 0.16; softFlow = fab > 0 ? 0.65 : 0.75; }`);
     if (!shader.fragmentShader.includes('vec4 weft(')) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${FRAME}\nvoid main() {`);
   };
   material.customProgramCacheKey = () => key;

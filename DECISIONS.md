@@ -401,6 +401,17 @@ Neuf agents ont cherché les bugs et les faiblesses en parallèle *(demandé par
 - **C313. Dix secondes à l'abri au retour, même tout près de la fin**, au lieu de vingt. *(Claude)* **Je refais un choix** (C123).
 - **C314. La sirène attend la fin d'un abordage en cours**, une minute au plus. Pourquoi : une partie de robots s'était finie une seconde après la sirène. *(Claude)*
 
+### L'image, comme au cinéma
+
+- **C315. Douze techniques d'image, toutes dans le jeu.** Textures procédurales, reliefs, rugosité, occlusion, ciel HDR, ombres douces, reflets dans l'eau, lumière à travers la peau et la toile, particules, rayons dans l'air, flou de mouvement, couleurs. *(toi ; forme : Claude)*
+- **C316. Le ciel est fabriqué par le jeu, pas photographié.** Il éclaire l'acier et l'eau, et il change avec la tempête. Pourquoi : une photo de ciel serait restée bleue pendant la tempête. *(Claude)*
+- **C317. Le Miroir a de l'eau.** Une mince couche sur le sel, qui reflète les machines. Elle ne change rien à la conduite. *(toi : « réflexions planaires » ; forme : Claude)*
+- **C318. Les ombres sont nettes au pied des choses et floues au loin.** *(toi ; forme : Claude)*
+- **C319. Le flou de mouvement se règle, 50 % au départ.** Éteint à l'abordage, à l'accueil et en pause, et à zéro si l'ordinateur demande moins d'animations. *(toi ; réglage : Claude)*
+- **C320. Les couleurs changent selon le moment.** Sept ambiances : désert, tempête, Miroir, casse, abordage, dernière vie, épave. *(toi : « étalonnage » ; forme : Claude)*
+- **C321. Un cran de qualité de plus.** Quand l'ordinateur peine, les effets de cinéma s'éteignent d'abord ; la netteté et la matière ne baissent qu'ensuite. *(Claude)*
+- **C322. Basse et Petit PC gardent l'ancienne image.** Les nouveaux effets n'y tournent pas. *(Claude, suite de C289)*
+
 ## Remplacées
 - **C73. Une partie dure environ 20 minutes et le plus lourd gagne.** Remplacée par C304. Le poids compte toujours, mais comme un avantage pour la fin (C306).
 - **R1. Le colosse est un animal-machine (buffle, tortue…).** Remplacée par C5 : ça ne ressemblait pas vraiment à des animaux.

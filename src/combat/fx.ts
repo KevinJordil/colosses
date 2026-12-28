@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { gear } from '../machinery';
 import { grit, OVERLAY } from '../materials';
 import type { Machine } from '../machine';
+import { entrust, tuck, tucked } from '../haze';
 import { Batch, DARK, IRON, metal, RUSTY } from '../parts';
 import { seeded } from '../random';
 import { heightAt } from '../terrain';
@@ -43,11 +44,12 @@ export class Tracers {
   private live: Bolt[] = [];
 
   constructor(private most = 260) {
-    this.mesh = new THREE.InstancedMesh(streak(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), most);
+    this.mesh = new THREE.InstancedMesh(streak(), tucked(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), most);
     this.mesh.setColorAt(0, new THREE.Color());
     this.mesh.frustumCulled = false;
     this.mesh.layers.set(OVERLAY);
     this.mesh.renderOrder = 6;
+    entrust(this.mesh, 'crisp', tuck(this.mesh.material as THREE.Material));
     this.mesh.count = 0;
   }
 

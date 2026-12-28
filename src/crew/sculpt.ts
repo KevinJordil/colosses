@@ -4,6 +4,7 @@ import type { V3 } from '../parts';
 import { seeded } from '../random';
 import { trace, type Field } from './blend';
 import { FAB } from './fabric';
+import { THIN } from '../translucent';
 
 // L'atelier où l'on taille les gens, leurs habits et leurs outils : toile à plis, cuir, tôle aux arêtes cassées, corde.
 // Cotes en mètres. Chaque point garde sa couleur, sa matière, la lumière qu'il reçoit et son usure.
@@ -24,6 +25,8 @@ export interface Stuff {
   w?: number;
   /** Tôlerie rivetée, comme dans parts.ts. */
   p?: number;
+  /** Une toile mince, qui pend : le jour passe au travers. */
+  thin?: boolean;
 }
 export const stuff = (c: string, f: number = FAB.toile, r = 0): Stuff => ({ c, f, r });
 
@@ -157,7 +160,7 @@ export class Sculpt {
       lump.p.push(p.x, p.y, p.z);
       lump.n.push(n.x, n.y, n.z);
       lump.c.push(c.r, c.g, c.b);
-      lump.s.push(mat.f ?? 0, wear, light, mat.w ?? mat.p ?? 0);
+      lump.s.push((mat.f ?? 0) - (mat.thin ? THIN : 0), wear, light, mat.w ?? mat.p ?? 0);
       if (edge) lump.e.push(edge[0], edge[1], edge[2], edge[3]);
       else lump.e.push(FAR / 2, FAR / 2, FAR, FAR);
       lump.t.push(mat.team ? 1 : mat.lit ? 2 : 0);

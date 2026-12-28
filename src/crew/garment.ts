@@ -79,7 +79,8 @@ export function hang(s: Sculpt, from: number, to: number, rows: Ring[], mat: Stu
     return [...line, ...back.reverse()];
   });
   const dirt = soiled(low, low + (high - low) * 0.75, dust);
-  s.grid(grid, mat, (p, r, i) => {
+  // Un pan qui pend a le jour derrière lui ; le cuir et la tôle, eux, ne laissent rien passer.
+  s.grid(grid, { ...mat, thin: !edge && (mat.f === FAB.toile || mat.f === FAB.laine) }, (p, r, i) => {
     const [light, tint, mix] = dirt(p, r, i) as [number, THREE.Color, number];
     // L'ourlet est râpé jusqu'à la trame.
     return [light * said[r][i], tint, mix, r < 2 ? Math.min(1, (mat.r ?? 0) + 0.4) : mat.r ?? 0];
@@ -258,7 +259,9 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
     const { smoothstep } = THREE.MathUtils, wisp = 0.012 * Math.sin(y * 420 + x * 160) * Math.sin(z * 310);
     const crop = hat ? Math.max(smoothstep(0.034 - z + wisp, -0.004, 0.006) * smoothstep(y + wisp, 0.098, 0.112), smoothstep(-0.02 - z + wisp, -0.004, 0.008) * smoothstep(y, 0.07, 0.085)) : 0;
     if (crop > 0.15) return [light * 0.85, tuft, crop * 0.94];
-    return hairy > 0.12 ? [light, hue, hairy] : flush > 0.1 ? [light, blood, flush] : [light, soot, Math.max(smear, 0.75 * eye)];
+    // Ce que le soleil traverse un peu : le bout du nez et ses ailes, les lèvres. Sous la barbe, rien.
+    const thin = 0.12 + 0.55 * g(y - 0.122, 0.013) * g(ax, 0.019) * clamp((z - 0.095) / 0.015, 0, 1) + 0.2 * g(y - 0.09, 0.008) * g(ax, 0.02) * front;
+    return hairy > 0.12 ? [light, hue, hairy, thin * (1 - hairy)] : flush > 0.1 ? [light, blood, flush, thin] : [light, soot, Math.max(smear, 0.75 * eye), thin];
   });
   for (const e of [-1, 1]) {
     s.at([e * 0.0315, 0.1545, 0.0785], [0, e * 0.06, 0], () => {
@@ -268,7 +271,7 @@ export function face(s: Sculpt, skin: Stuff, hair: Stuff, old: number, hat: bool
     // Sourcil, oreille.
     s.run([[e * 0.013, 0.1755, 0.1055], [e * 0.03, 0.1795, 0.0985], [e * 0.049, 0.1735, 0.0825]], 0.0046, hair, 6);
     s.at([e * 0.0735, 0.146, 0.004], [0.12, e * -0.45, e * -0.1], () => {
-      s.loft([[-0.03, 0.003, 0.004, 0, 0.006], [-0.026, 0.0055, 0.0082, 0, 0.005], [-0.014, 0.0065, 0.0105, 0, 0.003], [0.004, 0.007, 0.0142], [0.018, 0.0075, 0.016, 0, -0.002], [0.027, 0.0066, 0.0128, 0, -0.0026], [0.032, 0.003, 0.006, 0, -0.003]], skin, Sculpt.close ? 14 : 8, 0, (p) => (Math.abs(p[2]) < 0.007 && p[1] > -0.01 ? 0.45 : 0.9));
+      s.loft([[-0.03, 0.003, 0.004, 0, 0.006], [-0.026, 0.0055, 0.0082, 0, 0.005], [-0.014, 0.0065, 0.0105, 0, 0.003], [0.004, 0.007, 0.0142], [0.018, 0.0075, 0.016, 0, -0.002], [0.027, 0.0066, 0.0128, 0, -0.0026], [0.032, 0.003, 0.006, 0, -0.003]], { ...skin, r: 0.9 }, Sculpt.close ? 14 : 8, 0, (p) => (Math.abs(p[2]) < 0.007 && p[1] > -0.01 ? 0.45 : 0.9));
     });
   }
   return s;

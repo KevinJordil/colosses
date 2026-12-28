@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { splash, wetAt } from './mirror';
 import { calm, shaking } from './chase';
 import type { Machine } from './machine';
 import type { Part, Stage } from './stage';
@@ -104,6 +105,10 @@ export class Rush implements Part {
         at.set(m.position.x + sin * back + cos * wide, 0, m.position.z + cos * back - sin * wide);
         at.y = heightAt(at.x, at.z) + 0.3 * u;
         const k = (0.45 + 0.34 * u) * (0.7 + 0.6 * m.steam) / Math.sqrt(share);
+        if (wetAt(at.x, at.z)) {
+          splash(particles, at, m.yaw, m.speed, 1.6 * k, 1.2);
+          continue;
+        }
         particles.emit(at, [sin * m.speed * 0.3 + cos * side * (1.5 + u) + jitter(1.5), 1 + Math.random() * (1 + 1.2 * size * (0.4 + m.steam)), cos * m.speed * 0.3 - sin * side * (1.5 + u) + jitter(1.5)], { color: Math.random() < 0.5 ? '#a0744a' : '#8a6340', size: k, grow: 4.6 * k, opacity: 0.28 + 0.16 * m.steam, life: 1.4 + Math.random() * 1.6 + 1.4 * m.steam });
       }
     }
